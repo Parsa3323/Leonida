@@ -525,15 +525,54 @@ impl Lines {
     }
 }
 
+/// Extra options for servers older than OpenVPN 2.4, or MikroTik routers.
+/// They can't negotiate a cipher, so OpenVPN 2.7 needs the profile's own one
+/// allowed, and its fast kernel path (DCO) can't talk to them at all.
+fn legacy_args(config: &str) -> Vec<String> {
+    let option = |name: &str| {
+        config.lines().find_map(|l| {
+            let mut words = l.split_whitespace();
+            (words.next() == Some(name)).then(|| words.next().unwrap_or("").to_uppercase())
+        })
+    };
+    let Some(cipher) = option("cipher").filter(|c| c.ends_with("-CBC")) else {
+        return Vec::new();
+    };
+    // Profiles written for current versions say so themselves.
+    if option("data-ciphers").is_some() || option("ncp-ciphers").is_some() {
+        return Vec::new();
+    }
+    vec![
+        "--disable-dco".into(),
+        "--data-ciphers".into(),
+        format!("AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:{cipher}"),
+        "--data-ciphers-fallback".into(),
+        cipher,
+    ]
+}
+
+/// Why OpenVPN gave up on a try, from its `>STATE:` line.
+fn retry_reason(line: &str) -> &'static str {
+    if line.contains("tls-error") {
+        "The server stopped answering while setting up a secure connection"
+    } else if line.contains("connection-reset") {
+        "The server closed the connection"
+    } else {
+        "OpenVPN couldn't connect to the server"
+    }
+}
+
 /// An error plus the last thing OpenVPN's log says went wrong.
 fn failed(msg: &str, log: &Path) -> StartError {
     let text = std::fs::read(log).unwrap_or_default();
     let text = String::from_utf8_lossy(&text);
     let detail = text.lines().rev().find(|l| {
         let l = l.to_lowercase();
-        ["error", "failed", "cannot", "could not"]
-            .iter()
-            .any(|w| l.contains(w))
+        // The line before this one says why.
+        !l.contains("exiting due to fatal error")
+            && ["error", "failed", "cannot", "could not"]
+                .iter()
+                .any(|w| l.contains(w))
     });
     StartError::Other(match detail {
         // Drop the date, time and microseconds.
@@ -566,7 +605,7 @@ pub fn start(
     std::fs::write(&config_path, runnable(config)).map_err(|e| e.to_string())?;
     let log = data.join("openvpn.log");
     let _ = std::fs::remove_file(&log);
-    let args: Vec<String> = vec![
+    let mut args: Vec<String> = vec![
         "--config".into(),
         config_path.display().to_string(),
         "--management".into(),
@@ -575,7 +614,11 @@ pub fn start(
         "--management-query-passwords".into(),
         "--log".into(),
         log.display().to_string(),
+        // Give up on a stalled handshake before our own time runs out.
+        "--hand-window".into(),
+        "30".into(),
     ];
+    args.extend(legacy_args(config));
     spawn_elevated(&bin, &args)?;
 
     // OpenVPN opens its management port within a moment of starting.
@@ -590,7 +633,11 @@ pub fn start(
             Err(_) => return Err(failed("OpenVPN couldn't start", &log)),
         }
     };
-    let session = handshake(stream, creds, &log, on_exit);
+    let servers = config
+        .lines()
+        .filter(|l| l.split_whitespace().next() == Some("remote"))
+        .count();
+    let session = handshake(stream, creds, servers, &log, on_exit);
     // It holds the private key, and OpenVPN has read it by now.
     let _ = std::fs::remove_file(&config_path);
     session
@@ -601,6 +648,7 @@ pub fn start(
 fn handshake(
     stream: TcpStream,
     creds: Credentials,
+    servers: usize,
     log: &Path,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> Result<Session, StartError> {
@@ -617,6 +665,7 @@ fn handshake(
         .map_err(|e| e.to_string())?;
 
     let deadline = Instant::now() + Duration::from_secs(60);
+    let mut tries = 0;
     loop {
         if Instant::now() > deadline {
             let _ = control.write_all(b"signal SIGTERM\n");
@@ -649,6 +698,13 @@ fn handshake(
             let _ = control.write_all(b"hold release\n");
         } else if line.starts_with(">FATAL:") {
             return Err(failed("OpenVPN stopped with an error", log));
+        } else if line.starts_with(">STATE:") && line.contains(",RECONNECTING,") {
+            // With more servers listed in the profile, let it try the next.
+            tries += 1;
+            if tries >= servers {
+                let _ = control.write_all(b"signal SIGTERM\n");
+                return Err(StartError::Other(retry_reason(&line).into()));
+            }
         } else if line.contains(",CONNECTED,") {
             break;
         }
@@ -744,6 +800,15 @@ mod tests {
     }
 
     #[test]
+    fn helps_old_servers() {
+        assert!(legacy_args("client\ncipher AES-256-GCM\n").is_empty());
+        assert!(legacy_args("cipher AES-256-CBC\ndata-ciphers AES-256-CBC\n").is_empty());
+        let args = legacy_args("client\r\ncipher aes-256-cbc\r\n");
+        assert_eq!(args[0], "--disable-dco");
+        assert_eq!(args[4], "AES-256-CBC");
+    }
+
+    #[test]
     fn answers_password_prompts() {
         let c = Credentials {
             username: "sam".into(),
@@ -789,7 +854,7 @@ mod tests {
                 key_password: key_password.into(),
                 ..Default::default()
             };
-            let result = handshake(stream, creds, &log, || {});
+            let result = handshake(stream, creds, 1, &log, || {});
             let _ = child.kill();
             let _ = child.wait();
             match result {

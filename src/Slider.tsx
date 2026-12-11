@@ -5,7 +5,7 @@ interface Props {
   on: boolean;
   disabled?: boolean;
   /** A toggle is in flight: hold the knob where it was released. */
-  pending?: boolean;
+  pending?: "on" | "off" | null;
   label: string;
   onChange: (on: boolean) => void;
 }
@@ -29,7 +29,10 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
   useEffect(() => {
     // While connecting, stay put. Once it settles, sync to the real state,
     // so only a failed attempt slides back.
-    if (pending) return;
+    if (pending) {
+      if (pending === "on") setOffset(max());
+      return;
+    }
     setOffset(on ? max() : 0);
     const r = () => setOffset(on ? max() : 0);
     window.addEventListener("resize", r);
@@ -103,7 +106,7 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
         aria-checked={on}
         aria-label={on ? "Slide to disconnect" : "Slide to connect"}
         disabled={disabled && !pending}
-        aria-busy={pending}
+        aria-busy={!!pending}
         style={{ transform: `translateX(${offset}px)` }}
         onPointerDown={down}
         onPointerMove={move}

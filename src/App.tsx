@@ -352,9 +352,9 @@ export default function App() {
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
-              {switching === "on" ? "Connecting" : connected ? "Connected for" : "Your connection"}
+              {connected ? "Connected for" : "Your connection"}
             </p>
-            <p className="status-value">{connected ? formatUptime(now - status.since) : "Not connected"}</p>
+            <p className="status-value">{connected ? formatUptime(now - status.since) : switching === "on" ? "Connecting" : "Not connected"}</p>
           </div>
 
           <ol className={`route ${connected ? "on" : ""}`}>
@@ -390,10 +390,10 @@ export default function App() {
             <Slider
               on={connected}
               disabled={busy || (!connected && !selected)}
-              pending={switching !== null}
+              pending={switching}
               label={
                 switching === "on"
-                  ? "Connecting"
+                  ? ""
                   : switching === "off"
                     ? "Disconnecting"
                   : connected
