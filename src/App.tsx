@@ -287,12 +287,25 @@ export default function App() {
           </dl>
 
           <div className="connect">
+            {error && <p className="error connect-error">{error}</p>}
             <Slider
               on={connected}
               disabled={busy || (!connected && !selected)}
-              label={connected ? "Slide to disconnect" : selected ? "Slide to connect" : "Choose a profile"}
+              label={
+                busy && !connected
+                  ? "Connecting"
+                  : connected
+                    ? "Slide to disconnect"
+                    : selected
+                      ? "Slide to connect"
+                      : "Choose a profile"
+              }
               onChange={toggle}
             />
+            {connected && status.warning && <p className="note-warn">{status.warning}</p>}
+            {connected && !status.warning && (
+              <p className="note">System proxy set to 127.0.0.1:10809 · SOCKS 10808</p>
+            )}
           </div>
         </aside>
 
@@ -437,7 +450,6 @@ export default function App() {
             );
           })}
 
-          {error && <p className="error">{error}</p>}
         </main>
       </div>
     </div>

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "node scripts/fetch-xray.mjs && tauri",
+    "fetch-xray": "node scripts/fetch-xray.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

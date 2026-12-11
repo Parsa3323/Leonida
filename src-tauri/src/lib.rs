@@ -1,5 +1,8 @@
+mod engine;
 pub mod profile;
 pub mod subscription;
+mod sysproxy;
+pub mod xray;
 
 use profile::Profile;
 use serde::{Deserialize, Serialize};
@@ -18,6 +21,8 @@ pub enum Status {
         profile_id: String,
         /// Unix time in milliseconds.
         since: u128,
+        /// Set when the tunnel is up but the system proxy couldn't be set.
+        warning: Option<String>,
     },
 }
 
@@ -33,6 +38,7 @@ struct AppState {
     data: Mutex<Saved>,
     status: Mutex<Status>,
     path: Mutex<Option<PathBuf>>,
+    core: Mutex<Option<engine::Running>>,
 }
 
 impl AppState {
@@ -239,32 +245,74 @@ async fn ping_all(state: State<'_, AppState>) -> Result<Vec<Ping>, String> {
     Ok(out)
 }
 
-/// TODO: start the V2Ray (xray-core) or OpenVPN process for the profile.
-/// For now this only records the state so the UI can be built against it.
+/// Stop the core and restore the system proxy.
+fn shutdown(state: &AppState) {
+    if let Some(running) = state.core.lock().unwrap().take() {
+        let _ = sysproxy::disable();
+        running.stop();
+    }
+    *state.status.lock().unwrap() = Status::Disconnected;
+}
+
 #[tauri::command]
-fn connect(id: String, state: State<AppState>) -> Result<Status, String> {
-    if !state
+async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, String> {
+    let profile = state
         .data
         .lock()
         .unwrap()
         .profiles
         .iter()
-        .any(|p| p.id == id)
-    {
-        return Err("Profile not found".into());
+        .find(|p| p.id == id)
+        .cloned()
+        .ok_or("Profile not found")?;
+    if profile.kind == profile::Kind::Openvpn {
+        return Err("OpenVPN connections aren't wired up yet. V2Ray profiles work".into());
     }
+    let dir = state
+        .path
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .ok_or("App data folder is unavailable")?;
+    let config = xray::config(&profile.raw)?;
+    shutdown(&state);
+
+    let (running, warning) = tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let config_path = dir.join("xray.json");
+        std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
+            .map_err(|e| e.to_string())?;
+        let running = engine::start(&config_path, &dir.join("xray.log"))?;
+        let warning = sysproxy::enable(xray::HTTP_PORT, xray::SOCKS_PORT).err();
+        Ok::<_, String>((running, warning))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    *state.core.lock().unwrap() = Some(running);
     let status = Status::Connected {
         profile_id: id,
         since: now_ms(),
+        warning,
     };
     *state.status.lock().unwrap() = status.clone();
     Ok(status)
 }
 
 #[tauri::command]
-fn disconnect(state: State<AppState>) -> Status {
+async fn disconnect(state: State<'_, AppState>) -> Result<Status, String> {
+    let running = state.core.lock().unwrap().take();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = sysproxy::disable();
+        if let Some(r) = running {
+            r.stop();
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     *state.status.lock().unwrap() = Status::Disconnected;
-    Status::Disconnected
+    Ok(Status::Disconnected)
 }
 
 #[tauri::command]
@@ -305,6 +353,12 @@ pub fn run() {
             disconnect,
             status
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Leonida");
+        .build(tauri::generate_context!())
+        .expect("error while building Leonida")
+        .run(|app, event| {
+            // Never leave the system proxy pointing at a dead port.
+            if let tauri::RunEvent::Exit = event {
+                shutdown(&app.state::<AppState>());
+            }
+        });
 }

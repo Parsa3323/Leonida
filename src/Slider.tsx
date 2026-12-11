@@ -29,7 +29,8 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
     const r = () => setOffset(on ? max() : 0);
     window.addEventListener("resize", r);
     return () => window.removeEventListener("resize", r);
-  }, [on]);
+    // Re-sync when a toggle finishes, so a failed connect slides back.
+  }, [on, disabled]);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (disabled) return;

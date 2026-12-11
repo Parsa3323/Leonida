@@ -129,7 +129,10 @@ button, textarea, .field {
 textarea:focus, .field:focus { border-color: rgba(237, 237, 237, 0.32); }
 
 /* Slide to connect */
-.connect { padding-top: 16px; flex: none; }
+.connect { padding-top: 16px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.note, .note-warn { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); text-align: center; }
+.note-warn { color: #e5a64d; }
+.connect-error { margin: 0; font-size: 12px; line-height: 16px; }
 
 .slider {
   position: relative; height: 56px; border-radius: 28px; overflow: hidden;

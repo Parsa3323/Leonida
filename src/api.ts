@@ -31,7 +31,7 @@ export interface Snapshot {
 
 export type Status =
   | { state: "disconnected" }
-  | { state: "connected"; profile_id: string; since: number };
+  | { state: "connected"; profile_id: string; since: number; warning: string | null };
 
 export interface Ping {
   id: string;

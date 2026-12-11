@@ -37,6 +37,9 @@
       "icons/icon.ico"
     ],
     "shortDescription": "V2Ray and OpenVPN client",
-    "category": "Utility"
+    "category": "Utility",
+    "externalBin": [
+      "binaries/xray"
+    ]
   }
 }

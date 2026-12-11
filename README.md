@@ -4,7 +4,7 @@ A cross-platform desktop VPN client for **V2Ray** (vmess, vless, trojan, shadows
 
 Built with [Tauri 2](https://tauri.app) (Rust backend) and React + TypeScript (Vite).
 
-> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. Connecting is still a stub: no tunnel is started yet. The next step is running xray-core and OpenVPN from the Rust side (`src-tauri/src/lib.rs`, see the `connect` command).
+> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN connections are not wired up yet. The next step is running xray-core and OpenVPN from the Rust side (`src-tauri/src/lib.rs`, see the `connect` command).
 
 ## Layout
 
@@ -18,6 +18,10 @@ src-tauri/           Rust backend
   src/lib.rs         app state and Tauri commands
   src/profile.rs     profile model and share-link / .ovpn import
   src/subscription.rs  subscription fetch and usage header parsing
+  src/xray.rs        share link -> xray-core config
+  src/engine.rs      runs xray-core
+  src/sysproxy.rs    system proxy on Windows, macOS, Linux (GNOME/KDE)
+scripts/fetch-xray.mjs  downloads the pinned xray-core build into src-tauri/binaries
 .github/workflows/   CI: lint, test, and build installers for all three OSes
 ```
 
@@ -33,7 +37,7 @@ Then:
 
 ```sh
 npm install
-npm run tauri dev      # run the app with hot reload
+npm run tauri dev      # downloads xray-core on first run, then starts the app
 npm run tauri build    # build installers for the current OS
 ```
 
