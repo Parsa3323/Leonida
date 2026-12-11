@@ -30,7 +30,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIyMkMzRkRBQTA5NjU0QTgKUldTb1ZKYWcyajhzc2lSYVRiOTQ0UkVCOXQwYjllSlBFaVZiUjRnUlN2clkydFR5SHczMklIcXgK",
       "endpoints": [
         "https://github.com/Parsa3323/Leonida/releases/latest/download/latest.json"
       ],

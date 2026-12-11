@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 
 release
+
+# Signing keys never belong here
+*.key
+*.key.pub
