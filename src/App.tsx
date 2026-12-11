@@ -7,6 +7,7 @@ import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
 import Tooltip from "./Tooltip";
+import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform } from "./TitleBar";
@@ -106,7 +107,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   const pingRun = useRef(0);
+  const connection = useRef(status);
+  connection.current = status;
+  /** A tunnel for all apps answers every connect itself, so there's nothing to measure. */
+  const cantPing = () => connection.current.state === "connected" && connection.current.tunnel;
   const pingAll = async (keepOld = false) => {
+    if (cantPing()) return;
     // A newer run takes over, so a slow old one can't overwrite its results.
     const run = ++pingRun.current;
     setPinging(true);
@@ -123,6 +129,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   const pingSub = async (id: string, ids: string[]) => {
+    if (cantPing()) return;
     setPingingSubs((s) => ({ ...s, [id]: true }));
     setPings((all) => ({ ...all, ...Object.fromEntries(ids.map((i) => [i, undefined])) }));
     try {
@@ -230,6 +237,17 @@ export default function App({ initial }: { initial: Initial | null }) {
       }
     });
     setSwitching(null);
+  };
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Settings changed since connecting. */
+  const [stale, setStale] = useState(false);
+  useEffect(() => setStale(false), [connected ? status.since : 0]);
+  const reconnect = async () => {
+    if (!connected) return;
+    const id = status.profile_id;
+    await toggle(false);
+    await connectTo(id);
   };
 
   const importText = (text: string) =>
@@ -376,7 +394,11 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   return (
     <div className={`app ${platform}`}>
-      <TitleBar platform={platform} />
+      <TitleBar
+        platform={platform}
+        settingsOpen={settingsOpen}
+        onSettings={() => setSettingsOpen((v) => !v)}
+      />
       <ContextMenu itemsFor={menuFor} />
       <Tooltip />
       {login && (
@@ -447,10 +469,21 @@ export default function App({ initial }: { initial: Initial | null }) {
           </div>
         </aside>
 
-        <main className="panel">
+        {settingsOpen && (
+          <Settings
+            platform={platform}
+            stale={stale && connected && current?.kind === "v2ray"}
+            busy={busy}
+            onChange={() => setStale(true)}
+            onReconnect={reconnect}
+            onClose={() => !login && setSettingsOpen(false)}
+          />
+        )}
+        {/* Kept while hidden, so it's where you left it. */}
+        <main className="panel" hidden={settingsOpen}>
           <header className="panel-head">
             <h1>Profiles</h1>
-            <button className="ghost" onClick={() => pingAll()} disabled={testing || profiles.length === 0}>
+            <button className="ghost" onClick={() => pingAll()} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
               <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>
             <div className="menu-wrap" ref={menuRef}>

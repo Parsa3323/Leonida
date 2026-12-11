@@ -1,6 +1,7 @@
 //! Turn a V2Ray share link into an xray-core config.
 
 use crate::profile::decode_b64;
+use crate::settings::{Mode, Settings};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -159,7 +160,7 @@ fn stream_settings(l: &Link) -> Value {
     }
     let path = p("path").unwrap_or("/");
     match network {
-        "ws" => s["wsSettings"] = json!({ "path": path, "host": p("host").unwrap_or("") }),
+        "ws" => s["wsSettings"] = json!({ "path": path, "host": p("host").unwrap_or(sni) }),
         "grpc" => {
             s["grpcSettings"] = json!({
                 "serviceName": p("serviceName").unwrap_or(""),
@@ -167,13 +168,13 @@ fn stream_settings(l: &Link) -> Value {
             })
         }
         "httpupgrade" => {
-            s["httpupgradeSettings"] = json!({ "path": path, "host": p("host").unwrap_or("") })
+            s["httpupgradeSettings"] = json!({ "path": path, "host": p("host").unwrap_or(sni) })
         }
         "xhttp" | "splithttp" => {
             s["network"] = json!("xhttp");
             s["xhttpSettings"] = json!({
                 "path": path,
-                "host": p("host").unwrap_or(""),
+                "host": p("host").unwrap_or(sni),
                 "mode": p("mode").unwrap_or("auto"),
             });
         }
@@ -252,9 +253,147 @@ pub fn config(raw_link: &str) -> Result<Value, String> {
     }))
 }
 
+/// The server a link points at.
+pub fn server(raw_link: &str) -> Result<(String, u16), String> {
+    parse_link(raw_link).map(|l| (l.host, l.port))
+}
+
+/// Make a `config` also take traffic from a network adapter, for apps that
+/// don't follow the system proxy. `server` is the profile's server as an IP
+/// address: while the tunnel is up, looking up its name would need the
+/// tunnel.
+pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
+    let out = &mut config["outbounds"][0]["settings"];
+    for list in ["vnext", "servers"] {
+        if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
+            s["address"] = json!(server);
+        }
+    }
+
+    let mut inbound = json!({ "tag": "tun", "protocol": "tun" });
+    if cfg!(windows) {
+        // Names are looked up through the tunnel, and IPv6 is off while it's
+        // up, so neither goes around it.
+        inbound["settings"] = json!({
+            "name": "Leonida",
+            "gateway": ["172.19.83.1/30"],
+            "dns": settings.dns,
+            "autoSystemRoutingTable": ["0.0.0.0/0"],
+            "autoOutboundsInterface": "auto",
+            "autoSystemWfpBlockLeak": ["dns", "misconfigtun"],
+        });
+    } else {
+        inbound["settings"] = json!({
+            "gateway": ["172.19.83.1/30", "fdfe:4c45:4f4e::1/126"],
+            "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
+            "autoOutboundsInterface": "auto",
+        });
+        // The system's own name servers can give false addresses.
+        inbound["sniffing"] = json!({ "enabled": true, "destOverride": ["http", "tls", "quic"] });
+    }
+    if let Some(l) = config["inbounds"].as_array_mut() {
+        l.push(inbound);
+    }
+
+    let apps: Vec<&str> = settings.apps.iter().map(|a| a.id.as_str()).collect();
+    let Some(rules) = config["routing"]["rules"].as_array_mut() else {
+        return;
+    };
+    let mut rule = |out: &str, key: &str, value: Value| {
+        let mut r = json!({ "type": "field", "inboundTag": ["tun"], "outboundTag": out });
+        r[key] = value;
+        rules.push(r);
+    };
+    // Windows looks names up on behalf of apps, so this can't be per app.
+    if cfg!(windows) {
+        rule("proxy", "port", json!("53"));
+    }
+    match settings.mode {
+        Mode::Only => {
+            rule("proxy", "process", json!(apps));
+            rule("direct", "network", json!("tcp,udp"));
+        }
+        Mode::Except if !apps.is_empty() => rule("direct", "process", json!(apps)),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::App;
+
+    fn tunneled(mode: Mode) -> Value {
+        let raw =
+            "vless://11111111-2222-3333-4444-555555555555@h.example:443?type=ws&security=tls#x";
+        let mut c = config(raw).unwrap();
+        let settings = Settings {
+            mode,
+            apps: vec![App {
+                id: "curl".into(),
+                name: "curl".into(),
+                icon: None,
+            }],
+            ..Default::default()
+        };
+        tunnel(&mut c, &settings, "192.0.2.1");
+        c
+    }
+
+    #[test]
+    fn tunnel_rules() {
+        let c = tunneled(Mode::Only);
+        let o = &c["outbounds"][0];
+        assert_eq!(o["settings"]["vnext"][0]["address"], "192.0.2.1");
+        assert!(o["settings"].get("servers").is_none());
+        assert_eq!(o["streamSettings"]["wsSettings"]["host"], "h.example");
+        assert_eq!(
+            o["streamSettings"]["tlsSettings"]["serverName"],
+            "h.example"
+        );
+        let rules = c["routing"]["rules"].as_array().unwrap();
+        let [.., only, rest] = rules.as_slice() else {
+            panic!()
+        };
+        assert_eq!(only["process"][0], "curl");
+        assert_eq!(only["outboundTag"], "proxy");
+        assert_eq!(rest["outboundTag"], "direct");
+        let c = tunneled(Mode::Except);
+        let last = c["routing"]["rules"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["process"][0], "curl");
+        assert_eq!(last["outboundTag"], "direct");
+        let c = tunneled(Mode::All);
+        assert!(!c.to_string().contains("curl"));
+    }
+
+    /// xray accepts the config. Doesn't start it.
+    #[test]
+    #[ignore = "needs the bundled xray"]
+    fn xray_accepts_the_tunnel() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let xray = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                let name = p.file_name().unwrap().to_string_lossy();
+                name.starts_with("xray-") && !name.ends_with(".version")
+            })
+            .unwrap();
+        for mode in [Mode::All, Mode::Only, Mode::Except] {
+            let f = std::env::temp_dir().join("leonida-test-tunnel.json");
+            std::fs::write(&f, tunneled(mode).to_string()).unwrap();
+            let out = std::process::Command::new(&xray)
+                .args(["run", "-test", "-c"])
+                .arg(&f)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+        }
+    }
     use base64::Engine;
     use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 

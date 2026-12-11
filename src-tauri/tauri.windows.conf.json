@@ -2,6 +2,8 @@
   "bundle": {
     "resources": {
       "binaries/openvpn.msi": "openvpn/openvpn.msi",
+      "binaries/wintun.dll": "wintun.dll",
+      "binaries/LICENSE-Wintun": "LICENSE-Wintun",
       "icons/icon-light.ico": "icon-light.ico"
     },
     "windows": {

@@ -302,6 +302,8 @@ pub fn install(app: &AppHandle, restart: bool) -> Result<bool, String> {
     let Some((update, bytes)) = taken else {
         return Ok(false);
     };
+    // It runs from the program that's about to be replaced.
+    crate::close_helper(&app.state::<crate::AppState>());
     let result = update.restart_after_install(restart).install(bytes);
     emit(app);
     result.map(|_| true).map_err(|e| e.to_string())

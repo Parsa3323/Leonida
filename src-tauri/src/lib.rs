@@ -1,17 +1,21 @@
+mod apps;
 mod credentials;
 mod engine;
 mod openvpn;
 pub mod profile;
+mod settings;
 pub mod subscription;
 mod sysproxy;
 mod theme;
 mod tray;
+mod tunnel;
 mod updates;
 pub mod xray;
 
 use credentials::Credentials;
 use profile::Profile;
 use serde::{Deserialize, Serialize};
+use settings::{Mode, Settings};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +35,8 @@ pub enum Status {
         since: u128,
         /// Set when the tunnel is up but the system proxy couldn't be set.
         warning: Option<String>,
+        /// All of this computer's traffic passes xray.
+        tunnel: bool,
     },
 }
 
@@ -39,6 +45,16 @@ pub enum Status {
 struct Saved {
     profiles: Vec<Profile>,
     subscriptions: Vec<Subscription>,
+    #[serde(default)]
+    settings: Settings,
+}
+
+/// The xray behind a connection.
+enum Core {
+    /// Behind the system proxy.
+    Proxy(engine::Running),
+    /// Run by the helper.
+    Tunnel,
 }
 
 #[derive(Default)]
@@ -46,7 +62,8 @@ struct AppState {
     data: Mutex<Saved>,
     status: Mutex<Status>,
     path: Mutex<Option<PathBuf>>,
-    core: Mutex<Option<engine::Running>>,
+    core: Mutex<Option<Core>>,
+    helper: Mutex<Option<tunnel::Helper>>,
     ovpn: Mutex<Option<openvpn::Session>>,
     /// A connect is under way.
     connecting: AtomicBool,
@@ -233,6 +250,13 @@ async fn ping_all(
     subscription: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    // The tunnel answers every connect by itself, so the times would be wrong.
+    if matches!(
+        *state.status.lock().unwrap(),
+        Status::Connected { tunnel: true, .. }
+    ) {
+        return Ok(());
+    }
     let targets: Vec<(String, Option<String>, Option<u16>)> = state
         .data
         .lock()
@@ -267,11 +291,69 @@ async fn ping_all(
     Ok(())
 }
 
+fn stop_core(state: &AppState, core: Core) {
+    match core {
+        Core::Proxy(running) => {
+            let _ = sysproxy::disable();
+            running.stop();
+        }
+        Core::Tunnel => {
+            if let Some(h) = state.helper.lock().unwrap().as_mut() {
+                h.stop();
+            }
+        }
+    }
+}
+
+/// End the admin copy of Leonida, if it's running.
+fn close_helper(state: &AppState) {
+    let helper = state.helper.lock().unwrap().take();
+    if let Some(h) = helper {
+        h.close();
+    }
+}
+
+/// Have the helper run xray, starting the helper first if needed. Blocks.
+fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut slot = state.helper.lock().unwrap();
+    if let Some(h) = slot.as_mut() {
+        match h.start(config) {
+            Ok(()) => return Ok(()),
+            Err(tunnel::Failed::Refused(e)) => return Err(e),
+            Err(tunnel::Failed::Gone) => *slot = None,
+        }
+    }
+    let handle = app.clone();
+    let mut helper = tunnel::Helper::launch(move || {
+        let state = handle.state::<AppState>();
+        let ended = state
+            .core
+            .lock()
+            .unwrap()
+            .take_if(|c| matches!(c, Core::Tunnel))
+            .is_some();
+        if ended {
+            *state.status.lock().unwrap() = Status::Disconnected;
+            let _ = handle.emit("status", Status::Disconnected);
+            tray::sync(&handle);
+        }
+    })?;
+    let started = helper.start(config);
+    if !matches!(started, Err(tunnel::Failed::Gone)) {
+        *slot = Some(helper);
+    }
+    started.map_err(|e| match e {
+        tunnel::Failed::Refused(e) => e,
+        tunnel::Failed::Gone => "Leonida's tunnel didn't start".into(),
+    })
+}
+
 /// Stop the core and restore the system proxy.
 fn shutdown(state: &AppState) {
-    if let Some(running) = state.core.lock().unwrap().take() {
-        let _ = sysproxy::disable();
-        running.stop();
+    let core = state.core.lock().unwrap().take();
+    if let Some(core) = core {
+        stop_core(state, core);
     }
     let session = state.ovpn.lock().unwrap().take();
     if let Some(s) = session {
@@ -387,6 +469,7 @@ async fn connect_openvpn(
             profile_id: id,
             since: now_ms(),
             warning,
+            tunnel: false,
         };
         let mut slot = state.ovpn.lock().unwrap();
         if !session.is_alive() {
@@ -407,6 +490,26 @@ fn ready(app: AppHandle) {
         app.state::<AppState>().shown.store(true, Ordering::SeqCst);
         tray::show(&app);
     }
+}
+
+#[tauri::command]
+fn get_settings(state: State<AppState>) -> Settings {
+    state.data.lock().unwrap().settings.clone()
+}
+
+/// For the next connect.
+#[tauri::command]
+fn set_settings(settings: Settings, state: State<AppState>) {
+    state.data.lock().unwrap().settings = settings;
+    state.save();
+}
+
+/// The apps on this computer.
+#[tauri::command]
+async fn list_apps() -> Vec<settings::App> {
+    tauri::async_runtime::spawn_blocking(apps::list)
+        .await
+        .unwrap_or_default()
 }
 
 /// Drop the saved login for a profile.
@@ -452,13 +555,44 @@ async fn connect_inner(
         .as_ref()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .ok_or("App data folder is unavailable")?;
-    shutdown(&state);
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
+        .await
+        .map_err(|e| e.to_string())?;
 
     if profile.kind == profile::Kind::Openvpn {
         return connect_openvpn(profile, credentials, save, dir, app).await;
     }
 
-    let config = xray::config(&profile.raw)?;
+    let mut config = xray::config(&profile.raw)?;
+    let settings = state.data.lock().unwrap().settings.clone();
+    if settings.mode != Mode::Proxy {
+        if settings.mode == Mode::Only && settings.apps.is_empty() {
+            return Err("Choose at least one app to tunnel in settings".into());
+        }
+        let (host, port) = xray::server(&profile.raw)?;
+        let ip = tokio::net::lookup_host((host.as_str(), port))
+            .await
+            .ok()
+            .and_then(|mut a| a.find(|a| a.is_ipv4()))
+            .ok_or_else(|| format!("Couldn't find the server {host}"))?
+            .ip()
+            .to_string();
+        xray::tunnel(&mut config, &settings, &ip);
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || start_tunnel(&handle, &config))
+            .await
+            .map_err(|e| e.to_string())??;
+        *state.core.lock().unwrap() = Some(Core::Tunnel);
+        let status = Status::Connected {
+            profile_id: id,
+            since: now_ms(),
+            warning: None,
+            tunnel: true,
+        };
+        *state.status.lock().unwrap() = status.clone();
+        return Ok(status);
+    }
 
     let (running, warning) = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -472,11 +606,12 @@ async fn connect_inner(
     .await
     .map_err(|e| e.to_string())??;
 
-    *state.core.lock().unwrap() = Some(running);
+    *state.core.lock().unwrap() = Some(Core::Proxy(running));
     let status = Status::Connected {
         profile_id: id,
         since: now_ms(),
         warning,
+        tunnel: false,
     };
     *state.status.lock().unwrap() = status.clone();
     Ok(status)
@@ -484,21 +619,10 @@ async fn connect_inner(
 
 #[tauri::command]
 async fn disconnect(app: AppHandle) -> Result<Status, String> {
-    let state = app.state::<AppState>();
-    let running = state.core.lock().unwrap().take();
-    let ovpn = state.ovpn.lock().unwrap().take();
-    tauri::async_runtime::spawn_blocking(move || {
-        if let Some(r) = running {
-            let _ = sysproxy::disable();
-            r.stop();
-        }
-        if let Some(s) = ovpn {
-            s.stop();
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    *state.status.lock().unwrap() = Status::Disconnected;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
+        .await
+        .map_err(|e| e.to_string())?;
     tray::sync(&app);
     Ok(Status::Disconnected)
 }
@@ -510,6 +634,9 @@ fn status(state: State<AppState>) -> Status {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if tunnel::run_helper() {
+        return;
+    }
     // ring rather than aws-lc-rs: aws-lc-rs needs CMake and NASM to build on Windows.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -580,6 +707,9 @@ pub fn run() {
             ping_all,
             connect,
             forget_login,
+            get_settings,
+            set_settings,
+            list_apps,
             ready,
             update_state,
             install_update,
@@ -596,6 +726,7 @@ pub fn run() {
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
                 shutdown(&app.state::<AppState>());
+                close_helper(&app.state::<AppState>());
                 // Nobody's using it now, so it's a good time to update.
                 if let Err(e) = updates::install(app, false) {
                     eprintln!("Update: {e}");

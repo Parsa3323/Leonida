@@ -31,7 +31,22 @@ export interface Snapshot {
 
 export type Status =
   | { state: "disconnected" }
-  | { state: "connected"; profile_id: string; since: number; warning: string | null };
+  | { state: "connected"; profile_id: string; since: number; warning: string | null; tunnel: boolean };
+
+export type TunnelMode = "proxy" | "all" | "only" | "except";
+
+export interface AppRule {
+  id: string;
+  name: string;
+  /** A small PNG, base64. */
+  icon: string | null;
+}
+
+export interface Settings {
+  mode: TunnelMode;
+  apps: AppRule[];
+  dns: string[];
+}
 
 export interface Credentials {
   username: string;
@@ -62,6 +77,9 @@ export interface Ping {
 }
 
 export const api = {
+  getSettings: () => invoke<Settings>("get_settings"),
+  setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
+  listApps: () => invoke<AppRule[]>("list_apps"),
   getState: () => invoke<Snapshot>("get_state"),
   importText: (input: string) => invoke<Profile[]>("import_text", { input }),
   removeProfile: (id: string) => invoke<void>("remove_profile", { id }),

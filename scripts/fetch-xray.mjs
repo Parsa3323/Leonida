@@ -36,13 +36,17 @@ async function fetchBinary(triple) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const zip = Buffer.from(await res.arrayBuffer());
-  return unzipEntry(zip, triple.includes("windows") ? "xray.exe" : "xray");
+  if (!triple.includes("windows")) return unzipEntry(zip, "xray");
+  // xray needs this next to it to create a network adapter.
+  for (const f of ["wintun.dll", "LICENSE-Wintun"]) writeFileSync(join(outDir, f), unzipEntry(zip, f));
+  return unzipEntry(zip, "xray.exe");
 }
 
 const ext = target.includes("windows") ? ".exe" : "";
 const dest = join(outDir, `xray-${target}${ext}`);
 const stamp = `${dest}.version`;
-if (existsSync(dest) && existsSync(stamp) && readFileSync(stamp, "utf8") === VERSION) {
+const complete = !ext || existsSync(join(outDir, "LICENSE-Wintun"));
+if (complete && existsSync(dest) && existsSync(stamp) && readFileSync(stamp, "utf8") === VERSION) {
   process.exit(0);
 }
 mkdirSync(outDir, { recursive: true });
