@@ -41,7 +41,10 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
   const move = (e: PointerEvent<HTMLButtonElement>) => {
     if (!start.current) return;
     const next = start.current.from + e.clientX - start.current.x;
-    setOffset(Math.min(max(), Math.max(0, next)));
+    const m = max();
+    // Rubber-band past either end, like iOS scroll edges
+    const band = (over: number) => Math.sign(over) * Math.min(24, Math.abs(over) * 0.25);
+    setOffset(next < 0 ? band(next) : next > m ? m + band(next - m) : next);
   };
 
   const up = () => {
@@ -70,15 +73,18 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
   };
 
   const m = max() || 1;
-  const progress = offset / m;
+  const progress = Math.min(1, Math.max(0, offset / m));
 
   return (
     <div
       ref={track}
       className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
     >
-      <div className="slider-fill" style={{ width: offset + 48 + PAD }} />
-      <span className="slider-label" style={{ opacity: on ? progress : 1 - progress }}>
+      <div className="slider-fill" style={{ width: Math.max(0, offset) + 48 + PAD }} />
+      <span
+        className="slider-label"
+        style={{ opacity: on ? progress : 1 - progress, transform: `translateX(${(on ? progress - 1 : progress) * 24}px)` }}
+      >
         {label}
       </span>
       <button

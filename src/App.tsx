@@ -89,6 +89,7 @@ export default function App() {
     ["Server", host],
     ["Port", port],
     ["Core", current ? (current.kind === "openvpn" ? "OpenVPN" : "Xray") : "—"],
+    ["Session", connected ? formatUptime(now - status.since) : "—"],
     ["Received", "—"],
     ["Sent", "—"],
   ];
@@ -99,7 +100,7 @@ export default function App() {
         <div className="brand">Leonida</div>
 
         <div className="dial">
-          <div className={`power ${connected ? "on" : ""}`} aria-hidden="true">
+          <div key={connected ? "on" : "off"} className={`power ${connected ? "on" : ""}`} aria-hidden="true">
             <Power size={28} strokeWidth={1.5} />
           </div>
           <p className="dial-title">{current?.name ?? "No profile selected"}</p>
@@ -115,13 +116,6 @@ export default function App() {
         </dl>
 
         <div className="connect">
-          <div className="connect-status">
-            <span className={`state ${connected ? "on" : ""}`}>
-              <span className="dot" />
-              {connected ? "Connected" : "Not connected"}
-            </span>
-            <span className="connect-time">{connected ? formatUptime(now - status.since) : ""}</span>
-          </div>
           <Slider
             on={connected}
             disabled={busy || (!connected && !selected)}

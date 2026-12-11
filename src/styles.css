@@ -10,8 +10,9 @@
   --accent: #4cc38a;
   --danger: #e5484d;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --focus: #0a84ff;
-  --focus-soft: rgba(10, 132, 255, 0.32);
+  --focus: rgba(237, 237, 237, 0.56);
+  --focus-soft: rgba(237, 237, 237, 0.12);
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   font-family: "Geist Variable", system-ui, sans-serif;
   font-size: 14px;
@@ -120,36 +121,79 @@ button, textarea {
   transition-duration: 200ms;
   transition-timing-function: var(--ease);
 }
-textarea:focus { border-color: var(--focus); }
+textarea:focus { border-color: rgba(237, 237, 237, 0.32); }
 
-/* Connect: status line and slide-to-connect */
-.connect { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; flex: none; }
-.connect-status { display: flex; align-items: center; justify-content: space-between; height: 20px; }
-.connect-status .state { font-family: inherit; font-size: 14px; color: var(--text-2); }
-.connect-status .state.on { color: var(--accent); }
-.connect-time { font-family: var(--mono); font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* Slide to connect */
+.connect { padding-top: 16px; flex: none; }
 
 .slider {
   position: relative; height: 56px; border-radius: 28px; overflow: hidden;
   background: var(--surface); border: 1px solid var(--line-strong);
   user-select: none; touch-action: none;
+  transition: border-color 300ms var(--ease), opacity 200ms var(--ease);
 }
+.slider.on { border-color: rgba(76, 195, 138, 0.4); }
 .slider.disabled { opacity: 0.4; }
 .slider-fill {
   position: absolute; inset: 0 auto 0 0; border-radius: 28px;
   background: var(--raised);
-  transition: width 400ms var(--ease), background-color 300ms var(--ease);
+  transition: width 560ms var(--spring), background-color 300ms var(--ease);
 }
 .slider.on .slider-fill { background: rgba(76, 195, 138, 0.16); }
+
+/* The label shimmers like iOS "slide to unlock" */
 .slider-label {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  color: var(--text-3); pointer-events: none;
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  color: transparent;
+  background: linear-gradient(100deg, var(--text-3) 0%, var(--text-3) 40%, var(--text) 50%, var(--text-3) 60%, var(--text-3) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  animation: shimmer 2.4s linear infinite;
+  transition: opacity 300ms var(--ease), transform 560ms var(--spring);
 }
+.slider.on .slider-label {
+  background-image: linear-gradient(100deg, #7fae96 0%, #7fae96 40%, #d8f5e6 50%, #7fae96 60%, #7fae96 100%);
+  animation-direction: reverse;
+}
+.slider.disabled .slider-label { animation: none; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
 .slider-knob {
   position: absolute; top: 3px; left: 3px; width: 48px; height: 48px; border-radius: 24px;
   display: grid; place-items: center; background: var(--text); color: #000;
-  cursor: grab; transition: transform 400ms var(--ease), background-color 300ms var(--ease), box-shadow 200ms var(--ease);
+  cursor: grab;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: transform 560ms var(--spring), background-color 300ms var(--ease), box-shadow 200ms var(--ease), scale 200ms var(--spring);
 }
+.slider-knob svg { transition: transform 400ms var(--spring); }
 .slider.on .slider-knob { background: var(--accent); }
-.slider.dragging .slider-knob, .slider.dragging .slider-fill { transition: none; cursor: grabbing; }
+.slider.dragging .slider-knob { scale: 1.06; cursor: grabbing; }
+.slider.dragging .slider-knob, .slider.dragging .slider-fill, .slider.dragging .slider-label {
+  transition-property: scale, background-color, box-shadow, opacity;
+}
+.slider.dragging .slider-label { animation-play-state: paused; }
 .slider-knob:disabled { cursor: default; }
+
+/* iOS-style motion */
+.power.on { animation: pop 600ms var(--spring); }
+@keyframes pop { 0% { scale: 0.92; } 100% { scale: 1; } }
+
+button:not(:disabled):active { scale: 0.97; }
+button { transition-property: background-color, border-color, color, opacity, transform, box-shadow, scale; }
+.slider-knob:not(:disabled):active { scale: 1.06; }
+
+.import { animation: sheet-in 420ms var(--spring); transform-origin: top center; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.list li { animation: row-in 420ms var(--spring) both; }
+.list li:nth-child(2) { animation-delay: 40ms; }
+.list li:nth-child(3) { animation-delay: 80ms; }
+.list li:nth-child(4) { animation-delay: 120ms; }
+.list li:nth-child(n + 5) { animation-delay: 160ms; }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.readout dd { transition: color 300ms var(--ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
+}
