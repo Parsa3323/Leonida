@@ -174,6 +174,8 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 }
 .backdrop { position: fixed; inset: 40px 0 0; z-index: 12; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
 .dialog h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog-text { color: var(--text-2); }
+.primary.danger { background: var(--danger); color: #fff; }
 .dialog label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
 .dialog .field { font-size: 14px; background: #2e2e32; }
 .dialog .field:focus { background: #38383c; }

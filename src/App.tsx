@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import ConfirmDialog from "./ConfirmDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
 import Tooltip from "./Tooltip";
@@ -295,7 +296,10 @@ export default function App({ initial }: { initial: Initial | null }) {
       if (selected === id) setSelected(null);
     });
 
+  /** The subscription that's about to be removed, if the user agrees. */
+  const [removing, setRemoving] = useState<Subscription | null>(null);
   const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
+  const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfoEntry(p)).length;
 
   const rows: [string, React.ReactNode][] = [
     ["Protocol", current ? protocolLabel(current) : "—"],
@@ -385,7 +389,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           label: "Remove",
           danger: true,
           disabled: connected && current?.subscription_id === sid,
-          run: () => removeSub(sid),
+          run: () => setRemoving(subs.find((s) => s.id === sid) ?? null),
         },
       ];
     }
@@ -409,7 +413,19 @@ export default function App({ initial }: { initial: Initial | null }) {
           onSubmit={(c, save) => connectTo(login.id, c, save)}
         />
       )}
-      <div className="shell" inert={login !== null}>
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${subTitle(removing)}?`}
+          text={serverCount(removing.id) === 1 ? "Its server goes too" : `Its ${serverCount(removing.id)} servers go too`}
+          action="Remove"
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            setRemoving(null);
+            void removeSub(removing.id);
+          }}
+        />
+      )}
+      <div className="shell" inert={login !== null || removing !== null}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -476,7 +492,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             busy={busy}
             onChange={() => setStale(true)}
             onReconnect={reconnect}
-            onClose={() => !login && setSettingsOpen(false)}
+            onClose={() => !login && !removing && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
@@ -599,7 +615,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                       >
                         <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
                       </button>
-                      <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => removeSub(sub.id)}>
+                      <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => setRemoving(sub)}>
                         <Trash2 size={16} strokeWidth={1.5} />
                       </button>
                     </>
