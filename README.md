@@ -31,9 +31,9 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 
 ## Screens
 
-| Pick a server | Sign in once |
-|:--:|:--:|
-| <img src="docs/main.png" alt="The list of servers with their latency"> | <img src="docs/login.png" alt="The OpenVPN sign-in window"> |
+| Pick a server | Choose what it covers | Sign in once |
+|:--:|:--:|:--:|
+| <img src="docs/main.png" alt="The list of servers with their latency"> | <img src="docs/settings.png" alt="The settings, with two apps chosen for the tunnel"> | <img src="docs/login.png" alt="The OpenVPN sign-in window"> |
 
 <sub>Shown with sample servers.</sub>
 
@@ -84,6 +84,7 @@ sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchel
 src/                    React interface
   App.tsx               main screen
   Slider.tsx            slide to connect
+  Settings.tsx          tunnel settings
   LoginDialog.tsx       OpenVPN sign-in
   UpdateButton.tsx      download ring and update button
 src-tauri/src/          Rust backend
@@ -113,13 +114,9 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours, which needs this repository to be public.
+The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.
 
-Once, before the first release, make a signing key:
-
-1. Run `npx tauri signer generate -w leonida.key` outside this folder, and keep the file somewhere safe. Without it, installed copies can't be updated.
-2. Put the public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
-3. Add the private key and its password to the repository's Actions secrets, as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Updates are signed. The public key is in `src-tauri/tauri.conf.json`, and the private key and its password are in the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy of that key somewhere safe: without it, installed copies can't be updated.
 
 </details>
 
