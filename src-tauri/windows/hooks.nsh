@@ -1,5 +1,5 @@
-; Over an older Leonida, don't ask anything: close it, replace it and open the
-; new one. The same as an update, but with a window.
+; Over an installed Leonida, ask once whether to replace it, then close it,
+; replace it and open the new one. The same as an update, but with a window.
 Var Replacing
 !define MUI_CUSTOMFUNCTION_GUIINIT ReplaceInstalled
 
@@ -11,6 +11,9 @@ Var Replacing
       ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
       ${If} $0 != ""
       ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+        ReadRegStr $0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+        MessageBox MB_OKCANCEL|MB_ICONQUESTION "${PRODUCTNAME} $0 is installed. Replace it with ${VERSION}?$\n$\nYour profiles and settings stay." IDOK +2
+        Quit
         StrCpy $Replacing 1
         StrCpy $PassiveMode 1
         StrCpy $UpdateMode 1
