@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Leonida",
-        "width": 880,
-        "height": 560,
-        "minWidth": 760,
-        "minHeight": 520
+        "width": 900,
+        "height": 620,
+        "minWidth": 780,
+        "minHeight": 580
       }
     ],
     "security": {

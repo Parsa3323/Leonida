@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+
+interface Props {
+  on: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: (on: boolean) => void;
+}
+
+const PAD = 4;
+const THRESHOLD = 0.85;
+
+/** Slide-to-connect control. Drag the knob to the far end to toggle. */
+export default function Slider({ on, disabled, label, onChange }: Props) {
+  const track = useRef<HTMLDivElement>(null);
+  const knob = useRef<HTMLButtonElement>(null);
+  const start = useRef<{ x: number; from: number } | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  const max = () => {
+    const t = track.current, k = knob.current;
+    return t && k ? t.clientWidth - k.offsetWidth - PAD * 2 : 0;
+  };
+
+  useEffect(() => {
+    setOffset(on ? max() : 0);
+    const r = () => setOffset(on ? max() : 0);
+    window.addEventListener("resize", r);
+    return () => window.removeEventListener("resize", r);
+  }, [on]);
+
+  const down = (e: PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { x: e.clientX, from: offset };
+    setDragging(true);
+  };
+
+  const move = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!start.current) return;
+    const next = start.current.from + e.clientX - start.current.x;
+    setOffset(Math.min(max(), Math.max(0, next)));
+  };
+
+  const up = () => {
+    if (!start.current) return;
+    start.current = null;
+    setDragging(false);
+    const m = max();
+    const progress = m ? offset / m : 0;
+    if (!on && progress >= THRESHOLD) {
+      setOffset(m);
+      onChange(true);
+    } else if (on && progress <= 1 - THRESHOLD) {
+      setOffset(0);
+      onChange(false);
+    } else {
+      setOffset(on ? m : 0);
+    }
+  };
+
+  const key = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if ((e.key === "ArrowRight" && !on) || (e.key === "ArrowLeft" && on) || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onChange(!on);
+    }
+  };
+
+  const m = max() || 1;
+  const progress = offset / m;
+
+  return (
+    <div
+      ref={track}
+      className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+    >
+      <div className="slider-fill" style={{ width: offset + 48 + PAD }} />
+      <span className="slider-label" style={{ opacity: on ? progress : 1 - progress }}>
+        {label}
+      </span>
+      <button
+        ref={knob}
+        className="slider-knob"
+        role="switch"
+        aria-checked={on}
+        aria-label={on ? "Slide to disconnect" : "Slide to connect"}
+        disabled={disabled}
+        style={{ transform: `translateX(${offset}px)` }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onKeyDown={key}
+      >
+        {on ? <ArrowLeft size={18} strokeWidth={1.5} /> : <ArrowRight size={18} strokeWidth={1.5} />}
+      </button>
+    </div>
+  );
+}

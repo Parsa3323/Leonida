@@ -10,6 +10,8 @@
   --accent: #4cc38a;
   --danger: #e5484d;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --focus: #0a84ff;
+  --focus-soft: rgba(10, 132, 255, 0.32);
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   font-family: "Geist Variable", system-ui, sans-serif;
   font-size: 14px;
@@ -24,45 +26,31 @@
 body { margin: 0; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; padding: 0; }
 button:disabled { cursor: default; }
-button:focus-visible, textarea:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 2px; }
+:focus-visible { outline: none; }
+/* iOS-style focus: the ring grows out from the edge */
+button:focus-visible, textarea:focus {
+  box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--focus-soft);
+  outline: none;
+}
 
-.shell { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+.shell { display: grid; grid-template-columns: 380px 1fr; height: 100vh; }
 
 /* Left: connect side */
 .control {
-  display: flex; flex-direction: column; padding: 24px;
+  display: flex; flex-direction: column; padding: 24px; min-height: 0;
   border-right: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; height: 32px; font-size: 16px; font-weight: 500; }
 
-.dial { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dial { display: flex; flex-direction: column; align-items: center; padding: 16px 0 16px; }
 .power {
-  width: 168px; height: 168px; border-radius: 84px;
+  width: 96px; height: 96px; border-radius: 48px;
   display: grid; place-items: center;
   background: var(--surface); border: 1px solid var(--line-strong); color: var(--text-3);
-  transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease), transform 120ms var(--ease);
+  transition: border-color 300ms var(--ease), color 300ms var(--ease);
 }
-.power:not(:disabled):hover { background: var(--raised); color: var(--text); }
-.power:not(:disabled):active { transform: scale(0.97); }
-.power:disabled { opacity: 0.4; }
-.power.on { border-color: var(--accent); color: var(--accent); background: var(--surface); }
-.dial-title { margin: 24px 0 4px; font-size: 16px; font-weight: 500; }
-.dial-sub { margin: 0; color: var(--text-3); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-
-.current {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  padding: 8px 8px 8px 16px; border-radius: 12px;
-  background: var(--surface); border: 1px solid var(--line); text-align: left;
-  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
-}
-.current:hover { background: var(--raised); border-color: var(--line-strong); }
-.current-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.current-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.current-meta { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.current-go {
-  width: 36px; height: 36px; border-radius: 8px; flex: none;
-  display: grid; place-items: center; background: var(--raised); color: var(--text-2);
-}
+.power.on { border-color: var(--accent); color: var(--accent); }
+.dial-title { margin: 12px 0 0; font-size: 16px; font-weight: 500; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Right: info side */
 .panel { padding: 24px 32px; overflow-y: auto; display: flex; flex-direction: column; }
@@ -73,10 +61,10 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--line-str
 .state.on { color: var(--accent); }
 .state.on .dot { background: var(--accent); }
 
-.readout { margin: 0; }
+.readout { margin: 0; flex: 1; min-height: 0; overflow-y: auto; }
 .row {
   display: flex; align-items: center; justify-content: space-between; gap: 24px;
-  height: 48px; border-bottom: 1px solid var(--line);
+  height: 36px; flex: none; border-bottom: 1px solid var(--line);
 }
 .row dt { color: var(--text-2); }
 .row dd {
@@ -100,7 +88,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--line-str
 .import { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .import textarea {
   width: 100%; resize: vertical; background: var(--surface); color: var(--text);
-  border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px;
   font: 12px/16px var(--mono);
 }
 .import textarea::placeholder { color: var(--text-3); }
@@ -125,3 +113,43 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--line-str
 .empty { color: var(--text-3); margin: 0; }
 
 .error { color: var(--danger); margin: 16px 0 0; font-size: 13px; }
+
+/* Focus ring animation: every focusable control eases its ring in and out */
+button, textarea {
+  transition-property: background-color, border-color, color, opacity, transform, box-shadow;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease);
+}
+textarea:focus { border-color: var(--focus); }
+
+/* Connect: status line and slide-to-connect */
+.connect { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; flex: none; }
+.connect-status { display: flex; align-items: center; justify-content: space-between; height: 20px; }
+.connect-status .state { font-family: inherit; font-size: 14px; color: var(--text-2); }
+.connect-status .state.on { color: var(--accent); }
+.connect-time { font-family: var(--mono); font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.slider {
+  position: relative; height: 56px; border-radius: 28px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  user-select: none; touch-action: none;
+}
+.slider.disabled { opacity: 0.4; }
+.slider-fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: 28px;
+  background: var(--raised);
+  transition: width 400ms var(--ease), background-color 300ms var(--ease);
+}
+.slider.on .slider-fill { background: rgba(76, 195, 138, 0.16); }
+.slider-label {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--text-3); pointer-events: none;
+}
+.slider-knob {
+  position: absolute; top: 3px; left: 3px; width: 48px; height: 48px; border-radius: 24px;
+  display: grid; place-items: center; background: var(--text); color: #000;
+  cursor: grab; transition: transform 400ms var(--ease), background-color 300ms var(--ease), box-shadow 200ms var(--ease);
+}
+.slider.on .slider-knob { background: var(--accent); }
+.slider.dragging .slider-knob, .slider.dragging .slider-fill { transition: none; cursor: grabbing; }
+.slider-knob:disabled { cursor: default; }

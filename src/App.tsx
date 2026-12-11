@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Plus, Power, X } from "lucide-react";
+import { Plus, Power, X } from "lucide-react";
 import { api, Profile, Status } from "./api";
+import Slider from "./Slider";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -23,7 +24,6 @@ export default function App() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [status, setStatus] = useState<Status>({ state: "disconnected" });
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"info" | "profiles">("info");
   const [importing, setImporting] = useState(false);
   const [importText, setImportText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,6 @@ export default function App() {
         setProfiles(p);
         setStatus(s);
         setSelected(s.state === "connected" ? s.profile_id : (p[0]?.id ?? null));
-        if (p.length === 0) setView("profiles");
       })
       .catch((e) => setError(String(e)));
   }, []);
@@ -63,9 +62,9 @@ export default function App() {
   const current = profiles.find((p) => p.id === (connected ? status.profile_id : selected));
   const [host, port] = splitServer(current?.server ?? null);
 
-  const toggle = () =>
+  const toggle = (on: boolean) =>
     run(async () => {
-      if (connected) setStatus(await api.disconnect());
+      if (!on) setStatus(await api.disconnect());
       else if (selected) setStatus(await api.connect(selected));
     });
 
@@ -86,12 +85,10 @@ export default function App() {
     });
 
   const rows: [string, string][] = [
-    ["Profile", current?.name ?? "—"],
     ["Protocol", current ? protocolLabel(current) : "—"],
     ["Server", host],
     ["Port", port],
     ["Core", current ? (current.kind === "openvpn" ? "OpenVPN" : "Xray") : "—"],
-    ["Session", connected ? formatUptime(now - status.since) : "—"],
     ["Received", "—"],
     ["Sent", "—"],
   ];
@@ -102,121 +99,92 @@ export default function App() {
         <div className="brand">Leonida</div>
 
         <div className="dial">
-          <button
-            className={`power ${connected ? "on" : ""}`}
-            onClick={toggle}
-            disabled={busy || (!connected && !selected)}
-            aria-label={connected ? "Disconnect" : "Connect"}
-          >
-            <Power size={40} strokeWidth={1.5} />
-          </button>
-          <p className="dial-title">{connected ? "Connected" : "Not connected"}</p>
-          <p className="dial-sub">
-            {connected
-              ? formatUptime(now - status.since)
-              : selected
-                ? "Press to connect"
-                : "Add a profile first"}
-          </p>
+          <div className={`power ${connected ? "on" : ""}`} aria-hidden="true">
+            <Power size={28} strokeWidth={1.5} />
+          </div>
+          <p className="dial-title">{current?.name ?? "No profile selected"}</p>
         </div>
 
-        <button
-          className="current"
-          onClick={() => setView(view === "profiles" ? "info" : "profiles")}
-          aria-label="Choose profile"
-        >
-          <span className="current-text">
-            <span className="current-name">{current?.name ?? "No profile"}</span>
-            <span className="current-meta">{current ? protocolLabel(current) : "Choose or import one"}</span>
-          </span>
-          <span className="current-go">
-            <ArrowRight size={16} strokeWidth={1.5} />
-          </span>
-        </button>
+        <dl className="readout">
+          {rows.map(([k, v]) => (
+            <div className="row" key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="connect">
+          <div className="connect-status">
+            <span className={`state ${connected ? "on" : ""}`}>
+              <span className="dot" />
+              {connected ? "Connected" : "Not connected"}
+            </span>
+            <span className="connect-time">{connected ? formatUptime(now - status.since) : ""}</span>
+          </div>
+          <Slider
+            on={connected}
+            disabled={busy || (!connected && !selected)}
+            label={connected ? "Slide to disconnect" : selected ? "Slide to connect" : "Choose a profile"}
+            onChange={toggle}
+          />
+        </div>
       </aside>
 
       <main className="panel">
-        {view === "info" ? (
-          <>
-            <header className="panel-head">
-              <h1>Connection</h1>
-              <span className={`state ${connected ? "on" : ""}`}>
-                <span className="dot" />
-                {connected ? "Live" : "Idle"}
-              </span>
-            </header>
-            <dl className="readout">
-              {rows.map(([k, v]) => (
-                <div className="row" key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        ) : (
-          <>
-            <header className="panel-head">
-              <button className="icon-btn" onClick={() => setView("info")} aria-label="Back">
-                <ArrowLeft size={16} strokeWidth={1.5} />
-              </button>
-              <h1>Profiles</h1>
-              <span className="count">{profiles.length}</span>
-              <button className="ghost" onClick={() => setImporting((v) => !v)}>
-                {importing ? (
-                  "Cancel"
-                ) : (
-                  <>
-                    <Plus size={16} strokeWidth={1.5} /> Import
-                  </>
-                )}
-              </button>
-            </header>
-
-            {importing && (
-              <div className="import">
-                <textarea
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                  placeholder="vmess://, vless://, trojan://, ss:// link or .ovpn contents"
-                  rows={4}
-                  autoFocus
-                />
-                <button className="primary" onClick={doImport} disabled={busy || !importText.trim()}>
-                  Add profile
-                </button>
-              </div>
+        <header className="panel-head">
+          <h1>Profiles</h1>
+          <span className="count">{profiles.length}</span>
+          <button className="ghost" onClick={() => setImporting((v) => !v)}>
+            {importing ? (
+              "Cancel"
+            ) : (
+              <>
+                <Plus size={16} strokeWidth={1.5} /> Import
+              </>
             )}
+          </button>
+        </header>
 
-            {profiles.length === 0 && !importing && (
-              <p className="empty">No profiles yet. Import a share link or an .ovpn file</p>
-            )}
-
-            <ul className="list">
-              {profiles.map((p) => (
-                <li key={p.id}>
-                  <button
-                    className={`item ${current?.id === p.id ? "selected" : ""}`}
-                    disabled={connected}
-                    onClick={() => {
-                      setSelected(p.id);
-                      setView("info");
-                    }}
-                  >
-                    <span className="item-name">{p.name}</span>
-                    <span className="item-meta">
-                      {protocolLabel(p)}
-                      {p.server ? ` · ${p.server}` : ""}
-                    </span>
-                  </button>
-                  <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)}>
-                    <X size={16} strokeWidth={1.5} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
+        {importing && (
+          <div className="import">
+            <textarea
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              placeholder="vmess://, vless://, trojan://, ss:// link or .ovpn contents"
+              rows={4}
+              autoFocus
+            />
+            <button className="primary" onClick={doImport} disabled={busy || !importText.trim()}>
+              Add profile
+            </button>
+          </div>
         )}
+
+        {profiles.length === 0 && !importing && (
+          <p className="empty">No profiles yet. Import a share link or an .ovpn file</p>
+        )}
+
+        <ul className="list">
+          {profiles.map((p) => (
+            <li key={p.id}>
+              <button
+                className={`item ${current?.id === p.id ? "selected" : ""}`}
+                disabled={connected}
+                onClick={() => setSelected(p.id)}
+              >
+                <span className="item-name">{p.name}</span>
+                <span className="item-meta">
+                  {protocolLabel(p)}
+                  {p.server ? ` · ${p.server}` : ""}
+                </span>
+              </button>
+              <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)}>
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            </li>
+          ))}
+        </ul>
         {error && <p className="error">{error}</p>}
       </main>
     </div>

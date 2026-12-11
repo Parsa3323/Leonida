@@ -10,7 +10,8 @@ Built with [Tauri 2](https://tauri.app) (Rust backend) and React + TypeScript (V
 
 ```
 src/                 React UI
-  App.tsx            two-panel main screen: connect side and connection info / profiles
+  App.tsx            two-panel main screen: connection info and slider / profiles
+  Slider.tsx         slide-to-connect control
   api.ts             typed wrappers around the Tauri commands
 src-tauri/           Rust backend
   src/lib.rs         app state and Tauri commands
