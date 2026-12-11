@@ -3,6 +3,8 @@ import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } 
 import { api, dataLeft, daysLeft, formatBytes, Ping, Profile, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ContextMenu, { MenuItem } from "./ContextMenu";
+import Flag from "./Flag";
+import Tooltip from "./Tooltip";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform } from "./TitleBar";
@@ -231,20 +233,20 @@ export default function App() {
 
   const renderItem = (p: Profile) => {
     const { country, text } = cleanName(p.name);
-    const meta = [country, protocolLabel(p), p.host && `${p.host}${p.port ? `:${p.port}` : ""}`];
+    const address = p.host ? `${p.host}${p.port ? `:${p.port}` : ""}` : undefined;
     return (
       <li key={p.id}>
         <button
           className={`item ${current?.id === p.id ? "selected" : ""}`}
           data-profile={p.id}
+          data-tip={address}
           aria-pressed={current?.id === p.id}
           aria-disabled={connected}
           onClick={() => !connected && setSelected(p.id)}
         >
-          <span className="item-main">
-            <bdi className="item-name">{text}</bdi>
-            <span className="item-meta">{meta.filter(Boolean).join(" · ")}</span>
-          </span>
+          <Flag country={country} />
+          <bdi className="item-name">{text}</bdi>
+          <span className="item-protocol">{protocolLabel(p)}</span>
           <PingValue ms={pings[p.id]} pending={pinging} />
         </button>
       </li>
@@ -303,6 +305,7 @@ export default function App() {
     <div className={`app ${platform}`}>
       <TitleBar platform={platform} />
       <ContextMenu itemsFor={menuFor} />
+      <Tooltip />
       <div className="shell">
         <aside className="control">
           <div className="status" role="status">
@@ -449,6 +452,7 @@ export default function App() {
                 <div className="group-head" data-sub={sub?.id}>
                   <button
                     className="group-toggle"
+                    data-tip={sub ? hostOf(sub.url) : undefined}
                     aria-expanded={open}
                     onClick={() => setCollapsed((c) => ({ ...c, [key]: open }))}
                   >
@@ -458,10 +462,7 @@ export default function App() {
                         <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} />
                       </span>
                       {sub && (
-                        <small>
-                          {subTitle(sub) === hostOf(sub.url) ? "" : `${hostOf(sub.url)} · `}Updated{" "}
-                          {timeAgo(sub.updated_at, now)}
-                        </small>
+                        <small>Updated {timeAgo(sub.updated_at, now)}</small>
                       )}
                     </span>
                   </button>
