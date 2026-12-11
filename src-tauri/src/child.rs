@@ -50,19 +50,24 @@ mod imp {
         unsafe { Console::SetConsoleCtrlHandler(None, 0) };
     }
 
-    /// Ask a program that has its own hidden console to end, as Ctrl+C does.
+    unsafe extern "system" fn stay(_: u32) -> i32 {
+        1
+    }
+
+    /// Ask a program that has its own hidden console to end, as Ctrl+Break does.
     pub fn ask_to_end(child: &mut Child) {
         unsafe {
             Console::FreeConsole();
             if Console::AttachConsole(child.id()) == 0 {
                 return;
             }
-            // It reaches every program on that console, this one included.
-            Console::SetConsoleCtrlHandler(None, 1);
-            Console::GenerateConsoleCtrlEvent(Console::CTRL_C_EVENT, 0);
+            // It reaches every program on that console, this one included,
+            // which stays. Ctrl+C doesn't do: a program started without a
+            // window ignores it.
+            Console::SetConsoleCtrlHandler(Some(stay), 1);
+            Console::GenerateConsoleCtrlEvent(Console::CTRL_BREAK_EVENT, 0);
             super::ended(child, 6);
             Console::FreeConsole();
-            Console::SetConsoleCtrlHandler(None, 0);
         }
     }
 }
@@ -82,3 +87,43 @@ mod imp {
 }
 
 pub use imp::{ask_to_end, heed_ctrl_c, tie};
+
+#[cfg(test)]
+mod tests {
+    /// Killed, xray can't take its routes away, and a tunnel leaves the PC
+    /// without internet.
+    #[test]
+    fn xray_ends_when_asked() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let bin = if cfg!(windows) {
+            "binaries/xray-x86_64-pc-windows-msvc.exe"
+        } else {
+            return;
+        };
+        let mut cmd = Command::new(bin);
+        cmd.args(["run", "-c", "stdin:"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let Ok(mut c) = cmd.spawn() else {
+            return;
+        };
+        let config = br#"{"inbounds":[{"port":0,"listen":"127.0.0.1","protocol":"socks"}],"outbounds":[{"protocol":"freedom"}]}"#;
+        c.stdin.take().unwrap().write_all(config).unwrap();
+        let out = c.stdout.take().unwrap();
+        std::thread::spawn(move || std::io::read_to_string(out));
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let started = std::time::Instant::now();
+        super::ask_to_end(&mut c);
+        let fast = started.elapsed() < std::time::Duration::from_secs(3);
+        let _ = c.kill();
+        let status = c.wait().unwrap();
+        assert!(fast && status.success(), "{status:?}");
+    }
+}

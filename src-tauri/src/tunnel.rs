@@ -331,11 +331,27 @@ impl Core {
     /// False if xray is still running.
     fn stop(&mut self) -> bool {
         self.wanted.store(false, Ordering::SeqCst);
-        // Killed, xray leaves Windows to clean up the adapter, which can take
-        // 10 seconds with no internet. Asked, it does that itself first.
+        // Asked, xray takes its routes away. Killed, it leaves them, and with
+        // nothing behind them the PC has no internet.
         child::ask_to_end(&mut self.child);
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            return true;
+        }
         let _ = self.child.kill();
-        child::ended(&mut self.child, 10)
+        let ended = child::ended(&mut self.child, 10);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    "Remove-NetRoute -InterfaceAlias Leonida -Confirm:$false",
+                ])
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                .status();
+        }
+        ended
     }
 }
 
