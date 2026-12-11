@@ -1,4 +1,5 @@
 mod engine;
+mod openvpn;
 pub mod profile;
 pub mod subscription;
 mod sysproxy;
@@ -39,6 +40,7 @@ struct AppState {
     status: Mutex<Status>,
     path: Mutex<Option<PathBuf>>,
     core: Mutex<Option<engine::Running>>,
+    openvpn_up: Mutex<bool>,
 }
 
 impl AppState {
@@ -251,6 +253,9 @@ fn shutdown(state: &AppState) {
         let _ = sysproxy::disable();
         running.stop();
     }
+    if std::mem::take(&mut *state.openvpn_up.lock().unwrap()) {
+        openvpn::stop();
+    }
     *state.status.lock().unwrap() = Status::Disconnected;
 }
 
@@ -265,9 +270,6 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
         .find(|p| p.id == id)
         .cloned()
         .ok_or("Profile not found")?;
-    if profile.kind == profile::Kind::Openvpn {
-        return Err("OpenVPN connections aren't wired up yet. V2Ray profiles work".into());
-    }
     let dir = state
         .path
         .lock()
@@ -275,8 +277,39 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
         .as_ref()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .ok_or("App data folder is unavailable")?;
-    let config = xray::config(&profile.raw)?;
     shutdown(&state);
+
+    if profile.kind == profile::Kind::Openvpn {
+        let needs_login = profile.raw.lines().any(|l| {
+            let mut w = l.split_whitespace();
+            w.next() == Some("auth-user-pass") && w.next().is_none()
+        });
+        if needs_login {
+            return Err(
+                "This OpenVPN profile needs a username and password, which isn't supported yet"
+                    .into(),
+            );
+        }
+        let raw = profile.raw.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let config_path = dir.join("profile.ovpn");
+            std::fs::write(&config_path, raw).map_err(|e| e.to_string())?;
+            openvpn::start(&config_path, &dir.join("openvpn.log"))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        *state.openvpn_up.lock().unwrap() = true;
+        let status = Status::Connected {
+            profile_id: id,
+            since: now_ms(),
+            warning: None,
+        };
+        *state.status.lock().unwrap() = status.clone();
+        return Ok(status);
+    }
+
+    let config = xray::config(&profile.raw)?;
 
     let (running, warning) = tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -303,10 +336,14 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
 #[tauri::command]
 async fn disconnect(state: State<'_, AppState>) -> Result<Status, String> {
     let running = state.core.lock().unwrap().take();
+    let ovpn = std::mem::take(&mut *state.openvpn_up.lock().unwrap());
     tauri::async_runtime::spawn_blocking(move || {
-        let _ = sysproxy::disable();
         if let Some(r) = running {
+            let _ = sysproxy::disable();
             r.stop();
+        }
+        if ovpn {
+            openvpn::stop();
         }
     })
     .await

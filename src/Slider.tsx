@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 
 interface Props {
   on: boolean;
   disabled?: boolean;
+  /** A toggle is in flight: hold the knob where it was released. */
+  pending?: boolean;
   label: string;
   onChange: (on: boolean) => void;
 }
@@ -12,7 +14,7 @@ const PAD = 4;
 const THRESHOLD = 0.85;
 
 /** Slide-to-connect control. Drag the knob to the far end to toggle. */
-export default function Slider({ on, disabled, label, onChange }: Props) {
+export default function Slider({ on, disabled, pending, label, onChange }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; from: number } | null>(null);
@@ -25,15 +27,17 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
   };
 
   useEffect(() => {
+    // While connecting, stay put. Once it settles, sync to the real state,
+    // so only a failed attempt slides back.
+    if (pending) return;
     setOffset(on ? max() : 0);
     const r = () => setOffset(on ? max() : 0);
     window.addEventListener("resize", r);
     return () => window.removeEventListener("resize", r);
-    // Re-sync when a toggle finishes, so a failed connect slides back.
-  }, [on, disabled]);
+  }, [on, pending]);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
-    if (disabled) return;
+    if (disabled || pending) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, from: offset };
     setDragging(true);
@@ -66,7 +70,7 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
   };
 
   const key = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled) return;
+    if (disabled || pending) return;
     if ((e.key === "ArrowRight" && !on) || (e.key === "ArrowLeft" && on) || e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onChange(!on);
@@ -79,12 +83,16 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
   return (
     <div
       ref={track}
-      className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${disabled ? "disabled" : ""}`}
+      className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
     >
       <div className="slider-fill" style={{ width: Math.max(0, offset) + 48 + PAD }} />
       <span
         className="slider-label"
-        style={{ opacity: on ? progress : 1 - progress, transform: `translateX(${(on ? progress - 1 : progress) * 24}px)` }}
+        style={
+          pending
+            ? undefined
+            : { opacity: on ? progress : 1 - progress, transform: `translateX(${(on ? progress - 1 : progress) * 24}px)` }
+        }
       >
         {label}
       </span>
@@ -94,7 +102,8 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
         role="switch"
         aria-checked={on}
         aria-label={on ? "Slide to disconnect" : "Slide to connect"}
-        disabled={disabled}
+        disabled={disabled && !pending}
+        aria-busy={pending}
         style={{ transform: `translateX(${offset}px)` }}
         onPointerDown={down}
         onPointerMove={move}
@@ -102,7 +111,13 @@ export default function Slider({ on, disabled, label, onChange }: Props) {
         onPointerCancel={up}
         onKeyDown={key}
       >
-        {on ? <ArrowLeft size={18} strokeWidth={1.5} /> : <ArrowRight size={18} strokeWidth={1.5} />}
+        {pending ? (
+          <LoaderCircle size={18} strokeWidth={1.5} className="spin" />
+        ) : on ? (
+          <ArrowLeft size={18} strokeWidth={1.5} />
+        ) : (
+          <ArrowRight size={18} strokeWidth={1.5} />
+        )}
       </button>
     </div>
   );

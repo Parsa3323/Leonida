@@ -4,7 +4,7 @@ A cross-platform desktop VPN client for **V2Ray** (vmess, vless, trojan, shadows
 
 Built with [Tauri 2](https://tauri.app) (Rust backend) and React + TypeScript (Vite).
 
-> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN connections are not wired up yet. The next step is running xray-core and OpenVPN from the Rust side (`src-tauri/src/lib.rs`, see the `connect` command).
+> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN profiles run through the OpenVPN installed on the system, started with an admin prompt. The next step is running xray-core and OpenVPN from the Rust side (`src-tauri/src/lib.rs`, see the `connect` command).
 
 ## Layout
 

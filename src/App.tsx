@@ -168,11 +168,15 @@ export default function App() {
   const current = profiles.find((p) => p.id === (connected ? status.profile_id : selected));
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
-  const toggle = (on: boolean) =>
-    run(async () => {
+  const [switching, setSwitching] = useState<null | "on" | "off">(null);
+  const toggle = async (on: boolean) => {
+    setSwitching(on ? "on" : "off");
+    await run(async () => {
       if (!on) setStatus(await api.disconnect());
       else if (selected) setStatus(await api.connect(selected));
     });
+    setSwitching(null);
+  };
 
   const importText = (text: string) =>
     run(async () => {
@@ -291,9 +295,12 @@ export default function App() {
             <Slider
               on={connected}
               disabled={busy || (!connected && !selected)}
+              pending={switching !== null}
               label={
-                busy && !connected
+                switching === "on"
                   ? "Connecting"
+                  : switching === "off"
+                    ? "Disconnecting"
                   : connected
                     ? "Slide to disconnect"
                     : selected
@@ -303,16 +310,13 @@ export default function App() {
               onChange={toggle}
             />
             {connected && status.warning && <p className="note-warn">{status.warning}</p>}
-            {connected && !status.warning && (
-              <p className="note">System proxy set to 127.0.0.1:10809 · SOCKS 10808</p>
-            )}
+
           </div>
         </aside>
 
         <main className="panel">
           <header className="panel-head">
             <h1>Profiles</h1>
-            <span className="count">{profiles.length}</span>
             <button className="ghost" onClick={pingAll} disabled={pinging || profiles.length === 0}>
               <Gauge size={16} strokeWidth={1.5} /> {pinging ? "Testing" : "Test"}
             </button>
@@ -409,7 +413,7 @@ export default function App() {
                   >
                     <ChevronRight size={16} strokeWidth={1.5} className={`chev-r ${open ? "open" : ""}`} />
                     <span className="group-name">
-                      <bdi>{sub ? subTitle(sub) : "Added manually"}</bdi>
+                      <bdi>{sub ? subTitle(sub) : "Local"}</bdi>
                       {sub && (
                         <small>
                           {subTitle(sub) === hostOf(sub.url) ? "" : `${hostOf(sub.url)} · `}updated{" "}
@@ -417,7 +421,6 @@ export default function App() {
                         </small>
                       )}
                     </span>
-                    <span className="count">{items.length}</span>
                   </button>
                   {sub && (
                     <>

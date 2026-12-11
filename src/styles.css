@@ -318,3 +318,8 @@ button { transition-property: background-color, border-color, color, opacity, tr
 
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Connecting: the knob holds at the end, the label stops shimmering */
+.slider.pending .slider-label { animation: none; color: var(--text-2); background: none; opacity: 1; }
+.slider.pending .slider-fill { background: rgba(237, 237, 237, 0.08); }
+.slider.pending .slider-knob { cursor: progress; }
