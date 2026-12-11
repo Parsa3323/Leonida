@@ -4,6 +4,7 @@ mod openvpn;
 pub mod profile;
 pub mod subscription;
 mod sysproxy;
+mod tray;
 mod updates;
 pub mod xray;
 
@@ -48,6 +49,10 @@ struct AppState {
     ovpn: Mutex<Option<openvpn::Session>>,
     /// A connect is under way.
     connecting: AtomicBool,
+    /// Start in the tray, without showing the window.
+    start_hidden: AtomicBool,
+    /// The window has been shown.
+    shown: AtomicBool,
 }
 
 impl AppState {
@@ -310,6 +315,7 @@ async fn connect(
     state.connecting.store(true, Ordering::SeqCst);
     let result = connect_inner(id, credentials, save, &app).await;
     state.connecting.store(false, Ordering::SeqCst);
+    tray::sync(&app);
     result
 }
 
@@ -354,6 +360,7 @@ async fn connect_openvpn(
             if ended {
                 *state.status.lock().unwrap() = Status::Disconnected;
                 let _ = h.emit("status", Status::Disconnected);
+                tray::sync(&h);
             }
         })
         .map_err(|e| match e {
@@ -384,6 +391,15 @@ async fn connect_openvpn(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The page is drawn, so the window can appear without flashing.
+#[tauri::command]
+fn ready(app: AppHandle) {
+    if !app.state::<AppState>().start_hidden.load(Ordering::SeqCst) {
+        app.state::<AppState>().shown.store(true, Ordering::SeqCst);
+        tray::show(&app);
+    }
 }
 
 /// Drop the saved login for a profile.
@@ -460,7 +476,8 @@ async fn connect_inner(
 }
 
 #[tauri::command]
-async fn disconnect(state: State<'_, AppState>) -> Result<Status, String> {
+async fn disconnect(app: AppHandle) -> Result<Status, String> {
+    let state = app.state::<AppState>();
     let running = state.core.lock().unwrap().take();
     let ovpn = state.ovpn.lock().unwrap().take();
     tauri::async_runtime::spawn_blocking(move || {
@@ -475,6 +492,7 @@ async fn disconnect(state: State<'_, AppState>) -> Result<Status, String> {
     .await
     .map_err(|e| e.to_string())?;
     *state.status.lock().unwrap() = Status::Disconnected;
+    tray::sync(&app);
     Ok(Status::Disconnected)
 }
 
@@ -489,7 +507,15 @@ pub fn run() {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Opening Leonida again brings back the running one. Not in development,
+    // so it can run next to an installed Leonida. Has to be the first plugin.
+    if !cfg!(debug_assertions) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::show(app);
+        }));
+    }
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
@@ -506,9 +532,35 @@ pub fn run() {
                 *state.path.lock().unwrap() = Some(path);
                 std::thread::spawn(move || openvpn::install_on_start(&dir));
             }
-            updates::minimize_if_updated(app.handle());
+            if let Err(e) = tray::create(app.handle()) {
+                eprintln!("No tray icon: {e}");
+            } else if updates::updated_quietly(app.handle()) {
+                state.start_hidden.store(true, Ordering::SeqCst);
+            }
+            // In case the page never says it's ready.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(5));
+                let hidden = handle
+                    .get_webview_window("main")
+                    .is_some_and(|w| !w.is_visible().unwrap_or(true));
+                if hidden && !handle.state::<AppState>().shown.load(Ordering::SeqCst) {
+                    ready(handle);
+                }
+            });
             updates::spawn(app.handle());
             Ok(())
+        })
+        // While the VPN is on, closing the window keeps it running in the tray.
+        .on_window_event(|window, event| {
+            let app = window.app_handle();
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && is_busy(&app.state::<AppState>())
+                && tray::exists(app)
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
@@ -520,6 +572,7 @@ pub fn run() {
             ping_all,
             connect,
             forget_login,
+            ready,
             update_state,
             install_update,
             disconnect,
@@ -528,6 +581,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Leonida")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show(app);
+            }
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
                 shutdown(&app.state::<AppState>());

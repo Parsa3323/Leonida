@@ -10,7 +10,9 @@
         "decorations": true,
         "label": "main",
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "visible": false,
+        "backgroundColor": "#0e0e0f"
       }
     ]
   }

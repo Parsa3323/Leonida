@@ -19,11 +19,13 @@
         "minHeight": 580,
         "decorations": false,
         "label": "main",
-        "shadow": true
+        "shadow": true,
+        "visible": false,
+        "backgroundColor": "#0e0e0f"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "plugins": {

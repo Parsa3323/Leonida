@@ -73,6 +73,7 @@ export const api = {
   connect: (id: string, credentials: Credentials | null = null, save = false) =>
     invoke<Status>("connect", { id, credentials, save }),
   forgetLogin: (id: string) => invoke<void>("forget_login", { id }),
+  ready: () => invoke<void>("ready"),
   updateState: () => invoke<UpdateState>("update_state"),
   installUpdate: () => invoke<void>("install_update"),
   disconnect: () => invoke<Status>("disconnect"),

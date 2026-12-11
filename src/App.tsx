@@ -61,13 +61,30 @@ const subTitle = (s: Subscription) => {
 
 type Sheet = null | "text" | "subscription";
 
-export default function App() {
+/** What was saved, loaded before the first frame. */
+export interface Initial {
+  state: { profiles: Profile[]; subscriptions: Subscription[] };
+  status: Status;
+}
+
+/** The last test results, so they're there on the next start. */
+function savedPings(): PingMap {
+  try {
+    return JSON.parse(localStorage.getItem("pings") ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export default function App({ initial }: { initial: Initial | null }) {
   const platform = useMemo(detectPlatform, []);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [subs, setSubs] = useState<Subscription[]>([]);
-  const [status, setStatus] = useState<Status>({ state: "disconnected" });
-  const [selected, setSelected] = useState<string | null>(null);
-  const [pings, setPings] = useState<PingMap>({});
+  const [profiles, setProfiles] = useState<Profile[]>(initial?.state.profiles ?? []);
+  const [subs, setSubs] = useState<Subscription[]>(initial?.state.subscriptions ?? []);
+  const [status, setStatus] = useState<Status>(initial?.status ?? { state: "disconnected" });
+  const [selected, setSelected] = useState<string | null>(
+    initial?.status.state === "connected" ? initial.status.profile_id : (initial?.state.profiles[0]?.id ?? null),
+  );
+  const [pings, setPings] = useState<PingMap>(savedPings);
   const [pinging, setPinging] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -87,11 +104,11 @@ export default function App() {
   };
 
   const pingRun = useRef(0);
-  const pingAll = async () => {
+  const pingAll = async (keepOld = false) => {
     // A newer run takes over, so a slow old one can't overwrite its results.
     const run = ++pingRun.current;
     setPinging(true);
-    setPings({});
+    if (!keepOld) setPings({});
     try {
       await api.pingAll((p) => {
         if (run === pingRun.current) setPings((all) => ({ ...all, [p.id]: p.ms }));
@@ -114,21 +131,23 @@ export default function App() {
     }
   };
 
-  // On open: load saved state, refresh subscriptions, then ping everything.
+  // On open: refresh subscriptions, then ping everything.
   useEffect(() => {
     (async () => {
       try {
-        const [snap, st] = await Promise.all([api.getState(), api.status()]);
-        apply(snap);
-        setStatus(st);
-        if (st.state === "connected") setSelected(st.profile_id);
+        const snap = initial?.state ?? (await api.getState());
+        if (!initial) apply(snap);
         await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
-        await pingAll();
+        await pingAll(true);
       } catch (e) {
         setError(String(e));
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!pinging) localStorage.setItem("pings", JSON.stringify(pings));
+  }, [pings, pinging]);
 
   // The tunnel can end on its own.
   useEffect(() => {
@@ -411,7 +430,7 @@ export default function App() {
         <main className="panel">
           <header className="panel-head">
             <h1>Profiles</h1>
-            <button className="ghost" onClick={pingAll} disabled={testing || profiles.length === 0}>
+            <button className="ghost" onClick={() => pingAll()} disabled={testing || profiles.length === 0}>
               <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>
             <div className="menu-wrap" ref={menuRef}>

@@ -382,6 +382,8 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn spawn(app: &AppHandle) {
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
+        // Let the window open first.
+        tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
             let mut retries = RETRY_MINUTES.iter();
             while let Err(e) = run(&a).await {
@@ -405,8 +407,8 @@ pub fn spawn(app: &AppHandle) {
             idle = if busy { 0 } else { idle + 1 };
             if idle >= IDLE_MINUTES && a.state::<Updates>().view().ready {
                 idle = 0;
-                // Come back minimized instead of popping up over other work.
-                let marker = data_dir(&a).map(|d| d.join(MINIMIZE));
+                // Come back in the tray instead of popping up over other work.
+                let marker = data_dir(&a).map(|d| d.join(HIDE));
                 if let Ok(m) = &marker {
                     let _ = std::fs::write(m, "");
                 }
@@ -424,16 +426,11 @@ pub fn spawn(app: &AppHandle) {
     });
 }
 
-const MINIMIZE: &str = "start-minimized";
+const HIDE: &str = "start-hidden";
 
 /// After an update that nobody asked for, start out of the way.
-pub fn minimize_if_updated(app: &AppHandle) {
-    if let Ok(dir) = data_dir(app)
-        && std::fs::remove_file(dir.join(MINIMIZE)).is_ok()
-        && let Some(w) = app.get_webview_window("main")
-    {
-        let _ = w.minimize();
-    }
+pub fn updated_quietly(app: &AppHandle) -> bool {
+    data_dir(app).is_ok_and(|dir| std::fs::remove_file(dir.join(HIDE)).is_ok())
 }
 
 #[cfg(test)]
