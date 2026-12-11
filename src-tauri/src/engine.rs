@@ -1,5 +1,6 @@
 //! Runs xray-core as a child process.
 
+use crate::updates::{Version, parse_version};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -21,6 +22,63 @@ pub fn xray_path() -> Result<PathBuf, String> {
     }
 }
 
+fn version_of(bin: &Path) -> Option<Version> {
+    let mut cmd = Command::new(bin);
+    cmd.arg("version").stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().ok()?;
+    parse_version(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// The newest xray the updater downloaded, as `bin/xray-1.2.3`.
+fn updated(data: &Path) -> Option<(Version, PathBuf)> {
+    std::fs::read_dir(data.join("bin"))
+        .ok()?
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            let name = path.file_name()?.to_str()?.strip_prefix("xray-")?;
+            Some((parse_version(name.trim_end_matches(".exe"))?, path))
+        })
+        .max()
+}
+
+/// Version of the xray a connect would use.
+pub fn current_version(data: &Path) -> Option<Version> {
+    let bundled = xray_path().ok().and_then(|p| version_of(&p));
+    updated(data).map(|(v, _)| v).max(bundled)
+}
+
+/// Keep a downloaded xray for the next connect, once it's known to run.
+pub fn install(data: &Path, v: Version, bin: &[u8]) -> Result<(), String> {
+    let dir = data.join("bin");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let ext = if cfg!(windows) { ".exe" } else { "" };
+    let part = dir.join(format!("new-xray{ext}"));
+    std::fs::write(&part, bin).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+    }
+    if version_of(&part) != Some(v) {
+        let _ = std::fs::remove_file(&part);
+        return Err("The new xray doesn't run on this computer".into());
+    }
+    let old = updated(data);
+    let dest = dir.join(format!("xray-{}.{}.{}{ext}", v.0, v.1, v.2));
+    std::fs::rename(&part, &dest).map_err(|e| e.to_string())?;
+    // Fails while it's in use, and goes with a later update.
+    if let Some((_, path)) = old.filter(|(o, _)| *o != v) {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
 pub struct Running {
     child: Child,
 }
@@ -34,10 +92,20 @@ impl Running {
 
 /// Start xray with the given config file. Waits briefly so a bad config
 /// fails here, with xray's own message, rather than silently.
-pub fn start(config: &Path, log: &Path) -> Result<Running, String> {
-    let bin = xray_path()?;
+pub fn start(config: &Path, log: &Path, data: &Path) -> Result<Running, String> {
+    let bundled = xray_path()?;
+    if let Some((v, bin)) = updated(data)
+        && Some(v) > version_of(&bundled)
+        && let Ok(running) = start_with(&bin, config, log)
+    {
+        return Ok(running);
+    }
+    start_with(&bundled, config, log)
+}
+
+fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> {
     let log_file = File::create(log).map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(&bin);
+    let mut cmd = Command::new(bin);
     cmd.arg("run")
         .arg("-c")
         .arg(config)

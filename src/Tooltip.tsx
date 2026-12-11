@@ -28,6 +28,10 @@ export default function Tooltip() {
       over = el;
       timer = window.setTimeout(() => {
         const r = el.getBoundingClientRect();
+        if ("tipBelow" in el.dataset) {
+          setTip({ text: el.dataset.tip!, right: window.innerWidth - r.right, y: r.bottom + 16 });
+          return;
+        }
         // Sits inside the row, left of the ping, so it never covers a neighbour.
         setTip({ text: el.dataset.tip!, right: window.innerWidth - r.right + 80, y: r.top + r.height / 2 });
       }, DELAY);

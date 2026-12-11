@@ -3,7 +3,9 @@
 ; Only the program and its drivers: no tray app and no service.
 ; Uninstalling Leonida leaves OpenVPN in place, as other apps may use it.
 !macro NSIS_HOOK_POSTINSTALL
-  ${IfNot} ${FileExists} "$PROGRAMFILES64\OpenVPN\bin\openvpn.exe"
+  ; Not during a silent update, where a prompt would come out of nowhere.
+  ${If} $UpdateMode <> 1
+  ${AndIfNot} ${FileExists} "$PROGRAMFILES64\OpenVPN\bin\openvpn.exe"
     DetailPrint "Installing OpenVPN..."
     ExecShellWait "runas" "msiexec.exe" '/i "$INSTDIR\openvpn\openvpn.msi" /qn /norestart ADDLOCAL=OpenVPN,Drivers,Drivers.OvpnDco,Drivers.TAPWindows6' SW_HIDE
     ${IfNot} ${FileExists} "$PROGRAMFILES64\OpenVPN\bin\openvpn.exe"

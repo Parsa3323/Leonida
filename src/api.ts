@@ -33,6 +33,29 @@ export type Status =
   | { state: "disconnected" }
   | { state: "connected"; profile_id: string; since: number; warning: string | null };
 
+export interface Credentials {
+  username: string;
+  password: string;
+  key_password: string;
+}
+
+/** `connect` rejects with this when the profile needs a login first. */
+export interface LoginRequest {
+  login: boolean;
+  key: boolean;
+  username: string;
+  message: string | null;
+}
+
+export const isLoginRequest = (e: unknown): e is LoginRequest =>
+  typeof e === "object" && e !== null && "login" in e && "key" in e;
+
+export interface UpdateState {
+  /** 0 to 1 over all running downloads, null when there are none. */
+  progress: number | null;
+  ready: boolean;
+}
+
 export interface Ping {
   id: string;
   ms: number | null;
@@ -47,7 +70,11 @@ export const api = {
   removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
   /** Resolves once every server has answered or timed out. */
   pingAll: (onPing: (p: Ping) => void) => invoke<void>("ping_all", { onPing: new Channel<Ping>(onPing) }),
-  connect: (id: string) => invoke<Status>("connect", { id }),
+  connect: (id: string, credentials: Credentials | null = null, save = false) =>
+    invoke<Status>("connect", { id, credentials, save }),
+  forgetLogin: (id: string) => invoke<void>("forget_login", { id }),
+  updateState: () => invoke<UpdateState>("update_state"),
+  installUpdate: () => invoke<void>("install_update"),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };

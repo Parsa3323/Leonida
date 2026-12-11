@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } from "lucide-react";
-import { api, dataLeft, daysLeft, formatBytes, Profile, Status, Subscription } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import LoginDialog from "./LoginDialog";
+import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
@@ -128,6 +130,12 @@ export default function App() {
     })();
   }, []);
 
+  // The tunnel can end on its own.
+  useEffect(() => {
+    const stop = listen<Status>("status", (e) => setStatus(e.payload));
+    return () => void stop.then((f) => f());
+  }, []);
+
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), status.state === "connected" ? 1000 : 60_000);
     return () => clearInterval(t);
@@ -164,11 +172,24 @@ export default function App() {
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
   const [switching, setSwitching] = useState<null | "on" | "off">(null);
+  const [login, setLogin] = useState<(LoginRequest & { id: string }) | null>(null);
   const toggle = async (on: boolean) => {
-    setSwitching(on ? "on" : "off");
+    if (on && selected) return connectTo(selected);
+    setSwitching("off");
+    await run(async () => setStatus(await api.disconnect()));
+    setSwitching(null);
+  };
+
+  const connectTo = async (id: string, credentials: Credentials | null = null, save = false) => {
+    setLogin(null);
+    setSwitching("on");
     await run(async () => {
-      if (!on) setStatus(await api.disconnect());
-      else if (selected) setStatus(await api.connect(selected));
+      try {
+        setStatus(await api.connect(id, credentials, save));
+      } catch (e) {
+        if (!isLoginRequest(e)) throw e;
+        setLogin({ ...e, id });
+      }
     });
     setSwitching(null);
   };
@@ -269,7 +290,7 @@ export default function App() {
           const clip = await readText();
           el.focus();
           el.setRangeText(clip, from, to, "end");
-          setInput(el.value);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
         } catch {
           // Clipboard is empty or doesn't hold text.
         }
@@ -283,8 +304,14 @@ export default function App() {
     const pid = el.closest<HTMLElement>("[data-profile]")?.dataset.profile;
     const p = profiles.find((x) => x.id === pid);
     // Subscription profiles come back on refresh, so only local ones can go.
-    if (p && !p.subscription_id) {
+    const forget: MenuItem[] =
+      p?.kind === "openvpn"
+        ? [{ label: "Forget saved login", run: () => void run(() => api.forgetLogin(p.id)) }]
+        : [];
+    if (p?.subscription_id) return forget;
+    if (p) {
       return [
+        ...forget,
         {
           label: "Remove",
           danger: true,
@@ -313,7 +340,15 @@ export default function App() {
       <TitleBar platform={platform} />
       <ContextMenu itemsFor={menuFor} />
       <Tooltip />
-      <div className="shell">
+      {login && (
+        <LoginDialog
+          ask={login}
+          name={cleanName(profiles.find((p) => p.id === login.id)?.name ?? "").text}
+          onCancel={() => setLogin(null)}
+          onSubmit={(c, save) => connectTo(login.id, c, save)}
+        />
+      )}
+      <div className="shell" inert={login !== null}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">

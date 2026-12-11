@@ -1,18 +1,22 @@
+mod credentials;
 mod engine;
 mod openvpn;
 pub mod profile;
 pub mod subscription;
 mod sysproxy;
+mod updates;
 pub mod xray;
 
+use credentials::Credentials;
 use profile::Profile;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subscription::Subscription;
 use tauri::ipc::Channel;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(tag = "state", rename_all = "lowercase")]
@@ -41,7 +45,9 @@ struct AppState {
     status: Mutex<Status>,
     path: Mutex<Option<PathBuf>>,
     core: Mutex<Option<engine::Running>>,
-    openvpn_up: Mutex<bool>,
+    ovpn: Mutex<Option<openvpn::Session>>,
+    /// A connect is under way.
+    connecting: AtomicBool,
 }
 
 impl AppState {
@@ -122,6 +128,7 @@ fn remove_profile(id: String, state: State<AppState>) -> Result<(), String> {
     }
     state.data.lock().unwrap().profiles.retain(|p| p.id != id);
     state.save();
+    credentials::forget(&id);
     Ok(())
 }
 
@@ -254,14 +261,158 @@ fn shutdown(state: &AppState) {
         let _ = sysproxy::disable();
         running.stop();
     }
-    if std::mem::take(&mut *state.openvpn_up.lock().unwrap()) {
-        openvpn::stop();
+    let session = state.ovpn.lock().unwrap().take();
+    if let Some(s) = session {
+        s.stop();
     }
     *state.status.lock().unwrap() = Status::Disconnected;
 }
 
+/// True when an update shouldn't interrupt.
+fn is_busy(state: &AppState) -> bool {
+    state.connecting.load(Ordering::SeqCst)
+        || !matches!(*state.status.lock().unwrap(), Status::Disconnected)
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ConnectError {
+    /// The UI should ask for these and connect again.
+    Login {
+        login: bool,
+        key: bool,
+        username: String,
+        message: Option<String>,
+    },
+    Other(String),
+}
+
+impl From<String> for ConnectError {
+    fn from(e: String) -> Self {
+        ConnectError::Other(e)
+    }
+}
+
+impl From<&str> for ConnectError {
+    fn from(e: &str) -> Self {
+        ConnectError::Other(e.into())
+    }
+}
+
 #[tauri::command]
-async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, String> {
+async fn connect(
+    id: String,
+    credentials: Option<Credentials>,
+    save: bool,
+    app: AppHandle,
+) -> Result<Status, ConnectError> {
+    let state = app.state::<AppState>();
+    state.connecting.store(true, Ordering::SeqCst);
+    let result = connect_inner(id, credentials, save, &app).await;
+    state.connecting.store(false, Ordering::SeqCst);
+    result
+}
+
+/// `given` is what the user just typed; otherwise the saved login is used.
+async fn connect_openvpn(
+    profile: Profile,
+    given: Option<Credentials>,
+    save: bool,
+    dir: PathBuf,
+    app: &AppHandle,
+) -> Result<Status, ConnectError> {
+    openvpn::check_safe(&profile.raw)?;
+    let handle = app.clone();
+    // All of it blocks, the password store included.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<AppState>();
+        let needs = openvpn::needs(&profile.raw);
+        let id = profile.id;
+        let typed = given.is_some();
+        let creds = given.or_else(|| credentials::load(&id)).unwrap_or_default();
+        let ask = |message: Option<String>| ConnectError::Login {
+            // If OpenVPN wants something the profile didn't show, offer both.
+            login: needs.login || !needs.key,
+            key: needs.key || !needs.login,
+            username: if creds.username.is_empty() {
+                needs.username.clone()
+            } else {
+                creds.username.clone()
+            },
+            message,
+        };
+        if (needs.login && (creds.username.is_empty() || creds.password.is_empty()))
+            || (needs.key && creds.key_password.is_empty())
+        {
+            return Err(ask(None));
+        }
+        let h = handle.clone();
+        let session = openvpn::start(&profile.raw, &dir, creds.clone(), move || {
+            let state = h.state::<AppState>();
+            // Already taken when Leonida stopped it itself.
+            let ended = state.ovpn.lock().unwrap().take().is_some();
+            if ended {
+                *state.status.lock().unwrap() = Status::Disconnected;
+                let _ = h.emit("status", Status::Disconnected);
+            }
+        })
+        .map_err(|e| match e {
+            openvpn::StartError::Login(m) => ask(Some(m)),
+            openvpn::StartError::Other(m) => ConnectError::Other(m),
+        })?;
+
+        let mut warning = None;
+        if typed && save {
+            warning = credentials::save(&id, &creds)
+                .err()
+                .map(|e| format!("Connected, but the login couldn't be saved: {e}"));
+        } else if typed {
+            credentials::forget(&id);
+        }
+        let status = Status::Connected {
+            profile_id: id,
+            since: now_ms(),
+            warning,
+        };
+        let mut slot = state.ovpn.lock().unwrap();
+        if !session.is_alive() {
+            return Err("OpenVPN stopped right after connecting".into());
+        }
+        *slot = Some(session);
+        *state.status.lock().unwrap() = status.clone();
+        Ok(status)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Drop the saved login for a profile.
+#[tauri::command]
+async fn forget_login(id: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || credentials::forget(&id)).await;
+}
+
+#[tauri::command]
+fn update_state(updates: State<updates::Updates>) -> updates::View {
+    updates.view()
+}
+
+/// Install the downloaded Leonida now and come back.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    if updates::install(&app, true)? {
+        app.restart();
+    }
+    Ok(())
+}
+
+async fn connect_inner(
+    id: String,
+    credentials: Option<Credentials>,
+    save: bool,
+    app: &AppHandle,
+) -> Result<Status, ConnectError> {
+    let state = app.state::<AppState>();
     let profile = state
         .data
         .lock()
@@ -281,34 +432,7 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
     shutdown(&state);
 
     if profile.kind == profile::Kind::Openvpn {
-        openvpn::check_safe(&profile.raw)?;
-        let needs_login = profile.raw.lines().any(|l| {
-            let mut w = l.split_whitespace();
-            w.next() == Some("auth-user-pass") && w.next().is_none()
-        });
-        if needs_login {
-            return Err(
-                "This OpenVPN profile needs a username and password, which isn't supported yet"
-                    .into(),
-            );
-        }
-        let raw = profile.raw.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let config_path = dir.join("profile.ovpn");
-            std::fs::write(&config_path, raw).map_err(|e| e.to_string())?;
-            openvpn::start(&config_path, &dir.join("openvpn.log"))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-        *state.openvpn_up.lock().unwrap() = true;
-        let status = Status::Connected {
-            profile_id: id,
-            since: now_ms(),
-            warning: None,
-        };
-        *state.status.lock().unwrap() = status.clone();
-        return Ok(status);
+        return connect_openvpn(profile, credentials, save, dir, app).await;
     }
 
     let config = xray::config(&profile.raw)?;
@@ -318,7 +442,7 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
         let config_path = dir.join("xray.json");
         std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
             .map_err(|e| e.to_string())?;
-        let running = engine::start(&config_path, &dir.join("xray.log"))?;
+        let running = engine::start(&config_path, &dir.join("xray.log"), &dir)?;
         let warning = sysproxy::enable(xray::HTTP_PORT, xray::SOCKS_PORT).err();
         Ok::<_, String>((running, warning))
     })
@@ -338,14 +462,14 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
 #[tauri::command]
 async fn disconnect(state: State<'_, AppState>) -> Result<Status, String> {
     let running = state.core.lock().unwrap().take();
-    let ovpn = std::mem::take(&mut *state.openvpn_up.lock().unwrap());
+    let ovpn = state.ovpn.lock().unwrap().take();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(r) = running {
             let _ = sysproxy::disable();
             r.stop();
         }
-        if ovpn {
-            openvpn::stop();
+        if let Some(s) = ovpn {
+            s.stop();
         }
     })
     .await
@@ -367,7 +491,9 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
+        .manage(updates::Updates::default())
         .setup(|app| {
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
@@ -378,7 +504,10 @@ pub fn run() {
                     *state.data.lock().unwrap() = saved;
                 }
                 *state.path.lock().unwrap() = Some(path);
+                std::thread::spawn(move || openvpn::install_on_start(&dir));
             }
+            updates::minimize_if_updated(app.handle());
+            updates::spawn(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -390,6 +519,9 @@ pub fn run() {
             remove_subscription,
             ping_all,
             connect,
+            forget_login,
+            update_state,
+            install_update,
             disconnect,
             status
         ])
@@ -399,6 +531,10 @@ pub fn run() {
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
                 shutdown(&app.state::<AppState>());
+                // Nobody's using it now, so it's a good time to update.
+                if let Err(e) = updates::install(app, false) {
+                    eprintln!("Update: {e}");
+                }
             }
         });
 }

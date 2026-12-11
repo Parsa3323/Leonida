@@ -1,4 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import UpdateButton from "./UpdateButton";
 import { Minus, Square, X } from "lucide-react";
 
 export type Platform = "macos" | "windows" | "linux";
@@ -23,6 +24,7 @@ export default function TitleBar({ platform }: { platform: Platform }) {
       <span className="titlebar-title" data-tauri-drag-region>
         Leonida
       </span>
+      <UpdateButton />
       {platform === "windows" && (
         <div className="win-controls">
           <button aria-label="Minimize" onClick={() => win().minimize()}>

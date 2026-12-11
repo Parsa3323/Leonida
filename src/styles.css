@@ -167,6 +167,31 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .ping.good { color: var(--accent); }
 .ping.bad { color: var(--danger); }
 
+/* Login */
+.dialog {
+  display: flex; flex-direction: column; gap: 16px; width: 360px; padding: 24px; border-radius: 16px; background: var(--side); color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); user-select: none; -webkit-user-select: none;
+}
+.backdrop { position: fixed; inset: 40px 0 0; z-index: 12; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+.dialog h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
+.dialog .field { font-size: 14px; background: #2e2e32; }
+.dialog .field:focus { background: #38383c; }
+.dialog .ghost { background: #2e2e32; }
+.dialog .ghost:hover { background: #38383c; }
+.dialog .check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.dialog .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--text); }
+
+/* Updates */
+.update { flex: none; width: 46px; height: 100%; display: grid; place-items: center; color: #fff; }
+button.update:hover { background: rgba(255, 255, 255, 0.08); }
+.update svg { display: block; }
+.update circle { fill: none; stroke: #fff; stroke-width: 2; }
+.update .update-track { opacity: 0.24; }
+.update .update-ring {
+  transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear;
+}
+
 /* Menus: no outline, only a lifted surface */
 .menu-wrap { position: relative; }
 .chev { transition: transform 160ms var(--ease); }
