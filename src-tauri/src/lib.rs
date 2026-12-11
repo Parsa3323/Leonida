@@ -75,6 +75,8 @@ struct AppState {
     connecting: AtomicBool,
     /// Start in the tray, without showing the window.
     start_hidden: AtomicBool,
+    /// An installer is about to replace Leonida.
+    replacing: AtomicBool,
     /// The window has been shown.
     shown: AtomicBool,
 }
@@ -833,6 +835,9 @@ fn status(state: State<AppState>) -> Status {
     state.status.lock().unwrap().clone()
 }
 
+/// How an installer asks a running Leonida to quit.
+const QUIT: &str = "--quit";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if tunnel::run_helper() {
@@ -846,8 +851,15 @@ pub fn run() {
     // Opening Leonida again brings back the running one. Not in development,
     // so it can run next to an installed Leonida. Has to be the first plugin.
     if !cfg!(debug_assertions) {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            tray::show(app);
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().any(|a| a == QUIT) {
+                app.state::<AppState>()
+                    .replacing
+                    .store(true, Ordering::SeqCst);
+                app.exit(0);
+            } else {
+                tray::show(app);
+            }
         }));
     }
     builder
@@ -856,6 +868,10 @@ pub fn run() {
         .manage(AppState::default())
         .manage(updates::Updates::default())
         .setup(|app| {
+            if std::env::args().any(|a| a == QUIT) {
+                // There's no other one to quit.
+                std::process::exit(0);
+            }
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
                 let path = dir.join("state.json");
@@ -865,6 +881,8 @@ pub fn run() {
                     *state.data.lock().unwrap() = saved;
                 }
                 *state.path.lock().unwrap() = Some(path);
+                let http = state.data.lock().unwrap().settings.http_port;
+                std::thread::spawn(move || sysproxy::clean_up(http));
                 std::thread::spawn(move || openvpn::install_on_start(&dir));
             }
             if let Err(e) = tray::create(app.handle()) {
@@ -939,7 +957,9 @@ pub fn run() {
                 let _ = shutdown(&app.state::<AppState>());
                 close_helper(&app.state::<AppState>());
                 // Nobody's using it now, so it's a good time to update.
-                if let Err(e) = updates::install(app, false) {
+                if !app.state::<AppState>().replacing.load(Ordering::SeqCst)
+                    && let Err(e) = updates::install(app, false)
+                {
                     eprintln!("Update: {e}");
                 }
             }
