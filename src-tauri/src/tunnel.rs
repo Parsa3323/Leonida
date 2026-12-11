@@ -24,6 +24,13 @@ pub struct Helper {
     replies: Receiver<String>,
 }
 
+/// What stopped without being asked.
+pub enum Ended {
+    /// With its last error, which can be empty.
+    Xray(String),
+    Helper,
+}
+
 pub enum Failed {
     /// The helper isn't running any more.
     Gone,
@@ -34,8 +41,8 @@ pub enum Failed {
 
 impl Helper {
     /// Ask for admin and start the helper. `on_end` runs when xray stops by
-    /// itself.
-    pub fn launch(on_end: impl Fn() + Send + 'static) -> Result<Self, String> {
+    /// itself, or the helper does.
+    pub fn launch(on_end: impl Fn(Ended) + Send + 'static) -> Result<Self, String> {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -62,19 +69,27 @@ impl Helper {
             std::thread::sleep(Duration::from_millis(100));
         };
 
+        Ok(Self::listen(stream, reader, on_end))
+    }
+
+    fn listen(
+        stream: TcpStream,
+        reader: BufReader<TcpStream>,
+        on_end: impl Fn(Ended) + Send + 'static,
+    ) -> Self {
         let (tx, replies) = mpsc::channel();
         std::thread::spawn(move || {
             for line in reader.lines().map_while(Result::ok) {
-                if line == "ended" {
-                    on_end();
+                if let Some(why) = line.strip_prefix("ended ") {
+                    on_end(Ended::Xray(why.to_string()));
                 } else {
                     let _ = tx.send(line);
                 }
             }
             drop(tx);
-            on_end();
+            on_end(Ended::Helper);
         });
-        Ok(Helper { stream, replies })
+        Helper { stream, replies }
     }
 
     fn ask(&mut self, request: &str, wait: u64) -> Result<(), Failed> {
@@ -135,7 +150,9 @@ fn check_token(s: &TcpStream, token: &str) -> Option<BufReader<TcpStream>> {
     let mut reader = BufReader::new(s.try_clone().ok()?);
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
+    // On Windows the reader's copy of the connection has its own timeout.
     s.set_read_timeout(None).ok()?;
+    reader.get_ref().set_read_timeout(None).ok()?;
     (line.trim() == token).then_some(reader)
 }
 
@@ -274,12 +291,19 @@ impl Core {
         let wanted = core.wanted.clone();
         std::thread::spawn(move || {
             // Keeps reading once nobody listens, so xray never blocks.
+            let mut error = String::new();
             for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if ["[Error]", "Failed", "panic:"]
+                    .iter()
+                    .any(|w| line.contains(w))
+                {
+                    error = line.rsplit(" > ").next().unwrap_or("").trim().to_string();
+                }
                 let _ = tx.send(line);
             }
             drop(tx);
             if wanted.swap(false, Ordering::SeqCst) {
-                let _ = writeln!(notify, "ended");
+                let _ = writeln!(notify, "ended {error}");
             }
         });
         let until = Instant::now() + Duration::from_secs(20);
@@ -318,6 +342,66 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The helper says nothing for as long as the tunnel is up.
+    #[test]
+    fn a_quiet_helper_stays() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let side = std::thread::spawn(move || helper(port, "t"));
+        let (s, _) = listener.accept().unwrap();
+        let mut reader = check_token(&s, "t").unwrap();
+        let mut s = s;
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(4));
+            writeln!(s, "stop").unwrap();
+            let _ = s.shutdown(Shutdown::Write);
+        });
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), "ok");
+        side.join().unwrap().unwrap();
+    }
+
+    /// A tunnel that stays up, then one that stops, with the real programs
+    /// but without admin: `LEONIDA_TEST_EXE` is a built Leonida.
+    #[test]
+    #[ignore = "needs a built Leonida"]
+    fn a_tunnel_stays_up() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut process = Command::new(std::env::var("LEONIDA_TEST_EXE").unwrap())
+            .args([ARG, &port.to_string(), "t"])
+            .spawn()
+            .unwrap();
+        let (s, _) = listener.accept().unwrap();
+        let reader = check_token(&s, "t").unwrap();
+        let (tx, ends) = mpsc::channel();
+        let mut h = Helper::listen(s, reader, move |e| {
+            let _ = tx.send(e);
+        });
+        let config = serde_json::json!({
+            "log": { "loglevel": "warning" },
+            "inbounds": [{ "listen": "127.0.0.1", "port": 18809, "protocol": "socks" }],
+            "outbounds": [{ "protocol": "freedom" }],
+        });
+        let up = || TcpStream::connect("127.0.0.1:18809").is_ok();
+        for _ in 0..2 {
+            assert!(h.start(&config).is_ok());
+            assert!(ends.recv_timeout(Duration::from_secs(15)).is_err() && up());
+            assert!(h.stop().is_ok());
+            assert!(ends.recv_timeout(Duration::from_secs(5)).is_err() && !up());
+        }
+        assert!(h.start(&config).is_ok());
+        let _ = process.kill();
+        let _ = process.wait();
+        assert!(matches!(
+            ends.recv_timeout(Duration::from_secs(5)),
+            Ok(Ended::Helper)
+        ));
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(!up());
+    }
 
     /// Leonida's and the helper's side together, without admin or xray.
     #[test]

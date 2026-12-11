@@ -208,7 +208,10 @@ export default function App({ initial }: { initial: Initial | null }) {
   // The tunnel can end on its own.
   useEffect(() => {
     const stop = listen<Status>("status", (e) => setStatus(e.payload));
-    const drop = listen("dropped", () => reconnectLater.current(0));
+    const drop = listen<string>("dropped", (e) => {
+      setError(e.payload);
+      reconnectLater.current(0);
+    });
     return () => {
       void stop.then((f) => f());
       void drop.then((f) => f());

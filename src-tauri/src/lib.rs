@@ -270,6 +270,18 @@ fn remove_subscription(id: String, state: State<AppState>) -> Result<Snapshot, S
     Ok(snapshot(&state))
 }
 
+/// All of this computer's traffic passes xray, or is about to.
+fn tunneling(state: &AppState) -> bool {
+    let status = state.status.lock().unwrap().clone();
+    match status {
+        Status::Connected { tunnel, .. } => tunnel,
+        Status::Disconnected => {
+            state.connecting.load(Ordering::SeqCst)
+                && state.data.lock().unwrap().settings.mode != Mode::Proxy
+        }
+    }
+}
+
 /// Measure TCP connect time to every profile's server, all at once. Sends
 /// each result as soon as it's in.
 /// With a subscription, only its profiles.
@@ -280,10 +292,7 @@ async fn ping_all(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     // The tunnel answers every connect by itself, so the times would be wrong.
-    if matches!(
-        *state.status.lock().unwrap(),
-        Status::Connected { tunnel: true, .. }
-    ) {
+    if tunneling(&state) {
         return Ok(());
     }
     let targets: Vec<(String, Option<String>, Option<u16>)> = state
@@ -314,6 +323,10 @@ async fn ping_all(
         });
     }
     while let Some(r) = set.join_next().await {
+        // A tunnel came up meanwhile.
+        if tunneling(&state) {
+            break;
+        }
         if let Ok(p) = r {
             let _ = on_ping.send(p);
         }
@@ -379,7 +392,7 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
         }
     }
     let handle = app.clone();
-    let mut helper = tunnel::Helper::launch(move || {
+    let mut helper = tunnel::Helper::launch(move |what| {
         let state = handle.state::<AppState>();
         let ended = state
             .core
@@ -388,7 +401,16 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
             .take_if(|c| matches!(c, Core::Tunnel))
             .is_some();
         if ended {
-            dropped(&handle);
+            let why = match what {
+                tunnel::Ended::Xray(why) if !why.is_empty() => format!("The tunnel stopped: {why}"),
+                tunnel::Ended::Xray(_) => "The tunnel stopped on its own".into(),
+                tunnel::Ended::Helper => {
+                    // Make sure it's gone, and its tunnel with it.
+                    drop(state.helper.lock().unwrap().take());
+                    "Leonida's admin helper stopped".into()
+                }
+            };
+            dropped(&handle, &why);
         }
     })?;
     let started = helper.start(config);
@@ -403,10 +425,10 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
 }
 
 /// The connection ended on its own: clean up what's left of it.
-fn dropped(app: &AppHandle) {
+fn dropped(app: &AppHandle, why: &str) {
     let _ = shutdown(&app.state::<AppState>());
     let _ = app.emit("status", Status::Disconnected);
-    let _ = app.emit("dropped", ());
+    let _ = app.emit("dropped", why);
     tray::sync(app);
 }
 
@@ -421,7 +443,7 @@ fn watch_core(app: AppHandle) {
                 && running.has_ended()
             {
                 drop(core);
-                dropped(&app);
+                dropped(&app, "xray stopped on its own");
             }
         }
     });
@@ -560,7 +582,7 @@ async fn connect_openvpn(
             // Already taken when Leonida stopped it itself.
             let ended = h.state::<AppState>().ovpn.lock().unwrap().take().is_some();
             if ended {
-                dropped(&h);
+                dropped(&h, "OpenVPN stopped on its own");
             }
         };
         let session = openvpn::start(
