@@ -231,7 +231,8 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
   user-select: none; -webkit-user-select: none;
 }
 .titlebar.macos { padding-left: 84px; height: 36px; }
-.titlebar-title { flex: 1; height: 100%; display: flex; align-items: center; font-size: 13px; font-weight: 500; }
+.titlebar-title { flex: 1; height: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.titlebar-title svg { flex: none; pointer-events: none; }
 .titlebar.macos .titlebar-title { justify-content: center; margin-right: 84px; color: var(--text-2); }
 
 .win-controls { display: flex; height: 100%; }
