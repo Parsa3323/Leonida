@@ -57,7 +57,7 @@ jobs:
             xray-target: x86_64-unknown-linux-gnu
           - name: windows
             os: windows-latest
-            args: ""
+            args: --config src-tauri/tauri.openvpn.conf.json
             xray-target: x86_64-pc-windows-msvc
           - name: macos
             os: macos-latest
@@ -85,8 +85,23 @@ jobs:
       - run: npm ci
       - name: Fetch xray-core
         run: node scripts/fetch-xray.mjs --target ${{ matrix.xray-target }}
+      - name: Fetch OpenVPN installer
+        if: runner.os == 'Windows'
+        run: node scripts/fetch-openvpn.mjs
       - name: Build app
         run: npx tauri build ${{ matrix.args }}
+      - name: Check the installer also installs OpenVPN
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $exe = 'C:\Program Files\OpenVPN\bin\openvpn.exe'
+          if (Test-Path $exe) { throw 'The runner already has OpenVPN, so this check proves nothing' }
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          if (-not (Test-Path $exe)) { throw 'OpenVPN was not installed' }
+          & $exe --version
+          if (-not (Test-Path "$env:LOCALAPPDATA\Leonida\openvpn\openvpn.msi")) { throw 'Bundled MSI is missing' }
       - uses: actions/upload-artifact@v7
         with:
           name: leonida-${{ matrix.name }}

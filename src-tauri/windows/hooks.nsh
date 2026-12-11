@@ -1,0 +1,12 @@
+; Install the bundled OpenVPN if the PC doesn't have it yet. Asks for admin.
+; If that is declined, the app offers it again on the first OpenVPN connect.
+; Uninstalling Leonida leaves OpenVPN in place, as other apps may use it.
+!macro NSIS_HOOK_POSTINSTALL
+  ${IfNot} ${FileExists} "$PROGRAMFILES64\OpenVPN\bin\openvpn.exe"
+    DetailPrint "Installing OpenVPN..."
+    ExecShellWait "runas" "msiexec.exe" '/i "$INSTDIR\openvpn\openvpn.msi" /qn /norestart' SW_HIDE
+    ${IfNot} ${FileExists} "$PROGRAMFILES64\OpenVPN\bin\openvpn.exe"
+      DetailPrint "OpenVPN was not installed. Leonida will offer it again when you connect."
+    ${EndIf}
+  ${EndIf}
+!macroend

@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/openvpn.msi": "openvpn/openvpn.msi"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

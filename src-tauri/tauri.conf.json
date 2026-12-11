@@ -40,6 +40,18 @@
     "category": "Utility",
     "externalBin": [
       "binaries/xray"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "openvpn"
+        ]
+      },
+      "rpm": {
+        "recommends": [
+          "openvpn"
+        ]
+      }
+    }
   }
 }

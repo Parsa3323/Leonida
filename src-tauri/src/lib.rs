@@ -280,6 +280,7 @@ async fn connect(id: String, state: State<'_, AppState>) -> Result<Status, Strin
     shutdown(&state);
 
     if profile.kind == profile::Kind::Openvpn {
+        openvpn::check_safe(&profile.raw)?;
         let needs_login = profile.raw.lines().any(|l| {
             let mut w = l.split_whitespace();
             w.next() == Some("auth-user-pass") && w.next().is_none()

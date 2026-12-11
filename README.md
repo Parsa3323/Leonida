@@ -4,7 +4,7 @@ A cross-platform desktop VPN client for **V2Ray** (vmess, vless, trojan, shadows
 
 Built with [Tauri 2](https://tauri.app) (Rust backend) and React + TypeScript (Vite).
 
-> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN profiles run through the OpenVPN installed on the system, started with an admin prompt. The next step is running xray-core and OpenVPN from the Rust side (`src-tauri/src/lib.rs`, see the `connect` command).
+> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN profiles run through the OpenVPN installed on the system, started with an admin prompt. The Windows installer includes the official, unmodified OpenVPN installer (GPLv2, [source](https://github.com/OpenVPN/openvpn)) and runs it when OpenVPN is missing; the `.deb` depends on it, the `.rpm` recommends it, and on macOS it's installed through Homebrew on first connect. Profiles that try to run scripts or load plugins are blocked.
 
 ## Layout
 
@@ -21,7 +21,10 @@ src-tauri/           Rust backend
   src/xray.rs        share link -> xray-core config
   src/engine.rs      runs xray-core
   src/sysproxy.rs    system proxy on Windows, macOS, Linux (GNOME/KDE)
+  src/openvpn.rs     installs and runs OpenVPN
+  tauri.openvpn.conf.json  bundles OpenVPN into the Windows installer
 scripts/fetch-xray.mjs  downloads the pinned xray-core build into src-tauri/binaries
+scripts/fetch-openvpn.mjs  downloads the pinned OpenVPN installer for Windows
 .github/workflows/   CI: lint, test, and build installers for all three OSes
 ```
 
@@ -39,6 +42,10 @@ Then:
 npm install
 npm run tauri dev      # downloads xray-core on first run, then starts the app
 npm run tauri build    # build installers for the current OS
+
+# Windows installer with OpenVPN included:
+node scripts/fetch-openvpn.mjs
+npm run tauri build -- --config src-tauri/tauri.openvpn.conf.json
 ```
 
 Rust tests: `cd src-tauri && cargo test`.

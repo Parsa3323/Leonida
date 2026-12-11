@@ -1,4 +1,5 @@
-//! OpenVPN profiles run through the OpenVPN installed on the system.
+//! OpenVPN profiles run through the OpenVPN installed on the system. The
+//! Windows installer brings it along; if it's missing we install it on connect.
 //! It needs admin rights to create the tunnel, so we start it elevated
 //! (UAC on Windows, the admin password dialog on macOS, pkexec on Linux)
 //! and control it through its management port.
@@ -57,6 +58,138 @@ pub fn find_binary() -> Result<PathBuf, String> {
         })
 }
 
+/// The official OpenVPN installer, bundled next to the app on Windows.
+fn bundled_installer() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let msi = exe.parent()?.join("openvpn").join("openvpn.msi");
+    msi.exists().then_some(msi)
+}
+
+/// Find OpenVPN, installing it first where we can: the bundled installer on
+/// Windows, Homebrew on macOS. Linux packages depend on it instead.
+fn ensure_installed() -> Result<PathBuf, String> {
+    let missing = match find_binary() {
+        Ok(bin) => return Ok(bin),
+        Err(e) => e,
+    };
+    if cfg!(windows) {
+        let Some(msi) = bundled_installer() else {
+            return Err(missing);
+        };
+        let ps = format!(
+            "try {{ $p = Start-Process msiexec.exe -ArgumentList '/i \"{}\" /qn /norestart' \
+             -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode }} catch {{ exit 1223 }}",
+            msi.display().to_string().replace('\'', "''")
+        );
+        let out = cmd("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+            .output()
+            .map_err(|e| e.to_string())?;
+        match out.status.code() {
+            // 3010: installed, restart recommended
+            Some(0 | 3010) => {}
+            Some(1223 | 1602) => {
+                return Err("OpenVPN needs to be installed first. The prompt was declined".into());
+            }
+            code => {
+                return Err(format!(
+                    "Couldn't install OpenVPN (error {})",
+                    code.unwrap_or(-1)
+                ));
+            }
+        }
+    } else if cfg!(target_os = "macos") {
+        let Some(brew) = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+            .into_iter()
+            .find(|p| Path::new(p).exists())
+        else {
+            return Err(missing);
+        };
+        let out = cmd(brew)
+            .args(["install", "openvpn"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!(
+                "Couldn't install OpenVPN: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    find_binary()
+}
+
+/// Options that run programs, load libraries or write files. OpenVPN runs as
+/// admin, so a profile from a stranger must not be able to use them.
+const UNSAFE_OPTIONS: &[&str] = &[
+    "askpass",
+    "auth-gen-token-secret",
+    "auth-user-pass-verify",
+    "cd",
+    "chroot",
+    "client-config-dir",
+    "client-connect",
+    "client-crresponse",
+    "client-disconnect",
+    "config",
+    "daemon",
+    "dns-updown",
+    "down",
+    "engine",
+    "genkey",
+    "ifconfig-pool-persist",
+    "ipchange",
+    "iproute",
+    "learn-address",
+    "log",
+    "log-append",
+    "management",
+    "management-client",
+    "pkcs11-providers",
+    "plugin",
+    "providers",
+    "replay-persist",
+    "route-pre-down",
+    "route-up",
+    "status",
+    "tls-crypt-v2-verify",
+    "tls-export-cert",
+    "tls-verify",
+    "tmp-dir",
+    "up",
+    "writepid",
+];
+
+/// Refuse profiles that use any of `UNSAFE_OPTIONS`. Every line is checked,
+/// inline blocks included, so this can't disagree with OpenVPN's own parser
+/// about where a block ends.
+pub fn check_safe(config: &str) -> Result<(), String> {
+    if config.contains('\0') {
+        return Err("OpenVPN couldn't read this profile".into());
+    }
+    for line in config.lines() {
+        // OpenVPN drops quotes, backslashes and a leading `--`.
+        let line = line
+            .trim_start_matches('\u{feff}')
+            .replace(['"', '\'', '\\'], "");
+        let mut words = line.split_whitespace();
+        let mut option = words.next().unwrap_or("");
+        // `setenv opt X` is read as option X.
+        while option.trim_start_matches("--") == "setenv" && words.next() == Some("opt") {
+            option = words.next().unwrap_or("");
+        }
+        let option = option
+            .trim_start_matches("--")
+            .trim_matches(|c| c == '<' || c == '>');
+        if UNSAFE_OPTIONS.contains(&option) {
+            return Err(format!(
+                "This profile was blocked because it uses \"{option}\", which could run programs or change files as admin. Remove that line and import it again"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Send one management command and read the reply lines until `END` or
 /// a `SUCCESS:`/`ERROR:` line.
 fn mgmt(command: &str) -> Result<Vec<String>, String> {
@@ -90,7 +223,7 @@ fn quote_sh(s: &str) -> String {
 
 /// Start OpenVPN elevated and wait until the tunnel is up.
 pub fn start(config: &Path, log: &Path) -> Result<(), String> {
-    let bin = find_binary()?;
+    let bin = ensure_installed()?;
     if is_running() {
         stop();
     }
@@ -206,5 +339,37 @@ pub fn stop() {
             break;
         }
         std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_normal_profiles() {
+        let p = "client\ndev tun\nremote vpn.example.com 1194\nscript-security 2\n\
+                 # up in a comment\n;plugin x\nsetenv opt block-outside-dns\n\
+                 <ca>\n-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n</ca>\n";
+        assert!(check_safe(p).is_ok());
+    }
+
+    #[test]
+    fn blocks_profiles_that_run_code() {
+        for bad in [
+            "up evil.bat",
+            "  plugin evil.dll",
+            "--up evil",
+            "\"up\" evil",
+            "u\\p evil",
+            "setenv opt up evil",
+            "\u{feff}up evil",
+            "<up>\nevil\n</up>",
+            "<ca>\n</ca>\nroute-up evil\r",
+            "dns-updown evil",
+            "log C:\\Windows\\x",
+        ] {
+            assert!(check_safe(&format!("client\n{bad}\n")).is_err(), "{bad:?}");
+        }
     }
 }
