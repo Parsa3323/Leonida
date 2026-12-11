@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, Power, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardPaste, FileUp, Gauge, Link2, Power, RefreshCw, Trash2, X } from "lucide-react";
 import { api, dataLeft, daysLeft, formatBytes, Ping, Profile, Status, Subscription } from "./api";
 import Slider from "./Slider";
+import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform } from "./TitleBar";
 
 function formatUptime(ms: number) {
@@ -24,24 +25,44 @@ function PingValue({ ms, pending }: { ms: number | null | undefined; pending: bo
   return <span className={`ping ${ms < 300 ? "good" : ""}`}>{ms} ms</span>;
 }
 
-function UsageLine({ sub }: { sub: Subscription }) {
+function Usage({ sub }: { sub: Subscription }) {
   const left = dataLeft(sub);
   const days = daysLeft(sub);
   const used = sub.total ? Math.min(1, ((sub.upload ?? 0) + (sub.download ?? 0)) / sub.total) : null;
   return (
     <div className="usage">
-      <div className="usage-text">
-        <span>{left === null ? "Unlimited data" : `${formatBytes(left)} left of ${formatBytes(sub.total!)}`}</span>
-        <span className={days !== null && days <= 3 ? "warn" : ""}>
-          {days === null ? "No expiry" : days === 0 ? "Expired" : `${days} ${days === 1 ? "day" : "days"} left`}
+      <div className="stat">
+        <span className="stat-value">{left === null ? "∞" : formatBytes(left)}</span>
+        <span className="stat-label">{left === null ? "Unlimited data" : `left of ${formatBytes(sub.total!)}`}</span>
+      </div>
+      <div className="stat">
+        <span className={`stat-value ${days !== null && days <= 3 ? "warn" : ""}`}>
+          {days === null ? "∞" : days === 0 ? "Expired" : days}
         </span>
+        <span className="stat-label">{days === null ? "No expiry" : days === 0 ? "" : days === 1 ? "day left" : "days left"}</span>
       </div>
       {used !== null && (
-        <div className="usage-bar">
-          <div style={{ width: `${(1 - used) * 100}%` }} />
+        <div className="usage-bar" aria-hidden="true">
+          <div className={1 - used < 0.1 ? "low" : ""} style={{ width: `${(1 - used) * 100}%` }} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Providers often send a generic title; the host says more. */
+const subTitle = (s: Subscription) => {
+  const t = cleanName(s.name).text;
+  return /^(subscription|sub|default)?$/i.test(t) ? hostOf(s.url) : t;
+};
+
+function Name({ raw }: { raw: string }) {
+  const { country, text } = cleanName(raw);
+  return (
+    <span className="item-name">
+      {country && <span className="cc">{country}</span>}
+      <bdi>{text}</bdi>
+    </span>
   );
 }
 
@@ -58,6 +79,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -213,7 +235,7 @@ export default function App() {
   const manual = profiles.filter((p) => !p.subscription_id);
   const groups: { sub: Subscription | null; items: Profile[] }[] = [
     ...(manual.length ? [{ sub: null, items: manual }] : []),
-    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id) })),
+    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id && !isInfoEntry(p)) })),
   ];
 
   const renderItem = (p: Profile) => (
@@ -224,7 +246,7 @@ export default function App() {
         onClick={() => setSelected(p.id)}
       >
         <span className="item-main">
-          <span className="item-name">{p.name}</span>
+          <Name raw={p.name} />
           <span className="item-meta">
             {protocolLabel(p)}
             {p.host ? ` · ${p.host}${p.port ? `:${p.port}` : ""}` : ""}
@@ -251,8 +273,8 @@ export default function App() {
             <div key={connected ? "on" : "off"} className={`power ${connected ? "on" : ""}`} aria-hidden="true">
               <Power size={28} strokeWidth={1.5} />
             </div>
-            <p className="dial-title">{current?.name ?? "No profile selected"}</p>
-            {currentSub && <p className="dial-sub">{currentSub.name}</p>}
+            <p className="dial-title">{current ? <bdi>{cleanName(current.name).text}</bdi> : "No profile selected"}</p>
+            {currentSub && <p className="dial-sub">{subTitle(currentSub)}</p>}
           </div>
 
           <dl className="readout">
@@ -360,38 +382,60 @@ export default function App() {
             <p className="empty">No profiles yet. Add a subscription, a file, or paste a link</p>
           )}
 
-          {groups.map(({ sub, items }) => (
-            <section className="group" key={sub?.id ?? "manual"}>
-              {sub ? (
+          {groups.map(({ sub, items }) => {
+            const key = sub?.id ?? "manual";
+            const open = !collapsed[key];
+            const notes = sub ? profiles.filter((p) => p.subscription_id === sub.id && isInfoEntry(p)) : [];
+            return (
+              <section className="group" key={key}>
                 <div className="group-head">
-                  <div className="group-title">
-                    <h2>{sub.name}</h2>
-                    <button
-                      className="icon-btn"
-                      aria-label={`Refresh ${sub.name}`}
-                      onClick={() => refreshSub(sub.id)}
-                      disabled={refreshing[sub.id]}
-                    >
-                      <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
-                    </button>
-                    <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => removeSub(sub.id)}>
-                      <Trash2 size={16} strokeWidth={1.5} />
-                    </button>
-                  </div>
-                  <UsageLine sub={sub} />
+                  <button
+                    className="group-toggle"
+                    aria-expanded={open}
+                    onClick={() => setCollapsed((c) => ({ ...c, [key]: open }))}
+                  >
+                    <ChevronRight size={16} strokeWidth={1.5} className={`chev-r ${open ? "open" : ""}`} />
+                    <span className="group-name">
+                      <bdi>{sub ? subTitle(sub) : "Added manually"}</bdi>
+                      {sub && (
+                        <small>
+                          {subTitle(sub) === hostOf(sub.url) ? "" : `${hostOf(sub.url)} · `}updated{" "}
+                          {timeAgo(sub.updated_at, now)}
+                        </small>
+                      )}
+                    </span>
+                    <span className="count">{items.length}</span>
+                  </button>
+                  {sub && (
+                    <>
+                      <button
+                        className="icon-btn"
+                        aria-label={`Refresh ${sub.name}`}
+                        onClick={() => refreshSub(sub.id)}
+                        disabled={refreshing[sub.id]}
+                      >
+                        <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
+                      </button>
+                      <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => removeSub(sub.id)}>
+                        <Trash2 size={16} strokeWidth={1.5} />
+                      </button>
+                    </>
+                  )}
                 </div>
-              ) : (
-                subs.length > 0 && (
-                  <div className="group-head">
-                    <div className="group-title">
-                      <h2>Added manually</h2>
-                    </div>
-                  </div>
-                )
-              )}
-              <ul className="list">{items.map(renderItem)}</ul>
-            </section>
-          ))}
+                {sub && <Usage sub={sub} />}
+                {notes.length > 0 && (
+                  <ul className="notes">
+                    {notes.map((n) => (
+                      <li key={n.id} dir="auto">
+                        <bdi>{cleanName(n.name).text}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {open && <ul className="list">{items.map(renderItem)}</ul>}
+              </section>
+            );
+          })}
 
           {error && <p className="error">{error}</p>}
         </main>
