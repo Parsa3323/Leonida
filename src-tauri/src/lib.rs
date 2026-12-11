@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subscription::Subscription;
+use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -66,7 +67,7 @@ struct Snapshot {
     subscriptions: Vec<Subscription>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Ping {
     id: String,
     /// Round-trip of a TCP connect in milliseconds, `None` on timeout or error.
@@ -210,9 +211,10 @@ fn remove_subscription(id: String, state: State<AppState>) -> Result<Snapshot, S
     Ok(snapshot(&state))
 }
 
-/// Measure TCP connect time to every profile's server, all at once.
+/// Measure TCP connect time to every profile's server, all at once. Sends
+/// each result as soon as it's in.
 #[tauri::command]
-async fn ping_all(state: State<'_, AppState>) -> Result<Vec<Ping>, String> {
+async fn ping_all(on_ping: Channel<Ping>, state: State<'_, AppState>) -> Result<(), String> {
     let targets: Vec<(String, Option<String>, Option<u16>)> = state
         .data
         .lock()
@@ -238,13 +240,12 @@ async fn ping_all(state: State<'_, AppState>) -> Result<Vec<Ping>, String> {
             Ping { id, ms }
         });
     }
-    let mut out = Vec::new();
     while let Some(r) = set.join_next().await {
         if let Ok(p) = r {
-            out.push(p);
+            let _ = on_ping.send(p);
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Stop the core and restore the system proxy.

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Kind = "v2ray" | "openvpn";
 
@@ -45,7 +45,8 @@ export const api = {
   addSubscription: (url: string) => invoke<Snapshot>("add_subscription", { url }),
   refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),
   removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
-  pingAll: () => invoke<Ping[]>("ping_all"),
+  /** Resolves once every server has answered or timed out. */
+  pingAll: (onPing: (p: Ping) => void) => invoke<void>("ping_all", { onPing: new Channel<Ping>(onPing) }),
   connect: (id: string) => invoke<Status>("connect", { id }),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),

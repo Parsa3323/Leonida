@@ -50,21 +50,16 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .status-value { margin-top: 4px; font-size: 28px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* The route from this computer to the server. Solid and green once it's up. */
-.route { display: flex; flex-direction: column; gap: 24px; }
-.route li { position: relative; padding-left: 24px; display: flex; flex-direction: column; min-width: 0; }
-.route li::before {
-  content: ""; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; border-radius: 6px;
-  border: 2px solid var(--text-3); transition: border-color 300ms var(--ease), background-color 300ms var(--ease);
-}
-.route li:first-child::after {
-  content: ""; position: absolute; left: 5px; top: 18px; height: 28px; border-left: 2px dotted var(--text-3);
-  transition: border-color 300ms var(--ease);
-}
-.route li:first-child { color: var(--text-2); }
+.route { position: relative; display: flex; flex-direction: column; gap: 24px; padding-left: 24px; }
+.route svg { position: absolute; left: 0; top: 4px; }
+.route .node { fill: none; stroke: var(--text-3); stroke-width: 2; transition: fill 300ms var(--ease), stroke 300ms var(--ease); }
+.route .dot { fill: var(--text-3); }
+.route .link { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.route.on .node { fill: var(--accent); stroke: var(--accent); }
+.route li { display: flex; flex-direction: column; min-width: 0; }
+.route li:first-of-type { color: var(--text-2); }
 .route bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .route small { font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.route.on li::before { border-color: var(--accent); background: var(--accent); }
-.route.on li:first-child::after { border-left: 2px solid var(--accent); }
 
 .readout { flex: 1; min-height: 0; overflow-y: auto; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 32px; }
@@ -161,6 +156,14 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .flag img { width: 20px; height: 15px; border-radius: 3px; display: block; }
 .ping { flex: none; min-width: 56px; text-align: right; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .row .ping { font-size: inherit; }
+/* Waiting for a ping: a soft light passes over, in step on every row. */
+.ping.skeleton {
+  width: 56px; height: 12px; border-radius: 4px;
+  background: linear-gradient(90deg, rgba(237, 237, 237, 0.08) 30%, rgba(237, 237, 237, 0.2) 50%, rgba(237, 237, 237, 0.08) 70%) 100% 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.row .ping.skeleton { display: block; }
+@keyframes shimmer { to { background-position: 0 0; } }
 .ping.good { color: var(--accent); }
 .ping.bad { color: var(--danger); }
 

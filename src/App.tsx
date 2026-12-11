@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } from "lucide-react";
-import { api, dataLeft, daysLeft, formatBytes, Ping, Profile, Status, Subscription } from "./api";
+import { api, dataLeft, daysLeft, formatBytes, Profile, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
@@ -24,7 +24,8 @@ const protocolLabel = (p: Profile) =>
 type PingMap = Record<string, number | null | undefined>;
 
 function PingValue({ ms, pending }: { ms: number | null | undefined; pending: boolean }) {
-  if (ms === undefined) return <span className="ping muted">{pending ? "···" : ""}</span>;
+  if (ms === undefined)
+    return pending ? <span className="ping skeleton" role="status" aria-label="Testing" /> : <span className="ping" />;
   if (ms === null) return <span className="ping bad">Timeout</span>;
   return <span className={`ping ${ms < 300 ? "good" : ""}`}>{ms} ms</span>;
 }
@@ -83,16 +84,20 @@ export default function App() {
     setSelected((cur) => (cur && s.profiles.some((p) => p.id === cur) ? cur : (s.profiles[0]?.id ?? null)));
   };
 
+  const pingRun = useRef(0);
   const pingAll = async () => {
+    // A newer run takes over, so a slow old one can't overwrite its results.
+    const run = ++pingRun.current;
     setPinging(true);
     setPings({});
     try {
-      const res: Ping[] = await api.pingAll();
-      setPings(Object.fromEntries(res.map((p) => [p.id, p.ms])));
+      await api.pingAll((p) => {
+        if (run === pingRun.current) setPings((all) => ({ ...all, [p.id]: p.ms }));
+      });
     } catch (e) {
       setError(String(e));
     } finally {
-      setPinging(false);
+      if (run === pingRun.current) setPinging(false);
     }
   };
 
@@ -175,8 +180,7 @@ export default function App() {
       setSelected((cur) => cur ?? added[0]?.id ?? null);
       setInput("");
       setSheet(null);
-      const res = await api.pingAll();
-      setPings(Object.fromEntries(res.map((p) => [p.id, p.ms])));
+      void pingAll();
     });
 
   const addSub = () =>
@@ -316,6 +320,15 @@ export default function App() {
           </div>
 
           <ol className={`route ${connected ? "on" : ""}`}>
+            <svg width="12" height="56" viewBox="0 0 12 56" aria-hidden="true">
+              <circle className="node" cx="6" cy="6" r="5" />
+              {connected ? (
+                <path className="link" d="M6 15v26" />
+              ) : (
+                [18, 24, 30, 36].map((y) => <circle className="dot" key={y} cx="6" cy={y + 1} r="1" />)
+              )}
+              <circle className="node" cx="6" cy="50" r="5" />
+            </svg>
             <li>
               <span>This computer</span>
             </li>
