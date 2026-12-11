@@ -666,7 +666,18 @@ fn handshake(
 
     let deadline = Instant::now() + Duration::from_secs(60);
     let mut tries = 0;
+    let mut answered = false;
+    let mut heard = Instant::now();
     loop {
+        // OpenVPN sometimes never sends its first question. Answer it anyway:
+        // when it isn't waiting for this, it only says so and carries on.
+        if !answered && heard.elapsed() > Duration::from_secs(2) {
+            heard = Instant::now();
+            if let Some(reply) = answer(">PASSWORD:Need 'Private Key' password", &creds) {
+                let _ = control.write_all(reply.as_bytes());
+            }
+            let _ = control.write_all(b"state\n");
+        }
         if Instant::now() > deadline {
             let _ = control.write_all(b"signal SIGTERM\n");
             return Err(failed("OpenVPN didn't connect within a minute", log));
@@ -676,6 +687,7 @@ fn handshake(
             Next::Wait => continue,
             Next::Closed => return Err(failed("OpenVPN stopped before it connected", log)),
         };
+        heard = Instant::now();
         if line.starts_with(">PASSWORD:Verification Failed") {
             let _ = control.write_all(b"signal SIGTERM\n");
             return Err(StartError::Login(match asks(&line) {
@@ -684,6 +696,7 @@ fn handshake(
             }));
         }
         if line.starts_with(">PASSWORD:Need") {
+            answered = true;
             let Some(reply) = answer(&line, &creds) else {
                 let _ = control.write_all(b"signal SIGTERM\n");
                 return Err(StartError::Login(match asks(&line) {
@@ -698,6 +711,8 @@ fn handshake(
             let _ = control.write_all(b"hold release\n");
         } else if line.starts_with(">FATAL:") {
             return Err(failed("OpenVPN stopped with an error", log));
+        } else if line.contains("password entered, but not yet verified") {
+            answered = true;
         } else if line.starts_with(">STATE:") && line.contains(",RECONNECTING,") {
             // With more servers listed in the profile, let it try the next.
             tries += 1;
@@ -797,6 +812,29 @@ mod tests {
         assert_eq!(c, "client\ndev tun\nauth-user-pass\n");
         let full = "<auth-user-pass>\nsam\nsecret\n</auth-user-pass>\n";
         assert_eq!(runnable(full), full);
+    }
+
+    #[test]
+    fn answers_a_question_openvpn_never_sent() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let fake = std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let lines = BufReader::new(s.try_clone().unwrap()).lines();
+            for line in lines.map_while(Result::ok) {
+                if line.starts_with("password \"Private Key\"") {
+                    s.write_all(b">STATE:1,CONNECTED,SUCCESS,,,,\r\n").unwrap();
+                }
+            }
+        });
+        let creds = Credentials {
+            key_password: "k".into(),
+            ..Default::default()
+        };
+        let session = handshake(client, creds, 1, Path::new("none"), || {});
+        assert!(session.is_ok());
+        drop(session);
+        drop(fake);
     }
 
     #[test]

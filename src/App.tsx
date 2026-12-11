@@ -393,7 +393,7 @@ export default function App() {
               pending={switching}
               label={
                 switching === "on"
-                  ? ""
+                  ? "Connecting"
                   : switching === "off"
                     ? "Disconnecting"
                   : connected
