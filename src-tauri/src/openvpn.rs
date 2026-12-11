@@ -5,6 +5,7 @@
 //! and control it through its management port.
 
 use crate::credentials::Credentials;
+use crate::settings::{Mode, Settings};
 use crate::updates::{Version, parse_version};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpStream;
@@ -241,7 +242,12 @@ pub fn needs(config: &str) -> Needs {
 
 /// The config to run. When Leonida asks for the login, an incomplete one in
 /// the profile has to go, so OpenVPN asks for all of it.
-fn runnable(config: &str) -> String {
+fn runnable(config: &str, routes: Routes) -> String {
+    let config = &if routes == Routes::Leonida {
+        without_routes(config)
+    } else {
+        config.to_string()
+    };
     if !needs(config).login {
         return config.to_string();
     }
@@ -260,6 +266,243 @@ fn runnable(config: &str) -> String {
         }
     }
     out + "auth-user-pass\n"
+}
+
+/// Who decides what goes through the tunnel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Routes {
+    /// The profile and its server.
+    Profile,
+    /// Everything does.
+    All,
+    /// Nothing does by itself. Leonida sends things into it.
+    Leonida,
+}
+
+/// A profile without its own say in what goes through.
+fn without_routes(config: &str) -> String {
+    const ROUTES: &[&str] = &[
+        "block-outside-dns",
+        "dhcp-option",
+        "dns",
+        "redirect-gateway",
+        "redirect-private",
+        "register-dns",
+        "route",
+        "route-ipv6",
+    ];
+    let keep = |l: &&str| {
+        let mut words = l.split_whitespace();
+        let mut option = words.next().unwrap_or("");
+        while option == "setenv" && words.next() == Some("opt") {
+            option = words.next().unwrap_or("");
+        }
+        !ROUTES.contains(&option.trim_start_matches("--"))
+    };
+    config
+        .lines()
+        .filter(keep)
+        .fold(String::new(), |out, l| out + l + "\n")
+}
+
+/// The user's settings as OpenVPN options.
+pub fn options(s: &Settings, routes: Routes) -> Result<String, String> {
+    let mut o: Vec<String> = Vec::new();
+    match routes {
+        Routes::Profile => {}
+        Routes::All => o.push("redirect-gateway def1".into()),
+        Routes::Leonida => o.extend([
+            "route-nopull".into(),
+            // Last in line for this computer's traffic, but there for what's
+            // sent out through the adapter.
+            "route 0.0.0.0 0.0.0.0 vpn_gateway 9000".into(),
+            // Its own connection can't go into a tunnel inside itself.
+            "route remote_host 255.255.255.255 net_gateway".into(),
+        ]),
+    }
+    let mut word = |name: &str, value: &str, allowed: &[&str]| {
+        if allowed.contains(&value) {
+            o.push(format!("{name} {value}"));
+        }
+    };
+    word("proto-force", &s.ovpn_protocol, &["udp", "tcp"]);
+    word("tls-version-min", &s.ovpn_tls, &["1.0", "1.2", "1.3"]);
+    word(
+        "allow-compression",
+        &s.ovpn_compress,
+        &["no", "asym", "yes"],
+    );
+    if routes != Routes::Leonida {
+        if s.ovpn_dns {
+            o.push("pull-filter ignore \"dhcp-option DNS\"".into());
+            o.push("pull-filter ignore \"dns \"".into());
+            o.extend(s.dns.iter().map(|ip| format!("dhcp-option DNS {ip}")));
+        }
+        if s.ovpn_block_dns && cfg!(windows) {
+            o.push("block-outside-dns".into());
+        }
+    }
+    if !s.ovpn_ipv6 {
+        o.push("pull-filter ignore ifconfig-ipv6".into());
+        o.push("pull-filter ignore route-ipv6".into());
+    }
+    if s.ovpn_old_ciphers {
+        o.push(
+            "data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC".into(),
+        );
+        o.push("data-ciphers-fallback AES-256-CBC".into());
+    }
+    if s.ovpn_old_certs {
+        o.push("tls-cert-profile insecure".into());
+    }
+    if !s.ovpn_dco || s.ovpn_old_ciphers {
+        o.push("disable-dco".into());
+    }
+    if s.ovpn_ping > 0 || s.ovpn_ping_restart > 0 {
+        // Both of the server's, as they start the same.
+        o.push("pull-filter ignore ping".into());
+    }
+    let ping = match (s.ovpn_ping, s.ovpn_ping_restart) {
+        (0, 1..) => 10,
+        (p, _) => p,
+    };
+    let restart = match (s.ovpn_ping, s.ovpn_ping_restart) {
+        (1.., 0) => (s.ovpn_ping.saturating_mul(4)).max(60),
+        (_, r) => r,
+    };
+    for (name, value) in [
+        ("tun-mtu", s.ovpn_mtu),
+        ("mssfix", s.ovpn_mss),
+        ("ping", ping),
+        ("ping-restart", restart),
+        ("reneg-sec", s.ovpn_renew),
+        ("verb", s.ovpn_verb.clamp(3, 6)),
+    ] {
+        if value > 0 {
+            o.push(format!("{name} {value}"));
+        }
+    }
+    if !s.ovpn_proxy.is_empty() {
+        let wrong = "The OpenVPN proxy should look like socks5://127.0.0.1:1080";
+        let u = url::Url::parse(&s.ovpn_proxy).map_err(|_| wrong)?;
+        let name = match u.scheme() {
+            "http" => "http-proxy",
+            "socks" | "socks5" => "socks-proxy",
+            _ => return Err(wrong.into()),
+        };
+        let host = u.host_str().ok_or(wrong)?;
+        let fine = |c: char| c.is_ascii_alphanumeric() || ".-:[]".contains(c);
+        if !host.chars().all(fine) {
+            return Err(wrong.into());
+        }
+        let port = u.port_or_known_default().ok_or(wrong)?;
+        o.push(format!("{name} {} {port}", host.trim_matches(['[', ']'])));
+    }
+    if let Some(option) = unsafe_option(&s.ovpn_extra) {
+        return Err(format!(
+            "The extra OpenVPN options can't include \"{option}\", as it could run programs or change files as admin"
+        ));
+    }
+    o.extend(s.ovpn_extra.lines().map(String::from));
+    Ok(o.join("\n") + "\n")
+}
+
+/// The adapter OpenVPN made, from its log.
+fn adapter_in(log: &str) -> Option<String> {
+    log.lines().rev().find_map(|l| {
+        let l = l.trim_end();
+        let l = match l.strip_suffix(" opened") {
+            Some(l) => l,
+            None if l.contains("Opened utun device ") => l,
+            None => return None,
+        };
+        if let Some((_, rest)) = l.split_once(" device [") {
+            return rest.strip_suffix(']').map(String::from);
+        }
+        let (_, name) = l.rsplit_once(" device ")?;
+        (!name.contains(' ')).then(|| name.to_string())
+    })
+}
+
+/// What the server sent, from OpenVPN's log.
+fn pushed_in(log: &str) -> &str {
+    log.lines()
+        .rev()
+        .find_map(|l| l.split_once("PUSH_REPLY,"))
+        .map_or("", |(_, options)| options.trim_end().trim_end_matches('\''))
+}
+
+/// The name servers among pushed options.
+fn dns_in(pushed: &str) -> Vec<String> {
+    pushed
+        .split(',')
+        .filter_map(|o| {
+            let words: Vec<&str> = o.split_whitespace().collect();
+            match words.as_slice() {
+                ["dhcp-option", "DNS", ip] => Some(*ip),
+                ["dns", "server", _, "address", ip, ..] => Some(*ip),
+                _ => None,
+            }
+        })
+        .filter(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok())
+        .map(String::from)
+        .collect()
+}
+
+/// The networks among options, as `address/length`.
+fn networks_in<'a>(options: impl Iterator<Item = &'a str>) -> Vec<String> {
+    use std::net::Ipv4Addr;
+    options
+        .filter_map(|o| {
+            let words: Vec<&str> = o.split_whitespace().collect();
+            let (address, mask) = match words.as_slice() {
+                ["route", a] => (*a, "255.255.255.255"),
+                ["route" | "ifconfig", a, m, ..] => (*a, *m),
+                _ => return None,
+            };
+            let address: u32 = address.parse::<Ipv4Addr>().ok()?.into();
+            let mask: u32 = mask.parse::<Ipv4Addr>().ok()?.into();
+            let length = mask.leading_ones();
+            // Not a mask, or all of the internet.
+            if mask.count_ones() != length || length < 8 {
+                return None;
+            }
+            Some(format!("{}/{length}", Ipv4Addr::from(address & mask)))
+        })
+        .collect()
+}
+
+/// A tunnel that's up and leaves the routes to Leonida.
+#[derive(Debug, Default)]
+pub struct Tunnel {
+    /// Its network adapter.
+    pub adapter: String,
+    pub dns: Vec<String>,
+    /// Networks that only exist inside it, like an office's.
+    pub networks: Vec<String>,
+}
+
+/// The running tunnel, from its profile and OpenVPN's log.
+pub fn tunnel(config: &str, data: &Path) -> Result<Tunnel, String> {
+    let log = std::fs::read(data.join("openvpn.log")).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log);
+    let pushed = pushed_in(&log);
+    Ok(Tunnel {
+        adapter: adapter_in(&log).ok_or("Couldn't find OpenVPN's network adapter")?,
+        dns: dns_in(pushed),
+        networks: networks_in(pushed.split(',').chain(config.lines())),
+    })
+}
+
+/// Who should decide what goes through. On a Mac, traffic can't be sent into
+/// OpenVPN's adapter from outside, so there it's all or the profile's choice.
+pub fn routes(s: &Settings) -> Routes {
+    match s.mode {
+        _ if s.ovpn_routes => Routes::Profile,
+        Mode::All => Routes::All,
+        _ if cfg!(target_os = "macos") => Routes::Profile,
+        _ => Routes::Leonida,
+    }
 }
 
 /// Options that run programs, load libraries or write files. OpenVPN runs as
@@ -310,11 +553,20 @@ pub fn check_safe(config: &str) -> Result<(), String> {
     if config.contains('\0') {
         return Err("OpenVPN couldn't read this profile".into());
     }
+    match unsafe_option(config) {
+        None => Ok(()),
+        Some(option) => Err(format!(
+            "This profile was blocked because it uses \"{option}\", which could run programs or change files as admin. Remove that line and import it again"
+        )),
+    }
+}
+
+fn unsafe_option(config: &str) -> Option<String> {
     for line in config.lines() {
         // OpenVPN drops quotes, backslashes and a leading `--`.
         let line = line
             .trim_start_matches('\u{feff}')
-            .replace(['"', '\'', '\\'], "");
+            .replace(['"', '\'', '\\', '\0'], "");
         let mut words = line.split_whitespace();
         let mut option = words.next().unwrap_or("");
         // `setenv opt X` is read as option X.
@@ -325,12 +577,10 @@ pub fn check_safe(config: &str) -> Result<(), String> {
             .trim_start_matches("--")
             .trim_matches(|c| c == '<' || c == '>');
         if UNSAFE_OPTIONS.contains(&option) {
-            return Err(format!(
-                "This profile was blocked because it uses \"{option}\", which could run programs or change files as admin. Remove that line and import it again"
-            ));
+            return Some(option.to_string());
         }
     }
-    Ok(())
+    None
 }
 
 /// Send one management command and read the reply lines until `END` or
@@ -593,8 +843,11 @@ pub fn start(
     config: &str,
     data: &Path,
     creds: Credentials,
+    routes: Routes,
+    settings: &Settings,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> Result<Session, StartError> {
+    let options = options(settings, routes)?;
     apply_staged(data);
     let bin = ensure_installed()?;
     if is_running() {
@@ -602,7 +855,8 @@ pub fn start(
     }
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let config_path = data.join("profile.ovpn");
-    std::fs::write(&config_path, runnable(config)).map_err(|e| e.to_string())?;
+    let text = runnable(config, routes) + "\n" + &options;
+    std::fs::write(&config_path, text).map_err(|e| e.to_string())?;
     let log = data.join("openvpn.log");
     let _ = std::fs::remove_file(&log);
     let mut args: Vec<String> = vec![
@@ -618,7 +872,9 @@ pub fn start(
         "--hand-window".into(),
         "30".into(),
     ];
-    args.extend(legacy_args(config));
+    if !settings.ovpn_old_ciphers {
+        args.extend(legacy_args(config));
+    }
     spawn_elevated(&bin, &args)?;
 
     // OpenVPN opens its management port within a moment of starting.
@@ -637,7 +893,7 @@ pub fn start(
         .lines()
         .filter(|l| l.split_whitespace().next() == Some("remote"))
         .count();
-    let session = handshake(stream, creds, servers, &log, on_exit);
+    let session = handshake(stream, creds, servers, settings.ovpn_timeout, &log, on_exit);
     // It holds the private key, and OpenVPN has read it by now.
     let _ = std::fs::remove_file(&config_path);
     session
@@ -649,6 +905,7 @@ fn handshake(
     stream: TcpStream,
     creds: Credentials,
     servers: usize,
+    secs: u64,
     log: &Path,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> Result<Session, StartError> {
@@ -664,7 +921,7 @@ fn handshake(
         .write_all(b"state on\nstate\n")
         .map_err(|e| e.to_string())?;
 
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(secs.max(5));
     let mut tries = 0;
     let mut answered = false;
     let mut heard = Instant::now();
@@ -680,7 +937,8 @@ fn handshake(
         }
         if Instant::now() > deadline {
             let _ = control.write_all(b"signal SIGTERM\n");
-            return Err(failed("OpenVPN didn't connect within a minute", log));
+            let msg = format!("OpenVPN didn't connect within {secs} seconds");
+            return Err(failed(&msg, log));
         }
         let line = match lines.next() {
             Next::Line(l) => l,
@@ -808,10 +1066,13 @@ mod tests {
 
     #[test]
     fn replaces_an_incomplete_login() {
-        let c = runnable("client\n<auth-user-pass>\nsam\n</auth-user-pass>\ndev tun\n");
+        let c = runnable(
+            "client\n<auth-user-pass>\nsam\n</auth-user-pass>\ndev tun\n",
+            Routes::Profile,
+        );
         assert_eq!(c, "client\ndev tun\nauth-user-pass\n");
         let full = "<auth-user-pass>\nsam\nsecret\n</auth-user-pass>\n";
-        assert_eq!(runnable(full), full);
+        assert_eq!(runnable(full, Routes::Profile), full);
     }
 
     #[test]
@@ -831,10 +1092,67 @@ mod tests {
             key_password: "k".into(),
             ..Default::default()
         };
-        let session = handshake(client, creds, 1, Path::new("none"), || {});
+        let session = handshake(client, creds, 1, 60, Path::new("none"), || {});
         assert!(session.is_ok());
         drop(session);
         drop(fake);
+    }
+
+    #[test]
+    fn takes_over_the_routes() {
+        let c = "client\ndev tun\nredirect-gateway def1\nroute 10.0.0.0 255.0.0.0\n\
+                 setenv opt block-outside-dns\nroute-delay 2\n<ca>\nMIIB\n</ca>\n";
+        assert_eq!(
+            runnable(c, Routes::Leonida),
+            "client\ndev tun\nroute-delay 2\n<ca>\nMIIB\n</ca>\n"
+        );
+        let d = Settings::default();
+        assert!(
+            options(&d, Routes::Leonida)
+                .unwrap()
+                .starts_with("route-nopull\n")
+        );
+        assert_eq!(options(&d, Routes::Profile).unwrap(), "verb 3\n");
+    }
+
+    #[test]
+    fn extra_options_stay_safe() {
+        let with = |extra: &str, proxy: &str| {
+            let s = Settings {
+                ovpn_extra: extra.into(),
+                ovpn_proxy: proxy.into(),
+                ..Default::default()
+            };
+            options(&s, Routes::All)
+        };
+        assert!(with("up evil.bat", "").is_err());
+        assert!(with("sndbuf 0\rup evil", "").is_ok_and(|o| !o.contains("\nup")));
+        assert!(with("", "socks5://h x:1").is_err());
+        assert!(with("", "ftp://h:1").is_err());
+        let o = with("sndbuf 0\n", "socks5://127.0.0.1:1080").unwrap();
+        assert!(
+            o.contains("\nsocks-proxy 127.0.0.1 1080\nsndbuf 0\n"),
+            "{o}"
+        );
+    }
+
+    #[test]
+    fn reads_the_log() {
+        let log = "x PUSH: Received control message: 'PUSH_REPLY,dhcp-option DNS 10.1.0.1,ping 20,ifconfig 10.1.0.5 255.255.255.0'\r\n\
+                   x tap-windows6 device [OpenVPN TAP-Windows6] opened\r\nx do_ifconfig, ipv4=1\r\n";
+        assert_eq!(adapter_in(log).unwrap(), "OpenVPN TAP-Windows6");
+        assert_eq!(dns_in(pushed_in(log)), ["10.1.0.1"]);
+        let options = "ifconfig 10.1.0.5 255.255.255.0,route 10.9.0.0 255.255.0.0,route 192.168.7.9,route 0.0.0.0 128.0.0.0,ping 5";
+        assert_eq!(
+            networks_in(options.split(',')),
+            ["10.1.0.0/24", "10.9.0.0/16", "192.168.7.9/32"]
+        );
+        assert_eq!(
+            adapter_in("x TUN/TAP device tun0 opened\n").unwrap(),
+            "tun0"
+        );
+        assert_eq!(adapter_in("x Opened utun device utun4\n").unwrap(), "utun4");
+        assert_eq!(adapter_in("nothing\n"), None);
     }
 
     #[test]
@@ -869,6 +1187,59 @@ mod tests {
         assert!(answer(">PASSWORD:Need 'Auth' password", &sneaky).is_none());
     }
 
+    /// OpenVPN itself reads every option, and only misses the certificate.
+    #[test]
+    #[ignore = "needs OpenVPN installed"]
+    fn openvpn_accepts_the_options() {
+        let all = Settings {
+            ovpn_dns: true,
+            ovpn_block_dns: true,
+            ovpn_ipv6: false,
+            ovpn_old_ciphers: true,
+            ovpn_old_certs: true,
+            ovpn_mtu: 1400,
+            ovpn_mss: 1360,
+            ovpn_ping: 10,
+            ovpn_renew: 3600,
+            ovpn_extra: "sndbuf 0\n# a comment".into(),
+            ..Default::default()
+        };
+        let mut cases = vec![Settings::default(), all.clone()];
+        for (protocol, tls, compress, proxy) in [
+            ("udp", "1.0", "no", ""),
+            ("tcp", "1.2", "asym", "socks5://127.0.0.1:1080"),
+            ("tcp", "1.3", "yes", "http://127.0.0.1:8080"),
+        ] {
+            cases.push(Settings {
+                ovpn_protocol: protocol.into(),
+                ovpn_tls: tls.into(),
+                ovpn_compress: compress.into(),
+                ovpn_proxy: proxy.into(),
+                ..all.clone()
+            });
+        }
+        let file = std::env::temp_dir().join("leonida-test.ovpn");
+        for settings in cases {
+            for routes in [Routes::Profile, Routes::All, Routes::Leonida] {
+                let o = options(&settings, routes).unwrap();
+                let proto = if settings.ovpn_protocol == "tcp" {
+                    "tcp"
+                } else {
+                    "udp"
+                };
+                let c = format!("client\ndev tun\nremote 192.0.2.1 1194 {proto}\n{o}");
+                std::fs::write(&file, &c).unwrap();
+                let out = cmd(find_binary().unwrap().to_str().unwrap())
+                    .arg("--config")
+                    .arg(&file)
+                    .output()
+                    .unwrap();
+                let out = String::from_utf8_lossy(&out.stdout);
+                assert!(out.contains("You must define CA file"), "{c}\n{out}");
+            }
+        }
+    }
+
     /// Runs the real OpenVPN against an encrypted key, without admin:
     /// `cargo test -- --ignored`, with the path in LEONIDA_TEST_OVPN.
     #[test]
@@ -892,7 +1263,7 @@ mod tests {
                 key_password: key_password.into(),
                 ..Default::default()
             };
-            let result = handshake(stream, creds, 1, &log, || {});
+            let result = handshake(stream, creds, 1, 60, &log, || {});
             let _ = child.kill();
             let _ = child.wait();
             match result {

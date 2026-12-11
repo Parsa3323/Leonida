@@ -1,4 +1,5 @@
 mod apps;
+mod autostart;
 mod child;
 mod credentials;
 mod engine;
@@ -16,8 +17,8 @@ pub mod xray;
 use credentials::Credentials;
 use profile::Profile;
 use serde::{Deserialize, Serialize};
-use settings::{Mode, Settings};
-use std::path::PathBuf;
+use settings::{Mode, OnClose, Settings};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -52,8 +53,12 @@ struct Saved {
 
 /// The xray behind a connection.
 enum Core {
-    /// Behind the system proxy.
-    Proxy(engine::Running),
+    /// Run by Leonida itself.
+    Proxy {
+        running: engine::Running,
+        /// The system proxy points at it.
+        system_proxy: bool,
+    },
     /// Run by the helper.
     Tunnel,
 }
@@ -128,6 +133,15 @@ fn snapshot(state: &AppState) -> Snapshot {
     }
 }
 
+fn settings_of(app: &AppHandle) -> Settings {
+    app.state::<AppState>()
+        .data
+        .lock()
+        .unwrap()
+        .settings
+        .clone()
+}
+
 #[tauri::command]
 fn get_state(state: State<AppState>) -> Snapshot {
     snapshot(&state)
@@ -158,7 +172,8 @@ fn remove_profile(id: String, state: State<AppState>) -> Result<(), String> {
 
 /// Fetch a subscription and replace its profiles. Adds it if `id` is new.
 async fn sync_subscription(state: &AppState, id: String, url: String) -> Result<Snapshot, String> {
-    let fetched = subscription::fetch(&url).await?;
+    let user_agent = state.data.lock().unwrap().settings.user_agent.clone();
+    let fetched = subscription::fetch(&url, user_agent.trim()).await?;
     let mut profiles = profile::parse_many(&fetched.body, id_gen("s"))
         .map_err(|_| "The subscription returned no usable profiles".to_string())?;
     for p in &mut profiles {
@@ -170,9 +185,22 @@ async fn sync_subscription(state: &AppState, id: String, url: String) -> Result<
             Status::Disconnected => None,
         };
         let mut d = state.data.lock().unwrap();
+        // The same server keeps its id, so it stays selected.
+        let mut old: Vec<(String, String)> = d
+            .profiles
+            .iter()
+            .filter(|p| p.subscription_id.as_deref() == Some(&id))
+            .map(|p| (p.id.clone(), p.raw.clone()))
+            .collect();
+        for p in &mut profiles {
+            if let Some(i) = old.iter().position(|(_, raw)| *raw == p.raw) {
+                p.id = old.swap_remove(i).0;
+            }
+        }
         // Keep the profile you're connected through, so the UI doesn't lose it.
         d.profiles.retain(|p| {
-            p.subscription_id.as_deref() != Some(&id) || Some(&p.id) == connected.as_ref()
+            p.subscription_id.as_deref() != Some(&id)
+                || (Some(&p.id) == connected.as_ref() && !profiles.iter().any(|n| n.id == p.id))
         });
         d.profiles.extend(profiles);
         let u = fetched.usage;
@@ -267,6 +295,7 @@ async fn ping_all(
         .filter(|p| subscription.is_none() || p.subscription_id == subscription)
         .map(|p| (p.id.clone(), p.host.clone(), p.port))
         .collect();
+    let wait = Duration::from_secs(state.data.lock().unwrap().settings.ping_secs.clamp(1, 30));
     let mut set = tokio::task::JoinSet::new();
     for (id, host, port) in targets {
         set.spawn(async move {
@@ -274,7 +303,7 @@ async fn ping_all(
                 (Some(h), Some(p)) => {
                     let start = Instant::now();
                     let conn = tokio::net::TcpStream::connect((h.as_str(), p));
-                    match tokio::time::timeout(Duration::from_secs(3), conn).await {
+                    match tokio::time::timeout(wait, conn).await {
                         Ok(Ok(_)) => Some(start.elapsed().as_millis().min(u32::MAX as u128) as u32),
                         _ => None,
                     }
@@ -295,8 +324,13 @@ async fn ping_all(
 /// An error means the tunnel may still be up.
 fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
     match core {
-        Core::Proxy(running) => {
-            let _ = sysproxy::disable();
+        Core::Proxy {
+            running,
+            system_proxy,
+        } => {
+            if system_proxy {
+                let _ = sysproxy::disable();
+            }
             running.stop();
         }
         Core::Tunnel => {
@@ -354,9 +388,7 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
             .take_if(|c| matches!(c, Core::Tunnel))
             .is_some();
         if ended {
-            *state.status.lock().unwrap() = Status::Disconnected;
-            let _ = handle.emit("status", Status::Disconnected);
-            tray::sync(&handle);
+            dropped(&handle);
         }
     })?;
     let started = helper.start(config);
@@ -368,6 +400,66 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
         tunnel::Failed::Gone => "Leonida's tunnel didn't start".into(),
         tunnel::Failed::Stuck => "The tunnel took too long to start".into(),
     })
+}
+
+/// The connection ended on its own: clean up what's left of it.
+fn dropped(app: &AppHandle) {
+    let _ = shutdown(&app.state::<AppState>());
+    let _ = app.emit("status", Status::Disconnected);
+    let _ = app.emit("dropped", ());
+    tray::sync(app);
+}
+
+/// Notice when xray ends on its own. The other ways to connect tell.
+fn watch_core(app: AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let state = app.state::<AppState>();
+            let mut core = state.core.lock().unwrap();
+            if let Some(Core::Proxy { running, .. }) = core.as_mut()
+                && running.has_ended()
+            {
+                drop(core);
+                dropped(&app);
+            }
+        }
+    });
+}
+
+/// Run xray as the settings say, with `server` as its server's address.
+/// Blocks. Returns a warning, and whether all traffic passes xray.
+fn start_core(
+    app: &AppHandle,
+    dir: &Path,
+    mut config: serde_json::Value,
+    settings: &Settings,
+    server: Option<&str>,
+) -> Result<(Option<String>, bool), String> {
+    let state = app.state::<AppState>();
+    let ports = xray::free_ports(settings);
+    xray::listen(&mut config, ports);
+    if settings.mode != Mode::Proxy {
+        xray::tunnel(&mut config, settings, server);
+        start_tunnel(app, &config)?;
+        *state.core.lock().unwrap() = Some(Core::Tunnel);
+        return Ok((None, true));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let config_path = dir.join("xray.json");
+    std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
+        .map_err(|e| e.to_string())?;
+    let running = engine::start(&config_path, &dir.join("xray.log"), dir)?;
+    let warning = if settings.system_proxy {
+        sysproxy::enable(ports.1, ports.0, &settings.bypass).err()
+    } else {
+        None
+    };
+    *state.core.lock().unwrap() = Some(Core::Proxy {
+        running,
+        system_proxy: settings.system_proxy,
+    });
+    Ok((warning, false))
 }
 
 /// Stop the core and restore the system proxy.
@@ -434,6 +526,7 @@ async fn connect_openvpn(
     given: Option<Credentials>,
     save: bool,
     dir: PathBuf,
+    settings: Settings,
     app: &AppHandle,
 ) -> Result<Status, ConnectError> {
     openvpn::check_safe(&profile.raw)?;
@@ -461,17 +554,23 @@ async fn connect_openvpn(
         {
             return Err(ask(None));
         }
+        let routes = openvpn::routes(&settings);
         let h = handle.clone();
-        let session = openvpn::start(&profile.raw, &dir, creds.clone(), move || {
-            let state = h.state::<AppState>();
+        let on_exit = move || {
             // Already taken when Leonida stopped it itself.
-            let ended = state.ovpn.lock().unwrap().take().is_some();
+            let ended = h.state::<AppState>().ovpn.lock().unwrap().take().is_some();
             if ended {
-                *state.status.lock().unwrap() = Status::Disconnected;
-                let _ = h.emit("status", Status::Disconnected);
-                tray::sync(&h);
+                dropped(&h);
             }
-        })
+        };
+        let session = openvpn::start(
+            &profile.raw,
+            &dir,
+            creds.clone(),
+            routes,
+            &settings,
+            on_exit,
+        )
         .map_err(|e| match e {
             openvpn::StartError::Login(m) => ask(Some(m)),
             openvpn::StartError::Other(m) => ConnectError::Other(m),
@@ -485,17 +584,43 @@ async fn connect_openvpn(
         } else if typed {
             credentials::forget(&id);
         }
+        {
+            let mut slot = state.ovpn.lock().unwrap();
+            if !session.is_alive() {
+                return Err("OpenVPN stopped right after connecting".into());
+            }
+            *slot = Some(session);
+        }
+        let mut tunnel = false;
+        if routes == openvpn::Routes::Leonida {
+            let started = openvpn::tunnel(&profile.raw, &dir).and_then(|vpn| {
+                let mut settings = settings;
+                // Inside the VPN, so browsers have to come through it.
+                settings.bypass.retain(|b| {
+                    !vpn.networks
+                        .iter()
+                        .any(|n| n.starts_with(b.trim_end_matches('*')))
+                });
+                let config = xray::over(&vpn, &settings);
+                start_core(&handle, &dir, config, &settings, None)
+            });
+            let problem;
+            (problem, tunnel) = started.inspect_err(|_| {
+                let _ = shutdown(&state);
+            })?;
+            warning = problem.or(warning);
+        }
+        // It may have ended while that started.
+        if state.ovpn.lock().unwrap().is_none() {
+            let _ = shutdown(&state);
+            return Err("OpenVPN stopped right after connecting".into());
+        }
         let status = Status::Connected {
             profile_id: id,
             since: now_ms(),
             warning,
-            tunnel: false,
+            tunnel,
         };
-        let mut slot = state.ovpn.lock().unwrap();
-        if !session.is_alive() {
-            return Err("OpenVPN stopped right after connecting".into());
-        }
-        *slot = Some(session);
         *state.status.lock().unwrap() = status.clone();
         Ok(status)
     })
@@ -519,9 +644,45 @@ fn get_settings(state: State<AppState>) -> Settings {
 
 /// For the next connect.
 #[tauri::command]
-fn set_settings(settings: Settings, state: State<AppState>) {
-    state.data.lock().unwrap().settings = settings;
+fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String> {
+    // Says what's wrong now rather than on the next connect.
+    openvpn::options(&settings, openvpn::Routes::All)?;
+    let launch = settings.launch;
+    let before = std::mem::replace(&mut state.data.lock().unwrap().settings, settings);
     state.save();
+    if launch != before.launch
+        && let Err(e) = autostart::set(launch)
+    {
+        state.data.lock().unwrap().settings.launch = !launch;
+        state.save();
+        return Err(format!(
+            "Couldn't change whether Leonida starts with the computer: {e}"
+        ));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn default_settings() -> Settings {
+    Settings::default()
+}
+
+/// Open the folder with the logs.
+#[tauri::command]
+fn open_logs(app: AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(dir)
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
 }
 
 /// The apps on this computer.
@@ -580,73 +741,51 @@ async fn connect_inner(
         .await
         .map_err(|e| e.to_string())??;
 
+    let settings = settings_of(app);
+    if settings.mode == Mode::Only
+        && settings.apps.is_empty()
+        && (profile.kind != profile::Kind::Openvpn
+            || openvpn::routes(&settings) == openvpn::Routes::Leonida)
+    {
+        return Err("Choose at least one app to tunnel in settings".into());
+    }
     if profile.kind == profile::Kind::Openvpn {
-        return connect_openvpn(profile, credentials, save, dir, app).await;
+        return connect_openvpn(profile, credentials, save, dir, settings, app).await;
     }
 
-    let mut config = xray::config(&profile.raw)?;
-    let ports = tauri::async_runtime::spawn_blocking(xray::free_ports)
-        .await
-        .map_err(|e| e.to_string())?;
-    xray::listen(&mut config, ports);
-    let settings = state.data.lock().unwrap().settings.clone();
+    let config = xray::config(&profile.raw, &settings)?;
+    let mut server = None;
     if settings.mode != Mode::Proxy {
-        if settings.mode == Mode::Only && settings.apps.is_empty() {
-            return Err("Choose at least one app to tunnel in settings".into());
-        }
         let (host, port) = xray::server(&profile.raw)?;
-        let mut ip = None;
         // Names can fail for a moment after another tunnel closed.
         for attempt in 0..3 {
             if attempt > 0 {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
-            ip = tokio::net::lookup_host((host.as_str(), port))
+            server = tokio::net::lookup_host((host.as_str(), port))
                 .await
                 .ok()
-                .and_then(|mut a| a.find(|a| a.is_ipv4()));
-            if ip.is_some() {
+                .and_then(|mut a| a.find(|a| a.is_ipv4()))
+                .map(|a| a.ip().to_string());
+            if server.is_some() {
                 break;
             }
         }
-        let ip = ip
-            .ok_or_else(|| format!("Couldn't find the server {host}"))?
-            .ip()
-            .to_string();
-        xray::tunnel(&mut config, &settings, &ip);
-        let handle = app.clone();
-        tauri::async_runtime::spawn_blocking(move || start_tunnel(&handle, &config))
-            .await
-            .map_err(|e| e.to_string())??;
-        *state.core.lock().unwrap() = Some(Core::Tunnel);
-        let status = Status::Connected {
-            profile_id: id,
-            since: now_ms(),
-            warning: None,
-            tunnel: true,
-        };
-        *state.status.lock().unwrap() = status.clone();
-        return Ok(status);
+        if server.is_none() {
+            return Err(format!("Couldn't find the server {host}").into());
+        }
     }
-
-    let (running, warning) = tauri::async_runtime::spawn_blocking(move || {
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let config_path = dir.join("xray.json");
-        std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
-            .map_err(|e| e.to_string())?;
-        let running = engine::start(&config_path, &dir.join("xray.log"), &dir)?;
-        let warning = sysproxy::enable(ports.1, ports.0).err();
-        Ok::<_, String>((running, warning))
+    let handle = app.clone();
+    let (warning, tunnel) = tauri::async_runtime::spawn_blocking(move || {
+        start_core(&handle, &dir, config, &settings, server.as_deref())
     })
     .await
     .map_err(|e| e.to_string())??;
-
-    *state.core.lock().unwrap() = Some(Core::Proxy(running));
     let status = Status::Connected {
         profile_id: id,
         since: now_ms(),
         warning,
-        tunnel: false,
+        tunnel,
     };
     *state.status.lock().unwrap() = status.clone();
     Ok(status)
@@ -722,16 +861,24 @@ pub fn run() {
                     ready(handle);
                 }
             });
+            if std::env::args().any(|a| a == autostart::HIDDEN) && tray::exists(app.handle()) {
+                state.start_hidden.store(true, Ordering::SeqCst);
+            }
+            watch_core(app.handle().clone());
             theme::watch(app.handle());
             updates::spawn(app.handle());
             Ok(())
         })
-        // While the VPN is on, closing the window keeps it running in the tray.
+        // Closing the window can keep Leonida running in the tray.
         .on_window_event(|window, event| {
             let app = window.app_handle();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && is_busy(&app.state::<AppState>())
                 && tray::exists(app)
+                && match settings_of(app).on_close {
+                    OnClose::Connected => is_busy(&app.state::<AppState>()),
+                    OnClose::Tray => true,
+                    OnClose::Quit => false,
+                }
             {
                 api.prevent_close();
                 let _ = window.hide();
@@ -749,6 +896,8 @@ pub fn run() {
             forget_login,
             get_settings,
             set_settings,
+            default_settings,
+            open_logs,
             list_apps,
             ready,
             update_state,

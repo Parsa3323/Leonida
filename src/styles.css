@@ -215,7 +215,33 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
 .choice small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .hint { padding: 8px 12px 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
 .settings-error { padding: 0 12px 12px; }
-.settings-field { padding: 8px 12px 0; }
+.tabs { display: flex; gap: 4px; flex: none; padding: 0 12px 16px; }
+.tabs button { height: 32px; padding: 0 12px; border-radius: 8px; color: var(--text-2); }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 4px 12px; }
+.setting-text { display: flex; flex-direction: column; min-width: 0; }
+.setting-text small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.setting-text small.error { color: var(--danger); }
+.setting.tall { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 12px 12px; }
+.setting .field { font-variant-numeric: tabular-nums; }
+.setting:not(.tall) .field { flex: none; width: 160px; height: 32px; }
+.setting .num { flex: none; display: flex; align-items: center; gap: 8px; }
+.setting .num small { width: 56px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.setting:not(.tall) .num .field { width: 96px; }
+.setting textarea.field { display: block; height: auto; padding: 8px 12px; resize: none; }
+.setting .menu-wrap { flex: none; }
+.setting-actions { display: flex; gap: 8px; padding: 8px 12px 0; }
+.switch { position: relative; flex: none; width: 40px; height: 24px; border-radius: 12px; background: #36363a; }
+.switch::before {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 8px;
+  background: var(--text-2); transition: transform 160ms var(--ease), background-color 160ms var(--ease);
+}
+.switch[aria-checked="true"] { background: var(--text); }
+.switch[aria-checked="true"]::before { background: #000; transform: translateX(16px); }
+.menu.pick { width: max-content; min-width: 160px; scroll-margin: 16px; }
+.menu.pick button { align-items: center; justify-content: space-between; height: 32px; padding: 0 12px; }
+.menu.pick svg { margin-top: 0; }
 .stale {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   flex: none; margin: 0 24px 16px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--surface);

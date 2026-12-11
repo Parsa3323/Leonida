@@ -1,12 +1,10 @@
 //! Turn a V2Ray share link into an xray-core config.
 
+use crate::openvpn;
 use crate::profile::decode_b64;
 use crate::settings::{Mode, Settings};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-
-pub const SOCKS_PORT: u16 = 10808;
-pub const HTTP_PORT: u16 = 10809;
 
 struct Link {
     protocol: String,
@@ -195,7 +193,7 @@ fn stream_settings(l: &Link) -> Value {
     s
 }
 
-fn outbound(l: &Link) -> Result<Value, String> {
+fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
     let p = |k: &str| l.params.get(k).cloned().unwrap_or_default();
     let settings = match l.protocol.as_str() {
         "vless" => json!({ "vnext": [{ "address": l.host, "port": l.port, "users": [{
@@ -222,45 +220,189 @@ fn outbound(l: &Link) -> Result<Value, String> {
     if l.protocol != "ss" || l.params.contains_key("type") {
         out["streamSettings"] = stream_settings(l);
     }
+    if !s.fingerprint.is_empty() {
+        for kind in ["tlsSettings", "realitySettings"] {
+            if let Some(t) = out["streamSettings"].get_mut(kind) {
+                t["fingerprint"] = json!(s.fingerprint);
+            }
+        }
+    }
+    if s.fragment {
+        out["streamSettings"]["finalmask"] = json!({ "tcp": [{
+            "type": "fragment",
+            "settings": { "packets": s.fragment_packets, "length": s.fragment_length, "delay": s.fragment_delay },
+        }] });
+    }
+    // Neither of these can be shared this way.
+    if s.mux && p("flow").is_empty() && out["streamSettings"]["network"] != "xhttp" {
+        out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128) });
+    }
     Ok(out)
 }
 
-/// Full xray config: SOCKS and HTTP inbounds on localhost, the profile as
-/// the outbound, and private networks sent direct.
-pub fn config(raw_link: &str) -> Result<Value, String> {
-    let link = parse_link(raw_link)?;
-    Ok(json!({
-        "log": { "loglevel": "warning" },
-        "inbounds": [
-            { "tag": "socks", "listen": "127.0.0.1", "port": SOCKS_PORT, "protocol": "socks",
-              "settings": { "udp": true },
-              "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"] } },
-            { "tag": "http", "listen": "127.0.0.1", "port": HTTP_PORT, "protocol": "http",
-              "sniffing": { "enabled": true, "destOverride": ["http", "tls"] } }
-        ],
+/// Sorts sites and addresses into what a rule takes.
+fn targets(list: &[String]) -> (Vec<String>, Vec<String>) {
+    const WRITTEN_FOR_XRAY: &[&str] = &["domain", "full", "geosite", "keyword", "regexp"];
+    let (mut sites, mut ips) = (Vec::new(), Vec::new());
+    for entry in list.iter().map(|e| e.trim()).filter(|e| !e.is_empty()) {
+        let address = entry.split('/').next().unwrap_or("");
+        if entry.starts_with("geoip:") || address.parse::<std::net::IpAddr>().is_ok() {
+            ips.push(entry.to_string());
+        } else if entry
+            .split_once(':')
+            .is_some_and(|(kind, _)| WRITTEN_FOR_XRAY.contains(&kind))
+        {
+            sites.push(entry.to_string());
+        } else {
+            let site = entry.split_once("://").map_or(entry, |(_, e)| e);
+            let site = site.split(['/', ':']).next().unwrap_or(site);
+            sites.push(format!("domain:{}", site.trim_start_matches("*.")));
+        }
+    }
+    (sites, ips)
+}
+
+/// What the user wants outside the tunnel, or nowhere.
+fn rules(s: &Settings) -> Vec<Value> {
+    let mut rules = Vec::new();
+    let mut rule = |out: &str, key: &str, value: Value| {
+        rules.push(json!({ "type": "field", "outboundTag": out, key: value }));
+    };
+    for (out, list) in [
+        ("block", &s.blocked),
+        ("proxy", &s.tunneled),
+        ("direct", &s.direct),
+    ] {
+        let (sites, ips) = targets(list);
+        if !sites.is_empty() {
+            rule(out, "domain", json!(sites));
+        }
+        if !ips.is_empty() {
+            rule(out, "ip", json!(ips));
+        }
+    }
+    if s.block_ads {
+        rule("block", "domain", json!(["geosite:category-ads-all"]));
+    }
+    if s.block_bittorrent {
+        rule("block", "protocol", json!(["bittorrent"]));
+    }
+    let local = ["127.0.0.0/8", "169.254.0.0/16", "::1/128", "fe80::/10"];
+    let lan = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
+    rule("direct", "ip", json!(local));
+    if s.lan_direct {
+        rule("direct", "ip", json!(lan));
+    }
+    let sites = match s.country.as_str() {
+        "ir" => "geosite:category-ir",
+        "cn" => "geosite:cn",
+        "ru" => "geosite:category-ru",
+        _ => "",
+    };
+    if !sites.is_empty() {
+        rule("direct", "domain", json!([sites]));
+        rule("direct", "ip", json!([format!("geoip:{}", s.country)]));
+    }
+    if s.block_quic {
+        rules.push(
+            json!({ "type": "field", "outboundTag": "block", "network": "udp", "port": "443" }),
+        );
+    }
+    rules
+}
+
+/// SOCKS and HTTP inbounds on localhost, and `proxy` as the way out.
+fn around(proxy: Value, s: &Settings) -> Value {
+    let sniffing = json!({ "enabled": s.sniff, "destOverride": ["http", "tls", "quic"] });
+    let mut inbounds = vec![
+        json!({ "tag": "socks", "listen": "127.0.0.1", "port": s.socks_port, "protocol": "socks",
+                "settings": { "udp": s.udp }, "sniffing": sniffing }),
+        json!({ "tag": "http", "listen": "127.0.0.1", "port": s.http_port, "protocol": "http",
+                "sniffing": sniffing }),
+    ];
+    if s.share {
+        // Takes both SOCKS and HTTP.
+        let mut settings = json!({ "udp": s.udp });
+        if !s.share_user.is_empty() {
+            settings["auth"] = json!("password");
+            settings["accounts"] = json!([{ "user": s.share_user, "pass": s.share_password }]);
+        }
+        inbounds.push(
+            json!({ "tag": "share", "listen": "0.0.0.0", "port": s.share_port,
+                "protocol": "mixed", "settings": settings, "sniffing": sniffing }),
+        );
+    }
+    json!({
+        "log": { "loglevel": s.log_level },
+        "inbounds": inbounds,
         "outbounds": [
-            outbound(&link)?,
+            proxy,
             { "tag": "direct", "protocol": "freedom" },
             { "tag": "block", "protocol": "blackhole" }
         ],
-        "routing": {
-            "domainStrategy": "AsIs",
-            "rules": [
-                { "type": "field", "outboundTag": "direct",
-                  "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"] }
-            ]
-        }
-    }))
+        "routing": { "domainStrategy": s.domain_strategy, "rules": rules(s) }
+    })
 }
 
-/// The SOCKS and HTTP ports to listen on: the usual ones, unless another
+/// The config for a share link.
+pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
+    let link = parse_link(raw_link)?;
+    Ok(around(outbound(&link, settings)?, settings))
+}
+
+/// The config for an OpenVPN tunnel that's up and takes only what's sent out
+/// through its adapter.
+pub fn over(vpn: &openvpn::Tunnel, settings: &Settings) -> Value {
+    let proxy = json!({
+        "tag": "proxy", "protocol": "freedom",
+        "settings": { "targetStrategy": "UseIPv4" },
+        "streamSettings": { "sockopt": { "interface": vpn.adapter } },
+    });
+    let mut c = around(proxy, settings);
+    if !vpn.networks.is_empty() {
+        // Ahead of the local network, which can have the same addresses.
+        let inside = json!({ "type": "field", "ip": vpn.networks, "outboundTag": "proxy" });
+        first(&mut c, inside);
+    }
+    let dns = if vpn.dns.is_empty() || settings.ovpn_dns {
+        settings.dns.iter().map(|ip| ip.to_string()).collect()
+    } else {
+        vpn.dns.clone()
+    };
+    look_up(&mut c, dns);
+    // OpenVPN's own connection.
+    let own = json!({ "type": "field", "inboundTag": ["tun"], "process": ["openvpn"], "outboundTag": "direct" });
+    first(&mut c, own);
+    c
+}
+
+/// Look names up through the tunnel, at these servers.
+fn look_up(config: &mut Value, servers: Vec<String>) {
+    config["dns"] = json!({
+        "tag": "names",
+        "servers": servers,
+        "queryStrategy": if cfg!(windows) { "UseIPv4" } else { "UseIP" },
+    });
+    let names = json!({ "type": "field", "inboundTag": ["names"], "outboundTag": "proxy" });
+    first(config, names);
+}
+
+/// Put a rule before the others.
+fn first(config: &mut Value, rule: Value) {
+    if let Some(rules) = config["routing"]["rules"].as_array_mut() {
+        rules.insert(0, rule);
+    }
+}
+
+/// The SOCKS and HTTP ports to listen on: the chosen ones, unless another
 /// program has them.
-pub fn free_ports() -> (u16, u16) {
+pub fn free_ports(settings: &Settings) -> (u16, u16) {
+    let (socks, http) = (settings.socks_port, settings.http_port);
     let free = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).ok();
     // The last xray may need a moment to let go of them.
     for _ in 0..10 {
-        if free(SOCKS_PORT).is_some() && free(HTTP_PORT).is_some() {
-            return (SOCKS_PORT, HTTP_PORT);
+        if socks != http && free(socks).is_some() && free(http).is_some() {
+            return (socks, http);
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
@@ -268,7 +410,7 @@ pub fn free_ports() -> (u16, u16) {
     let any = [free(0), free(0)].map(|l| l.and_then(|l| Some((l.local_addr().ok()?.port(), l))));
     match any {
         [Some((socks, _a)), Some((http, _b))] => (socks, http),
-        _ => (SOCKS_PORT, HTTP_PORT),
+        _ => (socks, http),
     }
 }
 
@@ -287,11 +429,13 @@ pub fn server(raw_link: &str) -> Result<(String, u16), String> {
 /// don't follow the system proxy. `server` is the profile's server as an IP
 /// address: while the tunnel is up, looking up its name would need the
 /// tunnel.
-pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
-    let out = &mut config["outbounds"][0]["settings"];
-    for list in ["vnext", "servers"] {
-        if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
-            s["address"] = json!(server);
+pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
+    if let Some(server) = server {
+        let out = &mut config["outbounds"][0]["settings"];
+        for list in ["vnext", "servers"] {
+            if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
+                s["address"] = json!(server);
+            }
         }
     }
 
@@ -307,14 +451,18 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
         // up, so neither goes around it.
         inbound["settings"] = json!({
             "name": "Leonida",
+            "mtu": settings.mtu,
             "gateway": ["172.19.83.1/30"],
             "dns": dns,
             "autoSystemRoutingTable": ["0.0.0.0/0"],
             "autoOutboundsInterface": "auto",
             "autoSystemWfpBlockLeak": ["dns", "misconfigtun"],
         });
+        // Apps have the address already, so the name is only for rules.
+        inbound["sniffing"] = json!({ "enabled": settings.sniff, "destOverride": ["http", "tls", "quic"], "routeOnly": true });
     } else {
         inbound["settings"] = json!({
+            "mtu": settings.mtu,
             "gateway": ["172.19.83.1/30", "fdfe:4c45:4f4e::1/126"],
             "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
             "autoOutboundsInterface": "auto",
@@ -339,25 +487,24 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
             "streamSettings": { "sockopt": { "dialerProxy": "proxy" } },
         }));
     }
-    let servers: Vec<String> = dns.iter().map(|ip| format!("tcp://{ip}")).collect();
-    config["dns"] = json!({
-        "tag": "names",
-        "servers": servers,
-        "queryStrategy": if cfg!(windows) { "UseIPv4" } else { "UseIP" },
-    });
+    if config.get("dns").is_none() {
+        let servers = dns.iter().map(|ip| format!("tcp://{ip}")).collect();
+        look_up(config, servers);
+    }
+    // Windows looks names up on behalf of apps, so this can't be per app.
+    let names =
+        json!({ "type": "field", "inboundTag": ["tun"], "port": "53", "outboundTag": "dns" });
+    first(config, names);
 
     let apps: Vec<&str> = settings.apps.iter().map(|a| a.id.as_str()).collect();
     let Some(rules) = config["routing"]["rules"].as_array_mut() else {
         return;
     };
-    rules.push(json!({ "type": "field", "inboundTag": ["names"], "outboundTag": "proxy" }));
     let mut rule = |out: &str, key: &str, value: Value| {
         let mut r = json!({ "type": "field", "inboundTag": ["tun"], "outboundTag": out });
         r[key] = value;
         rules.push(r);
     };
-    // Windows looks names up on behalf of apps, so this can't be per app.
-    rule("dns", "port", json!("53"));
     match settings.mode {
         Mode::Only => {
             rule("proxy", "process", json!(apps));
@@ -373,6 +520,117 @@ mod tests {
     use super::*;
     use crate::settings::App;
 
+    fn config(raw: &str) -> Result<Value, String> {
+        super::config(raw, &Settings::default())
+    }
+
+    #[test]
+    fn sorts_sites_and_addresses() {
+        let list = [
+            "*.ir",
+            "https://a.example/x",
+            "10.0.0.0/8",
+            "2001:db8::1",
+            "geoip:ir",
+            "keyword:video",
+            "b.example:8080",
+            " ",
+        ];
+        let (sites, ips) = targets(&list.map(String::from));
+        assert_eq!(
+            sites,
+            [
+                "domain:ir",
+                "domain:a.example",
+                "keyword:video",
+                "domain:b.example"
+            ]
+        );
+        assert_eq!(ips, ["10.0.0.0/8", "2001:db8::1", "geoip:ir"]);
+    }
+
+    fn everything() -> Settings {
+        Settings {
+            share: true,
+            share_user: "u".into(),
+            share_password: "p".into(),
+            country: "ir".into(),
+            block_ads: true,
+            block_quic: true,
+            block_bittorrent: true,
+            direct: vec!["a.example".into(), "192.0.2.0/24".into()],
+            tunneled: vec!["b.example".into()],
+            blocked: vec!["keyword:ads".into()],
+            mux: true,
+            fragment: true,
+            fingerprint: "firefox".into(),
+            domain_strategy: "IPIfNonMatch".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn everything_turned_on() {
+        let c = super::config(
+            "vless://id@h.example:443?type=ws&security=tls#x",
+            &everything(),
+        )
+        .unwrap();
+        let o = &c["outbounds"][0];
+        assert_eq!(o["mux"]["concurrency"], 8);
+        assert_eq!(o["streamSettings"]["tlsSettings"]["fingerprint"], "firefox");
+        assert_eq!(
+            o["streamSettings"]["finalmask"]["tcp"][0]["type"],
+            "fragment"
+        );
+        assert_eq!(c["inbounds"][2]["port"], 10810);
+        assert_eq!(c["routing"]["rules"][0]["outboundTag"], "block");
+        // This flow can't be shared.
+        let c = super::config(
+            "vless://id@h.example:443?security=reality&flow=xtls-rprx-vision#x",
+            &everything(),
+        )
+        .unwrap();
+        assert!(c["outbounds"][0].get("mux").is_none());
+    }
+
+    fn vpn() -> openvpn::Tunnel {
+        openvpn::Tunnel {
+            adapter: "tun0".into(),
+            dns: vec!["10.1.0.1".into()],
+            networks: vec!["10.1.0.0/24".into()],
+        }
+    }
+
+    #[test]
+    fn over_openvpn() {
+        let mut settings = Settings {
+            mode: Mode::Only,
+            ..Default::default()
+        };
+        settings.apps.push(App {
+            id: "curl".into(),
+            name: "curl".into(),
+            icon: None,
+        });
+        let mut c = over(&vpn(), &settings);
+        assert_eq!(
+            c["outbounds"][0]["streamSettings"]["sockopt"]["interface"],
+            "tun0"
+        );
+        tunnel(&mut c, &settings, None);
+        assert_eq!(c["dns"]["servers"], json!(["10.1.0.1"]));
+        let rules = c["routing"]["rules"].as_array().unwrap();
+        // Names first, then OpenVPN itself, before any of the user's.
+        assert_eq!(rules[0]["outboundTag"], "dns");
+        assert_eq!(rules[1]["process"][0], "openvpn");
+        assert_eq!(rules[2]["inboundTag"][0], "names");
+        assert_eq!(rules.last().unwrap()["outboundTag"], "direct");
+        let inside = rules.iter().position(|r| r["ip"][0] == "10.1.0.0/24");
+        let lan = rules.iter().position(|r| r["ip"][0] == "10.0.0.0/8");
+        assert!(inside.unwrap() < lan.unwrap());
+    }
+
     fn tunneled(mode: Mode) -> Value {
         let raw =
             "vless://11111111-2222-3333-4444-555555555555@h.example:443?type=ws&security=tls#x";
@@ -386,16 +644,16 @@ mod tests {
             }],
             ..Default::default()
         };
-        tunnel(&mut c, &settings, "192.0.2.1");
+        tunnel(&mut c, &settings, Some("192.0.2.1"));
         c
     }
 
     #[test]
     fn steps_aside_for_another_program() {
         // Fails if something has the port already, which is as good.
-        let _l = std::net::TcpListener::bind(("127.0.0.1", SOCKS_PORT));
-        let (socks, http) = free_ports();
-        assert_ne!(socks, SOCKS_PORT);
+        let _l = std::net::TcpListener::bind(("127.0.0.1", 10808));
+        let (socks, http) = free_ports(&Settings::default());
+        assert_ne!(socks, 10808);
         assert_ne!(socks, http);
         let mut c = tunneled(Mode::All);
         listen(&mut c, (socks, http));
@@ -443,12 +701,31 @@ mod tests {
                 name.starts_with("xray-") && !name.ends_with(".version")
             })
             .unwrap();
-        for mode in [Mode::All, Mode::Only, Mode::Except] {
+        let link =
+            "vless://11111111-2222-3333-4444-555555555555@h.example:443?type=ws&security=tls#x";
+        let mut configs: Vec<Value> = [Mode::All, Mode::Only, Mode::Except].map(tunneled).to_vec();
+        for country in ["", "ir", "cn", "ru"] {
+            let s = Settings {
+                country: country.into(),
+                mode: Mode::All,
+                ..everything()
+            };
+            let mut c = super::config(link, &s).unwrap();
+            configs.push(c.clone());
+            tunnel(&mut c, &s, Some("192.0.2.1"));
+            configs.push(c);
+            let mut c = over(&vpn(), &s);
+            configs.push(c.clone());
+            tunnel(&mut c, &s, None);
+            configs.push(c);
+        }
+        for config in configs {
             let f = std::env::temp_dir().join("leonida-test-tunnel.json");
-            std::fs::write(&f, tunneled(mode).to_string()).unwrap();
+            std::fs::write(&f, config.to_string()).unwrap();
             let out = std::process::Command::new(&xray)
                 .args(["run", "-test", "-c"])
                 .arg(&f)
+                .env("XRAY_LOCATION_ASSET", xray.parent().unwrap())
                 .output()
                 .unwrap();
             assert!(

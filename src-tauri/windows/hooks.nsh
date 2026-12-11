@@ -13,3 +13,10 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+; Don't leave the entry that starts Leonida with Windows.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Leonida"
+  ${EndIf}
+!macroend

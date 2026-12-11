@@ -69,12 +69,12 @@ mod imp {
         .map(|_| ())
     }
 
-    pub fn enable(http_port: u16, _socks_port: u16) -> Result<(), String> {
+    pub fn enable(http_port: u16, _socks_port: u16, bypass: &[String]) -> Result<(), String> {
         set("ProxyServer", "REG_SZ", &format!("127.0.0.1:{http_port}"))?;
         set(
             "ProxyOverride",
             "REG_SZ",
-            "localhost;127.*;10.*;172.16.*;192.168.*;<local>",
+            &format!("{};<local>", bypass.join(";")),
         )?;
         set("ProxyEnable", "REG_DWORD", "1")?;
         notify();
@@ -103,7 +103,7 @@ mod imp {
             .collect())
     }
 
-    pub fn enable(http_port: u16, socks_port: u16) -> Result<(), String> {
+    pub fn enable(http_port: u16, socks_port: u16, bypass: &[String]) -> Result<(), String> {
         let (h, s) = (http_port.to_string(), socks_port.to_string());
         for svc in services()? {
             run("networksetup", &["-setwebproxy", &svc, "127.0.0.1", &h])?;
@@ -115,6 +115,12 @@ mod imp {
                 "networksetup",
                 &["-setsocksfirewallproxy", &svc, "127.0.0.1", &s],
             )?;
+            let mut args = vec!["-setproxybypassdomains", svc.as_str()];
+            args.extend(bypass.iter().map(String::as_str));
+            if bypass.is_empty() {
+                args.push("Empty");
+            }
+            run("networksetup", &args)?;
         }
         Ok(())
     }
@@ -147,8 +153,20 @@ mod imp {
             .any(|bin| run(bin, args).is_ok())
     }
 
-    pub fn enable(http_port: u16, socks_port: u16) -> Result<(), String> {
+    pub fn enable(http_port: u16, socks_port: u16, bypass: &[String]) -> Result<(), String> {
         let (h, s) = (http_port.to_string(), socks_port.to_string());
+        // GNOME wants whole networks where the others take a star.
+        let hosts: Vec<String> = bypass
+            .iter()
+            .filter(|b| !b.contains(['\'', '\\']))
+            .map(|b| match b.as_str() {
+                "127.*" => "'127.0.0.0/8'".into(),
+                "10.*" => "'10.0.0.0/8'".into(),
+                "172.16.*" => "'172.16.0.0/12'".into(),
+                "192.168.*" => "'192.168.0.0/16'".into(),
+                other => format!("'{other}'"),
+            })
+            .collect();
         let g = (|| {
             for scheme in ["http", "https"] {
                 let schema = format!("org.gnome.system.proxy.{scheme}");
@@ -161,7 +179,7 @@ mod imp {
                 "set",
                 "org.gnome.system.proxy",
                 "ignore-hosts",
-                "['localhost', '127.0.0.0/8', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']",
+                &format!("[{}]", hosts.join(", ")),
             ])?;
             gnome(&["set", "org.gnome.system.proxy", "mode", "manual"])
         })();

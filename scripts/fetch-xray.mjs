@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { unzipEntry } from "./zip.mjs";
 
 const VERSION = "v26.11.9";
+const LISTS = ["geoip.dat", "geosite.dat"];
 const ASSETS = {
   "x86_64-pc-windows-msvc": "Xray-windows-64.zip",
   "aarch64-pc-windows-msvc": "Xray-windows-arm64-v8a.zip",
@@ -36,6 +37,8 @@ async function fetchBinary(triple) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const zip = Buffer.from(await res.arrayBuffer());
+  // Which addresses and sites belong to a country. The same in every build.
+  for (const f of LISTS) writeFileSync(join(outDir, f), unzipEntry(zip, f));
   if (!triple.includes("windows")) return unzipEntry(zip, "xray");
   // xray needs this next to it to create a network adapter.
   for (const f of ["wintun.dll", "LICENSE-Wintun"]) writeFileSync(join(outDir, f), unzipEntry(zip, f));
@@ -45,7 +48,7 @@ async function fetchBinary(triple) {
 const ext = target.includes("windows") ? ".exe" : "";
 const dest = join(outDir, `xray-${target}${ext}`);
 const stamp = `${dest}.version`;
-const complete = !ext || existsSync(join(outDir, "LICENSE-Wintun"));
+const complete = [...LISTS, ...(ext ? ["LICENSE-Wintun"] : [])].every((f) => existsSync(join(outDir, f)));
 if (complete && existsSync(dest) && existsSync(stamp) && readFileSync(stamp, "utf8") === VERSION) {
   process.exit(0);
 }

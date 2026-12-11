@@ -46,6 +46,66 @@ export interface Settings {
   mode: TunnelMode;
   apps: AppRule[];
   dns: string[];
+  mtu: number;
+
+  launch: boolean;
+  auto_connect: boolean;
+  reconnect: boolean;
+  on_close: "connected" | "tray" | "quit";
+  auto_update: boolean;
+  refresh_hours: number;
+  user_agent: string;
+  ping_secs: number;
+
+  system_proxy: boolean;
+  bypass: string[];
+  socks_port: number;
+  http_port: number;
+  udp: boolean;
+  share: boolean;
+  share_port: number;
+  share_user: string;
+  share_password: string;
+
+  lan_direct: boolean;
+  country: string;
+  block_ads: boolean;
+  block_quic: boolean;
+  block_bittorrent: boolean;
+  direct: string[];
+  tunneled: string[];
+  blocked: string[];
+
+  sniff: boolean;
+  mux: boolean;
+  mux_streams: number;
+  fragment: boolean;
+  fragment_packets: string;
+  fragment_length: string;
+  fragment_delay: string;
+  fingerprint: string;
+  domain_strategy: string;
+  log_level: string;
+
+  ovpn_routes: boolean;
+  ovpn_protocol: string;
+  ovpn_timeout: number;
+  ovpn_dns: boolean;
+  ovpn_block_dns: boolean;
+  ovpn_ipv6: boolean;
+  ovpn_tls: string;
+  ovpn_old_ciphers: boolean;
+  ovpn_old_certs: boolean;
+  ovpn_compress: string;
+  ovpn_dco: boolean;
+  ovpn_mtu: number;
+  ovpn_mss: number;
+  ovpn_ping: number;
+  ovpn_ping_restart: number;
+  ovpn_renew: number;
+  ovpn_proxy: string;
+  ovpn_verb: number;
+  ovpn_extra: string;
 }
 
 export interface Credentials {
@@ -79,6 +139,8 @@ export interface Ping {
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
+  defaultSettings: () => invoke<Settings>("default_settings"),
+  openLogs: () => invoke<void>("open_logs"),
   listApps: () => invoke<AppRule[]>("list_apps"),
   getState: () => invoke<Snapshot>("get_state"),
   importText: (input: string) => invoke<Profile[]>("import_text", { input }),

@@ -381,12 +381,21 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
+/// The user wants updates.
+fn auto(app: &AppHandle) -> bool {
+    crate::settings_of(app).auto_update
+}
+
 pub fn spawn(app: &AppHandle) {
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
         // Let the window open first.
         tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
+            if !auto(&a) {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
+            }
             let mut retries = RETRY_MINUTES.iter();
             while let Err(e) = run(&a).await {
                 eprintln!("Update check: {e}");
@@ -407,7 +416,7 @@ pub fn spawn(app: &AppHandle) {
                 .is_some_and(|w| w.is_focused().unwrap_or(true));
             let busy = focused || crate::is_busy(&a.state::<crate::AppState>());
             idle = if busy { 0 } else { idle + 1 };
-            if idle >= IDLE_MINUTES && a.state::<Updates>().view().ready {
+            if idle >= IDLE_MINUTES && auto(&a) && a.state::<Updates>().view().ready {
                 idle = 0;
                 // Come back in the tray instead of popping up over other work.
                 let marker = data_dir(&a).map(|d| d.join(HIDE));

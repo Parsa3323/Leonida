@@ -10,8 +10,8 @@ import "./styles.css";
 // font are loaded, so nothing pops in or changes after it appears.
 async function boot() {
   const font = document.fonts.load('14px "Geist Variable"').catch(() => {});
-  const initial: Initial | null = await Promise.all([api.getState(), api.status()])
-    .then(([state, status]) => ({ state, status }))
+  const initial: Initial | null = await Promise.all([api.getState(), api.status(), api.getSettings()])
+    .then(([state, status, settings]) => ({ state, status, settings }))
     .catch(() => null);
   await Promise.race([font, new Promise((r) => setTimeout(r, 500))]);
   const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
-import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Status, Subscription } from "./api";
+import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
@@ -11,7 +11,7 @@ import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
-import TitleBar, { detectPlatform } from "./TitleBar";
+import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -67,6 +67,15 @@ type Sheet = null | "text" | "subscription";
 export interface Initial {
   state: { profiles: Profile[]; subscriptions: Subscription[] };
   status: Status;
+  settings: Values;
+}
+
+/** What a connection would cover. */
+function coverage(s: Values, kind: Profile["kind"], platform: Platform) {
+  const n = s.apps.length;
+  const apps = n === 1 ? "1 app" : `${n} apps`;
+  if (kind === "openvpn" && (s.ovpn_routes || (platform === "macos" && s.mode !== "all"))) return "Set by the profile";
+  return { proxy: "Browsers", all: "All apps", only: n ? apps : "No apps", except: n ? `All but ${apps}` : "All apps" }[s.mode];
 }
 
 /** The last test results, so they're there on the next start. */
@@ -78,14 +87,23 @@ function savedPings(): PingMap {
   }
 }
 
+/** The server to start with: the last one, or the first. */
+function lastUsed(profiles: Profile[]) {
+  const last = localStorage.getItem("last");
+  return (profiles.find((p) => p.id === last) ?? profiles[0])?.id ?? null;
+}
+
 export default function App({ initial }: { initial: Initial | null }) {
   const platform = useMemo(detectPlatform, []);
   const [profiles, setProfiles] = useState<Profile[]>(initial?.state.profiles ?? []);
   const [subs, setSubs] = useState<Subscription[]>(initial?.state.subscriptions ?? []);
   const [status, setStatus] = useState<Status>(initial?.status ?? { state: "disconnected" });
   const [selected, setSelected] = useState<string | null>(
-    initial?.status.state === "connected" ? initial.status.profile_id : (initial?.state.profiles[0]?.id ?? null),
+    initial?.status.state === "connected" ? initial.status.profile_id : lastUsed(initial?.state.profiles ?? []),
   );
+  const [settings, setSettings] = useState<Values | null>(initial?.settings ?? null);
+  const settingsNow = useRef(settings);
+  settingsNow.current = settings;
   const [pings, setPings] = useState<PingMap>(savedPings);
   const [pinging, setPinging] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -164,6 +182,10 @@ export default function App({ initial }: { initial: Initial | null }) {
       try {
         const snap = initial?.state ?? (await api.getState());
         if (!initial) apply(snap);
+        const s = settingsNow.current ?? (await api.getSettings());
+        setSettings(s);
+        const last = lastUsed(snap.profiles);
+        if (s.auto_connect && last && connection.current.state !== "connected") await connectTo(last);
         await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
         await pingAll(true);
       } catch (e) {
@@ -172,6 +194,13 @@ export default function App({ initial }: { initial: Initial | null }) {
     })();
   }, []);
 
+  const refreshHours = settings?.refresh_hours ?? 0;
+  useEffect(() => {
+    if (!refreshHours) return;
+    const t = setInterval(() => subs.forEach((s) => void refreshSub(s.id, true)), refreshHours * 3_600_000);
+    return () => clearInterval(t);
+  }, [refreshHours, subs.map((s) => s.id).join()]);
+
   useEffect(() => {
     if (!pinging) localStorage.setItem("pings", JSON.stringify(pings));
   }, [pings, pinging]);
@@ -179,7 +208,11 @@ export default function App({ initial }: { initial: Initial | null }) {
   // The tunnel can end on its own.
   useEffect(() => {
     const stop = listen<Status>("status", (e) => setStatus(e.payload));
-    return () => void stop.then((f) => f());
+    const drop = listen("dropped", () => reconnectLater.current(0));
+    return () => {
+      void stop.then((f) => f());
+      void drop.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {
@@ -219,7 +252,9 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   const [switching, setSwitching] = useState<null | "on" | "off">(null);
   const [login, setLogin] = useState<(LoginRequest & { id: string }) | null>(null);
+  const retry = useRef(0);
   const toggle = async (on: boolean) => {
+    clearTimeout(retry.current);
     if (on && selected) return connectTo(selected);
     setSwitching("off");
     await run(async () => setStatus(await api.disconnect()));
@@ -227,23 +262,66 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   const connectTo = async (id: string, credentials: Credentials | null = null, save = false) => {
+    clearTimeout(retry.current);
     setLogin(null);
     setSwitching("on");
+    let done = false;
+    localStorage.setItem("last", id);
     await run(async () => {
       try {
-        setStatus(await api.connect(id, credentials, save));
+        const next = await api.connect(id, credentials, save);
+        const s = settingsNow.current;
+        const kind = profiles.find((p) => p.id === id)?.kind;
+        setCovers(s && kind ? coverage(s, kind, platform) : null);
+        setStatus(next);
+        done = true;
       } catch (e) {
         if (!isLoginRequest(e)) throw e;
+        done = true;
         setLogin({ ...e, id });
       }
     });
     setSwitching(null);
+    return done;
+  };
+
+  /** What the connection covers, as settings were when it was made. */
+  const [covers, setCovers] = useState<string | null>(null);
+
+  // After a drop, try again, less and less often.
+  const reconnectLater = useRef((_attempt: number) => {});
+  reconnectLater.current = (attempt) => {
+    const id = localStorage.getItem("last");
+    const p = profiles.find((x) => x.id === id);
+    if (!id || !p || !settings?.reconnect) return;
+    // Each try needs admin permission there, so don't keep asking.
+    const tries = p.kind === "v2ray" && settings.mode === "proxy" ? [2, 5, 15, 30, 60] : [2];
+    if (attempt >= tries.length) return;
+    clearTimeout(retry.current);
+    retry.current = window.setTimeout(async () => {
+      if (connection.current.state === "connected") return;
+      if (!(await connectTo(id))) reconnectLater.current(attempt + 1);
+    }, tries[attempt] * 1000);
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Settings changed since connecting. */
   const [stale, setStale] = useState(false);
   useEffect(() => setStale(false), [connected ? status.since : 0]);
+  const changeSettings = async (part: Partial<Values>, nextConnect: boolean) => {
+    const old = settingsNow.current;
+    if (!old) return;
+    const next = { ...old, ...part };
+    settingsNow.current = next;
+    setSettings(next);
+    try {
+      await api.setSettings(next);
+      if (nextConnect) setStale(true);
+    } catch (e) {
+      setSettings(await api.getSettings().catch(() => old));
+      throw e;
+    }
+  };
   const reconnect = async () => {
     if (!connected) return;
     const id = status.profile_id;
@@ -297,6 +375,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     });
 
   /** The subscription that's about to be removed, if the user agrees. */
+  const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<Subscription | null>(null);
   const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
   const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfoEntry(p)).length;
@@ -307,6 +386,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     ["Port", current?.port ?? "—"],
     ["Latency", current ? <PingValue ms={pings[current.id]} pending={isPinging(current)} /> : "—"],
   ];
+  if (current && settings) {
+    rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
+  }
   if (currentSub) {
     const left = dataLeft(currentSub);
     const days = daysLeft(currentSub, now);
@@ -425,7 +507,19 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null}>
+      {resetting && (
+        <ConfirmDialog
+          title="Reset settings?"
+          text="Everything goes back to how it was at first. Your profiles stay"
+          action="Reset"
+          onCancel={() => setResetting(false)}
+          onConfirm={() => {
+            setResetting(false);
+            void run(async () => changeSettings(await api.defaultSettings(), true));
+          }}
+        />
+      )}
+      <div className="shell" inert={login !== null || removing !== null || resetting}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -485,14 +579,16 @@ export default function App({ initial }: { initial: Initial | null }) {
           </div>
         </aside>
 
-        {settingsOpen && (
+        {settingsOpen && settings && (
           <Settings
             platform={platform}
-            stale={stale && connected && current?.kind === "v2ray"}
+            values={settings}
+            stale={stale && connected}
             busy={busy}
-            onChange={() => setStale(true)}
+            onChange={changeSettings}
+            onReset={() => setResetting(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && setSettingsOpen(false)}
+            onClose={() => !login && !removing && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}

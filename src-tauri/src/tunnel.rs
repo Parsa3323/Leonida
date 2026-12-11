@@ -6,7 +6,7 @@
 //! between connects, so there's one admin prompt per run.
 
 use crate::child;
-use crate::engine::xray_path;
+use crate::engine::{lists_dir, xray_path};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
@@ -244,6 +244,9 @@ impl Core {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        if let Some(lists) = lists_dir() {
+            cmd.env("XRAY_LOCATION_ASSET", lists);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

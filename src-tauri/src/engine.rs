@@ -23,6 +23,17 @@ pub fn xray_path() -> Result<PathBuf, String> {
     }
 }
 
+/// Where xray's lists of countries and sites are: bundled, but not in the same
+/// place on each system.
+pub fn lists_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    ["", "../Resources", "../lib/Leonida", "../lib/leonida"]
+        .iter()
+        .map(|d| dir.join(d))
+        .find(|d| d.join("geoip.dat").exists())
+}
+
 fn version_of(bin: &Path) -> Option<Version> {
     let mut cmd = Command::new(bin);
     cmd.arg("version").stdin(Stdio::null());
@@ -85,6 +96,10 @@ pub struct Running {
 }
 
 impl Running {
+    pub fn has_ended(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
+    }
+
     pub fn stop(mut self) {
         let _ = self.child.kill();
         child::ended(&mut self.child, 5);
@@ -114,6 +129,9 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
         .stdin(Stdio::null())
         .stdout(log_file.try_clone().map_err(|e| e.to_string())?)
         .stderr(log_file);
+    if let Some(lists) = lists_dir() {
+        cmd.env("XRAY_LOCATION_ASSET", lists);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -57,11 +57,15 @@ pub struct Fetched {
     pub title: Option<String>,
 }
 
-pub async fn fetch(url: &str) -> Result<Fetched, String> {
+pub async fn fetch(url: &str, user_agent: &str) -> Result<Fetched, String> {
     let client = reqwest::Client::builder()
         // Panels key their response format off the client name; v2rayN's
         // is the most widely supported.
-        .user_agent(concat!("v2rayN/7.0 Leonida/", env!("CARGO_PKG_VERSION")))
+        .user_agent(if user_agent.is_empty() {
+            concat!("v2rayN/7.0 Leonida/", env!("CARGO_PKG_VERSION"))
+        } else {
+            user_agent
+        })
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())?;

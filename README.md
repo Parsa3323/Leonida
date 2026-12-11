@@ -23,7 +23,7 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 | <img src="docs/icons/link.svg" alt="" width="24"> | **Every common link.** VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side |
 | <img src="docs/icons/list.svg" alt="" width="24"> | **Subscriptions.** Add a URL to get all its servers, with the data and days you have left |
 | <img src="docs/icons/gauge.svg" alt="" width="24"> | **Latency at a glance.** Every server is tested when Leonida opens and after each refresh |
-| <img src="docs/icons/apps.svg" alt="" width="24"> | **App by app.** Send all apps through a V2Ray tunnel, only some, or all but some |
+| <img src="docs/icons/apps.svg" alt="" width="24"> | **App by app.** Send all apps through V2Ray or OpenVPN, only some, or all but some |
 | <img src="docs/icons/lock.svg" alt="" width="24"> | **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so |
 | <img src="docs/icons/shield.svg" alt="" width="24"> | **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked |
 | <img src="docs/icons/tray.svg" alt="" width="24"> | **Out of the way.** Close the window while connected and Leonida stays in the tray, where its helmet turns green |
@@ -54,7 +54,7 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 | | V2Ray | OpenVPN |
 |:--|:--|:--|
 | **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system |
-| **Covers** | Browsers, all apps, or the ones you choose | Whatever the profile routes, usually everything |
+| **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
 | **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
 
@@ -84,7 +84,7 @@ sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchel
 src/                    React interface
   App.tsx               main screen
   Slider.tsx            slide to connect
-  Settings.tsx          tunnel settings
+  Settings.tsx          settings
   LoginDialog.tsx       OpenVPN sign-in
   UpdateButton.tsx      download ring and update button
 src-tauri/src/          Rust backend
@@ -92,7 +92,7 @@ src-tauri/src/          Rust backend
   profile.rs            share links and .ovpn files
   subscription.rs       subscriptions
   xray.rs, engine.rs    V2Ray through xray-core
-  tunnel.rs             V2Ray for all or some apps
+  tunnel.rs             the tunnel for all or some apps
   openvpn.rs            OpenVPN
   credentials.rs        saved logins
   sysproxy.rs           system proxy

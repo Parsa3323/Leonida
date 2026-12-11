@@ -3,11 +3,12 @@
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 
-/// What goes through a V2Ray tunnel.
+/// What goes through the tunnel.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
-    /// Apps that follow the system proxy. The only one without admin rights.
+    /// Apps that follow the system proxy. With V2Ray, the only one without
+    /// admin rights.
     #[default]
     Proxy,
     All,
@@ -15,6 +16,17 @@ pub enum Mode {
     Only,
     /// All but `Settings::apps`.
     Except,
+}
+
+/// What closing the window does.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OnClose {
+    /// Stay in the tray while connected.
+    #[default]
+    Connected,
+    Tray,
+    Quit,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,8 +44,101 @@ pub struct App {
 pub struct Settings {
     pub mode: Mode,
     pub apps: Vec<App>,
-    /// Name servers for the tunnel. Windows only.
+    /// Name servers for the tunnel.
     pub dns: Vec<Ipv4Addr>,
+    pub mtu: u32,
+
+    // General
+    /// Start with the computer, in the tray.
+    pub launch: bool,
+    /// Connect to the last server on start. The page does this.
+    pub auto_connect: bool,
+    /// Connect again when the connection drops. The page does this.
+    pub reconnect: bool,
+    pub on_close: OnClose,
+    pub auto_update: bool,
+    /// Hours between subscription refreshes, 0 for only on start. The page
+    /// does this.
+    pub refresh_hours: u32,
+    /// What to call Leonida when fetching subscriptions. Empty for the usual.
+    pub user_agent: String,
+    /// Seconds before a test counts as a timeout.
+    pub ping_secs: u64,
+
+    // Proxy
+    pub system_proxy: bool,
+    /// Addresses the system proxy leaves alone.
+    pub bypass: Vec<String>,
+    pub socks_port: u16,
+    pub http_port: u16,
+    pub udp: bool,
+    /// Let other devices on the network use the tunnel.
+    pub share: bool,
+    pub share_port: u16,
+    pub share_user: String,
+    pub share_password: String,
+
+    // Sites
+    /// Local network addresses skip the tunnel.
+    pub lan_direct: bool,
+    /// Sites in this country skip the tunnel: `ir`, `cn`, `ru` or empty.
+    pub country: String,
+    pub block_ads: bool,
+    pub block_quic: bool,
+    pub block_bittorrent: bool,
+    /// Sites and addresses.
+    pub direct: Vec<String>,
+    pub tunneled: Vec<String>,
+    pub blocked: Vec<String>,
+
+    // V2Ray
+    /// Read site names from the traffic.
+    pub sniff: bool,
+    pub mux: bool,
+    pub mux_streams: u32,
+    pub fragment: bool,
+    /// `tlshello`, or a range of packets like `1-3`.
+    pub fragment_packets: String,
+    /// Bytes, like `100-200`.
+    pub fragment_length: String,
+    /// Milliseconds, like `10-20`.
+    pub fragment_delay: String,
+    /// The browser to look like. Empty for the link's.
+    pub fingerprint: String,
+    pub domain_strategy: String,
+    pub log_level: String,
+
+    // OpenVPN
+    /// The profile and its server decide what goes through, not `mode`.
+    pub ovpn_routes: bool,
+    /// `udp`, `tcp` or empty for what the profile says.
+    pub ovpn_protocol: String,
+    /// Seconds to connect.
+    pub ovpn_timeout: u64,
+    /// Use `dns` rather than the server's.
+    pub ovpn_dns: bool,
+    /// Windows only.
+    pub ovpn_block_dns: bool,
+    pub ovpn_ipv6: bool,
+    /// `1.0`, `1.2`, `1.3` or empty.
+    pub ovpn_tls: String,
+    pub ovpn_old_ciphers: bool,
+    pub ovpn_old_certs: bool,
+    /// `no`, `asym`, `yes` or empty.
+    pub ovpn_compress: String,
+    /// The fast path in the system's kernel.
+    pub ovpn_dco: bool,
+    // 0 for OpenVPN's own choice.
+    pub ovpn_mtu: u32,
+    pub ovpn_mss: u32,
+    pub ovpn_ping: u32,
+    pub ovpn_ping_restart: u32,
+    pub ovpn_renew: u32,
+    /// `http://host:port` or `socks5://host:port`.
+    pub ovpn_proxy: String,
+    pub ovpn_verb: u32,
+    /// More options, one per line.
+    pub ovpn_extra: String,
 }
 
 impl Default for Settings {
@@ -42,6 +147,77 @@ impl Default for Settings {
             mode: Mode::default(),
             apps: Vec::new(),
             dns: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)],
+            mtu: 1500,
+            launch: false,
+            auto_connect: false,
+            reconnect: false,
+            on_close: OnClose::default(),
+            auto_update: true,
+            refresh_hours: 0,
+            user_agent: String::new(),
+            ping_secs: 3,
+            system_proxy: true,
+            bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
+                .map(String::from)
+                .to_vec(),
+            socks_port: 10808,
+            http_port: 10809,
+            udp: true,
+            share: false,
+            share_port: 10810,
+            share_user: String::new(),
+            share_password: String::new(),
+            lan_direct: true,
+            country: String::new(),
+            block_ads: false,
+            block_quic: false,
+            block_bittorrent: false,
+            direct: Vec::new(),
+            tunneled: Vec::new(),
+            blocked: Vec::new(),
+            sniff: true,
+            mux: false,
+            mux_streams: 8,
+            fragment: false,
+            fragment_packets: "tlshello".into(),
+            fragment_length: "100-200".into(),
+            fragment_delay: "10-20".into(),
+            fingerprint: String::new(),
+            domain_strategy: "AsIs".into(),
+            log_level: "warning".into(),
+            ovpn_routes: false,
+            ovpn_protocol: String::new(),
+            ovpn_timeout: 60,
+            ovpn_dns: false,
+            ovpn_block_dns: false,
+            ovpn_ipv6: true,
+            ovpn_tls: String::new(),
+            ovpn_old_ciphers: false,
+            ovpn_old_certs: false,
+            ovpn_compress: String::new(),
+            ovpn_dco: true,
+            ovpn_mtu: 0,
+            ovpn_mss: 0,
+            ovpn_ping: 0,
+            ovpn_ping_restart: 0,
+            ovpn_renew: 0,
+            ovpn_proxy: String::new(),
+            ovpn_verb: 3,
+            ovpn_extra: String::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_what_an_older_leonida_saved() {
+        let s: Settings =
+            serde_json::from_str(r#"{"mode":"except","apps":[],"dns":["9.9.9.9"]}"#).unwrap();
+        assert_eq!(s.mode, Mode::Except);
+        assert_eq!(s.dns, [Ipv4Addr::new(9, 9, 9, 9)]);
+        assert_eq!((s.socks_port, s.auto_update), (10808, true));
     }
 }

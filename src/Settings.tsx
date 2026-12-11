@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
+import { Lines, Num, Pick, Switch, Text } from "./fields";
 import type { Platform } from "./TitleBar";
 
 const MODES: { mode: TunnelMode; name: string; about: string }[] = [
@@ -10,7 +11,12 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
+const TABS = ["Tunnel", "General", "Proxy", "Sites", "V2Ray", "OpenVPN"] as const;
+type Tab = (typeof TABS)[number];
+
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
+const isRange = (v: string) => (/^\d+(-\d+)?$/.test(v) ? null : "A number or a range, like 10-20");
+const ipList = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 function AppIcon({ app }: { app: AppRule }) {
   return (
@@ -24,41 +30,575 @@ function AppIcon({ app }: { app: AppRule }) {
   );
 }
 
-interface Props {
+interface Page {
+  values: Values;
   platform: Platform;
-  /** Connected with other settings than these. */
-  stale: boolean;
-  busy: boolean;
-  onChange: () => void;
-  onReconnect: () => void;
-  onClose: () => void;
+  /** For the next connect. */
+  set: (part: Partial<Values>) => void;
+  /** Right away. */
+  setNow: (part: Partial<Values>) => void;
 }
 
-export default function Settings({ platform, stale, busy, onChange, onReconnect, onClose }: Props) {
-  const [values, setValues] = useState<Values | null>(null);
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="group">
+      <div className="group-head">
+        <h2>{title}</h2>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function TunnelPage({ values, platform, set }: Page) {
   const [adding, setAdding] = useState(false);
   const [installed, setInstalled] = useState<AppRule[] | null>(null);
   const [search, setSearch] = useState("");
-  const [dns, setDns] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    api
-      .getSettings()
-      .then((s) => {
-        setValues(s);
-        setDns(s.dns.join(", "));
-      })
-      .catch((e) => setError(String(e)));
-  }, []);
-
-  const chooses = values?.mode === "only" || values?.mode === "except";
+  const chooses = values.mode === "only" || values.mode === "except";
 
   // Takes a few seconds, so start before it's asked for.
   useEffect(() => {
     if (chooses && !installed) api.listApps().then(setInstalled, () => setInstalled([]));
   }, [chooses]);
+
+  const chosen = new Set(values.apps.map((a) => a.id));
+  const add = (apps: AppRule[]) => set({ apps: [...values.apps, ...apps.filter((a) => !chosen.has(a.id))] });
+  const query = search.trim().toLowerCase();
+  const matches = installed?.filter((a) => !chosen.has(a.id) && `${a.name} ${a.id}`.toLowerCase().includes(query));
+
+  return (
+    <>
+      <section className="group">
+        <div className="group-head">
+          <h2 id="tunnel-title">What goes through the tunnel</h2>
+        </div>
+        <div className="list" role="radiogroup" aria-labelledby="tunnel-title">
+          {MODES.map(({ mode, name, about }) => (
+            <label className={`item choice ${values.mode === mode ? "selected" : ""}`} key={mode}>
+              <input type="radio" name="mode" checked={values.mode === mode} onChange={() => set({ mode })} />
+              <span className="choice-text">
+                {name}
+                <small>{about}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+        {values.mode !== "proxy" && <p className="hint">Needs admin permission, once each time you open Leonida</p>}
+        {platform === "macos" && values.mode !== "all" && (
+          <p className="hint">On a Mac, OpenVPN profiles decide this themselves unless you choose all apps</p>
+        )}
+        {values.ovpn_routes && <p className="hint">OpenVPN profiles decide this themselves, as set in the OpenVPN tab</p>}
+      </section>
+
+      {chooses && (
+        <section className="group">
+          <div className="group-head">
+            <div className="group-name">
+              <h2>{values.mode === "only" ? "Tunneled apps" : "Apps outside the tunnel"}</h2>
+            </div>
+            <button className={`ghost ${adding ? "active" : ""}`} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+              {adding ? (
+                "Done"
+              ) : (
+                <>
+                  <Plus size={16} strokeWidth={1.5} /> Add
+                </>
+              )}
+            </button>
+          </div>
+          {values.apps.length > 0 ? (
+            <ul className="list">
+              {values.apps.map((a) => (
+                <li className="item app-row" key={a.id}>
+                  <AppIcon app={a} />
+                  <bdi className="item-name">{a.name}</bdi>
+                  <button
+                    className="icon-btn"
+                    aria-label={`Remove ${a.name}`}
+                    onClick={() => set({ apps: values.apps.filter((x) => x.id !== a.id) })}
+                  >
+                    <X size={16} strokeWidth={1.5} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            !adding && <p className="hint">No apps yet</p>
+          )}
+          {adding && (
+            <div className="picker">
+              <div className="picker-head">
+                <input
+                  className="field"
+                  placeholder="Search"
+                  aria-label="Search apps"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  spellCheck={false}
+                  autoFocus
+                />
+                {platform !== "macos" && (
+                  <button className="ghost" onClick={() => file.current?.click()}>
+                    <FolderOpen size={16} strokeWidth={1.5} /> Browse
+                  </button>
+                )}
+                <input
+                  ref={file}
+                  type="file"
+                  accept={platform === "windows" ? ".exe" : undefined}
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    // Apps are recognized by file name, so that's all we need.
+                    const names = Array.from(e.target.files ?? []).map((f) => f.name.replace(/\.exe$/i, ""));
+                    e.target.value = "";
+                    add(names.map((n) => ({ id: n, name: n, icon: null })));
+                  }}
+                />
+              </div>
+              <ul className="list picker-list" aria-busy={!matches}>
+                {matches
+                  ? matches.map((a) => (
+                      <li key={a.id}>
+                        <button className="item" onClick={() => add([a])}>
+                          <AppIcon app={a} />
+                          <bdi className="item-name">{a.name}</bdi>
+                          <Plus size={16} strokeWidth={1.5} className="add" />
+                        </button>
+                      </li>
+                    ))
+                  : [0, 1, 2, 3].map((i) => (
+                      <li className="item" key={i}>
+                        <span className="ping skeleton" />
+                      </li>
+                    ))}
+                {matches?.length === 0 && <li className="hint">No apps found</li>}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      <Group title="Names and packets">
+        <Text
+          name="DNS servers"
+          about="Where the tunnel looks names up"
+          value={values.dns.join(", ")}
+          wide
+          check={(v) => (ipList(v).length && ipList(v).every(isIp) ? null : "IP addresses, like 1.1.1.1")}
+          onChange={(v) => set({ dns: ipList(v) })}
+        />
+        <Num
+          name="Largest packet"
+          about="Lower it if some sites never load"
+          value={values.mtu}
+          min={576}
+          max={9000}
+          unit="bytes"
+          onChange={(mtu) => set({ mtu })}
+        />
+      </Group>
+    </>
+  );
+}
+
+function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => void }) {
+  return (
+    <>
+      <Group title="Start">
+        <Switch name="Start with the computer" about="In the tray" value={values.launch} onChange={(launch) => setNow({ launch })} />
+        <Switch
+          name="Connect on start"
+          about="To the server you used last"
+          value={values.auto_connect}
+          onChange={(auto_connect) => setNow({ auto_connect })}
+        />
+        <Switch
+          name="Reconnect"
+          about="When the connection drops"
+          value={values.reconnect}
+          onChange={(reconnect) => setNow({ reconnect })}
+        />
+      </Group>
+      <Group title="Window and updates">
+        <Pick
+          name="Closing the window"
+          value={values.on_close}
+          options={[
+            ["connected", "Keeps the VPN on"],
+            ["tray", "Hides Leonida"],
+            ["quit", "Quits Leonida"],
+          ]}
+          onChange={(on_close) => setNow({ on_close })}
+        />
+        <Switch
+          name="Update automatically"
+          about="Leonida, xray and OpenVPN"
+          value={values.auto_update}
+          onChange={(auto_update) => setNow({ auto_update })}
+        />
+      </Group>
+      <Group title="Subscriptions and tests">
+        <Pick
+          name="Refresh subscriptions"
+          value={values.refresh_hours}
+          options={[
+            [0, "On start"],
+            [1, "Every hour"],
+            [6, "Every 6 hours"],
+            [12, "Every 12 hours"],
+            [24, "Every day"],
+          ]}
+          onChange={(refresh_hours) => setNow({ refresh_hours })}
+        />
+        <Text
+          name="User agent"
+          about="What providers see when you refresh"
+          value={values.user_agent}
+          placeholder="Leonida"
+          check={(v) => (/^[\x20-\x7e]*$/.test(v) ? null : "Plain letters, numbers and signs")}
+          onChange={(user_agent) => setNow({ user_agent })}
+        />
+        <Num
+          name="Give up a test after"
+          value={values.ping_secs}
+          min={1}
+          max={30}
+          unit="seconds"
+          onChange={(ping_secs) => setNow({ ping_secs })}
+        />
+      </Group>
+      <Group title="Problems">
+        <Pick
+          name="V2Ray log"
+          value={values.log_level}
+          options={[
+            ["none", "Off"],
+            ["error", "Errors"],
+            ["warning", "Warnings"],
+            ["info", "Detailed"],
+            ["debug", "Everything"],
+          ]}
+          onChange={(log_level) => set({ log_level })}
+        />
+        <Pick
+          name="OpenVPN log"
+          value={values.ovpn_verb}
+          options={[
+            [3, "Normal"],
+            [4, "Detailed"],
+            [6, "Everything"],
+          ]}
+          onChange={(ovpn_verb) => set({ ovpn_verb })}
+        />
+        <div className="setting-actions">
+          <button className="ghost" onClick={() => void api.openLogs()}>
+            Open logs
+          </button>
+          <button className="ghost" onClick={onReset}>
+            Reset settings
+          </button>
+        </div>
+      </Group>
+    </>
+  );
+}
+
+function ProxyPage({ values, set }: Page) {
+  return (
+    <>
+      <Group title="System proxy">
+        <Switch
+          name="Set it when connecting"
+          about="Browsers follow it when only they are tunneled"
+          value={values.system_proxy}
+          onChange={(system_proxy) => set({ system_proxy })}
+        />
+        <Lines
+          name="Addresses that skip it"
+          value={values.bypass}
+          placeholder="example.com"
+          onChange={(bypass) => set({ bypass })}
+        />
+      </Group>
+      <Group title="On this computer">
+        <Num name="SOCKS port" value={values.socks_port} min={1} max={65535} onChange={(socks_port) => set({ socks_port })} />
+        <Num name="HTTP port" value={values.http_port} min={1} max={65535} onChange={(http_port) => set({ http_port })} />
+        <Switch name="UDP" about="For calls and games in apps set to use SOCKS" value={values.udp} onChange={(udp) => set({ udp })} />
+      </Group>
+      <Group title="On your network">
+        <Switch
+          name="Share the connection"
+          about="Other devices can use this computer as their proxy"
+          value={values.share}
+          onChange={(share) => set({ share })}
+        />
+        {values.share && (
+          <>
+            <Num name="Port" about="SOCKS and HTTP" value={values.share_port} min={1} max={65535} onChange={(share_port) => set({ share_port })} />
+            <Text name="Username" value={values.share_user} onChange={(share_user) => set({ share_user })} />
+            <Text name="Password" value={values.share_password} secret onChange={(share_password) => set({ share_password })} />
+            {!values.share_user && <p className="hint">Without a username, anyone on your network can use it</p>}
+          </>
+        )}
+      </Group>
+    </>
+  );
+}
+
+function SitesPage({ values, set }: Page) {
+  const about = "One site or address on each line";
+  return (
+    <>
+      <Group title="Outside the tunnel">
+        <Switch
+          name="Local network"
+          about="Printers, routers and other devices near you"
+          value={values.lan_direct}
+          onChange={(lan_direct) => set({ lan_direct })}
+        />
+        <Pick
+          name="Sites in"
+          value={values.country}
+          options={[
+            ["", "No country"],
+            ["ir", "Iran"],
+            ["cn", "China"],
+            ["ru", "Russia"],
+          ]}
+          onChange={(country) => set({ country })}
+        />
+        <Lines name="These too" about={about} value={values.direct} placeholder="example.com" onChange={(direct) => set({ direct })} />
+      </Group>
+      <Group title="Always in the tunnel">
+        <Lines name="Sites" about={about} value={values.tunneled} placeholder="example.com" onChange={(tunneled) => set({ tunneled })} />
+      </Group>
+      <Group title="Blocked">
+        <Switch name="Ads" value={values.block_ads} onChange={(block_ads) => set({ block_ads })} />
+        <Switch
+          name="QUIC"
+          about="Browsers use TCP, which some servers carry better"
+          value={values.block_quic}
+          onChange={(block_quic) => set({ block_quic })}
+        />
+        <Switch name="BitTorrent" value={values.block_bittorrent} onChange={(block_bittorrent) => set({ block_bittorrent })} />
+        <Lines name="Sites" about={about} value={values.blocked} placeholder="example.com" onChange={(blocked) => set({ blocked })} />
+        <p className="hint">OpenVPN skips the rules on this page when it tunnels all apps</p>
+      </Group>
+    </>
+  );
+}
+
+function V2RayPage({ values, set }: Page) {
+  return (
+    <>
+      <Group title="Getting past filters">
+        <Switch
+          name="Split the first packets"
+          about="Some filters can't read them then"
+          value={values.fragment}
+          onChange={(fragment) => set({ fragment })}
+        />
+        {values.fragment && (
+          <>
+            <Text
+              name="Packets to split"
+              about="tlshello, or a range"
+              value={values.fragment_packets}
+              check={(v) => (v === "tlshello" ? null : isRange(v))}
+              onChange={(fragment_packets) => set({ fragment_packets })}
+            />
+            <Text name="Size of a piece" about="Bytes" value={values.fragment_length} check={isRange} onChange={(fragment_length) => set({ fragment_length })} />
+            <Text name="Wait between pieces" about="Milliseconds" value={values.fragment_delay} check={isRange} onChange={(fragment_delay) => set({ fragment_delay })} />
+          </>
+        )}
+        <Pick
+          name="Look like"
+          about="The browser that servers and filters see"
+          value={values.fingerprint}
+          options={[
+            ["", "As in the link"],
+            ["chrome", "Chrome"],
+            ["firefox", "Firefox"],
+            ["safari", "Safari"],
+            ["edge", "Edge"],
+            ["ios", "iPhone"],
+            ["android", "Android"],
+            ["random", "Any browser"],
+          ]}
+          onChange={(fingerprint) => set({ fingerprint })}
+        />
+      </Group>
+      <Group title="Connections">
+        <Switch
+          name="Share one connection"
+          about="Faster to open sites, but not every server can"
+          value={values.mux}
+          onChange={(mux) => set({ mux })}
+        />
+        {values.mux && (
+          <Num name="Shared by" value={values.mux_streams} min={1} max={128} unit="requests" onChange={(mux_streams) => set({ mux_streams })} />
+        )}
+      </Group>
+      <Group title="Site rules">
+        <Switch name="Read site names from traffic" about="Rules for sites need this" value={values.sniff} onChange={(sniff) => set({ sniff })} />
+        <Pick
+          name="Recognize sites by"
+          value={values.domain_strategy}
+          options={[
+            ["AsIs", "Name"],
+            ["IPIfNonMatch", "Name, then address"],
+            ["IPOnDemand", "Name and address"],
+          ]}
+          onChange={(domain_strategy) => set({ domain_strategy })}
+        />
+      </Group>
+    </>
+  );
+}
+
+function OpenVpnPage({ values, platform, set }: Page) {
+  return (
+    <>
+      <Group title="Connection">
+        <Switch
+          name="Let profiles choose what to tunnel"
+          about="Instead of your choice in the Tunnel tab"
+          value={values.ovpn_routes}
+          onChange={(ovpn_routes) => set({ ovpn_routes })}
+        />
+        <Pick
+          name="Protocol"
+          value={values.ovpn_protocol}
+          options={[
+            ["", "As in the profile"],
+            ["udp", "Only UDP"],
+            ["tcp", "Only TCP"],
+          ]}
+          onChange={(ovpn_protocol) => set({ ovpn_protocol })}
+        />
+        <Num
+          name="Give up connecting after"
+          value={values.ovpn_timeout}
+          min={10}
+          max={600}
+          unit="seconds"
+          onChange={(ovpn_timeout) => set({ ovpn_timeout })}
+        />
+        <Text
+          name="Connect through a proxy"
+          value={values.ovpn_proxy}
+          placeholder="socks5://127.0.0.1:1080"
+          wide
+          check={(v) => (!v || /^(http|socks5?):\/\/[^\s/:]+:\d+$/.test(v) ? null : "Like socks5://127.0.0.1:1080 or http://127.0.0.1:8080")}
+          onChange={(ovpn_proxy) => set({ ovpn_proxy })}
+        />
+      </Group>
+      <Group title="Names and addresses">
+        <Switch
+          name="Use your DNS servers"
+          about="Instead of the ones the VPN server sends"
+          value={values.ovpn_dns}
+          onChange={(ovpn_dns) => set({ ovpn_dns })}
+        />
+        {platform === "windows" && (
+          <Switch
+            name="Block other DNS"
+            about="When all apps are tunneled"
+            value={values.ovpn_block_dns}
+            onChange={(ovpn_block_dns) => set({ ovpn_block_dns })}
+          />
+        )}
+        <Switch name="IPv6" value={values.ovpn_ipv6} onChange={(ovpn_ipv6) => set({ ovpn_ipv6 })} />
+      </Group>
+      <Group title="Security">
+        <Pick
+          name="Oldest TLS version"
+          value={values.ovpn_tls}
+          options={[
+            ["", "As in the profile"],
+            ["1.0", "1.0"],
+            ["1.2", "1.2"],
+            ["1.3", "1.3"],
+          ]}
+          onChange={(ovpn_tls) => set({ ovpn_tls })}
+        />
+        <Num name="New keys every" value={values.ovpn_renew} min={60} max={86400} auto unit="seconds" onChange={(ovpn_renew) => set({ ovpn_renew })} />
+        <Switch
+          name="Old ciphers"
+          about="Less secure, for old servers"
+          value={values.ovpn_old_ciphers}
+          onChange={(ovpn_old_ciphers) => set({ ovpn_old_ciphers })}
+        />
+        <Switch
+          name="Old certificates"
+          about="Less secure, for old servers"
+          value={values.ovpn_old_certs}
+          onChange={(ovpn_old_certs) => set({ ovpn_old_certs })}
+        />
+        <Pick
+          name="Compression"
+          about="Less secure when on"
+          value={values.ovpn_compress}
+          options={[
+            ["", "As in the profile"],
+            ["no", "Off"],
+            ["asym", "Only incoming"],
+            ["yes", "On"],
+          ]}
+          onChange={(ovpn_compress) => set({ ovpn_compress })}
+        />
+      </Group>
+      <Group title="Speed and stability">
+        <Switch
+          name="Fast driver"
+          about="Turn off if the connection is unstable"
+          value={values.ovpn_dco}
+          onChange={(ovpn_dco) => set({ ovpn_dco })}
+        />
+        <Num name="Largest packet" value={values.ovpn_mtu} min={576} max={9000} auto unit="bytes" onChange={(ovpn_mtu) => set({ ovpn_mtu })} />
+        <Num name="Largest TCP piece" about="mssfix" value={values.ovpn_mss} min={500} max={9000} auto unit="bytes" onChange={(ovpn_mss) => set({ ovpn_mss })} />
+        <Num name="Check the connection every" value={values.ovpn_ping} min={1} max={3600} auto unit="seconds" onChange={(ovpn_ping) => set({ ovpn_ping })} />
+        <Num
+          name="Restart when silent for"
+          value={values.ovpn_ping_restart}
+          min={10}
+          max={3600}
+          auto
+          unit="seconds"
+          onChange={(ovpn_ping_restart) => set({ ovpn_ping_restart })}
+        />
+      </Group>
+      <Group title="Anything else">
+        <Lines
+          name="More OpenVPN options"
+          about="One on each line, as in a profile"
+          value={values.ovpn_extra.split("\n").filter(Boolean)}
+          placeholder="sndbuf 0"
+          onChange={(lines) => set({ ovpn_extra: lines.join("\n") })}
+        />
+      </Group>
+    </>
+  );
+}
+
+interface Props {
+  platform: Platform;
+  values: Values;
+  /** Connected with other settings than these. */
+  stale: boolean;
+  busy: boolean;
+  onChange: (part: Partial<Values>, nextConnect: boolean) => Promise<void>;
+  onReset: () => void;
+  onReconnect: () => void;
+  onClose: () => void;
+}
+
+export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
+  const [tab, setTab] = useState<Tab>("Tunnel");
+  const [error, setError] = useState<string | null>(null);
+  const scroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -66,28 +606,22 @@ export default function Settings({ platform, stale, busy, onChange, onReconnect,
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
 
-  if (!values) return <main className="panel">{error && <p className="error settings-error">{error}</p>}</main>;
-
-  const change = (part: Partial<Values>) => {
-    const next = { ...values, ...part };
-    setValues(next);
+  const change = (nextConnect: boolean) => (part: Partial<Values>) => {
     setError(null);
-    api.setSettings(next).then(onChange, (e) => setError(String(e)));
+    onChange(part, nextConnect).catch((e) => {
+      setError(String(e));
+      scroll.current?.scrollTo(0, 0);
+    });
   };
+  const page: Page = { values, platform, set: change(true), setNow: change(false) };
 
-  const chosen = new Set(values.apps.map((a) => a.id));
-  const add = (apps: AppRule[]) => change({ apps: [...values.apps, ...apps.filter((a) => !chosen.has(a.id))] });
-
-  const saveDns = () => {
-    const list = dns.split(/[\s,]+/).filter(Boolean);
-    if (list.join() === values.dns.join()) return setDns(values.dns.join(", "));
-    if (!list.length || !list.every(isIp)) return setError("DNS servers are IP addresses, like 1.1.1.1");
-    setDns(list.join(", "));
-    change({ dns: list });
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
   };
-
-  const query = search.trim().toLowerCase();
-  const matches = installed?.filter((a) => !chosen.has(a.id) && `${a.name} ${a.id}`.toLowerCase().includes(query));
 
   return (
     <main className="panel settings">
@@ -97,6 +631,21 @@ export default function Settings({ platform, stale, busy, onChange, onReconnect,
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
+      <div className="tabs" role="tablist" onKeyDown={onTabKey}>
+        {TABS.map((t) => (
+          <button
+            key={t}
+            id={`tab-${t}`}
+            role="tab"
+            aria-selected={t === tab}
+            aria-controls="settings-page"
+            tabIndex={t === tab ? 0 : -1}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
       {stale && (
         <div className="stale">
           <span>Reconnect to use your changes</span>
@@ -105,142 +654,14 @@ export default function Settings({ platform, stale, busy, onChange, onReconnect,
           </button>
         </div>
       )}
-      <div className="scroll" tabIndex={-1}>
+      <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
         {error && <p className="error settings-error">{error}</p>}
-
-        <section className="group">
-          <div className="group-head">
-            <div className="group-name">
-              <h2 id="tunnel-title">What goes through the tunnel</h2>
-              <small>For V2Ray. An OpenVPN profile decides this itself</small>
-            </div>
-          </div>
-          <div className="list" role="radiogroup" aria-labelledby="tunnel-title">
-            {MODES.map(({ mode, name, about }) => (
-              <label className={`item choice ${values.mode === mode ? "selected" : ""}`} key={mode}>
-                <input type="radio" name="mode" checked={values.mode === mode} onChange={() => change({ mode })} />
-                <span className="choice-text">
-                  {name}
-                  <small>{about}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-          {values.mode !== "proxy" && (
-            <p className="hint">Needs admin permission, once each time you open Leonida</p>
-          )}
-        </section>
-
-        {chooses && (
-          <section className="group">
-            <div className="group-head">
-              <div className="group-name">
-                <h2>{values.mode === "only" ? "Tunneled apps" : "Apps outside the tunnel"}</h2>
-              </div>
-              <button className={`ghost ${adding ? "active" : ""}`} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-                {adding ? (
-                  "Done"
-                ) : (
-                  <>
-                    <Plus size={16} strokeWidth={1.5} /> Add
-                  </>
-                )}
-              </button>
-            </div>
-            {values.apps.length > 0 ? (
-              <ul className="list">
-                {values.apps.map((a) => (
-                  <li className="item app-row" key={a.id}>
-                    <AppIcon app={a} />
-                    <bdi className="item-name">{a.name}</bdi>
-                    <button
-                      className="icon-btn"
-                      aria-label={`Remove ${a.name}`}
-                      onClick={() => change({ apps: values.apps.filter((x) => x.id !== a.id) })}
-                    >
-                      <X size={16} strokeWidth={1.5} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              !adding && <p className="hint">No apps yet</p>
-            )}
-            {adding && (
-              <div className="picker">
-                <div className="picker-head">
-                  <input
-                    className="field"
-                    placeholder="Search"
-                    aria-label="Search apps"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    spellCheck={false}
-                    autoFocus
-                  />
-                  {platform !== "macos" && (
-                    <button className="ghost" onClick={() => file.current?.click()}>
-                      <FolderOpen size={16} strokeWidth={1.5} /> Browse
-                    </button>
-                  )}
-                  <input
-                    ref={file}
-                    type="file"
-                    accept={platform === "windows" ? ".exe" : undefined}
-                    multiple
-                    hidden
-                    onChange={(e) => {
-                      // Apps are recognized by file name, so that's all we need.
-                      const names = Array.from(e.target.files ?? []).map((f) => f.name.replace(/\.exe$/i, ""));
-                      e.target.value = "";
-                      add(names.map((n) => ({ id: n, name: n, icon: null })));
-                    }}
-                  />
-                </div>
-                <ul className="list picker-list" aria-busy={!matches}>
-                  {matches
-                    ? matches.map((a) => (
-                        <li key={a.id}>
-                          <button className="item" onClick={() => add([a])}>
-                            <AppIcon app={a} />
-                            <bdi className="item-name">{a.name}</bdi>
-                            <Plus size={16} strokeWidth={1.5} className="add" />
-                          </button>
-                        </li>
-                      ))
-                    : [0, 1, 2, 3].map((i) => (
-                        <li className="item" key={i}>
-                          <span className="ping skeleton" />
-                        </li>
-                      ))}
-                  {matches?.length === 0 && <li className="hint">No apps found</li>}
-                </ul>
-              </div>
-            )}
-          </section>
-        )}
-
-        {values.mode !== "proxy" && platform === "windows" && (
-          <section className="group">
-            <div className="group-head">
-              <div className="group-name">
-                <h2 id="dns-title">DNS servers</h2>
-                <small>All apps use these while connected</small>
-              </div>
-            </div>
-            <div className="settings-field">
-              <input
-                className="field"
-                aria-labelledby="dns-title"
-                value={dns}
-                onChange={(e) => setDns(e.target.value)}
-                onBlur={saveDns}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                spellCheck={false}
-              />
-            </div>
-          </section>
-        )}
+        {tab === "Tunnel" && <TunnelPage {...page} />}
+        {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
+        {tab === "Proxy" && <ProxyPage {...page} />}
+        {tab === "Sites" && <SitesPage {...page} />}
+        {tab === "V2Ray" && <V2RayPage {...page} />}
+        {tab === "OpenVPN" && <OpenVpnPage {...page} />}
       </div>
     </main>
   );
