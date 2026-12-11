@@ -1,11 +1,8 @@
 name: Release
 
-# Push a tag like v0.2.0 to build signed installers for every OS and publish
-# them with the latest.json file Leonida's updater reads.
-#
-# Needs two repository secrets, from `npx tauri signer generate`:
-#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-# and the matching public key in src-tauri/tauri.conf.json.
+# Push a tag like v0.2.0 to build signed installers for every system and
+# publish them, with the latest.json file Leonida's updater reads. The README
+# explains the signing key this needs.
 
 on:
   push:
@@ -14,29 +11,56 @@ on:
 permissions:
   contents: write
 
+concurrency: release
+
 jobs:
-  release:
+  prepare:
+    name: Draft the release
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag and signing key
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use a tag like v1.2.3"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing. See the README."; exit 1; }
+          [ -n "$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json)" ] || { echo "::error::plugins.updater.pubkey is empty in tauri.conf.json. See the README."; exit 1; }
+      - name: Create a draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
+            -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F generate_release_notes=true --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - name: linux
+            os: ubuntu-22.04
             args: ""
             xray-target: x86_64-unknown-linux-gnu
-          - os: windows-latest
+          - name: windows
+            os: windows-latest
             # The .msi can't carry the OpenVPN installer step.
             args: --bundles nsis
             xray-target: x86_64-pc-windows-msvc
-          - os: macos-latest
+          - name: macos
+            os: macos-latest
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             xray-target: universal-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check the tag matches the app version
-        shell: bash
-        run: test "v$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$GITHUB_REF_NAME"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -55,15 +79,28 @@ jobs:
       - run: npm ci
       - run: node scripts/fetch-xray.mjs --target ${{ matrix.xray-target }}
       - run: node scripts/fetch-openvpn.mjs
-      - uses: tauri-apps/tauri-action@v0
+      - name: Take the version from the tag
+        shell: bash
+        run: |
+          node -p 'JSON.stringify({ version: process.env.GITHUB_REF_NAME.slice(1), bundle: { createUpdaterArtifacts: true } })' > src-tauri/tauri.release.conf.json
+      - uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
+          releaseId: ${{ needs.prepare.outputs.id }}
           tagName: ${{ github.ref_name }}
-          releaseName: Leonida ${{ github.ref_name }}
-          releaseDraft: true
-          includeUpdaterJson: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+
+  publish:
+    name: Publish
+    # Only when every system built, so nobody gets half a release.
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.prepare.outputs.id }}
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true

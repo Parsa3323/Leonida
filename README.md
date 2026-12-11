@@ -1,51 +1,126 @@
-# Leonida
+<img src="docs/hero.png" alt="Leonida, connected to a server in Frankfurt">
 
-A cross-platform desktop VPN client for **V2Ray** (vmess, vless, trojan, shadowsocks) and **OpenVPN**, for Windows, macOS and Linux.
+<p>
+  <a href="https://github.com/Parsa3323/Leonida/releases/latest"><img src="docs/icons/get-windows.svg" alt="Download for Windows" height="48"></a>
+  <a href="https://github.com/Parsa3323/Leonida/releases/latest"><img src="docs/icons/get-macos.svg" alt="Download for macOS" height="48"></a>
+  <a href="https://github.com/Parsa3323/Leonida/releases/latest"><img src="docs/icons/get-linux.svg" alt="Download for Linux" height="48"></a>
+</p>
 
-Built with [Tauri 2](https://tauri.app) (Rust backend) and React + TypeScript (Vite).
+[![Build](https://github.com/Parsa3323/Leonida/actions/workflows/build.yml/badge.svg)](https://github.com/Parsa3323/Leonida/actions/workflows/build.yml)
 
-> **Status: early.** You can add subscriptions (with data and days left), import files or share links, and test latency to every server. Profiles are saved between runs. V2Ray profiles connect through a bundled xray-core and set the system proxy (HTTP 127.0.0.1:10809, SOCKS 127.0.0.1:10808). OpenVPN profiles run through the OpenVPN installed on the system, started with an admin prompt. The Windows installer includes the official, unmodified OpenVPN installer (GPLv2, [source](https://github.com/OpenVPN/openvpn)) and runs it when OpenVPN is missing; the `.deb` depends on it, the `.rpm` recommends it, and on macOS it's installed through Homebrew on first connect. Profiles that try to run scripts or load plugins are blocked.
-
-## Layout
+Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or drop in an `.ovpn` file, pick a server, and slide to connect.
 
 ```
-src/                 React UI
-  App.tsx            two-panel main screen: connection info and slider / profiles
-  Slider.tsx         slide-to-connect control
-  TitleBar.tsx       custom title bar per OS
-  api.ts             typed wrappers around the Tauri commands
-src-tauri/           Rust backend
-  src/lib.rs         app state and Tauri commands
-  src/profile.rs     profile model and share-link / .ovpn import
-  src/subscription.rs  subscription fetch and usage header parsing
-  src/xray.rs        share link -> xray-core config
-  src/engine.rs      runs xray-core
-  src/sysproxy.rs    system proxy on Windows, macOS, Linux (GNOME/KDE)
-  src/openvpn.rs     installs and runs OpenVPN
-  tauri.windows.conf.json  bundles OpenVPN into the Windows installer
-scripts/fetch-xray.mjs  downloads the pinned xray-core build into src-tauri/binaries
-scripts/fetch-openvpn.mjs  downloads the pinned OpenVPN installer for Windows
-.github/workflows/   CI: lint, test, and build installers for all three OSes
+  You                                                  Server
+   ○ · · · · · · · · · · ·  slide  · · · · · · · · · · · ○
+   ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━●
 ```
 
-## Development
+## What it does
 
-Prerequisites: Node 22+, Rust (stable, 1.88+), and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS. On Debian/Ubuntu:
+| | |
+|:--:|:--|
+| <img src="docs/icons/link.svg" alt="" width="24"> | **Every common link.** VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side |
+| <img src="docs/icons/list.svg" alt="" width="24"> | **Subscriptions.** Add a URL to get all its servers, with the data and days you have left |
+| <img src="docs/icons/gauge.svg" alt="" width="24"> | **Latency at a glance.** Every server is tested when Leonida opens and after each refresh |
+| <img src="docs/icons/lock.svg" alt="" width="24"> | **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so |
+| <img src="docs/icons/shield.svg" alt="" width="24"> | **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked |
+| <img src="docs/icons/tray.svg" alt="" width="24"> | **Out of the way.** Close the window while connected and Leonida stays in the tray, where its helmet turns green |
+| <img src="docs/icons/update.svg" alt="" width="24"> | **Quiet updates.** Leonida, xray and, on Windows, OpenVPN are checked for updates in the background |
+
+## Screens
+
+| Pick a server | Sign in once |
+|:--:|:--:|
+| <img src="docs/main.png" alt="The list of servers with their latency"> | <img src="docs/login.png" alt="The OpenVPN sign-in window"> |
+
+<sub>Shown with sample servers.</sub>
+
+## Install
+
+Get the latest version from [Releases](https://github.com/Parsa3323/Leonida/releases/latest).
+
+| System | File | Good to know |
+|:--|:--|:--|
+| Windows | `_x64-setup.exe` | Installs OpenVPN too, if you don't have it |
+| macOS | `.dmg` | Intel and Apple silicon. OpenVPN comes from Homebrew on first use |
+| Linux | `.deb`, `.rpm`, `.AppImage` | The `.deb` installs OpenVPN. For the others, install it yourself |
+
+The installers aren't signed by Microsoft or Apple yet, so your system may warn you the first time.
+
+## How it connects
+
+| | V2Ray | OpenVPN |
+|:--|:--|:--|
+| **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system |
+| **Covers** | Apps that use the system proxy, like browsers | Whatever the profile routes, usually everything |
+| **Admin prompt** | No | Yes, when it connects |
+| **Local ports** | HTTP `10809`, SOCKS `10808` | |
+
+## Build it yourself
+
+You need Node 22+, Rust 1.88+ and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```sh
+npm install
+npm run tauri dev      # run it
+npm run tauri build    # build installers
+```
+
+<details>
+<summary>On Debian or Ubuntu, install these first</summary>
 
 ```sh
 sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 ```
 
-Then:
+</details>
 
-```sh
-npm install
-npm run tauri dev      # downloads xray-core on first run, then starts the app
-npm run tauri build    # build installers for the current OS
+<details>
+<summary>Where things are</summary>
+
+```
+src/                    React interface
+  App.tsx               main screen
+  Slider.tsx            slide to connect
+  LoginDialog.tsx       OpenVPN sign-in
+  UpdateButton.tsx      download ring and update button
+src-tauri/src/          Rust backend
+  lib.rs                app state and commands
+  profile.rs            share links and .ovpn files
+  subscription.rs       subscriptions
+  xray.rs, engine.rs    V2Ray through xray-core
+  openvpn.rs            OpenVPN
+  credentials.rs        saved logins
+  sysproxy.rs           system proxy
+  updates.rs            background updates
+  tray.rs, theme.rs     tray and icons
+scripts/                download the pinned xray and OpenVPN
+design/                 icon sources
 ```
 
-Rust tests: `cd src-tauri && cargo test`.
+</details>
 
-## CI
+<details>
+<summary>Release a new version</summary>
 
-`.github/workflows/build.yml` runs on every push to `main` and on pull requests. It lints and tests, then builds installers on Linux (`.deb`, `.rpm`, `.AppImage`), Windows (`.msi`, `.exe`) and macOS (universal `.dmg`) and uploads them as workflow artifacts. Builds are unsigned.
+Push a tag, and [the release workflow](.github/workflows/release.yml) builds every installer, then publishes them together:
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours, which needs this repository to be public.
+
+Once, before the first release, make a signing key:
+
+1. Run `npx tauri signer generate -w leonida.key` outside this folder, and keep the file somewhere safe. Without it, installed copies can't be updated.
+2. Put the public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+3. Add the private key and its password to the repository's Actions secrets, as `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+</details>
+
+## Credits
+
+Built with [Tauri](https://tauri.app), [xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0) and [OpenVPN](https://github.com/OpenVPN/openvpn) (GPL 2.0, unmodified).
