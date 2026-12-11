@@ -34,6 +34,9 @@ zip = { version = "9.7.3", default-features = false, features = ["deflate"] }
 keyring = { version = "3", default-features = false, features = ["windows-native", "apple-native", "async-secret-service", "crypto-rust", "tokio"] }
 sha2 = "0.11.3"
 
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -90,6 +90,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  /** Subscriptions being tested on their own, after a refresh. */
+  const [pingingSubs, setPingingSubs] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,10 +122,27 @@ export default function App({ initial }: { initial: Initial | null }) {
     }
   };
 
-  const refreshSub = async (id: string) => {
+  const pingSub = async (id: string, ids: string[]) => {
+    setPingingSubs((s) => ({ ...s, [id]: true }));
+    setPings((all) => ({ ...all, ...Object.fromEntries(ids.map((i) => [i, undefined])) }));
+    try {
+      await api.pingAll((p) => setPings((all) => ({ ...all, [p.id]: p.ms })), id);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPingingSubs((s) => ({ ...s, [id]: false }));
+    }
+  };
+
+  const refreshSub = async (id: string, thenPing = false) => {
     setRefreshing((r) => ({ ...r, [id]: true }));
     try {
-      apply(await api.refreshSubscription(id));
+      const snap = await api.refreshSubscription(id);
+      apply(snap);
+      if (thenPing) {
+        const ids = snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id);
+        void pingSub(id, ids);
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -248,6 +267,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   // Info entries aren't shown, so don't look busy waiting for them.
+  const isPinging = (p: Profile) => pinging || (!!p.subscription_id && !!pingingSubs[p.subscription_id]);
   const testing = pinging && profiles.some((p) => !isInfoEntry(p) && pings[p.id] === undefined);
 
   const removeProfile = (id: string) =>
@@ -263,7 +283,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     ["Protocol", current ? protocolLabel(current) : "—"],
     ["Server", current?.host ?? "—"],
     ["Port", current?.port ?? "—"],
-    ["Latency", current ? <PingValue ms={pings[current.id]} pending={pinging} /> : "—"],
+    ["Latency", current ? <PingValue ms={pings[current.id]} pending={isPinging(current)} /> : "—"],
   ];
   if (currentSub) {
     const left = dataLeft(currentSub);
@@ -294,7 +314,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           <Flag country={country} />
           <bdi className="item-name">{text}</bdi>
           <span className="item-protocol">{protocolLabel(p)}</span>
-          <PingValue ms={pings[p.id]} pending={pinging} />
+          <PingValue ms={pings[p.id]} pending={isPinging(p)} />
         </button>
       </li>
     );
@@ -342,7 +362,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     const sid = el.closest<HTMLElement>("[data-sub]")?.dataset.sub;
     if (sid) {
       return [
-        { label: "Refresh", disabled: refreshing[sid], run: () => refreshSub(sid) },
+        { label: "Refresh", disabled: refreshing[sid], run: () => refreshSub(sid, true) },
         {
           label: "Remove",
           danger: true,
@@ -541,7 +561,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                       <button
                         className="icon-btn"
                         aria-label={`Refresh ${sub.name}`}
-                        onClick={() => refreshSub(sub.id)}
+                        onClick={() => refreshSub(sub.id, true)}
                         disabled={refreshing[sub.id]}
                       >
                         <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />

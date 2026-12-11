@@ -69,7 +69,9 @@ export const api = {
   refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),
   removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
   /** Resolves once every server has answered or timed out. */
-  pingAll: (onPing: (p: Ping) => void) => invoke<void>("ping_all", { onPing: new Channel<Ping>(onPing) }),
+  /** Every profile, or one subscription's. */
+  pingAll: (onPing: (p: Ping) => void, subscription: string | null = null) =>
+    invoke<void>("ping_all", { onPing: new Channel<Ping>(onPing), subscription }),
   connect: (id: string, credentials: Credentials | null = null, save = false) =>
     invoke<Status>("connect", { id, credentials, save }),
   forgetLogin: (id: string) => invoke<void>("forget_login", { id }),

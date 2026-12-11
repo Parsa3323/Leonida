@@ -1,14 +1,17 @@
 //! The tray icon. Leonida lives here while the VPN is on and its window is
-//! closed. The dot on the icon is green while connected.
+//! closed. The icon is green while connected.
 
-use crate::{AppState, Status};
+use crate::{AppState, Status, theme};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry, include_image};
 
-const ON: Image<'_> = include_image!("icons/tray-on.png");
-const OFF: Image<'_> = include_image!("icons/tray-off.png");
+// On a light or dark taskbar.
+const ON_LIGHT: Image<'_> = include_image!("icons/tray-on-light.png");
+const OFF_LIGHT: Image<'_> = include_image!("icons/tray-off-light.png");
+const ON_DARK: Image<'_> = include_image!("icons/tray-on-dark.png");
+const OFF_DARK: Image<'_> = include_image!("icons/tray-off-dark.png");
 const ID: &str = "main";
 
 struct DisconnectItem(MenuItem<Wry>);
@@ -18,7 +21,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let off = MenuItem::with_id(app, "disconnect", "Disconnect", false, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     TrayIconBuilder::with_id(ID)
-        .icon(OFF)
+        .icon(if theme::is_light(app) {
+            OFF_LIGHT
+        } else {
+            OFF_DARK
+        })
         .tooltip("Leonida")
         .menu(&Menu::with_items(app, &[&open, &off, &quit])?)
         .show_menu_on_left_click(false)
@@ -72,7 +79,12 @@ pub fn sync(app: &AppHandle) {
         *app.state::<AppState>().status.lock().unwrap(),
         Status::Disconnected
     );
-    let _ = tray.set_icon(Some(if on { ON } else { OFF }));
+    let _ = tray.set_icon(Some(match (on, theme::is_light(app)) {
+        (true, true) => ON_LIGHT,
+        (true, false) => ON_DARK,
+        (false, true) => OFF_LIGHT,
+        (false, false) => OFF_DARK,
+    }));
     let _ = tray.set_tooltip(Some(if on { "Leonida: connected" } else { "Leonida" }));
     if let Some(item) = app.try_state::<DisconnectItem>() {
         let _ = item.0.set_enabled(on);

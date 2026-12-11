@@ -2366,6 +2366,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "winreg",
  "zip 9.7.3",
 ]
 

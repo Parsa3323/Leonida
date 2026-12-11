@@ -4,6 +4,7 @@ mod openvpn;
 pub mod profile;
 pub mod subscription;
 mod sysproxy;
+mod theme;
 mod tray;
 mod updates;
 pub mod xray;
@@ -225,14 +226,20 @@ fn remove_subscription(id: String, state: State<AppState>) -> Result<Snapshot, S
 
 /// Measure TCP connect time to every profile's server, all at once. Sends
 /// each result as soon as it's in.
+/// With a subscription, only its profiles.
 #[tauri::command]
-async fn ping_all(on_ping: Channel<Ping>, state: State<'_, AppState>) -> Result<(), String> {
+async fn ping_all(
+    on_ping: Channel<Ping>,
+    subscription: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     let targets: Vec<(String, Option<String>, Option<u16>)> = state
         .data
         .lock()
         .unwrap()
         .profiles
         .iter()
+        .filter(|p| subscription.is_none() || p.subscription_id == subscription)
         .map(|p| (p.id.clone(), p.host.clone(), p.port))
         .collect();
     let mut set = tokio::task::JoinSet::new();
@@ -548,6 +555,7 @@ pub fn run() {
                     ready(handle);
                 }
             });
+            theme::watch(app.handle());
             updates::spawn(app.handle());
             Ok(())
         })

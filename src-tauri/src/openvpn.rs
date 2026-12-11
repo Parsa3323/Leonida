@@ -91,7 +91,7 @@ fn run_installer(msi: &Path) -> Result<(), String> {
     }
 }
 
-fn powershell(script: &str) -> Command {
+pub fn powershell(script: &str) -> Command {
     let mut c = cmd("powershell");
     // Inherited from PowerShell 7, this stops Windows PowerShell finding its
     // own modules.

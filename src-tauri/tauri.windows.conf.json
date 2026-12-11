@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "binaries/openvpn.msi": "openvpn/openvpn.msi"
+      "binaries/openvpn.msi": "openvpn/openvpn.msi",
+      "icons/icon-light.ico": "icon-light.ico"
     },
     "windows": {
       "nsis": {
