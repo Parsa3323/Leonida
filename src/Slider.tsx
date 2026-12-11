@@ -85,7 +85,7 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
       ref={track}
       className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
     >
-      <div className="slider-fill" style={{ width: Math.max(0, offset) + 48 + PAD }} />
+      <div className="slider-fill" style={{ transform: `translateX(calc(-100% + ${Math.max(0, offset) + 48 + PAD}px))` }} />
       <span
         className="slider-label"
         style={

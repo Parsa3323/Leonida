@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ClipboardPaste, FileUp, Gauge, Link2, Power, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { api, dataLeft, daysLeft, formatBytes, Ping, Profile, Status, Subscription } from "./api";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import ContextMenu, { MenuItem } from "./ContextMenu";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform } from "./TitleBar";
@@ -31,16 +33,12 @@ function Usage({ sub }: { sub: Subscription }) {
   const used = sub.total ? Math.min(1, ((sub.upload ?? 0) + (sub.download ?? 0)) / sub.total) : null;
   return (
     <div className="usage">
-      <div className="stat">
-        <span className="stat-value">{left === null ? "∞" : formatBytes(left)}</span>
-        <span className="stat-label">{left === null ? "Unlimited data" : `left of ${formatBytes(sub.total!)}`}</span>
-      </div>
-      <div className="stat">
-        <span className={`stat-value ${days !== null && days <= 3 ? "warn" : ""}`}>
-          {days === null ? "∞" : days === 0 ? "Expired" : days}
-        </span>
-        <span className="stat-label">{days === null ? "No expiry" : days === 0 ? "" : days === 1 ? "day left" : "days left"}</span>
-      </div>
+      <span>
+        {left === null ? "Unlimited data" : <><b>{formatBytes(left)}</b> left of {formatBytes(sub.total!)}</>}
+      </span>
+      <span className={days !== null && days <= 3 ? "warn" : ""}>
+        {days === null ? "No expiry" : days === 0 ? "Expired" : <><b>{days}</b> {days === 1 ? "day" : "days"} left</>}
+      </span>
       {used !== null && (
         <div className="usage-bar" aria-hidden="true">
           <div className={1 - used < 0.1 ? "low" : ""} style={{ width: `${(1 - used) * 100}%` }} />
@@ -55,16 +53,6 @@ const subTitle = (s: Subscription) => {
   const t = cleanName(s.name).text;
   return /^(subscription|sub|default)?$/i.test(t) ? hostOf(s.url) : t;
 };
-
-function Name({ raw }: { raw: string }) {
-  const { country, text } = cleanName(raw);
-  return (
-    <span className="item-name">
-      {country && <span className="cc">{country}</span>}
-      <bdi>{text}</bdi>
-    </span>
-  );
-}
 
 type Sheet = null | "text" | "subscription";
 
@@ -227,7 +215,6 @@ export default function App() {
     ["Server", current?.host ?? "—"],
     ["Port", current?.port ?? "—"],
     ["Latency", current ? <PingValue ms={pings[current.id]} pending={pinging} /> : "—"],
-    ["Session", connected ? formatUptime(now - status.since) : "—"],
   ];
   if (currentSub) {
     const left = dataLeft(currentSub);
@@ -242,44 +229,98 @@ export default function App() {
     ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id && !isInfoEntry(p)) })),
   ];
 
-  const renderItem = (p: Profile) => (
-    <li key={p.id}>
-      <button
-        className={`item ${current?.id === p.id ? "selected" : ""}`}
-        disabled={connected}
-        onClick={() => setSelected(p.id)}
-      >
-        <span className="item-main">
-          <Name raw={p.name} />
-          <span className="item-meta">
-            {protocolLabel(p)}
-            {p.host ? ` · ${p.host}${p.port ? `:${p.port}` : ""}` : ""}
+  const renderItem = (p: Profile) => {
+    const { country, text } = cleanName(p.name);
+    const meta = [country, protocolLabel(p), p.host && `${p.host}${p.port ? `:${p.port}` : ""}`];
+    return (
+      <li key={p.id}>
+        <button
+          className={`item ${current?.id === p.id ? "selected" : ""}`}
+          data-profile={p.id}
+          aria-pressed={current?.id === p.id}
+          aria-disabled={connected}
+          onClick={() => !connected && setSelected(p.id)}
+        >
+          <span className="item-main">
+            <bdi className="item-name">{text}</bdi>
+            <span className="item-meta">{meta.filter(Boolean).join(" · ")}</span>
           </span>
-        </span>
-        <PingValue ms={pings[p.id]} pending={pinging} />
-      </button>
-      {p.subscription_id ? (
-        <span className="icon-spacer" aria-hidden="true" />
-      ) : (
-        <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => removeProfile(p.id)}>
-          <X size={16} strokeWidth={1.5} />
+          <PingValue ms={pings[p.id]} pending={pinging} />
         </button>
-      )}
-    </li>
-  );
+      </li>
+    );
+  };
+
+  /** What right-clicking an element offers. */
+  const menuFor = (el: Element): MenuItem[] => {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      const [from, to] = [el.selectionStart ?? 0, el.selectionEnd ?? 0];
+      const paste = async () => {
+        try {
+          const clip = await readText();
+          el.focus();
+          el.setRangeText(clip, from, to, "end");
+          setInput(el.value);
+        } catch {
+          // Clipboard is empty or doesn't hold text.
+        }
+      };
+      return [
+        { label: "Cut", disabled: from === to, run: () => document.execCommand("cut") },
+        { label: "Copy", disabled: from === to, run: () => document.execCommand("copy") },
+        { label: "Paste", run: paste },
+      ];
+    }
+    const pid = el.closest<HTMLElement>("[data-profile]")?.dataset.profile;
+    const p = profiles.find((x) => x.id === pid);
+    // Subscription profiles come back on refresh, so only local ones can go.
+    if (p && !p.subscription_id) {
+      return [
+        {
+          label: "Remove",
+          danger: true,
+          disabled: connected && status.profile_id === p.id,
+          run: () => removeProfile(p.id),
+        },
+      ];
+    }
+    const sid = el.closest<HTMLElement>("[data-sub]")?.dataset.sub;
+    if (sid) {
+      return [
+        { label: "Refresh", disabled: refreshing[sid], run: () => refreshSub(sid) },
+        {
+          label: "Remove",
+          danger: true,
+          disabled: connected && current?.subscription_id === sid,
+          run: () => removeSub(sid),
+        },
+      ];
+    }
+    return [];
+  };
 
   return (
     <div className={`app ${platform}`}>
       <TitleBar platform={platform} />
+      <ContextMenu itemsFor={menuFor} />
       <div className="shell">
         <aside className="control">
-          <div className="dial">
-            <div key={connected ? "on" : "off"} className={`power ${connected ? "on" : ""}`} aria-hidden="true">
-              <Power size={28} strokeWidth={1.5} />
-            </div>
-            <p className="dial-title">{current ? <bdi>{cleanName(current.name).text}</bdi> : "No profile selected"}</p>
-            {currentSub && <p className="dial-sub">{subTitle(currentSub)}</p>}
+          <div className="status" role="status">
+            <p className="status-label">
+              {switching === "on" ? "Connecting" : connected ? "Connected for" : "Your connection"}
+            </p>
+            <p className="status-value">{connected ? formatUptime(now - status.since) : "Not connected"}</p>
           </div>
+
+          <ol className={`route ${connected ? "on" : ""}`}>
+            <li>
+              <span>This computer</span>
+            </li>
+            <li>
+              <bdi>{current ? cleanName(current.name).text : "No profile selected"}</bdi>
+              {currentSub && <small>{subTitle(currentSub)}</small>}
+            </li>
+          </ol>
 
           <dl className="readout">
             {rows.map(([k, v]) => (
@@ -310,7 +351,6 @@ export default function App() {
               onChange={toggle}
             />
             {connected && status.warning && <p className="note-warn">{status.warning}</p>}
-
           </div>
         </aside>
 
@@ -360,6 +400,7 @@ export default function App() {
             />
           </header>
 
+          <div className="scroll" tabIndex={-1}>
           {sheet && (
             <div className="import" key={sheet}>
               {sheet === "text" ? (
@@ -405,18 +446,20 @@ export default function App() {
             const notes = sub ? profiles.filter((p) => p.subscription_id === sub.id && isInfoEntry(p)) : [];
             return (
               <section className="group" key={key}>
-                <div className="group-head">
+                <div className="group-head" data-sub={sub?.id}>
                   <button
                     className="group-toggle"
                     aria-expanded={open}
                     onClick={() => setCollapsed((c) => ({ ...c, [key]: open }))}
                   >
-                    <ChevronRight size={16} strokeWidth={1.5} className={`chev-r ${open ? "open" : ""}`} />
                     <span className="group-name">
-                      <bdi>{sub ? subTitle(sub) : "Local"}</bdi>
+                      <span className="group-title">
+                        <bdi>{sub ? subTitle(sub) : "Local"}</bdi>
+                        <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} />
+                      </span>
                       {sub && (
                         <small>
-                          {subTitle(sub) === hostOf(sub.url) ? "" : `${hostOf(sub.url)} · `}updated{" "}
+                          {subTitle(sub) === hostOf(sub.url) ? "" : `${hostOf(sub.url)} · `}Updated{" "}
                           {timeAgo(sub.updated_at, now)}
                         </small>
                       )}
@@ -452,7 +495,7 @@ export default function App() {
               </section>
             );
           })}
-
+          </div>
         </main>
       </div>
     </div>
