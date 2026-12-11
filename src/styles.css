@@ -29,12 +29,13 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 button:disabled { cursor: default; }
 :focus-visible { outline: none; }
 /* iOS-style focus: the ring grows out from the edge */
-button:focus-visible, textarea:focus {
+button:focus-visible, textarea:focus, .field:focus {
   box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--focus-soft);
   outline: none;
 }
 
-.shell { display: grid; grid-template-columns: 380px 1fr; height: 100vh; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+.shell { display: grid; grid-template-columns: 380px 1fr; flex: 1; min-height: 0; }
 
 /* Left: connect side */
 .control {
@@ -43,7 +44,7 @@ button:focus-visible, textarea:focus {
 }
 .brand { display: flex; align-items: center; height: 32px; font-size: 16px; font-weight: 500; }
 
-.dial { display: flex; flex-direction: column; align-items: center; padding: 16px 0 16px; }
+.dial { display: flex; flex-direction: column; align-items: center; padding: 8px 0 16px; }
 .power {
   width: 96px; height: 96px; border-radius: 48px;
   display: grid; place-items: center;
@@ -87,6 +88,8 @@ button:focus-visible, textarea:focus {
 .ghost:hover { background: var(--raised); }
 
 .import { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.import-actions .primary { padding: 0 16px; }
 .import textarea {
   width: 100%; resize: vertical; background: var(--surface); color: var(--text);
   border: 1px solid var(--line); border-radius: 10px; padding: 12px;
@@ -94,15 +97,17 @@ button:focus-visible, textarea:focus {
 }
 .import textarea::placeholder { color: var(--text-3); }
 .primary {
-  height: 36px; border-radius: 8px; background: var(--text); color: #000; font-weight: 500;
+  height: 32px; border-radius: 8px; background: var(--text); color: #000; font-weight: 500;
   transition: opacity 160ms var(--ease);
 }
 .primary:disabled { opacity: 0.4; }
 
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .list li { display: flex; align-items: center; gap: 4px; }
+.list li > .icon-btn { opacity: 0; }
+.list li:hover > .icon-btn, .list li > .icon-btn:focus-visible { opacity: 1; }
 .item {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left;
   padding: 8px 12px; border-radius: 8px; border: 1px solid transparent;
   transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
 }
@@ -116,12 +121,12 @@ button:focus-visible, textarea:focus {
 .error { color: var(--danger); margin: 16px 0 0; font-size: 13px; }
 
 /* Focus ring animation: every focusable control eases its ring in and out */
-button, textarea {
+button, textarea, .field {
   transition-property: background-color, border-color, color, opacity, transform, box-shadow;
   transition-duration: 200ms;
   transition-timing-function: var(--ease);
 }
-textarea:focus { border-color: rgba(237, 237, 237, 0.32); }
+textarea:focus, .field:focus { border-color: rgba(237, 237, 237, 0.32); }
 
 /* Slide to connect */
 .connect { padding-top: 16px; flex: none; }
@@ -148,7 +153,7 @@ textarea:focus { border-color: rgba(237, 237, 237, 0.32); }
   background: linear-gradient(100deg, var(--text-3) 0%, var(--text-3) 40%, var(--text) 50%, var(--text-3) 60%, var(--text-3) 100%);
   background-size: 250% 100%;
   -webkit-background-clip: text; background-clip: text;
-  animation: shimmer 2.4s linear infinite;
+  animation: shimmer 6s linear infinite;
   transition: opacity 300ms var(--ease), transform 560ms var(--spring);
 }
 .slider.on .slider-label {
@@ -178,7 +183,9 @@ textarea:focus { border-color: rgba(237, 237, 237, 0.32); }
 .power.on { animation: pop 600ms var(--spring); }
 @keyframes pop { 0% { scale: 0.92; } 100% { scale: 1; } }
 
-button:not(:disabled):active { scale: 0.97; }
+/* Press feedback, iOS style: the control dims instantly on touch and
+   eases back on release, instead of bouncing in size. */
+button:not(:disabled):not(.slider-knob):active { opacity: 0.55; transition-duration: 0ms; }
 button { transition-property: background-color, border-color, color, opacity, transform, box-shadow, scale; }
 .slider-knob:not(:disabled):active { scale: 1.06; }
 
@@ -197,3 +204,80 @@ button { transition-property: background-color, border-color, color, opacity, tr
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
 }
+
+/* Title bar */
+.titlebar {
+  height: 40px; flex: none; display: flex; align-items: center;
+  padding-left: 24px; border-bottom: 1px solid var(--line);
+  user-select: none; -webkit-user-select: none;
+}
+.titlebar.macos { padding-left: 84px; height: 36px; }
+.titlebar-title { flex: 1; height: 100%; display: flex; align-items: center; font-size: 13px; font-weight: 500; }
+.titlebar.macos .titlebar-title { justify-content: center; margin-right: 84px; color: var(--text-2); }
+
+.win-controls { display: flex; height: 100%; }
+.win-controls button {
+  width: 46px; height: 100%; display: grid; place-items: center; color: var(--text-2);
+  transition: background-color 120ms linear, color 120ms linear;
+}
+.win-controls button:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.win-controls button.close:hover { background: #c42b1c; color: #fff; }
+.win-controls button:not(:disabled):active { opacity: 0.7; }
+
+.gtk-controls { display: flex; gap: 12px; padding: 0 12px; }
+.gtk-controls button {
+  width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--raised); color: var(--text-2);
+}
+.gtk-controls button:hover { background: #262626; color: var(--text); }
+
+/* Add menu */
+.menu-wrap { position: relative; }
+.ghost.active { background: var(--raised); }
+.chev { transition: transform 300ms var(--spring); }
+.chev.up { transform: rotate(180deg); }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 10; width: 248px;
+  padding: 4px; border-radius: 14px; background: #111; border: 1px solid var(--line-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  transform-origin: top right; animation: menu-in 260ms var(--spring);
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(0.94) translateY(-4px); } to { opacity: 1; transform: none; } }
+.menu button {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px 12px; border-radius: 10px;
+  text-align: left; color: var(--text);
+}
+.menu button svg { color: var(--text-3); margin-top: 2px; flex: none; }
+.menu button:hover { background: var(--raised); }
+.menu button span { display: flex; flex-direction: column; }
+.menu small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+.field {
+  height: 40px; width: 100%; padding: 0 12px; border-radius: 10px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  font: 13px var(--mono); outline: none;
+}
+.field::placeholder { color: var(--text-3); }
+
+/* Groups and subscriptions */
+.group + .group { margin-top: 24px; }
+.group-head { display: flex; flex-direction: column; gap: 8px; padding: 0 0 8px 12px; }
+.icon-spacer { width: 32px; flex: none; }
+.group-title { display: flex; align-items: center; gap: 4px; height: 32px; }
+.group-title h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.usage { display: flex; flex-direction: column; gap: 8px; padding-right: 48px; }
+.usage-text { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.usage-text .warn { color: var(--danger); }
+.usage-bar { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.usage-bar div { height: 100%; border-radius: 2px; background: var(--text-2); transition: width 600ms var(--ease); }
+
+.item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ping { flex: none; font-family: var(--mono); font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ping.good { color: var(--accent); }
+.ping.bad { color: var(--danger); }
+.ping.muted { color: var(--text-3); }
+
+.dial-sub { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+.spin { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

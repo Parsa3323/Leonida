@@ -1,9 +1,11 @@
 //! VPN profile model and import helpers.
 //!
-//! Parsing here is intentionally shallow: it pulls out enough to show a
-//! profile in the UI (name, protocol, server). The full config is kept as
-//! `raw` and handed to the V2Ray / OpenVPN core when connecting.
+//! Parsing pulls out what the UI and the latency check need (name,
+//! protocol, host, port). The full config is kept as `raw` and handed to
+//! the V2Ray / OpenVPN core when connecting.
 
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -20,15 +22,38 @@ pub struct Profile {
     pub kind: Kind,
     /// Sub-protocol, e.g. "vmess", "vless", "trojan", "ss" or "openvpn".
     pub protocol: String,
-    /// `host:port` when it could be read from the config.
-    pub server: Option<String>,
-    /// Full config passed to the core on connect (not wired up yet).
-    #[allow(dead_code)]
-    #[serde(skip_serializing)]
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    /// Set when the profile came from a subscription.
+    #[serde(default)]
+    pub subscription_id: Option<String>,
     pub raw: String,
 }
 
-/// Import a profile from a V2Ray share link or the text of an `.ovpn` file.
+/// Decode base64 in any of the common alphabets, padded or not.
+pub fn decode_b64(s: &str) -> Option<Vec<u8>> {
+    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    [&STANDARD, &STANDARD_NO_PAD, &URL_SAFE, &URL_SAFE_NO_PAD]
+        .iter()
+        .find_map(|e| e.decode(&s).ok())
+}
+
+fn split_host_port(s: &str) -> (Option<String>, Option<u16>) {
+    let s = s.trim();
+    // [ipv6]:port
+    if let Some(rest) = s.strip_prefix('[')
+        && let Some((h, p)) = rest.split_once("]:")
+    {
+        return (Some(h.to_string()), p.parse().ok());
+    }
+    match s.rsplit_once(':') {
+        Some((h, p)) if !h.is_empty() => (Some(h.to_string()), p.parse().ok()),
+        _ if !s.is_empty() => (Some(s.to_string()), None),
+        _ => (None, None),
+    }
+}
+
+/// Import a single profile from a V2Ray share link or `.ovpn` text.
 pub fn parse(input: &str, id: String) -> Result<Profile, String> {
     let input = input.trim();
     if input.is_empty() {
@@ -37,59 +62,116 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
 
     if let Some((scheme, rest)) = input.split_once("://") {
         let scheme = scheme.to_ascii_lowercase();
-        if !matches!(scheme.as_str(), "vmess" | "vless" | "trojan" | "ss") {
-            return Err(format!("Unsupported link type: {scheme}://"));
-        }
         let (body, fragment) = match rest.split_once('#') {
-            Some((b, f)) => (b, Some(percent_decode(f))),
+            Some((b, f)) => (b, Some(percent_decode(f)).filter(|f| !f.is_empty())),
             None => (rest, None),
         };
-        // vless/trojan/ss: user@host:port?params. vmess is base64 JSON, so
-        // the server is left for the core to read.
-        let server = body
-            .split_once('@')
-            .map(|(_, h)| h.split(['?', '/']).next().unwrap_or(h).to_string())
-            .filter(|h| !h.is_empty());
-        let name = fragment
-            .filter(|f| !f.is_empty())
-            .or_else(|| server.clone())
+        let (host, port, name) = match scheme.as_str() {
+            "vmess" => {
+                let json = decode_b64(body)
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .ok_or("Invalid vmess link")?;
+                let host = json["add"].as_str().map(str::to_string);
+                let port = match &json["port"] {
+                    serde_json::Value::String(s) => s.parse().ok(),
+                    v => v.as_u64().and_then(|n| u16::try_from(n).ok()),
+                };
+                let name = json["ps"]
+                    .as_str()
+                    .map(str::to_string)
+                    .filter(|s| !s.is_empty());
+                (host, port, name.or(fragment))
+            }
+            "vless" | "trojan" | "ss" => {
+                let addr = body.split(['?', '/']).next().unwrap_or(body);
+                let hp = match addr.rsplit_once('@') {
+                    Some((_, hp)) => hp.to_string(),
+                    // Old ss format: base64(method:pass@host:port)
+                    None if scheme == "ss" => decode_b64(addr)
+                        .and_then(|b| String::from_utf8(b).ok())
+                        .and_then(|s| s.rsplit_once('@').map(|(_, hp)| hp.to_string()))
+                        .ok_or("Invalid ss link")?,
+                    None => return Err(format!("Invalid {scheme} link")),
+                };
+                let (h, p) = split_host_port(&hp);
+                (h, p, fragment)
+            }
+            _ => return Err(format!("Unsupported link type: {scheme}://")),
+        };
+        let name = name
+            .or_else(|| host.clone())
             .unwrap_or_else(|| format!("{scheme} profile"));
         return Ok(Profile {
             id,
             name,
             kind: Kind::V2ray,
             protocol: scheme,
-            server,
+            host,
+            port,
+            subscription_id: None,
             raw: input.to_string(),
         });
     }
 
-    let mut server = None;
+    let mut host = None;
+    let mut port = None;
     let mut is_client = false;
     for line in input.lines().map(str::trim) {
         let mut parts = line.split_whitespace();
         match parts.next() {
             Some("client") => is_client = true,
-            Some("remote") if server.is_none() => {
-                if let Some(host) = parts.next() {
-                    let port = parts.next().unwrap_or("1194");
-                    server = Some(format!("{host}:{port}"));
-                }
+            Some("remote") if host.is_none() => {
+                host = parts.next().map(str::to_string);
+                port = Some(parts.next().and_then(|p| p.parse().ok()).unwrap_or(1194));
             }
             _ => {}
         }
     }
-    if !is_client && server.is_none() {
+    if !is_client && host.is_none() {
         return Err("Not a V2Ray link or OpenVPN client config".into());
     }
     Ok(Profile {
         id,
-        name: server.clone().unwrap_or_else(|| "OpenVPN profile".into()),
+        name: host.clone().unwrap_or_else(|| "OpenVPN profile".into()),
         kind: Kind::Openvpn,
         protocol: "openvpn".into(),
-        server,
+        host,
+        port,
+        subscription_id: None,
         raw: input.to_string(),
     })
+}
+
+/// Import text that may hold many share links (one per line, or a base64
+/// blob of them) or a single `.ovpn` config.
+pub fn parse_many(
+    input: &str,
+    mut next_id: impl FnMut() -> String,
+) -> Result<Vec<Profile>, String> {
+    let input = input.trim();
+    if !input.contains("://")
+        && let Some(decoded) = decode_b64(input).and_then(|b| String::from_utf8(b).ok())
+        && decoded.contains("://")
+    {
+        return parse_many(&decoded, next_id);
+    }
+    if !input.contains("://") {
+        return parse(input, next_id()).map(|p| vec![p]);
+    }
+    let mut out = Vec::new();
+    let mut first_err = None;
+    for line in input.lines().map(str::trim).filter(|l| l.contains("://")) {
+        match parse(line, next_id()) {
+            Ok(p) => out.push(p),
+            Err(e) => {
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(first_err.unwrap_or_else(|| "No profiles found".into()));
+    }
+    Ok(out)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -117,6 +199,14 @@ fn percent_decode(s: &str) -> String {
 mod tests {
     use super::*;
 
+    fn ids() -> impl FnMut() -> String {
+        let mut n = 0;
+        move || {
+            n += 1;
+            n.to_string()
+        }
+    }
+
     #[test]
     fn parses_vless_link() {
         let p = parse(
@@ -126,8 +216,31 @@ mod tests {
         .unwrap();
         assert_eq!(p.kind, Kind::V2ray);
         assert_eq!(p.protocol, "vless");
-        assert_eq!(p.server.as_deref(), Some("example.com:443"));
+        assert_eq!(p.host.as_deref(), Some("example.com"));
+        assert_eq!(p.port, Some(443));
         assert_eq!(p.name, "My Server");
+    }
+
+    #[test]
+    fn parses_vmess_link() {
+        let json = r#"{"v":"2","ps":"Tokyo","add":"jp.example.com","port":"8443","id":"x"}"#;
+        let link = format!("vmess://{}", STANDARD.encode(json));
+        let p = parse(&link, "1".into()).unwrap();
+        assert_eq!(p.name, "Tokyo");
+        assert_eq!(p.host.as_deref(), Some("jp.example.com"));
+        assert_eq!(p.port, Some(8443));
+    }
+
+    #[test]
+    fn parses_ss_both_formats() {
+        let new = format!(
+            "ss://{}@1.2.3.4:8388#A",
+            URL_SAFE_NO_PAD.encode("aes-256-gcm:pw")
+        );
+        assert_eq!(parse(&new, "1".into()).unwrap().port, Some(8388));
+        let old = format!("ss://{}#B", STANDARD.encode("aes-256-gcm:pw@5.6.7.8:443"));
+        let p = parse(&old, "2".into()).unwrap();
+        assert_eq!(p.host.as_deref(), Some("5.6.7.8"));
     }
 
     #[test]
@@ -138,7 +251,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p.kind, Kind::Openvpn);
-        assert_eq!(p.server.as_deref(), Some("vpn.example.com:1194"));
+        assert_eq!(p.host.as_deref(), Some("vpn.example.com"));
+        assert_eq!(p.port, Some(1194));
+    }
+
+    #[test]
+    fn parses_many_links_and_base64_blob() {
+        let text = "vless://a@h1:1#one\ntrojan://b@h2:2#two\n";
+        assert_eq!(parse_many(text, ids()).unwrap().len(), 2);
+        assert_eq!(parse_many(&STANDARD.encode(text), ids()).unwrap().len(), 2);
     }
 
     #[test]

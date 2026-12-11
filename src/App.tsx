@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Plus, Power, X } from "lucide-react";
-import { api, Profile, Status } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, Power, RefreshCw, Trash2, X } from "lucide-react";
+import { api, dataLeft, daysLeft, formatBytes, Ping, Profile, Status, Subscription } from "./api";
 import Slider from "./Slider";
+import TitleBar, { detectPlatform } from "./TitleBar";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -9,42 +10,125 @@ function formatUptime(ms: number) {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-function splitServer(server: string | null): [string, string] {
-  if (!server) return ["—", "—"];
-  const i = server.lastIndexOf(":");
-  return i > 0 ? [server.slice(0, i), server.slice(i + 1)] : [server, "—"];
-}
-
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
     : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks" }[p.protocol] ?? p.protocol);
 
+/** undefined: not measured yet, null: timed out. */
+type PingMap = Record<string, number | null | undefined>;
+
+function PingValue({ ms, pending }: { ms: number | null | undefined; pending: boolean }) {
+  if (ms === undefined) return <span className="ping muted">{pending ? "···" : ""}</span>;
+  if (ms === null) return <span className="ping bad">Timeout</span>;
+  return <span className={`ping ${ms < 300 ? "good" : ""}`}>{ms} ms</span>;
+}
+
+function UsageLine({ sub }: { sub: Subscription }) {
+  const left = dataLeft(sub);
+  const days = daysLeft(sub);
+  const used = sub.total ? Math.min(1, ((sub.upload ?? 0) + (sub.download ?? 0)) / sub.total) : null;
+  return (
+    <div className="usage">
+      <div className="usage-text">
+        <span>{left === null ? "Unlimited data" : `${formatBytes(left)} left of ${formatBytes(sub.total!)}`}</span>
+        <span className={days !== null && days <= 3 ? "warn" : ""}>
+          {days === null ? "No expiry" : days === 0 ? "Expired" : `${days} ${days === 1 ? "day" : "days"} left`}
+        </span>
+      </div>
+      {used !== null && (
+        <div className="usage-bar">
+          <div style={{ width: `${(1 - used) * 100}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Sheet = null | "text" | "subscription";
+
 export default function App() {
+  const platform = useMemo(detectPlatform, []);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [subs, setSubs] = useState<Subscription[]>([]);
   const [status, setStatus] = useState<Status>({ state: "disconnected" });
   const [selected, setSelected] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importText, setImportText] = useState("");
+  const [pings, setPings] = useState<PingMap>({});
+  const [pinging, setPinging] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [input, setInput] = useState("");
+  const [refreshing, setRefreshing] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
+  const apply = (s: { profiles: Profile[]; subscriptions: Subscription[] }) => {
+    setProfiles(s.profiles);
+    setSubs(s.subscriptions);
+    setSelected((cur) => (cur && s.profiles.some((p) => p.id === cur) ? cur : (s.profiles[0]?.id ?? null)));
+  };
+
+  const pingAll = async () => {
+    setPinging(true);
+    setPings({});
+    try {
+      const res: Ping[] = await api.pingAll();
+      setPings(Object.fromEntries(res.map((p) => [p.id, p.ms])));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPinging(false);
+    }
+  };
+
+  const refreshSub = async (id: string) => {
+    setRefreshing((r) => ({ ...r, [id]: true }));
+    try {
+      apply(await api.refreshSubscription(id));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRefreshing((r) => ({ ...r, [id]: false }));
+    }
+  };
+
+  // On open: load saved state, refresh subscriptions, then ping everything.
   useEffect(() => {
-    Promise.all([api.listProfiles(), api.status()])
-      .then(([p, s]) => {
-        setProfiles(p);
-        setStatus(s);
-        setSelected(s.state === "connected" ? s.profile_id : (p[0]?.id ?? null));
-      })
-      .catch((e) => setError(String(e)));
+    (async () => {
+      try {
+        const [snap, st] = await Promise.all([api.getState(), api.status()]);
+        apply(snap);
+        setStatus(st);
+        if (st.state === "connected") setSelected(st.profile_id);
+        await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
+        await pingAll();
+      } catch (e) {
+        setError(String(e));
+      }
+    })();
   }, []);
 
   useEffect(() => {
-    if (status.state !== "connected") return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), status.state === "connected" ? 1000 : 60_000);
     return () => clearInterval(t);
   }, [status.state]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node))
+        setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuOpen]);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -60,7 +144,7 @@ export default function App() {
 
   const connected = status.state === "connected";
   const current = profiles.find((p) => p.id === (connected ? status.profile_id : selected));
-  const [host, port] = splitServer(current?.server ?? null);
+  const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
   const toggle = (on: boolean) =>
     run(async () => {
@@ -68,119 +152,250 @@ export default function App() {
       else if (selected) setStatus(await api.connect(selected));
     });
 
-  const doImport = () =>
+  const importText = (text: string) =>
     run(async () => {
-      const p = await api.importProfile(importText);
-      setProfiles((list) => [...list, p]);
-      setSelected(p.id);
-      setImportText("");
-      setImporting(false);
+      const added = await api.importText(text);
+      setProfiles((list) => [...list, ...added]);
+      setSelected((cur) => cur ?? added[0]?.id ?? null);
+      setInput("");
+      setSheet(null);
+      const res = await api.pingAll();
+      setPings(Object.fromEntries(res.map((p) => [p.id, p.ms])));
     });
 
-  const remove = (id: string) =>
+  const addSub = () =>
+    run(async () => {
+      apply(await api.addSubscription(input));
+      setInput("");
+      setSheet(null);
+      await pingAll();
+    });
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    for (const f of files) await importText(await f.text());
+  };
+
+  const choose = (what: "text" | "file" | "subscription") => {
+    setMenuOpen(false);
+    setError(null);
+    if (what === "file") fileInput.current?.click();
+    else {
+      setInput("");
+      setSheet(what);
+    }
+  };
+
+  const removeProfile = (id: string) =>
     run(async () => {
       await api.removeProfile(id);
       setProfiles((list) => list.filter((p) => p.id !== id));
       if (selected === id) setSelected(null);
     });
 
-  const rows: [string, string][] = [
+  const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
+
+  const rows: [string, React.ReactNode][] = [
     ["Protocol", current ? protocolLabel(current) : "—"],
-    ["Server", host],
-    ["Port", port],
-    ["Core", current ? (current.kind === "openvpn" ? "OpenVPN" : "Xray") : "—"],
+    ["Server", current?.host ?? "—"],
+    ["Port", current?.port ?? "—"],
+    ["Latency", current ? <PingValue ms={pings[current.id]} pending={pinging} /> : "—"],
     ["Session", connected ? formatUptime(now - status.since) : "—"],
-    ["Received", "—"],
-    ["Sent", "—"],
+  ];
+  if (currentSub) {
+    const left = dataLeft(currentSub);
+    const days = daysLeft(currentSub, now);
+    rows.push(["Data left", left === null ? "Unlimited" : formatBytes(left)]);
+    rows.push(["Expires", days === null ? "Never" : days === 0 ? "Expired" : `${days} ${days === 1 ? "day" : "days"}`]);
+  }
+
+  const manual = profiles.filter((p) => !p.subscription_id);
+  const groups: { sub: Subscription | null; items: Profile[] }[] = [
+    ...(manual.length ? [{ sub: null, items: manual }] : []),
+    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id) })),
   ];
 
+  const renderItem = (p: Profile) => (
+    <li key={p.id}>
+      <button
+        className={`item ${current?.id === p.id ? "selected" : ""}`}
+        disabled={connected}
+        onClick={() => setSelected(p.id)}
+      >
+        <span className="item-main">
+          <span className="item-name">{p.name}</span>
+          <span className="item-meta">
+            {protocolLabel(p)}
+            {p.host ? ` · ${p.host}${p.port ? `:${p.port}` : ""}` : ""}
+          </span>
+        </span>
+        <PingValue ms={pings[p.id]} pending={pinging} />
+      </button>
+      {p.subscription_id ? (
+        <span className="icon-spacer" aria-hidden="true" />
+      ) : (
+        <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => removeProfile(p.id)}>
+          <X size={16} strokeWidth={1.5} />
+        </button>
+      )}
+    </li>
+  );
+
   return (
-    <div className="shell">
-      <aside className="control">
-        <div className="brand">Leonida</div>
-
-        <div className="dial">
-          <div key={connected ? "on" : "off"} className={`power ${connected ? "on" : ""}`} aria-hidden="true">
-            <Power size={28} strokeWidth={1.5} />
-          </div>
-          <p className="dial-title">{current?.name ?? "No profile selected"}</p>
-        </div>
-
-        <dl className="readout">
-          {rows.map(([k, v]) => (
-            <div className="row" key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
+    <div className={`app ${platform}`}>
+      <TitleBar platform={platform} />
+      <div className="shell">
+        <aside className="control">
+          <div className="dial">
+            <div key={connected ? "on" : "off"} className={`power ${connected ? "on" : ""}`} aria-hidden="true">
+              <Power size={28} strokeWidth={1.5} />
             </div>
-          ))}
-        </dl>
-
-        <div className="connect">
-          <Slider
-            on={connected}
-            disabled={busy || (!connected && !selected)}
-            label={connected ? "Slide to disconnect" : selected ? "Slide to connect" : "Choose a profile"}
-            onChange={toggle}
-          />
-        </div>
-      </aside>
-
-      <main className="panel">
-        <header className="panel-head">
-          <h1>Profiles</h1>
-          <span className="count">{profiles.length}</span>
-          <button className="ghost" onClick={() => setImporting((v) => !v)}>
-            {importing ? (
-              "Cancel"
-            ) : (
-              <>
-                <Plus size={16} strokeWidth={1.5} /> Import
-              </>
-            )}
-          </button>
-        </header>
-
-        {importing && (
-          <div className="import">
-            <textarea
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder="vmess://, vless://, trojan://, ss:// link or .ovpn contents"
-              rows={4}
-              autoFocus
-            />
-            <button className="primary" onClick={doImport} disabled={busy || !importText.trim()}>
-              Add profile
-            </button>
+            <p className="dial-title">{current?.name ?? "No profile selected"}</p>
+            {currentSub && <p className="dial-sub">{currentSub.name}</p>}
           </div>
-        )}
 
-        {profiles.length === 0 && !importing && (
-          <p className="empty">No profiles yet. Import a share link or an .ovpn file</p>
-        )}
+          <dl className="readout">
+            {rows.map(([k, v]) => (
+              <div className="row" key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
 
-        <ul className="list">
-          {profiles.map((p) => (
-            <li key={p.id}>
-              <button
-                className={`item ${current?.id === p.id ? "selected" : ""}`}
-                disabled={connected}
-                onClick={() => setSelected(p.id)}
-              >
-                <span className="item-name">{p.name}</span>
-                <span className="item-meta">
-                  {protocolLabel(p)}
-                  {p.server ? ` · ${p.server}` : ""}
-                </span>
+          <div className="connect">
+            <Slider
+              on={connected}
+              disabled={busy || (!connected && !selected)}
+              label={connected ? "Slide to disconnect" : selected ? "Slide to connect" : "Choose a profile"}
+              onChange={toggle}
+            />
+          </div>
+        </aside>
+
+        <main className="panel">
+          <header className="panel-head">
+            <h1>Profiles</h1>
+            <span className="count">{profiles.length}</span>
+            <button className="ghost" onClick={pingAll} disabled={pinging || profiles.length === 0}>
+              <Gauge size={16} strokeWidth={1.5} /> {pinging ? "Testing" : "Test"}
+            </button>
+            <div className="menu-wrap" ref={menuRef}>
+              <button className={`ghost ${menuOpen ? "active" : ""}`} onClick={() => setMenuOpen((v) => !v)}>
+                Add <ChevronDown size={16} strokeWidth={1.5} className={`chev ${menuOpen ? "up" : ""}`} />
               </button>
-              <button className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)}>
-                <X size={16} strokeWidth={1.5} />
-              </button>
-            </li>
+              {menuOpen && (
+                <div className="menu" role="menu">
+                  <button role="menuitem" onClick={() => choose("subscription")}>
+                    <Link2 size={16} strokeWidth={1.5} />
+                    <span>
+                      Subscription
+                      <small>Link from your provider</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => choose("file")}>
+                    <FileUp size={16} strokeWidth={1.5} />
+                    <span>
+                      File
+                      <small>.ovpn, .txt or .conf</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => choose("text")}>
+                    <ClipboardPaste size={16} strokeWidth={1.5} />
+                    <span>
+                      Paste
+                      <small>Share links or config text</small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".ovpn,.conf,.txt,.json"
+              multiple
+              hidden
+              onChange={onFile}
+            />
+          </header>
+
+          {sheet && (
+            <div className="import" key={sheet}>
+              {sheet === "text" ? (
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="vmess://, vless://, trojan://, ss:// links, one per line, or .ovpn contents"
+                  rows={4}
+                  autoFocus
+                />
+              ) : (
+                <input
+                  className="field"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && input.trim() && addSub()}
+                  placeholder="https://provider.example/sub/…"
+                  autoFocus
+                />
+              )}
+              <div className="import-actions">
+                <button className="ghost" onClick={() => setSheet(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="primary"
+                  onClick={sheet === "text" ? () => importText(input) : addSub}
+                  disabled={busy || !input.trim()}
+                >
+                  {sheet === "text" ? "Add profiles" : busy ? "Fetching" : "Add subscription"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {profiles.length === 0 && !sheet && (
+            <p className="empty">No profiles yet. Add a subscription, a file, or paste a link</p>
+          )}
+
+          {groups.map(({ sub, items }) => (
+            <section className="group" key={sub?.id ?? "manual"}>
+              {sub ? (
+                <div className="group-head">
+                  <div className="group-title">
+                    <h2>{sub.name}</h2>
+                    <button
+                      className="icon-btn"
+                      aria-label={`Refresh ${sub.name}`}
+                      onClick={() => refreshSub(sub.id)}
+                      disabled={refreshing[sub.id]}
+                    >
+                      <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
+                    </button>
+                    <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => removeSub(sub.id)}>
+                      <Trash2 size={16} strokeWidth={1.5} />
+                    </button>
+                  </div>
+                  <UsageLine sub={sub} />
+                </div>
+              ) : (
+                subs.length > 0 && (
+                  <div className="group-head">
+                    <div className="group-title">
+                      <h2>Added manually</h2>
+                    </div>
+                  </div>
+                )
+              )}
+              <ul className="list">{items.map(renderItem)}</ul>
+            </section>
           ))}
-        </ul>
-        {error && <p className="error">{error}</p>}
-      </main>
+
+          {error && <p className="error">{error}</p>}
+        </main>
+      </div>
     </div>
   );
 }

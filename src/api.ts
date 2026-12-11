@@ -7,18 +7,68 @@ export interface Profile {
   name: string;
   kind: Kind;
   protocol: string;
-  server: string | null;
+  host: string | null;
+  port: number | null;
+  subscription_id: string | null;
+}
+
+export interface Subscription {
+  id: string;
+  name: string;
+  url: string;
+  upload: number | null;
+  download: number | null;
+  total: number | null;
+  /** Unix seconds; null or 0 means no expiry. */
+  expire: number | null;
+  updated_at: number;
+}
+
+export interface Snapshot {
+  profiles: Profile[];
+  subscriptions: Subscription[];
 }
 
 export type Status =
   | { state: "disconnected" }
   | { state: "connected"; profile_id: string; since: number };
 
+export interface Ping {
+  id: string;
+  ms: number | null;
+}
+
 export const api = {
-  listProfiles: () => invoke<Profile[]>("list_profiles"),
-  importProfile: (input: string) => invoke<Profile>("import_profile", { input }),
+  getState: () => invoke<Snapshot>("get_state"),
+  importText: (input: string) => invoke<Profile[]>("import_text", { input }),
   removeProfile: (id: string) => invoke<void>("remove_profile", { id }),
+  addSubscription: (url: string) => invoke<Snapshot>("add_subscription", { url }),
+  refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),
+  removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
+  pingAll: () => invoke<Ping[]>("ping_all"),
   connect: (id: string) => invoke<Status>("connect", { id }),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };
+
+export function formatBytes(n: number) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}
+
+/** Remaining data in bytes, or null when the subscription doesn't report a cap. */
+export function dataLeft(s: Subscription) {
+  if (!s.total) return null;
+  return Math.max(0, s.total - (s.upload ?? 0) - (s.download ?? 0));
+}
+
+/** Whole days until expiry, or null when there is none. */
+export function daysLeft(s: Subscription, now = Date.now()) {
+  if (!s.expire) return null;
+  return Math.max(0, Math.ceil((s.expire * 1000 - now) / 86_400_000));
+}

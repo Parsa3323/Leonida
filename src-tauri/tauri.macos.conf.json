@@ -1,0 +1,17 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Leonida",
+        "width": 900,
+        "height": 620,
+        "minWidth": 780,
+        "minHeight": 580,
+        "decorations": true,
+        "label": "main",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ]
+  }
+}
