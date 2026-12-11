@@ -22,7 +22,7 @@ src-tauri/           Rust backend
   src/engine.rs      runs xray-core
   src/sysproxy.rs    system proxy on Windows, macOS, Linux (GNOME/KDE)
   src/openvpn.rs     installs and runs OpenVPN
-  tauri.openvpn.conf.json  bundles OpenVPN into the Windows installer
+  tauri.windows.conf.json  bundles OpenVPN into the Windows installer
 scripts/fetch-xray.mjs  downloads the pinned xray-core build into src-tauri/binaries
 scripts/fetch-openvpn.mjs  downloads the pinned OpenVPN installer for Windows
 .github/workflows/   CI: lint, test, and build installers for all three OSes
@@ -42,10 +42,6 @@ Then:
 npm install
 npm run tauri dev      # downloads xray-core on first run, then starts the app
 npm run tauri build    # build installers for the current OS
-
-# Windows installer with OpenVPN included:
-node scripts/fetch-openvpn.mjs
-npm run tauri build -- --config src-tauri/tauri.openvpn.conf.json
 ```
 
 Rust tests: `cd src-tauri && cargo test`.

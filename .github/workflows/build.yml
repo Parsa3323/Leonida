@@ -57,7 +57,7 @@ jobs:
             xray-target: x86_64-unknown-linux-gnu
           - name: windows
             os: windows-latest
-            args: --config src-tauri/tauri.openvpn.conf.json
+            args: ""
             xray-target: x86_64-pc-windows-msvc
           - name: macos
             os: macos-latest

@@ -77,7 +77,7 @@ fn ensure_installed() -> Result<PathBuf, String> {
             return Err(missing);
         };
         let ps = format!(
-            "try {{ $p = Start-Process msiexec.exe -ArgumentList '/i \"{}\" /qn /norestart' \
+            "try {{ $p = Start-Process msiexec.exe -ArgumentList '/i \"{}\" /qn /norestart ADDLOCAL=OpenVPN,Drivers,Drivers.OvpnDco,Drivers.TAPWindows6' \
              -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode }} catch {{ exit 1223 }}",
             msi.display().to_string().replace('\'', "''")
         );
@@ -86,6 +86,7 @@ fn ensure_installed() -> Result<PathBuf, String> {
             .output()
             .map_err(|e| e.to_string())?;
         match out.status.code() {
+            // Only the program and its drivers, as in windows/hooks.nsh.
             // 3010: installed, restart recommended
             Some(0 | 3010) => {}
             Some(1223 | 1602) => {

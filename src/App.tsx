@@ -207,6 +207,9 @@ export default function App() {
     }
   };
 
+  // Info entries aren't shown, so don't look busy waiting for them.
+  const testing = pinging && profiles.some((p) => !isInfoEntry(p) && pings[p.id] === undefined);
+
   const removeProfile = (id: string) =>
     run(async () => {
       await api.removeProfile(id);
@@ -373,8 +376,8 @@ export default function App() {
         <main className="panel">
           <header className="panel-head">
             <h1>Profiles</h1>
-            <button className="ghost" onClick={pingAll} disabled={pinging || profiles.length === 0}>
-              <Gauge size={16} strokeWidth={1.5} /> {pinging ? "Testing" : "Test"}
+            <button className="ghost" onClick={pingAll} disabled={testing || profiles.length === 0}>
+              <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>
             <div className="menu-wrap" ref={menuRef}>
               <button className={`ghost ${menuOpen ? "active" : ""}`} onClick={() => setMenuOpen((v) => !v)}>

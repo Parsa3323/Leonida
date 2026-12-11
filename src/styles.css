@@ -13,7 +13,6 @@
   --danger: #e5484d;
   --warn: #e5a64d;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --mono: "Geist Mono Variable", ui-monospace, monospace;
   font-family: "Geist Variable", system-ui, sans-serif;
   font-size: 14px;
   line-height: 20px;
@@ -114,14 +113,15 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .import { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 24px; animation: rise 300ms var(--ease); }
 .import-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .field, .import textarea {
-  width: 100%; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
-  font: 13px/20px var(--mono); outline: none; user-select: text; -webkit-user-select: text;
-  transition: border-color 160ms var(--ease);
+  width: 100%; border: none; border-radius: 8px; background: var(--raised); color: var(--text);
+  font: inherit; caret-color: var(--text); outline: none; user-select: text; -webkit-user-select: text;
+  transition: background-color 160ms var(--ease);
 }
 .field { height: 40px; padding: 0 12px; }
-.import textarea { display: block; resize: vertical; padding: 12px; }
-.field::placeholder, .import textarea::placeholder { color: var(--text-3); }
-.field:focus, .import textarea:focus { border-color: var(--text-3); }
+.import textarea { display: block; resize: none; padding: 12px; }
+.field::placeholder, .import textarea::placeholder { color: var(--text-3); opacity: 1; }
+.field:focus, .import textarea:focus { background: #2e2e32; }
+::selection { background: rgba(76, 195, 138, 0.4); }
 
 /* Groups */
 .group + .group { margin-top: 20px; padding-top: 20px; position: relative; }

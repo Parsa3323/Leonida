@@ -7,14 +7,13 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "node scripts/fetch-xray.mjs && tauri",
+    "tauri": "node scripts/fetch-xray.mjs && node scripts/fetch-openvpn.mjs && tauri",
     "fetch-xray": "node scripts/fetch-xray.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/geist-mono": "^5.3.1",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
+    "@tauri-apps/plugin-clipboard-manager": "~2.3.0",
     "flag-icons": "^7.8.0",
     "lucide-react": "^1.90.0",
     "react": "^19.1.0",
