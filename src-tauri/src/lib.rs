@@ -1,4 +1,5 @@
 mod apps;
+mod child;
 mod credentials;
 mod engine;
 mod openvpn;
@@ -291,19 +292,34 @@ async fn ping_all(
     Ok(())
 }
 
-fn stop_core(state: &AppState, core: Core) {
+/// An error means the tunnel may still be up.
+fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
     match core {
         Core::Proxy(running) => {
             let _ = sysproxy::disable();
             running.stop();
         }
         Core::Tunnel => {
-            if let Some(h) = state.helper.lock().unwrap().as_mut() {
-                h.stop();
+            let mut slot = state.helper.lock().unwrap();
+            let stopped = slot.as_mut().map(|h| h.stop());
+            match stopped {
+                Some(Err(tunnel::Failed::Refused(e))) => {
+                    *slot = None;
+                    return Err(e);
+                }
+                Some(Err(tunnel::Failed::Stuck)) => {
+                    *slot = None;
+                    return Err(STILL_CLOSING.into());
+                }
+                Some(Err(tunnel::Failed::Gone)) => *slot = None,
+                Some(Ok(())) | None => {}
             }
         }
     }
+    Ok(())
 }
+
+const STILL_CLOSING: &str = "The last tunnel is still closing. Try again in a moment";
 
 /// End the admin copy of Leonida, if it's running.
 fn close_helper(state: &AppState) {
@@ -322,6 +338,10 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
             Ok(()) => return Ok(()),
             Err(tunnel::Failed::Refused(e)) => return Err(e),
             Err(tunnel::Failed::Gone) => *slot = None,
+            Err(tunnel::Failed::Stuck) => {
+                *slot = None;
+                return Err("The tunnel took too long to start".into());
+            }
         }
     }
     let handle = app.clone();
@@ -340,26 +360,26 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
         }
     })?;
     let started = helper.start(config);
-    if !matches!(started, Err(tunnel::Failed::Gone)) {
+    if matches!(started, Ok(()) | Err(tunnel::Failed::Refused(_))) {
         *slot = Some(helper);
     }
     started.map_err(|e| match e {
         tunnel::Failed::Refused(e) => e,
         tunnel::Failed::Gone => "Leonida's tunnel didn't start".into(),
+        tunnel::Failed::Stuck => "The tunnel took too long to start".into(),
     })
 }
 
 /// Stop the core and restore the system proxy.
-fn shutdown(state: &AppState) {
+fn shutdown(state: &AppState) -> Result<(), String> {
     let core = state.core.lock().unwrap().take();
-    if let Some(core) = core {
-        stop_core(state, core);
-    }
+    let stopped = core.map_or(Ok(()), |core| stop_core(state, core));
     let session = state.ovpn.lock().unwrap().take();
     if let Some(s) = session {
         s.stop();
     }
     *state.status.lock().unwrap() = Status::Disconnected;
+    stopped
 }
 
 /// True when an update shouldn't interrupt.
@@ -558,23 +578,38 @@ async fn connect_inner(
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())??;
 
     if profile.kind == profile::Kind::Openvpn {
         return connect_openvpn(profile, credentials, save, dir, app).await;
     }
 
     let mut config = xray::config(&profile.raw)?;
+    let ports = tauri::async_runtime::spawn_blocking(xray::free_ports)
+        .await
+        .map_err(|e| e.to_string())?;
+    xray::listen(&mut config, ports);
     let settings = state.data.lock().unwrap().settings.clone();
     if settings.mode != Mode::Proxy {
         if settings.mode == Mode::Only && settings.apps.is_empty() {
             return Err("Choose at least one app to tunnel in settings".into());
         }
         let (host, port) = xray::server(&profile.raw)?;
-        let ip = tokio::net::lookup_host((host.as_str(), port))
-            .await
-            .ok()
-            .and_then(|mut a| a.find(|a| a.is_ipv4()))
+        let mut ip = None;
+        // Names can fail for a moment after another tunnel closed.
+        for attempt in 0..3 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            ip = tokio::net::lookup_host((host.as_str(), port))
+                .await
+                .ok()
+                .and_then(|mut a| a.find(|a| a.is_ipv4()));
+            if ip.is_some() {
+                break;
+            }
+        }
+        let ip = ip
             .ok_or_else(|| format!("Couldn't find the server {host}"))?
             .ip()
             .to_string();
@@ -600,7 +635,7 @@ async fn connect_inner(
         std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
             .map_err(|e| e.to_string())?;
         let running = engine::start(&config_path, &dir.join("xray.log"), &dir)?;
-        let warning = sysproxy::enable(xray::HTTP_PORT, xray::SOCKS_PORT).err();
+        let warning = sysproxy::enable(ports.1, ports.0).err();
         Ok::<_, String>((running, warning))
     })
     .await
@@ -620,10 +655,15 @@ async fn connect_inner(
 #[tauri::command]
 async fn disconnect(app: AppHandle) -> Result<Status, String> {
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
-        .await
-        .map_err(|e| e.to_string())?;
+    let stopped =
+        tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
+            .await
+            .map_err(|e| e.to_string())?;
     tray::sync(&app);
+    if let Err(e) = stopped {
+        let _ = app.emit("status", Status::Disconnected);
+        return Err(e);
+    }
     Ok(Status::Disconnected)
 }
 
@@ -725,7 +765,7 @@ pub fn run() {
             }
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
-                shutdown(&app.state::<AppState>());
+                let _ = shutdown(&app.state::<AppState>());
                 close_helper(&app.state::<AppState>());
                 // Nobody's using it now, so it's a good time to update.
                 if let Err(e) = updates::install(app, false) {

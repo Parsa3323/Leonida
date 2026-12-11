@@ -253,6 +253,31 @@ pub fn config(raw_link: &str) -> Result<Value, String> {
     }))
 }
 
+/// The SOCKS and HTTP ports to listen on: the usual ones, unless another
+/// program has them.
+pub fn free_ports() -> (u16, u16) {
+    let free = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).ok();
+    // The last xray may need a moment to let go of them.
+    for _ in 0..10 {
+        if free(SOCKS_PORT).is_some() && free(HTTP_PORT).is_some() {
+            return (SOCKS_PORT, HTTP_PORT);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    // Both held at once, so they differ.
+    let any = [free(0), free(0)].map(|l| l.and_then(|l| Some((l.local_addr().ok()?.port(), l))));
+    match any {
+        [Some((socks, _a)), Some((http, _b))] => (socks, http),
+        _ => (SOCKS_PORT, HTTP_PORT),
+    }
+}
+
+/// Have a `config` listen on these ports.
+pub fn listen(config: &mut Value, (socks, http): (u16, u16)) {
+    config["inbounds"][0]["port"] = json!(socks);
+    config["inbounds"][1]["port"] = json!(http);
+}
+
 /// The server a link points at.
 pub fn server(raw_link: &str) -> Result<(String, u16), String> {
     parse_link(raw_link).map(|l| (l.host, l.port))
@@ -270,6 +295,12 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
         }
     }
 
+    let defaults = Settings::default().dns;
+    let dns = if settings.dns.is_empty() {
+        &defaults
+    } else {
+        &settings.dns
+    };
     let mut inbound = json!({ "tag": "tun", "protocol": "tun" });
     if cfg!(windows) {
         // Names are looked up through the tunnel, and IPv6 is off while it's
@@ -277,7 +308,7 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
         inbound["settings"] = json!({
             "name": "Leonida",
             "gateway": ["172.19.83.1/30"],
-            "dns": settings.dns,
+            "dns": dns,
             "autoSystemRoutingTable": ["0.0.0.0/0"],
             "autoOutboundsInterface": "auto",
             "autoSystemWfpBlockLeak": ["dns", "misconfigtun"],
@@ -295,19 +326,38 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: &str) {
         l.push(inbound);
     }
 
+    // Answer names here, asking the name servers over TCP through the server.
+    // Passed on as they come they're UDP, which not every server carries, and
+    // without names nothing works.
+    if let Some(l) = config["outbounds"].as_array_mut() {
+        l.push(json!({
+            "tag": "dns", "protocol": "dns",
+            "settings": { "rewriteNetwork": "tcp", "rules": [
+                { "action": "hijack", "qType": "1,28" },
+                { "action": "direct" },
+            ] },
+            "streamSettings": { "sockopt": { "dialerProxy": "proxy" } },
+        }));
+    }
+    let servers: Vec<String> = dns.iter().map(|ip| format!("tcp://{ip}")).collect();
+    config["dns"] = json!({
+        "tag": "names",
+        "servers": servers,
+        "queryStrategy": if cfg!(windows) { "UseIPv4" } else { "UseIP" },
+    });
+
     let apps: Vec<&str> = settings.apps.iter().map(|a| a.id.as_str()).collect();
     let Some(rules) = config["routing"]["rules"].as_array_mut() else {
         return;
     };
+    rules.push(json!({ "type": "field", "inboundTag": ["names"], "outboundTag": "proxy" }));
     let mut rule = |out: &str, key: &str, value: Value| {
         let mut r = json!({ "type": "field", "inboundTag": ["tun"], "outboundTag": out });
         r[key] = value;
         rules.push(r);
     };
     // Windows looks names up on behalf of apps, so this can't be per app.
-    if cfg!(windows) {
-        rule("proxy", "port", json!("53"));
-    }
+    rule("dns", "port", json!("53"));
     match settings.mode {
         Mode::Only => {
             rule("proxy", "process", json!(apps));
@@ -338,6 +388,20 @@ mod tests {
         };
         tunnel(&mut c, &settings, "192.0.2.1");
         c
+    }
+
+    #[test]
+    fn steps_aside_for_another_program() {
+        // Fails if something has the port already, which is as good.
+        let _l = std::net::TcpListener::bind(("127.0.0.1", SOCKS_PORT));
+        let (socks, http) = free_ports();
+        assert_ne!(socks, SOCKS_PORT);
+        assert_ne!(socks, http);
+        let mut c = tunneled(Mode::All);
+        listen(&mut c, (socks, http));
+        assert_eq!(c["inbounds"][0]["port"], socks);
+        assert_eq!(c["inbounds"][1]["port"], http);
+        assert_eq!(c["inbounds"][2]["tag"], "tun");
     }
 
     #[test]

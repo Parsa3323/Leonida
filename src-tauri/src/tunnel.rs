@@ -5,6 +5,7 @@
 //! Leonida quit or crashed, the helper stops xray and exits. It stays around
 //! between connects, so there's one admin prompt per run.
 
+use crate::child;
 use crate::engine::xray_path;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -26,6 +27,8 @@ pub struct Helper {
 pub enum Failed {
     /// The helper isn't running any more.
     Gone,
+    /// It didn't answer, so whatever it says next can't be trusted.
+    Stuck,
     Refused(String),
 }
 
@@ -82,23 +85,24 @@ impl Helper {
             Ok(r) => Err(Failed::Refused(
                 r.strip_prefix("error ").unwrap_or(&r).to_string(),
             )),
-            Err(RecvTimeoutError::Timeout) => Err(Failed::Refused("It took too long".into())),
+            Err(RecvTimeoutError::Timeout) => Err(Failed::Stuck),
             Err(RecvTimeoutError::Disconnected) => Err(Failed::Gone),
         }
     }
 
     pub fn start(&mut self, config: &serde_json::Value) -> Result<(), Failed> {
-        self.ask(&format!("start {config}"), 30)
+        self.ask(&format!("start {config}"), 45)
     }
 
-    pub fn stop(&mut self) {
-        let _ = self.ask("stop", 5);
+    /// Done once xray is gone.
+    pub fn stop(&mut self) -> Result<(), Failed> {
+        self.ask("stop", 20)
     }
 
     /// End the helper and wait until it's gone, so an update can replace it.
     pub fn close(self) {
         let _ = self.stream.shutdown(Shutdown::Write);
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
             if self.replies.recv_timeout(Duration::from_secs(1))
                 == Err(RecvTimeoutError::Disconnected)
@@ -107,6 +111,13 @@ impl Helper {
                 break;
             }
         }
+    }
+}
+
+impl Drop for Helper {
+    /// The helper ends when the connection does.
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
     }
 }
 
@@ -190,26 +201,29 @@ pub fn run_helper() -> bool {
 }
 
 fn helper(port: u16, token: &str) -> std::io::Result<()> {
+    child::heed_ctrl_c();
     let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     writeln!(stream, "{token}")?;
     let mut core: Option<Core> = None;
     for line in BufReader::new(stream.try_clone()?).lines() {
         let Ok(line) = line else { break };
-        if let Some(c) = core.take() {
-            c.stop();
-        }
         let mut reply = "ok".to_string();
-        if let Some(config) = line.strip_prefix("start ") {
+        if core.as_mut().is_some_and(|c| !c.stop()) {
+            reply = "error The last tunnel is still closing. Try again in a moment".into();
+        } else if let Some(config) = line.strip_prefix("start ") {
             match Core::start(config, stream.try_clone()?) {
                 Ok(c) => core = Some(c),
-                Err(e) => reply = format!("error {e}"),
+                Err(e) => {
+                    core = None;
+                    reply = format!("error {e}");
+                }
             }
         }
         if writeln!(stream, "{reply}").is_err() {
             break;
         }
     }
-    if let Some(c) = core {
+    if let Some(mut c) = core {
         c.stop();
     }
     Ok(())
@@ -238,13 +252,14 @@ impl Core {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("Could not start xray: {e}"))?;
+        child::tie(&child);
         // Dropped right after, so xray sees the end of it.
         let written = child
             .stdin
             .take()
             .map(|mut s| s.write_all(config.as_bytes()));
         let out = child.stdout.take();
-        let core = Core {
+        let mut core = Core {
             child,
             wanted: Arc::new(AtomicBool::new(true)),
         };
@@ -286,23 +301,14 @@ impl Core {
         }
     }
 
-    fn stop(mut self) {
+    /// False if xray is still running.
+    fn stop(&mut self) -> bool {
         self.wanted.store(false, Ordering::SeqCst);
-        // Lets xray clean up after itself.
-        #[cfg(unix)]
-        {
-            let _ = Command::new("kill")
-                .arg(self.child.id().to_string())
-                .status();
-            for _ in 0..30 {
-                if !matches!(self.child.try_wait(), Ok(None)) {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        }
+        // Killed, xray leaves Windows to clean up the adapter, which can take
+        // 10 seconds with no internet. Asked, it does that itself first.
+        child::ask_to_end(&mut self.child);
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        child::ended(&mut self.child, 10)
     }
 }
 

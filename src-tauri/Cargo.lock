@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "leonida"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "keyring",
@@ -2366,6 +2366,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "windows-sys 0.61.2",
  "winreg",
  "zip 9.7.3",
 ]

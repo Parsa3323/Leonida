@@ -56,7 +56,7 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 | **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system |
 | **Covers** | Browsers, all apps, or the ones you choose | Whatever the profile routes, usually everything |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
-| **Local ports** | HTTP `10809`, SOCKS `10808` | |
+| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
 
 ## Build it yourself
 

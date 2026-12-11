@@ -1,5 +1,6 @@
 //! Runs xray-core as a child process.
 
+use crate::child;
 use crate::updates::{Version, parse_version};
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,7 @@ pub struct Running {
 impl Running {
     pub fn stop(mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        child::ended(&mut self.child, 5);
     }
 }
 
@@ -121,6 +122,7 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Could not start xray: {e}"))?;
+    child::tie(&child);
     std::thread::sleep(Duration::from_millis(600));
     if let Ok(Some(status)) = child.try_wait() {
         let out = std::fs::read_to_string(log).unwrap_or_default();

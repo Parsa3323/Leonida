@@ -100,7 +100,15 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.prepare.outputs.id }}
-        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100" > assets.json
+          id=$(jq '.[] | select(.name == "latest.json").id' assets.json)
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > latest.json
+          node scripts/plain-update-links.mjs assets.json latest.json "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/"
+          gh release upload "$GITHUB_REF_NAME" latest.json --clobber
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true

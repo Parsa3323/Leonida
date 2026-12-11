@@ -261,7 +261,7 @@ async fn check_app(app: &AppHandle) -> Result<Option<Update>, String> {
     let handle = app.clone();
     let found = app
         .updater_builder()
-        .on_before_exit(move || crate::shutdown(&handle.state::<crate::AppState>()))
+        .on_before_exit(move || drop(crate::shutdown(&handle.state::<crate::AppState>())))
         .build()
         .map_err(|e| e.to_string())?
         .check()
