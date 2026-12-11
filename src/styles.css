@@ -189,7 +189,7 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
 .update circle { fill: none; stroke: #fff; stroke-width: 2; }
 .update .update-track { opacity: 0.24; }
 .update .update-ring {
-  transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear;
+  stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear;
 }
 
 /* Menus: no outline, only a lifted surface */
