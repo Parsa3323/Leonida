@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Leonida, a VPN client for V2Ray and OpenVPN</title>
+  <meta name="description" content="A desktop VPN client for V2Ray and OpenVPN on Windows, macOS and Linux. Paste a link, pick a server, slide to connect.">
+  <meta property="og:title" content="Leonida">
+  <meta property="og:description" content="A desktop VPN client for V2Ray and OpenVPN. Paste a link, pick a server, slide to connect.">
+  <meta property="og:image" content="img/connected.png">
+  <link rel="icon" href="img/icon.svg">
+  <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="Leonida, home">
+      <span class="mark" aria-hidden="true"></span>Leonida
+    </a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#changelog">Changelog</a>
+      <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
+    </nav>
+    <a class="button small" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-text">
+        <ol class="route" aria-hidden="true">
+          <li><span class="node"></span>This computer</li>
+          <li class="link"></li>
+          <li><span class="node"></span><span class="server">Your server</span></li>
+        </ol>
+        <h1>V2Ray and OpenVPN in one quiet window</h1>
+        <p class="lede">Paste a link or drop in an <code>.ovpn</code> file, pick a server and slide to connect. Leonida takes your browsers, every app, or only the apps you choose.</p>
+        <div class="actions">
+          <a class="button" id="download" href="https://github.com/Parsa3323/Leonida/releases/latest">Download for Windows</a>
+          <a class="text-link" href="https://github.com/Parsa3323/Leonida/releases/latest" id="other">macOS and Linux</a>
+        </div>
+      </div>
+
+      <figure class="demo">
+        <div class="window" id="window">
+          <iframe id="app" src="demo/index.html" title="Leonida, running with sample servers" width="900" height="620" loading="eager"></iframe>
+          <img class="still" src="img/connected.png" width="900" height="620" alt="Leonida, connected to a server in Frankfurt">
+        </div>
+        <figcaption>The real interface, running here with sample servers. Slide to connect, test the servers, open the settings.</figcaption>
+      </figure>
+    </section>
+
+    <section class="features reveal" id="features">
+      <h2>What it does</h2>
+      <ul class="grid">
+        <li><span class="icon" style="--i:url(img/link.svg)"></span><strong>Every common link</strong><p>VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side</p></li>
+        <li><span class="icon" style="--i:url(img/list.svg)"></span><strong>Subscriptions</strong><p>Add a URL to get all its servers, with the data and days you have left</p></li>
+        <li><span class="icon" style="--i:url(img/gauge.svg)"></span><strong>Latency at a glance</strong><p>Every server is tested when Leonida opens and after each refresh</p></li>
+        <li><span class="icon" style="--i:url(img/apps.svg)"></span><strong>App by app</strong><p>Send all apps through V2Ray or OpenVPN, only some, or all but some</p></li>
+        <li><span class="icon" style="--i:url(img/lock.svg)"></span><strong>Logins kept safe</strong><p>OpenVPN passwords stay in your system's own password store, and only if you say so</p></li>
+        <li><span class="icon" style="--i:url(img/shield.svg)"></span><strong>Careful with profiles</strong><p>An OpenVPN profile that tries to run programs or load plugins is blocked</p></li>
+        <li><span class="icon" style="--i:url(img/tray.svg)"></span><strong>Out of the way</strong><p>Close the window and Leonida waits in the tray, where its helmet turns green while you're connected</p></li>
+        <li><span class="icon" style="--i:url(img/update.svg)"></span><strong>Quiet updates</strong><p>Leonida, xray and, on Windows, OpenVPN keep themselves up to date</p></li>
+      </ul>
+    </section>
+
+    <section class="screens reveal" aria-labelledby="screens">
+      <h2 id="screens">Up close</h2>
+      <div class="shots">
+        <figure><img src="img/settings.png" width="900" height="620" loading="lazy" alt="The settings, with two apps chosen for the tunnel"><figcaption>Choose what goes through the tunnel</figcaption></figure>
+        <figure><img src="img/login.png" width="900" height="620" loading="lazy" alt="The OpenVPN sign-in window"><figcaption>Sign in to OpenVPN once</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="connects reveal" aria-labelledby="connects">
+      <h2 id="connects">How it connects</h2>
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">V2Ray</th><th scope="col">OpenVPN</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Runs on</th><td>xray-core, included</td><td>OpenVPN, installed with Leonida on Windows</td></tr>
+          <tr><th scope="row">Covers</th><td>Browsers, all apps, or the ones you choose</td><td>The same. On a Mac, all apps or what the profile routes</td></tr>
+          <tr><th scope="row">Admin prompt</th><td>Only for more than browsers, once per run</td><td>Yes, when it connects</td></tr>
+          <tr><th scope="row">Systems</th><td colspan="2">Windows, macOS on Intel and Apple silicon, and Linux</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="changelog reveal" id="changelog">
+      <h2>Changelog</h2>
+      <p class="muted">The main changes of each version.</p>
+      <ol class="versions">
+        <li>
+          <h3>0.2.0</h3>
+          <ul>
+            <li>Choose what OpenVPN covers too: everything, only some apps, or all but some</li>
+            <li>A settings page that brings together V2Ray's and OpenVPN's options</li>
+            <li>Connect on start, reconnect when a connection drops, and see why it dropped</li>
+            <li>The installer asks once, then replaces an installed Leonida</li>
+          </ul>
+        </li>
+        <li>
+          <h3>0.1.0</h3>
+          <ul>
+            <li>V2Ray and OpenVPN profiles in one list, with subscriptions</li>
+            <li>Every server's latency, tested as Leonida opens</li>
+            <li>Browsers, all apps, or only the apps you choose</li>
+            <li>Leonida, xray and OpenVPN update themselves</li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
+    <span class="muted">Free, with its source on GitHub</span>
+    <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
+  </footer>
+  <script src="site.js"></script>
+</body>
+</html>

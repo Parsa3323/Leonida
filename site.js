@@ -1,0 +1,48 @@
+// Scale the app to its frame, follow its connection, and name the download.
+(() => {
+  const win = document.getElementById("window");
+  const frame = document.getElementById("app");
+  const caption = document.querySelector(".demo figcaption");
+  const fit = () => {
+    const scale = win.clientWidth / 900;
+    win.style.setProperty("--scale", scale);
+    // Below this, the app's text gets too small to use.
+    const small = scale < 0.6;
+    win.classList.toggle("small", small);
+    caption.textContent = small
+      ? "Leonida, connected through a server in Frankfurt. Open this page on a computer to try it."
+      : "The real interface, running here with sample servers. Slide to connect, test the servers, open the settings.";
+  };
+  new ResizeObserver(fit).observe(win);
+  fit();
+
+  // The route above the headline follows the app's own.
+  const route = document.querySelector(".hero .route");
+  const server = route.querySelector(".server");
+  const follow = () => {
+    const doc = frame.contentDocument;
+    const theirs = doc && doc.querySelector(".route");
+    if (!theirs) return;
+    const on = theirs.classList.contains("on");
+    route.classList.toggle("on", on);
+    const name = theirs.querySelectorAll("li bdi")[0]?.textContent;
+    server.textContent = on && name ? name : "Your server";
+  };
+  frame.addEventListener("load", () => {
+    const doc = frame.contentDocument;
+    if (!doc) return;
+    new MutationObserver(follow).observe(doc.body, { subtree: true, attributes: true, childList: true, characterData: true });
+    follow();
+  });
+
+  const ua = navigator.userAgent;
+  const os = /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "Linux" : "Windows";
+  document.getElementById("download").textContent = `Download for ${os}`;
+  document.getElementById("other").textContent =
+    os === "Windows" ? "macOS and Linux" : os === "macOS" ? "Windows and Linux" : "Windows and macOS";
+
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+  }, { rootMargin: "0px 0px -10% 0px" });
+  document.querySelectorAll(".reveal").forEach((s) => seen.observe(s));
+})();
