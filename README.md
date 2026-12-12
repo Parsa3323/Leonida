@@ -119,8 +119,8 @@ design/                 icon sources
 Push a tag, and [the release workflow](.github/workflows/release.yml) builds every installer, then publishes them together:
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.

@@ -2,8 +2,9 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.2.1
 
+- When OpenVPN disconnects on its own, Leonida says so with a notification and opens with a choice to connect again.
 - Closing the window always keeps Leonida in the tray, connected or not, and a notification says so once after each start of the computer. Quitting is still a choice in Settings.
 - Leonida opens in the middle of the screen.
 - The title bar credits the author and links to their GitHub profile.
