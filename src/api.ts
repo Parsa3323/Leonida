@@ -51,7 +51,7 @@ export interface Settings {
   launch: boolean;
   auto_connect: boolean;
   reconnect: boolean;
-  on_close: "connected" | "tray" | "quit";
+  on_close: "tray" | "quit";
   auto_update: boolean;
   refresh_hours: number;
   user_agent: string;

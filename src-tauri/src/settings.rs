@@ -22,9 +22,10 @@ pub enum Mode {
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OnClose {
-    /// Stay in the tray while connected.
+    /// Stay in the tray, connected or not. Saved settings may still say
+    /// "connected", which once meant only while connected.
     #[default]
-    Connected,
+    #[serde(alias = "connected")]
     Tray,
     Quit,
 }
@@ -211,6 +212,13 @@ impl Default for Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_keeps_it_in_the_tray() {
+        let old: OnClose = serde_json::from_str(r#""connected""#).unwrap();
+        assert_eq!(old, OnClose::Tray);
+        assert_eq!(Settings::default().on_close, OnClose::Tray);
+    }
 
     #[test]
     fn keeps_what_an_older_leonida_saved() {

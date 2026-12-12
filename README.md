@@ -26,7 +26,7 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 | <img src="docs/icons/apps.svg" alt="" width="24"> | **App by app.** Send all apps through V2Ray or OpenVPN, only some, or all but some |
 | <img src="docs/icons/lock.svg" alt="" width="24"> | **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so |
 | <img src="docs/icons/shield.svg" alt="" width="24"> | **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked |
-| <img src="docs/icons/tray.svg" alt="" width="24"> | **Out of the way.** Close the window while connected and Leonida stays in the tray, where its helmet turns green |
+| <img src="docs/icons/tray.svg" alt="" width="24"> | **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected |
 | <img src="docs/icons/update.svg" alt="" width="24"> | **Quiet updates.** Leonida, xray and, on Windows, OpenVPN are checked for updates in the background |
 
 ## Screens
@@ -57,6 +57,10 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 | **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
 | **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
+
+## Changes
+
+What each version brought is in the [changelog](CHANGELOG.md).
 
 ## Build it yourself
 

@@ -405,7 +405,14 @@ mod tests {
         for _ in 0..2 {
             assert!(h.start(&config).is_ok());
             assert!(ends.recv_timeout(Duration::from_secs(15)).is_err() && up());
+            let asked = Instant::now();
             assert!(h.stop().is_ok());
+            // Not killed: then xray would leave a tunnel's routes behind.
+            assert!(
+                asked.elapsed() < Duration::from_secs(3),
+                "{:?}",
+                asked.elapsed()
+            );
             assert!(ends.recv_timeout(Duration::from_secs(5)).is_err() && !up());
         }
         assert!(h.start(&config).is_ok());

@@ -1,0 +1,24 @@
+# Changelog
+
+Only the main changes of each version. Smaller fixes are left out.
+
+## Unreleased
+
+- Closing the window always keeps Leonida in the tray, connected or not. Quitting is still a choice in Settings.
+
+## 0.2.0
+
+- Choose what OpenVPN covers too: everything, only some apps, or all but some.
+- A settings page with six tabs that brings together V2Ray's and OpenVPN's options, from ports and DNS to routing rules.
+- Connect on start, and reconnect by itself when a connection drops. When one drops, Leonida says why.
+- Turning off "All apps" gives the internet back right away.
+- The installer asks once, then replaces an installed Leonida and opens the new one.
+
+## 0.1.0
+
+- V2Ray (VLESS, VMess, Trojan, Shadowsocks) and OpenVPN profiles in one list.
+- Subscriptions, with the data and days you have left.
+- Every server's latency, tested when Leonida opens and after each refresh.
+- Send browsers, all apps, or only the apps you choose through the VPN.
+- OpenVPN installs with Leonida on Windows. Logins can be kept in the system's password store.
+- Leonida, xray and OpenVPN update themselves in the background.

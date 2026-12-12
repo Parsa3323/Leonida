@@ -226,8 +226,7 @@ function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => v
           name="Closing the window"
           value={values.on_close}
           options={[
-            ["connected", "Keeps the VPN on"],
-            ["tray", "Hides Leonida"],
+            ["tray", "Keeps Leonida in the tray"],
             ["quit", "Quits Leonida"],
           ]}
           onChange={(on_close) => setNow({ on_close })}

@@ -915,7 +915,6 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && tray::exists(app)
                 && match settings_of(app).on_close {
-                    OnClose::Connected => is_busy(&app.state::<AppState>()),
                     OnClose::Tray => true,
                     OnClose::Quit => false,
                 }
