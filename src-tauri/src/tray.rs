@@ -1,5 +1,5 @@
-//! The tray icon. Leonida lives here while the VPN is on and its window is
-//! closed. The icon is green while connected.
+//! The tray icon. Leonida lives here while its window is closed. The icon
+//! is green while connected.
 
 use crate::{AppState, Status, theme};
 use tauri::image::Image;
@@ -89,4 +89,65 @@ pub fn sync(app: &AppHandle) {
     if let Some(item) = app.try_state::<DisconnectItem>() {
         let _ = item.0.set_enabled(on);
     }
+}
+
+/// Tell the user Leonida is still running in the tray, the first time its
+/// window goes away after each start of the computer.
+pub fn say_its_running(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri_plugin_notification::NotificationExt;
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if SAID.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (Some(boot), Ok(dir)) = (booted_at(), app.path().app_data_dir()) else {
+        return;
+    };
+    let file = dir.join("notified-boot");
+    let last: Option<u64> = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|s| s.trim().parse().ok());
+    // The boot time worked out from the uptime moves by a second or two.
+    if last.is_some_and(|l| l.abs_diff(boot) < 120) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&file, boot.to_string());
+    let _ = app
+        .notification()
+        .builder()
+        .title("Leonida is still running")
+        .body("It's in the tray. Click its icon to open it, or right-click to quit.")
+        .show();
+}
+
+/// When the computer started, in seconds since 1970.
+fn booted_at() -> Option<u64> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    #[cfg(windows)]
+    let up = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000;
+    #[cfg(target_os = "linux")]
+    let up = std::fs::read_to_string("/proc/uptime")
+        .ok()?
+        .split('.')
+        .next()?
+        .parse::<u64>()
+        .ok()?;
+    #[cfg(target_os = "macos")]
+    {
+        // "{ sec = 1700000000, usec = 0 } ..."
+        let out = std::process::Command::new("sysctl")
+            .args(["-n", "kern.boottime"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let sec = text.split("sec = ").nth(1)?.split(',').next()?;
+        let _ = now;
+        return sec.trim().parse().ok();
+    }
+    #[cfg(not(target_os = "macos"))]
+    Some(now.saturating_sub(up))
 }

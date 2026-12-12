@@ -21,6 +21,7 @@
         "label": "main",
         "shadow": true,
         "visible": false,
+        "center": true,
         "backgroundColor": "#0e0e0f"
       }
     ],

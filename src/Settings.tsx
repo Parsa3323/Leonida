@@ -65,7 +65,9 @@ function TunnelPage({ values, platform, set }: Page) {
   const chosen = new Set(values.apps.map((a) => a.id));
   const add = (apps: AppRule[]) => set({ apps: [...values.apps, ...apps.filter((a) => !chosen.has(a.id))] });
   const query = search.trim().toLowerCase();
-  const matches = installed?.filter((a) => !chosen.has(a.id) && `${a.name} ${a.id}`.toLowerCase().includes(query));
+  const found = (a: AppRule) => `${a.name} ${a.id}`.toLowerCase().includes(query);
+  const matches = installed?.filter((a) => !chosen.has(a.id) && found(a));
+  const added = query ? values.apps.find(found) : undefined;
 
   return (
     <>
@@ -173,7 +175,11 @@ function TunnelPage({ values, platform, set }: Page) {
                         <span className="ping skeleton" />
                       </li>
                     ))}
-                {matches?.length === 0 && <li className="hint">No apps found</li>}
+                {matches?.length === 0 && (
+                  <li className="hint">
+                    {added ? `${added.name} is already in the list` : "No apps found"}
+                  </li>
+                )}
               </ul>
             </div>
           )}

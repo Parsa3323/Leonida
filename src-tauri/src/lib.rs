@@ -658,6 +658,8 @@ fn ready(app: AppHandle) {
     if !app.state::<AppState>().start_hidden.load(Ordering::SeqCst) {
         app.state::<AppState>().shown.store(true, Ordering::SeqCst);
         tray::show(&app);
+    } else {
+        tray::say_its_running(&app);
     }
 }
 
@@ -864,6 +866,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .manage(updates::Updates::default())
@@ -921,6 +924,7 @@ pub fn run() {
             {
                 api.prevent_close();
                 let _ = window.hide();
+                tray::say_its_running(app);
             }
         })
         .invoke_handler(tauri::generate_handler![
