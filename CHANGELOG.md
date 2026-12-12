@@ -4,7 +4,8 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- Closing the window always keeps Leonida in the tray, connected or not. Quitting is still a choice in Settings.
+- Closing the window always keeps Leonida in the tray, connected or not, and a notification says so once after each start of the computer. Quitting is still a choice in Settings.
+- Leonida opens in the middle of the screen.
 
 ## 0.2.0
 

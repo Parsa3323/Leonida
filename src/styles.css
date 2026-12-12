@@ -40,7 +40,7 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(237, 237, 237, 0.32); }
 
-.app { display: flex; flex-direction: column; height: 100vh; user-select: none; -webkit-user-select: none; }
+.app { --titlebar: 40px; display: flex; flex-direction: column; height: 100vh; user-select: none; -webkit-user-select: none; }
 .shell { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1; min-height: 0; }
 
 /* Left: the connection */
@@ -172,7 +172,17 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
   display: flex; flex-direction: column; gap: 16px; width: 360px; padding: 24px; border-radius: 16px; background: var(--side); color: var(--text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); user-select: none; -webkit-user-select: none;
 }
-.backdrop { position: fixed; inset: 40px 0 0; z-index: 12; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+/* Below the title bar, so the window can still be moved and closed. The bar
+   is dimmed the same way, without taking its clicks. */
+.backdrop {
+  position: fixed; inset: var(--titlebar) 0 0; z-index: 12; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.6); animation: fade 160ms var(--ease);
+}
+.backdrop::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: var(--titlebar);
+  background: rgba(0, 0, 0, 0.6); pointer-events: none;
+}
+@keyframes fade { from { opacity: 0; } }
 .dialog h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dialog-text { color: var(--text-2); }
 .primary.danger { background: var(--danger); color: #fff; }
@@ -297,6 +307,7 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
   user-select: none; -webkit-user-select: none;
 }
 .titlebar.macos { padding-left: 84px; height: 36px; }
+.app:has(.titlebar.macos) { --titlebar: 36px; }
 .titlebar-title { flex: 1; height: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
 .titlebar-title svg { flex: none; pointer-events: none; }
 .expand { width: 24px; height: 24px; margin-left: -4px; border-radius: 6px; display: grid; place-items: center; color: var(--text-3); }
