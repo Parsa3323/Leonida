@@ -141,6 +141,7 @@ export const api = {
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
   defaultSettings: () => invoke<Settings>("default_settings"),
   openLogs: () => invoke<void>("open_logs"),
+  openAuthor: () => invoke<void>("open_author"),
   listApps: () => invoke<AppRule[]>("list_apps"),
   getState: () => invoke<Snapshot>("get_state"),
   importText: (input: string) => invoke<Profile[]>("import_text", { input }),
