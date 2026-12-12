@@ -134,7 +134,7 @@ h2 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01
 .versions ul { display: grid; gap: 8px; color: var(--text-2); }
 .versions ul li { padding-left: 20px; position: relative; }
 .versions ul li::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
-.versions > li:first-child h3::after { content: "Latest"; margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--accent); }
+.versions > li.next + li h3::after { content: "Latest"; margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--accent); }
 
 .foot {
   display: flex; align-items: center; gap: 24px; max-width: var(--page); margin: 0 auto; padding: 32px 24px 48px;
@@ -168,3 +168,6 @@ h2 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01
   *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+.versions > li:first-child:not(.next) h3::after { content: "Latest"; margin-left: 12px; font-size: 13px; font-weight: 400; color: var(--accent); }
+.versions .next h3 { color: var(--text-2); }
