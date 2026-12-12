@@ -1,15 +1,14 @@
 name: Build
 
+# Not on every push: start it from the Actions tab when you want test
+# installers. Releases are built by release.yml.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Only cancel superseded PR runs; every push to main gets its installers.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   check:
