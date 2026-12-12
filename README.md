@@ -18,16 +18,21 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 
 ## What it does
 
-| | |
-|:--:|:--|
-| <img src="docs/icons/link.svg" alt="" width="24"> | **Every common link.** VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side |
-| <img src="docs/icons/list.svg" alt="" width="24"> | **Subscriptions.** Add a URL to get all its servers, with the data and days you have left |
-| <img src="docs/icons/gauge.svg" alt="" width="24"> | **Latency at a glance.** Every server is tested when Leonida opens and after each refresh |
-| <img src="docs/icons/apps.svg" alt="" width="24"> | **App by app.** Send all apps through V2Ray or OpenVPN, only some, or all but some |
-| <img src="docs/icons/lock.svg" alt="" width="24"> | **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so |
-| <img src="docs/icons/shield.svg" alt="" width="24"> | **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked |
-| <img src="docs/icons/tray.svg" alt="" width="24"> | **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected |
-| <img src="docs/icons/update.svg" alt="" width="24"> | **Quiet updates.** Leonida, xray and, on Windows, OpenVPN are checked for updates in the background |
+<img src="docs/icons/link.svg" alt="" width="20" align="top">&nbsp; **Every common link.** VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side
+
+<img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; **Subscriptions.** Add a URL to get all its servers, with the data and days you have left
+
+<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Latency at a glance.** Every server is tested when Leonida opens and after each refresh
+
+<img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **App by app.** Send all apps through V2Ray or OpenVPN, only some, or all but some
+
+<img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so
+
+<img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked
+
+<img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
+
+<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Quiet updates.** Leonida, xray and, on Windows, OpenVPN are checked for updates in the background
 
 ## Screens
 
