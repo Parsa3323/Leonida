@@ -122,7 +122,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const apply = (s: { profiles: Profile[]; subscriptions: Subscription[] }) => {
     setProfiles(s.profiles);
     setSubs(s.subscriptions);
-    setSelected((cur) => (cur && s.profiles.some((p) => p.id === cur) ? cur : (s.profiles[0]?.id ?? null)));
+    // A removed profile leaves nothing selected, not its neighbour.
+    setSelected((cur) => (cur && s.profiles.some((p) => p.id === cur) ? cur : null));
   };
 
   const pingRun = useRef(0);

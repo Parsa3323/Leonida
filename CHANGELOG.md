@@ -6,7 +6,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Closing the window always keeps Leonida in the tray, connected or not, and a notification says so once after each start of the computer. Quitting is still a choice in Settings.
 - Leonida opens in the middle of the screen.
-- Removing a profile asks first, as removing a subscription does.
+- Removing a profile asks first, as removing a subscription does, and leaves nothing selected.
 
 ## 0.2.0
 
