@@ -380,6 +380,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** The subscription that's about to be removed, if the user agrees. */
   const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<Subscription | null>(null);
+  const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
   const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
   const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfoEntry(p)).length;
 
@@ -462,7 +463,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           label: "Remove",
           danger: true,
           disabled: connected && status.profile_id === p.id,
-          run: () => removeProfile(p.id),
+          run: () => setRemovingProfile(p),
         },
       ];
     }
@@ -510,6 +511,18 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {removingProfile && (
+        <ConfirmDialog
+          title={`Remove ${cleanName(removingProfile.name).text}?`}
+          text="To use it again, you'll have to add it again"
+          action="Remove"
+          onCancel={() => setRemovingProfile(null)}
+          onConfirm={() => {
+            setRemovingProfile(null);
+            void removeProfile(removingProfile.id);
+          }}
+        />
+      )}
       {resetting && (
         <ConfirmDialog
           title="Reset settings?"
@@ -522,7 +535,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || resetting}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || resetting}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -591,7 +604,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             onChange={changeSettings}
             onReset={() => setResetting(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && !resetting && setSettingsOpen(false)}
+            onClose={() => !login && !removing && !removingProfile && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
