@@ -434,6 +434,21 @@ fn dropped(app: &AppHandle, why: &str) {
     tray::sync(app);
 }
 
+/// OpenVPN can lose its server, where xray keeps trying. Say so out loud:
+/// a notification, and the window brought up with the news.
+fn openvpn_dropped(app: &AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app
+        .notification()
+        .builder()
+        .title("OpenVPN disconnected")
+        .body("Your connection is no longer protected. Open Leonida to connect again.")
+        .show();
+    app.state::<AppState>().shown.store(true, Ordering::SeqCst);
+    tray::show(app);
+    let _ = app.emit("openvpn-dropped", ());
+}
+
 /// Notice when xray ends on its own. The other ways to connect tell.
 fn watch_core(app: AppHandle) {
     std::thread::spawn(move || {
@@ -585,6 +600,7 @@ async fn connect_openvpn(
             let ended = h.state::<AppState>().ovpn.lock().unwrap().take().is_some();
             if ended {
                 dropped(&h, "OpenVPN stopped on its own");
+                openvpn_dropped(&h);
             }
         };
         let session = openvpn::start(

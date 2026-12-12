@@ -209,6 +209,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   // The tunnel can end on its own.
   useEffect(() => {
     const stop = listen<Status>("status", (e) => setStatus(e.payload));
+    const lost = listen("openvpn-dropped", () => setLost(localStorage.getItem("last")));
     const drop = listen<string>("dropped", (e) => {
       setError(e.payload);
       reconnectLater.current(0);
@@ -216,6 +217,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     return () => {
       void stop.then((f) => f());
       void drop.then((f) => f());
+      void lost.then((f) => f());
     };
   }, []);
 
@@ -297,7 +299,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   reconnectLater.current = (attempt) => {
     const id = localStorage.getItem("last");
     const p = profiles.find((x) => x.id === id);
-    if (!id || !p || !settings?.reconnect) return;
+    // OpenVPN asks instead, with its own pop-up.
+    if (!id || !p || !settings?.reconnect || p.kind === "openvpn") return;
     // Each try needs admin permission there, so don't keep asking.
     const tries = p.kind === "v2ray" && settings.mode === "proxy" ? [2, 5, 15, 30, 60] : [2];
     if (attempt >= tries.length) return;
@@ -382,6 +385,9 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<Subscription | null>(null);
   const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
+  /** The OpenVPN profile whose connection just dropped. */
+  const [lost, setLost] = useState<string | null>(null);
+  const lostProfile = lost && !connected ? profiles.find((p) => p.id === lost) : undefined;
   const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
   const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfoEntry(p)).length;
 
@@ -524,6 +530,21 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {lostProfile && (
+        <ConfirmDialog
+          title="OpenVPN disconnected"
+          text={`${cleanName(lostProfile.name).text} stopped, so your connection is no longer protected`}
+          action="Connect again"
+          cancel="Close"
+          danger={false}
+          onCancel={() => setLost(null)}
+          onConfirm={() => {
+            setLost(null);
+            clearTimeout(retry.current);
+            void connectTo(lostProfile.id);
+          }}
+        />
+      )}
       {resetting && (
         <ConfirmDialog
           title="Reset settings?"
@@ -536,7 +557,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || resetting}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || resetting}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -605,7 +626,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             onChange={changeSettings}
             onReset={() => setResetting(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && !removingProfile && !resetting && setSettingsOpen(false)}
+            onClose={() => !login && !removing && !removingProfile && !lostProfile && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}

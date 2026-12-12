@@ -4,12 +4,16 @@ interface Props {
   title: string;
   text: string;
   action: string;
+  /** The other button. */
+  cancel?: string;
+  /** A red button, for something that can't be undone. */
+  danger?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-/** Asks before something that can't be undone. */
-export default function ConfirmDialog({ title, text, action, onCancel, onConfirm }: Props) {
+/** Asks before something that can't be undone, or what to do next. */
+export default function ConfirmDialog({ title, text, action, cancel = "Cancel", danger = true, onCancel, onConfirm }: Props) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     document.addEventListener("keydown", key);
@@ -28,9 +32,9 @@ export default function ConfirmDialog({ title, text, action, onCancel, onConfirm
         <div className="import-actions">
           {/* Focused, so Enter doesn't delete. */}
           <button className="ghost" onClick={onCancel} autoFocus>
-            Cancel
+            {cancel}
           </button>
-          <button className="primary danger" onClick={onConfirm}>
+          <button className={`primary ${danger ? "danger" : ""}`} onClick={onConfirm}>
             {action}
           </button>
         </div>

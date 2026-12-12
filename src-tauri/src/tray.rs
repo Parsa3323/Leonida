@@ -122,6 +122,20 @@ pub fn say_its_running(app: &AppHandle) {
 }
 
 /// When the computer started, in seconds since 1970.
+#[cfg(target_os = "macos")]
+fn booted_at() -> Option<u64> {
+    // "{ sec = 1700000000, usec = 0 } ..."
+    let out = std::process::Command::new("sysctl")
+        .args(["-n", "kern.boottime"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let sec = text.split("sec = ").nth(1)?.split(',').next()?;
+    sec.trim().parse().ok()
+}
+
+/// When the computer started, in seconds since 1970.
+#[cfg(not(target_os = "macos"))]
 fn booted_at() -> Option<u64> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -129,25 +143,12 @@ fn booted_at() -> Option<u64> {
         .as_secs();
     #[cfg(windows)]
     let up = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000;
-    #[cfg(target_os = "linux")]
+    #[cfg(not(windows))]
     let up = std::fs::read_to_string("/proc/uptime")
         .ok()?
         .split('.')
         .next()?
         .parse::<u64>()
         .ok()?;
-    #[cfg(target_os = "macos")]
-    {
-        // "{ sec = 1700000000, usec = 0 } ..."
-        let out = std::process::Command::new("sysctl")
-            .args(["-n", "kern.boottime"])
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let sec = text.split("sec = ").nth(1)?.split(',').next()?;
-        let _ = now;
-        return sec.trim().parse().ok();
-    }
-    #[cfg(not(target_os = "macos"))]
     Some(now.saturating_sub(up))
 }
