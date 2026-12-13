@@ -63,6 +63,10 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
 | **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
 
+## Docs
+
+How to use Leonida and what every setting does: [parsa3323.github.io/Leonida/docs](https://parsa3323.github.io/Leonida/docs/).
+
 ## Changes
 
 What each version brought is in the [changelog](CHANGELOG.md).

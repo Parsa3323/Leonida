@@ -320,7 +320,9 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
 .expand:hover, .expand[aria-expanded="true"] { background: rgba(255, 255, 255, 0.08); color: var(--text); }
 .titlebar.macos .titlebar-title { justify-content: center; margin-right: 84px; color: var(--text-2); }
 
+/* Window buttons keep the arrow, as in native title bars. */
 .win-controls { display: flex; height: 100%; }
+.win-controls button { cursor: default; }
 .win-controls button {
   width: 46px; height: 100%; display: grid; place-items: center; color: var(--text-2);
   transition: background-color 120ms linear, color 120ms linear;
