@@ -184,6 +184,25 @@ export default function App({ initial }: { initial: Initial | null }) {
     }
   };
 
+  /** Panel accounts follow the panel: refreshed on open, on connect, on Test
+   * and when the window comes back, at most once every half minute. */
+  const panelsAt = useRef(0);
+  const refreshPanels = async (force = false) => {
+    const panels = subsNow.current.filter((s) => s.panel);
+    if (panels.length === 0 || (!force && Date.now() - panelsAt.current < 30_000)) return;
+    panelsAt.current = Date.now();
+    await Promise.allSettled(panels.map((s) => refreshSub(s.id)));
+  };
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && void refreshPanels();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, []);
+
   // On open: refresh subscriptions, then ping everything.
   useEffect(() => {
     (async () => {
@@ -194,6 +213,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         setSettings(s);
         const last = lastUsed(snap.profiles);
         if (s.auto_connect && last && connection.current.state !== "connected") await connectTo(last);
+        panelsAt.current = Date.now();
         await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
         await pingAll(true);
       } catch (e) {
@@ -288,6 +308,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         setCovers(s && kind ? coverage(s, kind, platform) : null);
         setStatus(next);
         done = true;
+        void refreshPanels(true);
       } catch (e) {
         if (!isLoginRequest(e)) throw e;
         done = true;
@@ -395,6 +416,14 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [signIn, setSignIn] = useState<PanelSignIn | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  /** A short line at the bottom, like "Signed in to Parsa VPN as ali". */
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number>(undefined);
+  const showToast = (text: string) => {
+    clearTimeout(toastTimer.current);
+    setToast(text);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3500);
+  };
   const openSignIn = (ask: PanelSignIn) => {
     setMenuOpen(false);
     setSettingsOpen(false);
@@ -410,8 +439,15 @@ export default function App({ initial }: { initial: Initial | null }) {
       apply(snap);
       setSignIn(null);
       const id = signIn.id ?? snap.subscriptions[snap.subscriptions.length - 1]?.id;
+      const sub = snap.subscriptions.find((s) => s.id === id);
+      if (sub) showToast(`Signed in to ${sub.name} as ${sub.panel ?? username}`);
       if (id) {
         setCollapsed((c) => ({ ...c, [id]: false }));
+        setSettingsOpen(false);
+        // Show the panel's servers, wherever they are in the list.
+        requestAnimationFrame(() =>
+          document.querySelector(`[data-sub="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        );
         void pingSub(id, snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id));
       }
     } catch (e) {
@@ -605,6 +641,11 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
       {signIn && (
         <PanelDialog
           key={`${signIn.address} ${signIn.username} ${signIn.id ?? ""}`}
@@ -706,7 +747,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             <button className="icon-btn" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
               <LogIn size={16} strokeWidth={1.5} />
             </button>
-            <button className="ghost" onClick={() => pingAll()} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
+            <button className="ghost" onClick={() => void refreshPanels(true).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
               <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>
             <div className="menu-wrap" ref={menuRef}>

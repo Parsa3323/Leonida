@@ -228,11 +228,18 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .facts dd { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Ticking rows: a box in its own column, and a bar in place of the title */
-.tick-btn { flex: none; width: 32px; height: 44px; display: grid; place-items: center; border-radius: 8px; }
+.tick-btn { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; }
 .tick-btn:hover .tick { box-shadow: inset 0 0 0 2px var(--text-2); }
 .tick-btn:hover[aria-checked="true"] .tick, .tick-btn:hover[aria-checked="mixed"] .tick { box-shadow: none; }
-.row-wrap .tick-btn { margin-left: -8px; margin-right: -4px; }
-.row-wrap.picked .item { background: var(--surface); }
+/* While picking, a box takes the place of the row's leading space */
+.row-tick { flex: none; display: grid; place-items: center; width: 16px; animation: fade 160ms var(--ease); }
+.item[aria-checked="true"] .tick { background: var(--text); box-shadow: none; }
+.item[aria-checked="true"] .tick svg { opacity: 1; }
+.item.picked { background: var(--surface); }
+.context-menu { position: fixed; right: auto; width: 200px; z-index: 25; }
+.context-menu button { align-items: center; }
+.context-menu svg { margin-top: 0; }
+.context-menu .text-danger, .context-menu .text-danger svg { color: var(--danger); }
 .bulk { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; margin-left: -8px; animation: rise 200ms var(--ease); }
 .bulk .tick-btn { height: 32px; }
 .bulk-count { flex: 1; min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }

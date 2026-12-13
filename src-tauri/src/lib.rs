@@ -999,11 +999,10 @@ pub fn run() {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
-    let mut builder = tauri::Builder::default();
-    // Opening Leonida again brings back the running one. Not in development,
-    // so it can run next to an installed Leonida. Has to be the first plugin.
-    if !cfg!(debug_assertions) {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+    // Opening Leonida again brings back the running one, and hands it any
+    // sign-in link it was opened with. Has to be the first plugin.
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == QUIT) {
                 app.state::<AppState>()
                     .replacing
@@ -1012,9 +1011,7 @@ pub fn run() {
             } else {
                 tray::show(app);
             }
-        }));
-    }
-    builder
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())

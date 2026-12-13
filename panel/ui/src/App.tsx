@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Minus, ClipboardPaste, Copy, FileUp, LogOut, Plus, RefreshCw, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Minus, ClipboardPaste, Copy, FileUp, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -141,6 +141,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const [servers, setServers] = useState<Server[] | null>(null);
   const [settings, setSettings] = useState<PanelSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
 
   const guard: Guard = useCallback(
     async <T,>(f: () => Promise<T>) => {
@@ -189,7 +190,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
             </button>
           ))}
         </nav>
-        <button className="item signout" onClick={() => void api.logout().finally(onSignedOut)}>
+        <button className="item signout" onClick={() => setSigningOut(true)}>
           <LogOut {...ICON} />
           <span className="item-name">Sign out</span>
         </button>
@@ -199,11 +200,22 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         {page === "servers" && servers && <ServersPage key="servers" servers={servers} guard={guard} reload={reload} error={error} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
+      {signingOut && (
+        <Confirm
+          title="Sign out?"
+          text="You'll need your username and password to come back. People using Leonida stay signed in"
+          action="Sign out"
+          danger={false}
+          onCancel={() => setSigningOut(false)}
+          onConfirm={() => void api.logout().finally(onSignedOut)}
+        />
+      )}
     </div>
   );
 }
 
-/** Rows ticked for doing something to all of them at once. */
+/** Rows picked to do something to all of them at once. Picking starts from
+ * a row's menu (right-click → Select) and ends when nothing is picked. */
 function useSelection(ids: number[]) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   // Forget rows that are gone.
@@ -218,7 +230,26 @@ function useSelection(ids: number[]) {
     });
   const all = ids.length > 0 && ids.every((id) => picked.has(id));
   const toggleAll = () => setPicked(all ? new Set() : new Set(ids));
-  return { picked, toggle, all, toggleAll, clear: () => setPicked(new Set()) };
+  const clear = () => setPicked(new Set());
+  const on = picked.size > 0;
+  useEffect(() => {
+    if (!on) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".backdrop") && clear();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [on]);
+  return { on, picked, toggle, all, toggleAll, clear, start: (id: number) => setPicked(new Set([id])) };
+}
+
+/** The box at the start of a row while picking; the row itself is the control. */
+function RowTick() {
+  return (
+    <span className="row-tick" aria-hidden="true">
+      <span className="tick">
+        <Check size={12} strokeWidth={3} />
+      </span>
+    </span>
+  );
 }
 
 function Tick({ checked, label, onChange, mixed }: { checked: boolean; label: string; onChange: () => void; mixed?: boolean }) {
@@ -227,6 +258,66 @@ function Tick({ checked, label, onChange, mixed }: { checked: boolean; label: st
       <span className="tick">{mixed ? <Minus size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}</span>
     </button>
   );
+}
+
+interface MenuAction {
+  label: string;
+  icon: React.ReactNode;
+  run: () => void;
+  danger?: boolean;
+}
+
+/** A row's right-click menu, where it was opened. */
+function RowMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuAction[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState(at);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    setPos({ x: Math.min(at.x, window.innerWidth - m.offsetWidth - 8), y: Math.min(at.y, window.innerHeight - m.offsetHeight - 8) });
+    m.querySelector("button")?.focus();
+  }, [at]);
+  useEffect(() => {
+    const away = (e: Event) => !ref.current?.contains(e.target as Node) && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("blur", onClose);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("blur", onClose);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="menu context-menu" role="menu" style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
+      {items.map((i) => (
+        <button
+          key={i.label}
+          role="menuitem"
+          className={i.danger ? "text-danger" : undefined}
+          onClick={() => {
+            onClose();
+            i.run();
+          }}
+        >
+          {i.icon}
+          <span>{i.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Something to confirm before doing it. */
+interface Ask {
+  title: string;
+  text: string;
+  action: string;
+  danger?: boolean;
+  run: () => Promise<unknown> | void;
 }
 
 /** Shown in place of the page's title while rows are ticked. */
@@ -258,7 +349,8 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
   const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
   const [query, setQuery] = useState("");
-  const [removingMany, setRemovingMany] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; user: User } | null>(null);
   const shown = users.filter((u) => `${u.username} ${u.note}`.toLowerCase().includes(query.trim().toLowerCase()));
   const sel = useSelection(shown.map((u) => u.id));
   const picked = users.filter((u) => sel.picked.has(u.id));
@@ -268,17 +360,27 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
     sel.clear();
     await reload();
   };
-  const setOn = (enabled: boolean) =>
-    each((u) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers }));
+  const turn = (u: User, enabled: boolean) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers });
+  const names = (list: User[]) => (list.length === 1 ? list[0].username : `${list.length} users`);
+  const askTurn = (list: User[], enabled: boolean, after: () => Promise<void>) =>
+    setAsk({
+      title: `Turn ${enabled ? "on" : "off"} ${names(list)}?`,
+      text: enabled ? "They can sign in and get their servers again" : "They're signed out of Leonida and can't sign in until you turn them on",
+      action: enabled ? "Turn on" : "Turn off",
+      danger: !enabled,
+      run: after,
+    });
+  const askRemove = (list: User[], after: () => Promise<void>) =>
+    setAsk({ title: `Remove ${names(list)}?`, text: "They're signed out of Leonida and lose their servers. This can't be undone", action: "Remove", run: after });
 
   return (
     <>
       <header className="panel-head">
-        {sel.picked.size > 0 ? (
+        {sel.on ? (
           <BulkBar count={sel.picked.size} noun={["user", "users"]} all={sel.all} onAll={sel.toggleAll} onClear={sel.clear}>
-            <button className="ghost" onClick={() => void setOn(true)} disabled={picked.every((u) => u.enabled)}>Turn on</button>
-            <button className="ghost" onClick={() => void setOn(false)} disabled={picked.every((u) => !u.enabled)}>Turn off</button>
-            <button className="ghost text-danger" onClick={() => setRemovingMany(true)}>Remove</button>
+            <button className="ghost" onClick={() => askTurn(picked, true, () => each((u) => turn(u, true)))} disabled={picked.every((u) => u.enabled)}>Turn on</button>
+            <button className="ghost" onClick={() => askTurn(picked, false, () => each((u) => turn(u, false)))} disabled={picked.every((u) => !u.enabled)}>Turn off</button>
+            <button className="ghost text-danger" onClick={() => askRemove(picked, () => each((u) => api.removeUser(u.id)))}>Remove</button>
           </BulkBar>
         ) : (
           <>
@@ -300,9 +402,18 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
               {shown.map((u) => {
                 const ex = expiryText(u);
                 return (
-                  <li key={u.id} className={`row-wrap ${sel.picked.has(u.id) ? "picked" : ""}`}>
-                    <Tick checked={sel.picked.has(u.id)} label={`Select ${u.username}`} onChange={() => sel.toggle(u.id)} />
-                    <button className={`item ${u.note ? "two" : ""}`} onClick={() => setEditing(u)}>
+                  <li key={u.id} className="row-wrap">
+                    <button
+                      className={`item ${u.note ? "two" : ""} ${sel.picked.has(u.id) ? "picked" : ""}`}
+                      role={sel.on ? "checkbox" : undefined}
+                      aria-checked={sel.on ? sel.picked.has(u.id) : undefined}
+                      onClick={() => (sel.on ? sel.toggle(u.id) : setEditing(u))}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setMenu({ x: e.clientX, y: e.clientY, user: u });
+                      }}
+                    >
+                      {sel.on && <RowTick />}
                       <span className={`dot ${ex.tone}`} aria-hidden="true" />
                       <span className="item-name">
                         <bdi>{u.username}</bdi>
@@ -311,7 +422,7 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
                       <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
                       <span className={`item-end ${ex.tone}`}>{ex.text}</span>
                     </button>
-                    <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" onClick={() => setSharing({ username: u.username })}>
+                    <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" disabled={sel.on} onClick={() => setSharing({ username: u.username })}>
                       <Share2 {...ICON} />
                     </button>
                   </li>
@@ -340,15 +451,31 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
         />
       )}
       {sharing && <ShareDialog address={address} {...sharing} onClose={() => setSharing(null)} />}
-      {removingMany && (
+      {menu && (
+        <RowMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Select", icon: <SquareCheck {...ICON} />, run: () => sel.start(menu.user.id) },
+            { label: "Edit", icon: <Pencil {...ICON} />, run: () => setEditing(menu.user) },
+            { label: "Share sign-in", icon: <Share2 {...ICON} />, run: () => setSharing({ username: menu.user.username }) },
+            menu.user.enabled
+              ? { label: "Turn off", icon: <Power {...ICON} />, run: () => askTurn([menu.user], false, async () => (await guard(() => turn(menu.user, false)).catch(() => {}), await reload())) }
+              : { label: "Turn on", icon: <Power {...ICON} />, run: () => askTurn([menu.user], true, async () => (await guard(() => turn(menu.user, true)).catch(() => {}), await reload())) },
+            { label: "Remove", icon: <Trash2 {...ICON} />, danger: true, run: () => setRemoving(menu.user) },
+          ]}
+        />
+      )}
+      {ask && (
         <Confirm
-          title={picked.length === 1 ? `Remove ${picked[0].username}?` : `Remove ${picked.length} users?`}
-          text="They're signed out of Leonida and lose their servers"
-          action="Remove"
-          onCancel={() => setRemovingMany(false)}
+          title={ask.title}
+          text={ask.text}
+          action={ask.action}
+          danger={ask.danger ?? true}
+          onCancel={() => setAsk(null)}
           onConfirm={() => {
-            setRemovingMany(false);
-            void each((u) => api.removeUser(u.id));
+            setAsk(null);
+            void ask.run();
           }}
         />
       )}
@@ -380,7 +507,8 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sel = useSelection(servers.map((s) => s.id));
-  const [removingMany, setRemovingMany] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; server: Server } | null>(null);
   const picked = servers.filter((s) => sel.picked.has(s.id));
   const losing = picked.reduce((n, s) => n + s.users, 0);
 
@@ -445,9 +573,25 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
   return (
     <>
       <header className="panel-head">
-        {sel.picked.size > 0 ? (
+        {sel.on ? (
           <BulkBar count={sel.picked.size} noun={["server", "servers"]} all={sel.all} onAll={sel.toggleAll} onClear={sel.clear}>
-            <button className="ghost text-danger" onClick={() => setRemovingMany(true)}>Remove</button>
+            <button
+              className="ghost text-danger"
+              onClick={() =>
+                setAsk({
+                  title: picked.length === 1 ? `Remove ${picked[0].name}?` : `Remove ${picked.length} servers?`,
+                  text: `${losing > 0 ? "People who have them lose them the next time Leonida refreshes" : "No one has them yet"}. This can't be undone`,
+                  action: "Remove",
+                  run: async () => {
+                    for (const s of picked) await guard(() => api.removeServer(s.id)).catch(() => {});
+                    sel.clear();
+                    await reload();
+                  },
+                })
+              }
+            >
+              Remove
+            </button>
           </BulkBar>
         ) : (
         <>
@@ -506,9 +650,18 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
         ) : (
           <ul className="list">
             {servers.map((s) => (
-              <li key={s.id} className={`row-wrap ${sel.picked.has(s.id) ? "picked" : ""}`}>
-                <Tick checked={sel.picked.has(s.id)} label={`Select ${s.name}`} onChange={() => sel.toggle(s.id)} />
-                <button className="item" onClick={() => setEditing(s)}>
+              <li key={s.id}>
+                <button
+                  className={`item ${sel.picked.has(s.id) ? "picked" : ""}`}
+                  role={sel.on ? "checkbox" : undefined}
+                  aria-checked={sel.on ? sel.picked.has(s.id) : undefined}
+                  onClick={() => (sel.on ? sel.toggle(s.id) : setEditing(s))}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ x: e.clientX, y: e.clientY, server: s });
+                  }}
+                >
+                  {sel.on && <RowTick />}
                   <span className="item-name"><bdi>{s.name}</bdi></span>
                   <span className="item-meta">{protocolOf(s.config)}</span>
                   <span className="item-end">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
@@ -533,17 +686,27 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
           }}
         />
       )}
-      {removingMany && (
+      {menu && (
+        <RowMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "Select", icon: <SquareCheck {...ICON} />, run: () => sel.start(menu.server.id) },
+            { label: "Edit", icon: <Pencil {...ICON} />, run: () => setEditing(menu.server) },
+            { label: "Remove", icon: <Trash2 {...ICON} />, danger: true, run: () => setRemoving(menu.server) },
+          ]}
+        />
+      )}
+      {ask && (
         <Confirm
-          title={picked.length === 1 ? `Remove ${picked[0].name}?` : `Remove ${picked.length} servers?`}
-          text={losing > 0 ? "People who have them lose them the next time Leonida refreshes" : "No one has them yet"}
-          action="Remove"
-          onCancel={() => setRemovingMany(false)}
-          onConfirm={async () => {
-            setRemovingMany(false);
-            for (const s of picked) await guard(() => api.removeServer(s.id)).catch(() => {});
-            sel.clear();
-            await reload();
+          title={ask.title}
+          text={ask.text}
+          action={ask.action}
+          danger={ask.danger ?? true}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => {
+            setAsk(null);
+            void ask.run();
           }}
         />
       )}
@@ -665,7 +828,7 @@ function Dialog({ title, onClose, children, onSubmit }: { title: string; onClose
   );
 }
 
-function Confirm({ title, text, action, onCancel, onConfirm }: { title: string; text: string; action: string; onCancel: () => void; onConfirm: () => void }) {
+function Confirm({ title, text, action, danger = true, onCancel, onConfirm }: { title: string; text: string; action: string; danger?: boolean; onCancel: () => void; onConfirm: () => void }) {
   useEscape(onCancel);
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
@@ -675,7 +838,7 @@ function Confirm({ title, text, action, onCancel, onConfirm }: { title: string; 
         <div className="import-actions">
           {/* Focused, so Enter doesn't remove. */}
           <button className="ghost" onClick={onCancel} autoFocus>Cancel</button>
-          <button className="primary danger" onClick={onConfirm}>{action}</button>
+          <button className={`primary ${danger ? "danger" : ""}`} onClick={onConfirm}>{action}</button>
         </div>
       </div>
     </div>
