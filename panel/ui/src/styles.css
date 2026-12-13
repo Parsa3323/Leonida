@@ -319,3 +319,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .unit-field { display: flex; }
 .setting .unit-field .field { max-width: none; }
 .limit-note { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.dialog .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dialog .sub-head { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.dialog .sub-head small { font-size: 12px; line-height: 16px; color: var(--text-3); }

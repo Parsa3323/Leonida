@@ -17,6 +17,38 @@ pub struct Server {
     pub data_limit: Option<i64>,
     /// Bytes used on it, as Leonida reported them.
     pub used: i64,
+    /// The OpenVPN login Leonida signs in with, so people don't type it.
+    /// The passwords never leave the panel for the owner's page.
+    pub login_username: String,
+    pub has_login_password: bool,
+    pub has_key_password: bool,
+    /// Leonida may download its updates while connected through it.
+    pub updates: bool,
+}
+
+/// What's set on a server besides its name and config. A password left out
+/// stays as it is; an empty one is removed.
+#[derive(Deserialize, Default)]
+pub struct ServerExtra {
+    #[serde(default)]
+    pub data_limit: Option<i64>,
+    #[serde(default)]
+    pub login_username: String,
+    #[serde(default)]
+    pub login_password: Option<String>,
+    #[serde(default)]
+    pub key_password: Option<String>,
+    #[serde(default)]
+    pub updates: bool,
+}
+
+/// A server as Leonida gets it.
+pub struct GivenServer {
+    pub id: i64,
+    pub name: String,
+    pub config: String,
+    pub login: Option<(String, String, String)>,
+    pub updates: bool,
 }
 
 #[derive(Serialize)]
@@ -138,6 +170,10 @@ impl Db {
             ("servers", "used", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "data_limit", "INTEGER"),
             ("sessions", "reported", "INTEGER"),
+            ("servers", "login_username", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "login_password", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "key_password", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "updates", "INTEGER NOT NULL DEFAULT 0"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -256,7 +292,8 @@ impl Db {
         let mut q = self.0.prepare(
             "SELECT s.id, s.name, s.config,
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
-                    s.data_limit, s.used
+                    s.data_limit, s.used, s.login_username, s.login_password != '',
+                    s.key_password != '', s.updates
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -267,6 +304,10 @@ impl Db {
                 users: r.get(3)?,
                 data_limit: r.get(4)?,
                 used: r.get(5)?,
+                login_username: r.get(6)?,
+                has_login_password: r.get(7)?,
+                has_key_password: r.get(8)?,
+                updates: r.get(9)?,
             })
         })?
         .collect()
@@ -285,12 +326,26 @@ impl Db {
         id: i64,
         name: &str,
         config: &str,
-        data_limit: Option<i64>,
+        x: &ServerExtra,
     ) -> rusqlite::Result<bool> {
-        Ok(self.0.execute(
-            "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4 WHERE id = ?1",
-            params![id, name, config, data_limit],
-        )? > 0)
+        let changed = self.0.execute(
+            "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4, login_username = ?5,
+                updates = ?6 WHERE id = ?1",
+            params![id, name, config, x.data_limit, x.login_username, x.updates],
+        )? > 0;
+        if let Some(p) = &x.login_password {
+            self.0.execute(
+                "UPDATE servers SET login_password = ?2 WHERE id = ?1",
+                params![id, p],
+            )?;
+        }
+        if let Some(p) = &x.key_password {
+            self.0.execute(
+                "UPDATE servers SET key_password = ?2 WHERE id = ?1",
+                params![id, p],
+            )?;
+        }
+        Ok(changed)
     }
 
     /// Start counting a server's or user's data from nothing again.
@@ -463,15 +518,25 @@ impl Db {
     }
 
     /// The servers a user has that still have data left.
-    pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<(i64, String, String)>> {
+    pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<GivenServer>> {
         let mut q = self.0.prepare(
-            "SELECT s.id, s.name, s.config FROM servers s
+            "SELECT s.id, s.name, s.config, s.login_username, s.login_password, s.key_password,
+                    s.updates FROM servers s
              JOIN user_servers u ON u.server_id = s.id
              WHERE u.user_id = ?1 AND (s.data_limit IS NULL OR s.used < s.data_limit)
              ORDER BY s.name COLLATE NOCASE",
         )?;
-        q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect()
+        q.query_map([user], |r| {
+            let (u, p, k): (String, String, String) = (r.get(3)?, r.get(4)?, r.get(5)?);
+            Ok(GivenServer {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                config: r.get(2)?,
+                login: (!u.is_empty() || !p.is_empty() || !k.is_empty()).then_some((u, p, k)),
+                updates: r.get(6)?,
+            })
+        })?
+        .collect()
     }
 
     /// Every server given to a user, used up or not.

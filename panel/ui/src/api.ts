@@ -7,6 +7,23 @@ export interface Server {
   data_limit: number | null;
   /** Bytes used on it, as Leonida reported them. */
   used: number;
+  /** The OpenVPN login Leonida signs in with. Passwords aren't sent back. */
+  login_username: string;
+  has_login_password: boolean;
+  has_key_password: boolean;
+  /** Leonida may download updates while connected through it. */
+  updates: boolean;
+}
+
+export interface ServerInput {
+  name: string;
+  config: string;
+  data_limit: number | null;
+  login_username: string;
+  /** Left out to keep the saved one; empty removes it. */
+  login_password?: string;
+  key_password?: string;
+  updates: boolean;
 }
 
 export interface User {
@@ -94,7 +111,7 @@ export const api = {
   saveSettings: (s: PanelSettings) => call<PanelSettings>("PUT", "/settings", s),
   servers: () => call<Server[]>("GET", "/servers"),
   addServer: (name: string, config: string) => call("POST", "/servers", { name, config }),
-  updateServer: (id: number, name: string, config: string, data_limit: number | null) => call("PUT", `/servers/${id}`, { name, config, data_limit }),
+  updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),
   users: () => call<User[]>("GET", "/users"),

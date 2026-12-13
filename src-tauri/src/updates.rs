@@ -403,7 +403,7 @@ pub fn spawn(app: &AppHandle) {
         loop {
             // Downloads wait for the VPN to be off, so they never go
             // through it or slow it down.
-            if !auto(&a) || crate::is_busy(&a.state::<crate::AppState>()) {
+            if !auto(&a) || crate::holds_downloads(&a.state::<crate::AppState>()) {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
             }

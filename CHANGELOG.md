@@ -2,6 +2,11 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Panel servers can carry their OpenVPN login, so Leonida connects without asking for it.
+- Each panel server can let Leonida download updates while connected through it.
+
 ## 0.3.0
 
 - Leonida Panel: a small server you run yourself with Docker, to add servers, make accounts and choose which servers each one gets. It sets up in a few guided steps, adds servers from files or pasted links, and can change many users or servers at once.

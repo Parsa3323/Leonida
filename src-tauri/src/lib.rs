@@ -184,6 +184,8 @@ fn remove_profile(id: String, state: State<AppState>) -> Result<(), String> {
 /// What a subscription or a panel account holds right now.
 struct Latest {
     profiles: Vec<Profile>,
+    /// OpenVPN logins a panel set, by the profile's raw config.
+    logins: Vec<(String, Credentials)>,
     usage: subscription::Usage,
     title: Option<String>,
     /// Why a panel gives no servers right now.
@@ -197,6 +199,7 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
         .map_err(|_| "The subscription returned no usable profiles".to_string())?;
     Ok(Latest {
         profiles,
+        logins: Vec::new(),
         usage: fetched.usage,
         title: fetched.title,
         blocked: None,
@@ -210,6 +213,7 @@ async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
         panel::Failed::Other(why) => why,
     })?;
     let mut next = id_gen("s");
+    let mut logins = Vec::new();
     let profiles: Vec<Profile> = account
         .servers
         .into_iter()
@@ -217,11 +221,16 @@ async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
             let mut p = profile::parse(&s.config, next()).ok()?;
             p.name = s.name;
             p.panel_server = s.id;
+            p.panel_updates = s.updates;
+            if let Some(login) = s.login {
+                logins.push((p.raw.clone(), login));
+            }
             Some(p)
         })
         .collect();
     Ok(Latest {
         profiles,
+        logins,
         usage: subscription::Usage {
             expire: account.expire,
             download: account.used,
@@ -249,6 +258,7 @@ async fn sync_subscription(
     for p in &mut profiles {
         p.subscription_id = Some(id.clone());
     }
+    let mut logins = Vec::new();
     {
         let connected = match &*state.status.lock().unwrap() {
             Status::Connected { profile_id, .. } => Some(profile_id.clone()),
@@ -272,6 +282,11 @@ async fn sync_subscription(
             p.subscription_id.as_deref() != Some(&id)
                 || (Some(&p.id) == connected.as_ref() && !profiles.iter().any(|n| n.id == p.id))
         });
+        for p in &profiles {
+            if let Some((_, c)) = fetched.logins.iter().find(|(raw, _)| *raw == p.raw) {
+                logins.push((p.id.clone(), c.clone()));
+            }
+        }
         d.profiles.extend(profiles);
         let u = fetched.usage;
         let existing = d.subscriptions.iter().position(|s| s.id == id);
@@ -298,6 +313,24 @@ async fn sync_subscription(
         }
     }
     state.save();
+    // Kept with the other logins, in the system's password store.
+    if !logins.is_empty() {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            for (id, c) in logins {
+                if credentials::load(&id).is_none_or(|old| {
+                    (old.username, old.password, old.key_password)
+                        != (
+                            c.username.clone(),
+                            c.password.clone(),
+                            c.key_password.clone(),
+                        )
+                }) {
+                    let _ = credentials::save(&id, &c);
+                }
+            }
+        })
+        .await;
+    }
     Ok(snapshot(state))
 }
 
@@ -672,6 +705,22 @@ fn shutdown(state: &AppState) -> Result<(), String> {
     }
     *state.status.lock().unwrap() = Status::Disconnected;
     stopped
+}
+
+/// True when an update may not be downloaded now: while connected, unless
+/// a panel allows it for the server in use.
+fn holds_downloads(state: &AppState) -> bool {
+    if state.connecting.load(Ordering::SeqCst) {
+        return true;
+    }
+    let profile_id = match &*state.status.lock().unwrap() {
+        Status::Connected { profile_id, .. } => profile_id.clone(),
+        Status::Disconnected => return false,
+    };
+    let d = state.data.lock().unwrap();
+    !d.profiles
+        .iter()
+        .any(|p| p.id == profile_id && p.panel_updates)
 }
 
 /// True when an update shouldn't interrupt.

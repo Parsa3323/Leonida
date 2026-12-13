@@ -16,6 +16,7 @@ import {
   SignedOut,
   type PanelSettings,
   type Server,
+  type ServerInput,
   type Status,
   type User,
   type UserInput,
@@ -704,8 +705,8 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
               run: async () => (await guard(() => api.resetUsage("servers", s.id)).catch(() => {}), await reload()),
             });
           }}
-          onSave={async (name, config, limit, id) => {
-            await guard(() => api.updateServer(id, name, config, limit));
+          onSave={async (input, id) => {
+            await guard(() => api.updateServer(id, input));
             await reload();
             setEditing(null);
           }}
@@ -1025,11 +1026,30 @@ function UserDialog({
   );
 }
 
-function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: Server; onClose: () => void; onSave: (name: string, config: string, limit: number | null, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
+function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: Server; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
   const [limit, setLimit] = useState(limitToGb(server.data_limit));
-  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), config.trim(), limitFromGb(limit) ?? null, server.id));
+  const [loginUser, setLoginUser] = useState(server.login_username);
+  // Left untouched, the saved passwords stay.
+  const [loginPass, setLoginPass] = useState<string | undefined>(undefined);
+  const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
+  const [updates, setUpdates] = useState(server.updates);
+  const openvpn = protocolOf(config) === "OpenVPN";
+  const { busy, error, submit } = useSubmit(() =>
+    onSave(
+      {
+        name: name.trim(),
+        config: config.trim(),
+        data_limit: limitFromGb(limit) ?? null,
+        login_username: openvpn ? loginUser.trim() : "",
+        login_password: openvpn ? loginPass : "",
+        key_password: openvpn ? keyPass : "",
+        updates,
+      },
+      server.id,
+    ),
+  );
   return (
     <Dialog title={`Edit ${server.name}`} onClose={onClose} onSubmit={submit}>
       <label>
@@ -1040,7 +1060,36 @@ function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: 
         Link or OpenVPN profile
         <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
       </label>
+      {openvpn && (
+        <>
+          <span className="sub-head">
+            OpenVPN login
+            <small>Leonida signs in with it, so people don't have to. Leave it empty if the profile needs none</small>
+          </span>
+          <div className="pair">
+            <label>
+              Username
+              <input className="field" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} spellCheck={false} autoComplete="off" placeholder="None" />
+            </label>
+            <label>
+              Password
+              <input className="field" type="password" value={loginPass ?? ""} onChange={(e) => setLoginPass(e.target.value)} autoComplete="new-password" placeholder={server.has_login_password ? "Saved. Type to change" : "None"} />
+            </label>
+          </div>
+          <label>
+            Key password
+            <input className="field" type="password" value={keyPass ?? ""} onChange={(e) => setKeyPass(e.target.value)} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
+          </label>
+        </>
+      )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
+      <div className="switch-row">
+        <span id="server-updates">
+          Updates over this VPN
+          <small>Leonida waits for the VPN to be off before downloading an update. Turn this on to let it download while connected here</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={updates} aria-labelledby="server-updates" onClick={() => setUpdates((v) => !v)} />
+      </div>
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost text-danger push" onClick={() => onRemove(server)}>

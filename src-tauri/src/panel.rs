@@ -27,6 +27,12 @@ pub struct Server {
     pub id: Option<i64>,
     pub name: String,
     pub config: String,
+    /// The OpenVPN login the owner set, so it isn't asked for.
+    #[serde(default)]
+    pub login: Option<crate::credentials::Credentials>,
+    /// Leonida may download updates while connected through it.
+    #[serde(default)]
+    pub updates: bool,
 }
 
 #[derive(Deserialize)]

@@ -19,7 +19,7 @@ use axum::{
     routing::{get, post, put},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use db::{Db, Settings, Table, UserInput, Who};
+use db::{Db, ServerExtra, Settings, Table, UserInput, Who};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -447,8 +447,8 @@ async fn put_settings(
 struct ServerInput {
     name: String,
     config: String,
-    #[serde(default)]
-    data_limit: Option<i64>,
+    #[serde(flatten)]
+    extra: ServerExtra,
 }
 
 async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
@@ -485,12 +485,15 @@ async fn update_server(
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     check_config(&s.config)?;
-    if !app.db.lock().unwrap().update_server(
-        id,
-        s.name.trim(),
-        s.config.trim(),
-        check_limit(s.data_limit)?,
-    )? {
+    let mut x = s.extra;
+    x.data_limit = check_limit(x.data_limit)?;
+    x.login_username = x.login_username.trim().to_string();
+    if !app
+        .db
+        .lock()
+        .unwrap()
+        .update_server(id, s.name.trim(), s.config.trim(), &x)?
+    {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
     Ok(Json(json!({})))
@@ -658,7 +661,13 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     } else {
         db.servers_of(id)?
             .into_iter()
-            .map(|(id, name, config)| json!({ "id": id, "name": name, "config": config }))
+            .map(|s| {
+                let mut v = json!({ "id": s.id, "name": s.name, "config": s.config, "updates": s.updates });
+                if let Some((username, password, key_password)) = s.login {
+                    v["login"] = json!({ "username": username, "password": password, "key_password": key_password });
+                }
+                v
+            })
             .collect()
     };
     Ok(Json(json!({
@@ -702,7 +711,7 @@ async fn client_usage(
         .map(hash_token)
         .unwrap_or_default();
     let mut db = app.db.lock().unwrap();
-    let theirs: Vec<i64> = db.servers_of(id)?.into_iter().map(|(s, ..)| s).collect();
+    let theirs: Vec<i64> = db.servers_of(id)?.into_iter().map(|s| s.id).collect();
     // Only their own servers, used up or not, so one account can't use up
     // another's.
     let all = db.assigned(id)?;
@@ -719,7 +728,7 @@ async fn client_usage(
     }
     db.add_usage(id, &token, &used)?;
     let allowance = db.allowance(id)?;
-    let left: Vec<i64> = db.servers_of(id)?.into_iter().map(|(s, ..)| s).collect();
+    let left: Vec<i64> = db.servers_of(id)?.into_iter().map(|s| s.id).collect();
     let stop: Vec<i64> = if allowance.blocked.is_some() {
         theirs
     } else {

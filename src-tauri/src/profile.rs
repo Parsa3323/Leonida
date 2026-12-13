@@ -31,6 +31,9 @@ pub struct Profile {
     /// The server's id on a Leonida Panel, for reporting the data used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_server: Option<i64>,
+    /// The panel lets Leonida download updates while connected through it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub panel_updates: bool,
 }
 
 /// Decode base64 in any of the common alphabets, padded or not.
@@ -114,6 +117,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             subscription_id: None,
             raw: input.to_string(),
             panel_server: None,
+            panel_updates: false,
         });
     }
 
@@ -144,6 +148,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         subscription_id: None,
         raw: input.to_string(),
         panel_server: None,
+        panel_updates: false,
     })
 }
 
