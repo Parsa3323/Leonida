@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.3.1
 
 - The panel has a search, opened with Ctrl+K or from the sidebar, that finds users, servers, pages and actions as you type and completes the best match with Tab.
 - Panel servers can carry their OpenVPN login, so Leonida connects without asking for it.
