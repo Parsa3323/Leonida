@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, LogIn, LogOut, RefreshCw, Trash2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
+import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
 import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
@@ -126,6 +127,8 @@ export default function App({ initial }: { initial: Initial | null }) {
     setSelected((cur) => (cur && s.profiles.some((p) => p.id === cur) ? cur : null));
   };
 
+  const subsNow = useRef(subs);
+  subsNow.current = subs;
   const pingRun = useRef(0);
   const connection = useRef(status);
   connection.current = status;
@@ -171,7 +174,11 @@ export default function App({ initial }: { initial: Initial | null }) {
         void pingSub(id, ids);
       }
     } catch (e) {
-      setError(String(e));
+      const sub = subsNow.current.find((s) => s.id === id);
+      // A panel account that was signed out, turned off or changed asks again.
+      if (sub?.panel && String(e).includes("Sign in to this panel again")) {
+        setSignIn({ address: sub.url, username: sub.panel, id, reason: String(e).replace(/\. Sign in to this panel again$/, "") });
+      } else setError(String(e));
     } finally {
       setRefreshing((r) => ({ ...r, [id]: false }));
     }
@@ -384,6 +391,48 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** The subscription that's about to be removed, if the user agrees. */
   const [resetting, setResetting] = useState(false);
   const [removing, setRemoving] = useState<Subscription | null>(null);
+  /** The panel sign-in that's open. */
+  const [signIn, setSignIn] = useState<PanelSignIn | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const openSignIn = (ask: PanelSignIn) => {
+    setMenuOpen(false);
+    setSettingsOpen(false);
+    setSignInError(null);
+    setSignIn(ask);
+  };
+  const submitSignIn = async (address: string, username: string, password: string) => {
+    if (!signIn) return;
+    setSigningIn(true);
+    setSignInError(null);
+    try {
+      const snap = await api.panelLogin(address, username, password, signIn.id);
+      apply(snap);
+      setSignIn(null);
+      const id = signIn.id ?? snap.subscriptions[snap.subscriptions.length - 1]?.id;
+      if (id) {
+        setCollapsed((c) => ({ ...c, [id]: false }));
+        void pingSub(id, snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id));
+      }
+    } catch (e) {
+      setSignInError(String(e));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+  // A sign-in link from a panel, whether it opened Leonida or came while it ran.
+  useEffect(() => {
+    const open = (link: string | null) => {
+      const ask = link ? readLink(link) : null;
+      if (ask) openSignIn(ask);
+    };
+    void api.takeLink().then(open, () => {});
+    const off = listen<string>("link", (e) => {
+      void api.takeLink();
+      open(e.payload);
+    });
+    return () => void off.then((f) => f());
+  }, []);
   const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
   /** The OpenVPN profile whose connection just dropped. */
   const [lost, setLost] = useState<string | null>(null);
@@ -478,8 +527,19 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (sid) {
       return [
         { label: "Refresh", disabled: refreshing[sid], run: () => refreshSub(sid, true) },
+        ...(subs.find((s) => s.id === sid)?.panel
+          ? [
+              {
+                label: "Sign in again",
+                run: () => {
+                  const s = subs.find((x) => x.id === sid);
+                  if (s?.panel) openSignIn({ address: s.url, username: s.panel, id: s.id });
+                },
+              },
+            ]
+          : []),
         {
-          label: "Remove",
+          label: subs.find((s) => s.id === sid)?.panel ? "Sign out" : "Remove",
           danger: true,
           disabled: connected && current?.subscription_id === sid,
           run: () => setRemoving(subs.find((s) => s.id === sid) ?? null),
@@ -508,9 +568,9 @@ export default function App({ initial }: { initial: Initial | null }) {
       )}
       {removing && (
         <ConfirmDialog
-          title={`Remove ${subTitle(removing)}?`}
+          title={removing.panel ? `Sign out of ${subTitle(removing)}?` : `Remove ${subTitle(removing)}?`}
           text={serverCount(removing.id) === 1 ? "Its server goes too" : `Its ${serverCount(removing.id)} servers go too`}
-          action="Remove"
+          action={removing.panel ? "Sign out" : "Remove"}
           onCancel={() => setRemoving(null)}
           onConfirm={() => {
             setRemoving(null);
@@ -545,6 +605,16 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {signIn && (
+        <PanelDialog
+          key={`${signIn.address} ${signIn.username} ${signIn.id ?? ""}`}
+          ask={signIn}
+          busy={signingIn}
+          error={signInError}
+          onCancel={() => setSignIn(null)}
+          onSubmit={(a, u, p) => void submitSignIn(a, u, p)}
+        />
+      )}
       {resetting && (
         <ConfirmDialog
           title="Reset settings?"
@@ -557,7 +627,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || resetting}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -626,13 +696,16 @@ export default function App({ initial }: { initial: Initial | null }) {
             onChange={changeSettings}
             onReset={() => setResetting(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && !removingProfile && !lostProfile && !resetting && setSettingsOpen(false)}
+            onClose={() => !login && !removing && !removingProfile && !lostProfile && !signIn && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
         <main className="panel" hidden={settingsOpen}>
           <header className="panel-head">
             <h1>Profiles</h1>
+            <button className="icon-btn" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
+              <LogIn size={16} strokeWidth={1.5} />
+            </button>
             <button className="ghost" onClick={() => pingAll()} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
               <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>
@@ -647,6 +720,13 @@ export default function App({ initial }: { initial: Initial | null }) {
                     <span>
                       Subscription
                       <small>Link from your provider</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => openSignIn({ address: "", username: "" })}>
+                    <LogIn size={16} strokeWidth={1.5} />
+                    <span>
+                      Panel account
+                      <small>Sign in with a username</small>
                     </span>
                   </button>
                   <button role="menuitem" onClick={() => choose("file")}>
@@ -735,7 +815,9 @@ export default function App({ initial }: { initial: Initial | null }) {
                         <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} />
                       </span>
                       {sub && (
-                        <small>Updated {timeAgo(sub.updated_at, now)}</small>
+                        <small>
+                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}Updated {timeAgo(sub.updated_at, now)}
+                        </small>
                       )}
                     </span>
                   </button>
@@ -749,8 +831,8 @@ export default function App({ initial }: { initial: Initial | null }) {
                       >
                         <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
                       </button>
-                      <button className="icon-btn" aria-label={`Remove ${sub.name}`} onClick={() => setRemoving(sub)}>
-                        <Trash2 size={16} strokeWidth={1.5} />
+                      <button className="icon-btn" aria-label={sub.panel ? `Sign out of ${sub.name}` : `Remove ${sub.name}`} data-tip={sub.panel ? "Sign out" : undefined} onClick={() => setRemoving(sub)}>
+                        {sub.panel ? <LogOut size={16} strokeWidth={1.5} /> : <Trash2 size={16} strokeWidth={1.5} />}
                       </button>
                     </>
                   )}

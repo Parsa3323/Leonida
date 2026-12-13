@@ -4,6 +4,7 @@ mod child;
 mod credentials;
 mod engine;
 mod openvpn;
+mod panel;
 pub mod profile;
 mod settings;
 pub mod subscription;
@@ -79,6 +80,8 @@ struct AppState {
     replacing: AtomicBool,
     /// The window has been shown.
     shown: AtomicBool,
+    /// A `leonida://login` link that opened Leonida, for the page to read.
+    link: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -172,12 +175,64 @@ fn remove_profile(id: String, state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Fetch a subscription and replace its profiles. Adds it if `id` is new.
-async fn sync_subscription(state: &AppState, id: String, url: String) -> Result<Snapshot, String> {
+/// What a subscription or a panel account holds right now.
+struct Latest {
+    profiles: Vec<Profile>,
+    usage: subscription::Usage,
+    title: Option<String>,
+}
+
+async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, String> {
     let user_agent = state.data.lock().unwrap().settings.user_agent.clone();
-    let fetched = subscription::fetch(&url, user_agent.trim()).await?;
-    let mut profiles = profile::parse_many(&fetched.body, id_gen("s"))
+    let fetched = subscription::fetch(url, user_agent.trim()).await?;
+    let profiles = profile::parse_many(&fetched.body, id_gen("s"))
         .map_err(|_| "The subscription returned no usable profiles".to_string())?;
+    Ok(Latest {
+        profiles,
+        usage: fetched.usage,
+        title: fetched.title,
+    })
+}
+
+async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
+    let token = panel::token(id).ok_or("Sign in to this panel again")?;
+    let account = panel::account(address, &token).await.map_err(|e| match e {
+        panel::Failed::SignIn(why) => format!("{why}. Sign in to this panel again"),
+        panel::Failed::Other(why) => why,
+    })?;
+    let mut next = id_gen("s");
+    let profiles: Vec<Profile> = account
+        .servers
+        .into_iter()
+        .filter_map(|s| {
+            let mut p = profile::parse(&s.config, next()).ok()?;
+            p.name = s.name;
+            Some(p)
+        })
+        .collect();
+    Ok(Latest {
+        profiles,
+        usage: subscription::Usage {
+            expire: account.expire,
+            ..Default::default()
+        },
+        title: Some(account.name),
+    })
+}
+
+/// Fetch a subscription or panel account and replace its profiles. Adds it
+/// if `id` is new.
+async fn sync_subscription(
+    state: &AppState,
+    id: String,
+    url: String,
+    panel_user: Option<String>,
+) -> Result<Snapshot, String> {
+    let fetched = match &panel_user {
+        Some(_) => fetch_panel(&id, &url).await?,
+        None => fetch_subscription(state, &url).await?,
+    };
+    let mut profiles = fetched.profiles;
     for p in &mut profiles {
         p.subscription_id = Some(id.clone());
     }
@@ -207,7 +262,8 @@ async fn sync_subscription(state: &AppState, id: String, url: String) -> Result<
         d.profiles.extend(profiles);
         let u = fetched.usage;
         let existing = d.subscriptions.iter().position(|s| s.id == id);
-        let name = existing
+        // A panel's owner names it; a subscription keeps the name it got first.
+        let name = (if panel_user.is_some() { None } else { existing })
             .map(|i| d.subscriptions[i].name.clone())
             .or(fetched.title)
             .unwrap_or_else(|| subscription::name_from_url(&url));
@@ -220,6 +276,7 @@ async fn sync_subscription(state: &AppState, id: String, url: String) -> Result<
             total: u.total,
             expire: u.expire,
             updated_at: now_ms(),
+            panel: panel_user,
         };
         match existing {
             Some(i) => d.subscriptions[i] = sub,
@@ -236,7 +293,50 @@ async fn add_subscription(url: String, state: State<'_, AppState>) -> Result<Sna
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("Subscription link must start with http:// or https://".into());
     }
-    sync_subscription(&state, format!("sub{}", now_ms()), url).await
+    sync_subscription(&state, format!("sub{}", now_ms()), url, None).await
+}
+
+/// Sign in to a Leonida Panel. With `id`, signs that account in again.
+#[tauri::command]
+async fn panel_login(
+    address: String,
+    username: String,
+    password: String,
+    id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Snapshot, String> {
+    let address = panel::address(&address)?;
+    let username = username.trim().to_string();
+    if username.is_empty() || password.is_empty() {
+        return Err("Enter your username and password".into());
+    }
+    let id = id.unwrap_or_else(|| format!("panel{}", now_ms()));
+    {
+        // One account per panel and username.
+        let d = state.data.lock().unwrap();
+        if d.subscriptions.iter().any(|s| {
+            s.id != id
+                && s.url == address
+                && s.panel
+                    .as_deref()
+                    .is_some_and(|u| u.eq_ignore_ascii_case(&username))
+        }) {
+            return Err("You're already signed in to this panel as that user".into());
+        }
+    }
+    let token = panel::login(&address, &username, &password).await?;
+    let old = panel::token(&id);
+    panel::save_token(&id, &token)?;
+    let synced = sync_subscription(&state, id.clone(), address.clone(), Some(username)).await;
+    match (&synced, old) {
+        (Err(_), Some(old)) => {
+            let _ = panel::save_token(&id, &old);
+        }
+        (Err(_), None) => panel::forget_token(&id),
+        (Ok(_), Some(old)) => panel::logout(&address, &old).await,
+        (Ok(_), None) => {}
+    }
+    synced
 }
 
 #[tauri::command]
@@ -248,14 +348,14 @@ async fn refresh_subscription(id: String, state: State<'_, AppState>) -> Result<
         .subscriptions
         .iter()
         .find(|s| s.id == id)
-        .map(|s| s.url.clone())
+        .map(|s| (s.url.clone(), s.panel.clone()))
         .ok_or("Subscription not found")?;
-    sync_subscription(&state, id, url).await
+    sync_subscription(&state, id, url.0, url.1).await
 }
 
 #[tauri::command]
-fn remove_subscription(id: String, state: State<AppState>) -> Result<Snapshot, String> {
-    {
+async fn remove_subscription(id: String, state: State<'_, AppState>) -> Result<Snapshot, String> {
+    let account = {
         let mut d = state.data.lock().unwrap();
         if let Status::Connected { profile_id, .. } = &*state.status.lock().unwrap()
             && d.profiles
@@ -264,11 +364,24 @@ fn remove_subscription(id: String, state: State<AppState>) -> Result<Snapshot, S
         {
             return Err("Disconnect before removing this subscription".into());
         }
+        let account = d
+            .subscriptions
+            .iter()
+            .find(|s| s.id == id && s.panel.is_some())
+            .map(|s| s.url.clone());
         d.subscriptions.retain(|s| s.id != id);
         d.profiles
             .retain(|p| p.subscription_id.as_deref() != Some(&id));
-    }
+        account
+    };
     state.save();
+    // Signing out of a panel ends the session there too.
+    if let Some(address) = account {
+        if let Some(token) = panel::token(&id) {
+            panel::logout(&address, &token).await;
+        }
+        panel::forget_token(&id);
+    }
     Ok(snapshot(&state))
 }
 
@@ -668,6 +781,23 @@ async fn connect_openvpn(
     .map_err(|e| e.to_string())?
 }
 
+/// A sign-in link from a panel: show it in the window.
+fn open_link(app: &AppHandle, url: &str) {
+    if !url.starts_with("leonida://login") {
+        return;
+    }
+    *app.state::<AppState>().link.lock().unwrap() = Some(url.to_string());
+    app.state::<AppState>().shown.store(true, Ordering::SeqCst);
+    tray::show(app);
+    let _ = app.emit("link", url);
+}
+
+/// The sign-in link Leonida was opened with, once.
+#[tauri::command]
+fn take_link(state: State<AppState>) -> Option<String> {
+    state.link.lock().unwrap().take()
+}
+
 /// The page is drawn, so the window can appear without flashing.
 #[tauri::command]
 fn ready(app: AppHandle) {
@@ -892,6 +1022,7 @@ pub fn run() {
         }));
     }
     builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -901,6 +1032,24 @@ pub fn run() {
             if std::env::args().any(|a| a == QUIT) {
                 // There's no other one to quit.
                 std::process::exit(0);
+            }
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Installers register leonida:// too; this covers copies
+                // that weren't installed.
+                #[cfg(any(windows, target_os = "linux"))]
+                let _ = app.deep_link().register_all();
+                let h = app.handle().clone();
+                app.deep_link().on_open_url(move |e| {
+                    for u in e.urls() {
+                        open_link(&h, u.as_str());
+                    }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current()
+                    && let Some(u) = urls.first()
+                {
+                    *app.state::<AppState>().link.lock().unwrap() = Some(u.to_string());
+                }
             }
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
@@ -959,6 +1108,8 @@ pub fn run() {
             import_text,
             remove_profile,
             add_subscription,
+            panel_login,
+            take_link,
             refresh_subscription,
             remove_subscription,
             ping_all,

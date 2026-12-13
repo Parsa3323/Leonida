@@ -1,0 +1,19 @@
+[package]
+name = "leonida-panel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+argon2 = "0.6.0"
+axum = "0.8"
+axum-extra = { version = "0.12.6", features = ["cookie"] }
+getrandom = "0.4.4"
+hex = "0.4.3"
+mime_guess = "2.0.5"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = "8.14.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+time = "0.3"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "signal"] }

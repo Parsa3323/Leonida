@@ -17,6 +17,10 @@ pub struct Subscription {
     pub expire: Option<u64>,
     /// Unix milliseconds.
     pub updated_at: u128,
+    /// The username, when this is an account on a Leonida Panel. Its token
+    /// is in the system's password store.
+    #[serde(default)]
+    pub panel: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]

@@ -1,0 +1,22 @@
+# Leonida Panel behind Caddy, which gets an HTTPS certificate on its own.
+# Point your domain at this server, set it below, then: docker compose up -d
+services:
+  panel:
+    build: .
+    restart: unless-stopped
+    environment:
+      PANEL_TRUST_PROXY: "1"
+    volumes:
+      - panel:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from vpn.example.com --to panel:8080
+    volumes:
+      - caddy:/data
+volumes:
+  panel:
+  caddy:

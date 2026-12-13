@@ -28,3 +28,7 @@ release
 # Signing keys never belong here
 *.key
 *.key.pub
+
+# Panel
+panel/target
+panel/data

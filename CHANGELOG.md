@@ -2,6 +2,11 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Leonida Panel: a small server you run yourself with Docker, to add servers, make accounts and choose which servers each one gets.
+- Sign in to a panel from Leonida with a username and password, or with the panel's sign-in link or QR code. Your servers stay up to date like a subscription, and the session is kept in your system's password store.
+
 ## 0.2.1
 
 - When OpenVPN disconnects on its own, Leonida says so with a notification and opens with a choice to connect again.

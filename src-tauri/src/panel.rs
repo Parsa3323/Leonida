@@ -1,0 +1,169 @@
+//! Accounts on a Leonida Panel. The owner hands out a username and password;
+//! signing in gives a token, kept in the system's password store, that
+//! fetches the servers the owner chose for this account.
+
+use keyring::Entry;
+use serde::Deserialize;
+use std::time::Duration;
+
+pub enum Failed {
+    /// The token no longer works: signed out, turned off or expired.
+    SignIn(String),
+    Other(String),
+}
+
+impl From<Failed> for String {
+    fn from(f: Failed) -> String {
+        match f {
+            Failed::SignIn(e) | Failed::Other(e) => e,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Server {
+    pub name: String,
+    pub config: String,
+}
+
+#[derive(Deserialize)]
+pub struct Account {
+    /// The panel's name, shown as the list's name.
+    pub name: String,
+    /// Unix seconds.
+    pub expire: Option<u64>,
+    pub servers: Vec<Server>,
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    token: Option<String>,
+    error: Option<String>,
+}
+
+/// `vpn.example.com` becomes `https://vpn.example.com`. No path, no slash.
+pub fn address(input: &str) -> Result<String, String> {
+    let a = input.trim().trim_end_matches('/');
+    let a = if a.contains("://") {
+        a.to_string()
+    } else {
+        format!("https://{a}")
+    };
+    let rest = a
+        .strip_prefix("https://")
+        .or_else(|| a.strip_prefix("http://"))
+        .ok_or("The panel address starts with https:// or http://")?;
+    if rest.is_empty() || rest.contains(['/', '?', '#', ' ']) {
+        return Err("Enter the panel's address, like https://vpn.example.com".into());
+    }
+    Ok(a)
+}
+
+fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+fn unreachable(e: reqwest::Error) -> String {
+    format!("Could not reach the panel: {e}")
+}
+
+pub async fn login(address: &str, username: &str, password: &str) -> Result<String, String> {
+    let body = serde_json::json!({ "username": username, "password": password }).to_string();
+    let res = client()?
+        .post(format!("{address}/api/client/login"))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(unreachable)?;
+    let status = res.status();
+    let answer: Answer = serde_json::from_str(&res.text().await.map_err(|e| e.to_string())?)
+        .map_err(|_| "That address isn't a Leonida Panel".to_string())?;
+    match (answer.token, answer.error) {
+        (Some(t), _) if status.is_success() => Ok(t),
+        (_, Some(e)) => Err(e),
+        _ => Err(format!("The panel answered {status}")),
+    }
+}
+
+pub async fn account(address: &str, token: &str) -> Result<Account, Failed> {
+    let res = client()
+        .map_err(Failed::Other)?
+        .get(format!("{address}/api/client/servers"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| Failed::Other(unreachable(e)))?;
+    let status = res.status();
+    let text = res.text().await.map_err(|e| Failed::Other(e.to_string()))?;
+    if status.is_success() {
+        return serde_json::from_str(&text)
+            .map_err(|_| Failed::Other("The panel sent something Leonida can't read".into()));
+    }
+    let error = serde_json::from_str::<Answer>(&text)
+        .ok()
+        .and_then(|a| a.error)
+        .unwrap_or_else(|| format!("The panel answered {status}"));
+    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        Err(Failed::SignIn(error))
+    } else {
+        Err(Failed::Other(error))
+    }
+}
+
+/// Ends the session on the panel too. Best effort: the token is forgotten
+/// here either way.
+pub async fn logout(address: &str, token: &str) {
+    if let Ok(c) = client() {
+        let _ = c
+            .post(format!("{address}/api/client/logout"))
+            .bearer_auth(token)
+            .send()
+            .await;
+    }
+}
+
+fn entry(id: &str) -> Option<Entry> {
+    Entry::new("Leonida", &format!("panel:{id}")).ok()
+}
+
+pub fn save_token(id: &str, token: &str) -> Result<(), String> {
+    entry(id)
+        .ok_or("No password store")?
+        .set_password(token)
+        .map_err(|e| e.to_string())
+}
+
+pub fn token(id: &str) -> Option<String> {
+    entry(id)?.get_password().ok()
+}
+
+pub fn forget_token(id: &str) {
+    if let Some(e) = entry(id) {
+        let _ = e.delete_credential();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_addresses() {
+        assert_eq!(
+            address("vpn.example.com").unwrap(),
+            "https://vpn.example.com"
+        );
+        assert_eq!(
+            address(" http://1.2.3.4:8080/ ").unwrap(),
+            "http://1.2.3.4:8080"
+        );
+        assert!(address("ftp://x").is_err());
+        assert!(address("https://x/y").is_err());
+        assert!(address("").is_err());
+    }
+}
