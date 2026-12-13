@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=11">
+  <link rel="stylesheet" href="docs.css?v=12">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -444,6 +444,7 @@ docker logs panel</code></pre>
           <div><dt>OpenVPN logins</dt><dd>If an OpenVPN profile needs a username and password, or a password for its key, type them in the server's window. Leonida signs in with them and keeps them in the system's password store, so people never see or type them. Passwords you save aren't shown again: leave the field empty to keep one. They're kept in the panel's database as typed, because Leonida needs them as they are, so keep that file safe.</dd></div>
           <div><dt>Updates over this VPN</dt><dd>Leonida downloads its updates only while the VPN is off. Turn on <b>Updates over this VPN</b> in a server's window to let it download while connected through that server. It still installs once the VPN is off, or when the person clicks the update button.</dd></div>
           <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
+          <div><dt>Search</dt><dd>Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac), or click <b>Search</b> under the panel's name, to find any user, server, page or action by typing a few letters of it. Users are also found by their note and their servers' names, and servers by their protocol. The best match is shown first, and its name is filled in faintly as you type: <kbd>Tab</kbd> completes it, the arrow keys move and <kbd>Enter</kbd> opens it.</dd></div>
           <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit, who counts data and your own password.</dd></div>
         </dl>
         <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
@@ -454,6 +455,10 @@ docker logs panel</code></pre>
         <figure class="shot">
           <img src="../img/panel-limit.png" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
           <figcaption>A user's data limit and what's used of it</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../img/panel-search.png" width="1200" height="720" alt="The panel's search with fr typed, Frankfurt as the best match and its name completed faintly" loading="lazy">
+          <figcaption>Search finds users, servers and actions as you type</figcaption>
         </figure>
         <h3>Sharing an account</h3>
         <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
@@ -558,6 +563,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=11"></script>
+  <script src="docs.js?v=12"></script>
 </body>
 </html>
