@@ -67,7 +67,7 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 ## Leonida Panel
 
-Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers, make an account for each person and choose which servers they get. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you, and their list stays up to date.
+Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you, and their list stays up to date.
 
 <img src="docs/panel.png" alt="Leonida Panel, with four users and how long each has left">
 

@@ -225,6 +225,60 @@ struct Setup {
     code: String,
     username: String,
     password: String,
+    /// The panel's name and address, from the first-run steps.
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    address: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SetupCode {
+    code: String,
+}
+
+/// The first step of setting up: is this the code from the log? Wrong
+/// guesses count toward the same limit as wrong passwords.
+async fn check_setup_code(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(s): Json<SetupCode>,
+) -> Result<Json<Value>> {
+    let ip = visitor(&app, &headers, addr);
+    check_failures(&app, ip)?;
+    if app.db.lock().unwrap().has_owner() {
+        return Err(fail(StatusCode::CONFLICT, "The panel already has an owner"));
+    }
+    let expected = app.setup_code.lock().unwrap().clone().unwrap_or_default();
+    if expected.is_empty() || s.code.trim() != expected {
+        note_failure(&app, ip);
+        return Err(fail(
+            StatusCode::FORBIDDEN,
+            "That setup code is wrong. It's printed in the panel's log",
+        ));
+    }
+    Ok(Json(json!({})))
+}
+
+/// The name and address from setup, checked like the settings page does.
+fn clean_settings(name: &str, address: &str) -> Result<Settings> {
+    let s = Settings {
+        name: name.trim().to_string(),
+        address: address.trim().trim_end_matches('/').to_string(),
+    };
+    if !valid_name(&s.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
+    }
+    if !s.address.is_empty()
+        && !(s.address.starts_with("https://") || s.address.starts_with("http://"))
+    {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "The address starts with https:// or http://",
+        ));
+    }
+    Ok(s)
 }
 
 async fn setup(
@@ -251,10 +305,20 @@ async fn setup(
         return Err(fail(StatusCode::BAD_REQUEST, "Choose a username"));
     }
     check_password(&s.password)?;
+    let settings = match (&s.name, &s.address) {
+        (None, None) => None,
+        (name, address) => Some(clean_settings(
+            name.as_deref().unwrap_or("Leonida Panel"),
+            address.as_deref().unwrap_or(""),
+        )?),
+    };
     let hash = hash_password(s.password).await?;
     let token = random_hex(32);
     {
         let db = app.db.lock().unwrap();
+        if let Some(settings) = &settings {
+            db.set_settings(settings)?;
+        }
         db.set_owner(s.username.trim(), &hash)?;
         db.add_session(&hash_token(&token), None)?;
     }
@@ -356,22 +420,10 @@ async fn get_settings(State(app): State<Shared>, jar: CookieJar) -> Result<Json<
 async fn put_settings(
     State(app): State<Shared>,
     jar: CookieJar,
-    Json(mut s): Json<Settings>,
+    Json(s): Json<Settings>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
-    s.name = s.name.trim().to_string();
-    s.address = s.address.trim().trim_end_matches('/').to_string();
-    if !valid_name(&s.name) {
-        return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
-    }
-    if !s.address.is_empty()
-        && !(s.address.starts_with("https://") || s.address.starts_with("http://"))
-    {
-        return Err(fail(
-            StatusCode::BAD_REQUEST,
-            "The address starts with https:// or http://",
-        ));
-    }
+    let s = clean_settings(&s.name, &s.address)?;
     app.db.lock().unwrap().set_settings(&s)?;
     Ok(Json(s))
 }
@@ -647,6 +699,7 @@ async fn main() {
     let api = Router::new()
         .route("/status", get(status))
         .route("/setup", post(setup))
+        .route("/setup/code", post(check_setup_code))
         .route("/login", post(login))
         .route("/logout", post(logout))
         .route("/password", post(change_password))

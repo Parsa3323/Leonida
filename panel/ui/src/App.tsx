@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardPaste, Copy, FileUp, LogOut, Plus, RefreshCw, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { Check, ChevronDown, Minus, ClipboardPaste, Copy, FileUp, LogOut, Plus, RefreshCw, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -17,6 +17,8 @@ import {
   type User,
   type UserInput,
 } from "./api";
+import DatePicker from "./DatePicker";
+import Setup from "./Setup";
 
 function Mark({ size = 16 }: { size?: number }) {
   return (
@@ -74,7 +76,7 @@ function Gate() {
 
   if (error) return <main className="center"><p className="error">{error}</p></main>;
   if (!status) return null;
-  if (status.setup) return <Setup onDone={load} />;
+  if (status.setup) return <Setup mark={<Mark />} onDone={load} />;
   if (!status.signed_in) return <Login name={status.name} onDone={load} />;
   return <Panel onSignedOut={load} />;
 }
@@ -95,44 +97,6 @@ function useSubmit(run: () => Promise<void>) {
     }
   };
   return { busy, error, submit };
-}
-
-function Setup({ onDone }: { onDone: () => void }) {
-  const [code, setCode] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const { busy, error, submit } = useSubmit(async () => {
-    await api.setup(code, username, password);
-    onDone();
-  });
-  return (
-    <main className="center">
-      <form className="dialog" onSubmit={submit}>
-        <span className="card-mark"><Mark /> Leonida Panel</span>
-        <h1>Set up your panel</h1>
-        <p className="dialog-text">Make the owner's account. The setup code is printed in the panel's log when it starts</p>
-        <label>
-          Setup code
-          <input className="field mono" value={code} onChange={(e) => setCode(e.target.value)} autoFocus spellCheck={false} autoComplete="off" />
-        </label>
-        <label>
-          Username
-          <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} />
-        </label>
-        <label>
-          Password
-          <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <small>At least 8 characters</small>
-        </label>
-        {error && <p className="error">{error}</p>}
-        <div className="import-actions">
-          <button className="primary" disabled={busy || !code || !username || password.length < 8}>
-            {busy ? "Creating" : "Create account"}
-          </button>
-        </div>
-      </form>
-    </main>
-  );
 }
 
 function Login({ name, onDone }: { name: string; onDone: () => void }) {
@@ -239,6 +203,48 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   );
 }
 
+/** Rows ticked for doing something to all of them at once. */
+function useSelection(ids: number[]) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  // Forget rows that are gone.
+  const key = ids.join(",");
+  useEffect(() => setPicked((p) => new Set([...p].filter((id) => ids.includes(id)))), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (id: number) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const all = ids.length > 0 && ids.every((id) => picked.has(id));
+  const toggleAll = () => setPicked(all ? new Set() : new Set(ids));
+  return { picked, toggle, all, toggleAll, clear: () => setPicked(new Set()) };
+}
+
+function Tick({ checked, label, onChange, mixed }: { checked: boolean; label: string; onChange: () => void; mixed?: boolean }) {
+  return (
+    <button type="button" className="tick-btn" role="checkbox" aria-checked={mixed ? "mixed" : checked} aria-label={label} onClick={onChange}>
+      <span className="tick">{mixed ? <Minus size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}</span>
+    </button>
+  );
+}
+
+/** Shown in place of the page's title while rows are ticked. */
+function BulkBar({ count, noun, all, onAll, onClear, children }: { count: number; noun: [string, string]; all: boolean; onAll: () => void; onClear: () => void; children: React.ReactNode }) {
+  return (
+    <div className="bulk">
+      <Tick checked={all} mixed={!all} label={all ? "Untick all" : "Tick all"} onChange={onAll} />
+      <span className="bulk-count">
+        {count} {count === 1 ? noun[0] : noun[1]} selected
+      </span>
+      {children}
+      <button type="button" className="icon-btn" aria-label="Clear the selection" title="Clear" onClick={onClear}>
+        <X {...ICON} />
+      </button>
+    </div>
+  );
+}
+
 function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   if (!u.enabled) return { text: "Turned off", tone: "off" };
   const d = daysLeft(u.expire);
@@ -252,15 +258,36 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
   const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
   const [query, setQuery] = useState("");
+  const [removingMany, setRemovingMany] = useState(false);
   const shown = users.filter((u) => `${u.username} ${u.note}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const sel = useSelection(shown.map((u) => u.id));
+  const picked = users.filter((u) => sel.picked.has(u.id));
+  /** The same change to every ticked user, one after another. */
+  const each = async (f: (u: User) => Promise<unknown>) => {
+    for (const u of picked) await guard(() => f(u)).catch(() => {});
+    sel.clear();
+    await reload();
+  };
+  const setOn = (enabled: boolean) =>
+    each((u) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers }));
 
   return (
     <>
       <header className="panel-head">
-        <h1>Users</h1>
-        <button className="ghost" onClick={() => setEditing("new")} disabled={servers.length === 0}>
-          <Plus {...ICON} /> Add
-        </button>
+        {sel.picked.size > 0 ? (
+          <BulkBar count={sel.picked.size} noun={["user", "users"]} all={sel.all} onAll={sel.toggleAll} onClear={sel.clear}>
+            <button className="ghost" onClick={() => void setOn(true)} disabled={picked.every((u) => u.enabled)}>Turn on</button>
+            <button className="ghost" onClick={() => void setOn(false)} disabled={picked.every((u) => !u.enabled)}>Turn off</button>
+            <button className="ghost text-danger" onClick={() => setRemovingMany(true)}>Remove</button>
+          </BulkBar>
+        ) : (
+          <>
+            <h1>Users</h1>
+            <button className="ghost" onClick={() => setEditing("new")} disabled={servers.length === 0}>
+              <Plus {...ICON} /> Add
+            </button>
+          </>
+        )}
       </header>
       <div className="scroll">
         {error && <p className="error about">{error}</p>}
@@ -273,7 +300,8 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
               {shown.map((u) => {
                 const ex = expiryText(u);
                 return (
-                  <li key={u.id} className="row-wrap">
+                  <li key={u.id} className={`row-wrap ${sel.picked.has(u.id) ? "picked" : ""}`}>
+                    <Tick checked={sel.picked.has(u.id)} label={`Select ${u.username}`} onChange={() => sel.toggle(u.id)} />
                     <button className={`item ${u.note ? "two" : ""}`} onClick={() => setEditing(u)}>
                       <span className={`dot ${ex.tone}`} aria-hidden="true" />
                       <span className="item-name">
@@ -312,6 +340,18 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
         />
       )}
       {sharing && <ShareDialog address={address} {...sharing} onClose={() => setSharing(null)} />}
+      {removingMany && (
+        <Confirm
+          title={picked.length === 1 ? `Remove ${picked[0].username}?` : `Remove ${picked.length} users?`}
+          text="They're signed out of Leonida and lose their servers"
+          action="Remove"
+          onCancel={() => setRemovingMany(false)}
+          onConfirm={() => {
+            setRemovingMany(false);
+            void each((u) => api.removeUser(u.id));
+          }}
+        />
+      )}
       {removing && (
         <Confirm
           title={`Remove ${removing.username}?`}
@@ -339,6 +379,10 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
   const [busy, setBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const sel = useSelection(servers.map((s) => s.id));
+  const [removingMany, setRemovingMany] = useState(false);
+  const picked = servers.filter((s) => sel.picked.has(s.id));
+  const losing = picked.reduce((n, s) => n + s.users, 0);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -401,6 +445,12 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
   return (
     <>
       <header className="panel-head">
+        {sel.picked.size > 0 ? (
+          <BulkBar count={sel.picked.size} noun={["server", "servers"]} all={sel.all} onAll={sel.toggleAll} onClear={sel.clear}>
+            <button className="ghost text-danger" onClick={() => setRemovingMany(true)}>Remove</button>
+          </BulkBar>
+        ) : (
+        <>
         <h1>Servers</h1>
         <div className="menu-wrap" ref={menuRef}>
           <button className={`ghost ${menuOpen ? "active" : ""}`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
@@ -425,6 +475,8 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
             </div>
           )}
         </div>
+        </>
+        )}
         <input ref={fileInput} type="file" accept=".ovpn,.conf,.txt,.json" multiple hidden onChange={onFiles} />
       </header>
       <div className="scroll">
@@ -454,7 +506,8 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
         ) : (
           <ul className="list">
             {servers.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={`row-wrap ${sel.picked.has(s.id) ? "picked" : ""}`}>
+                <Tick checked={sel.picked.has(s.id)} label={`Select ${s.name}`} onChange={() => sel.toggle(s.id)} />
                 <button className="item" onClick={() => setEditing(s)}>
                   <span className="item-name"><bdi>{s.name}</bdi></span>
                   <span className="item-meta">{protocolOf(s.config)}</span>
@@ -477,6 +530,20 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
             await guard(() => api.updateServer(id, name, config));
             await reload();
             setEditing(null);
+          }}
+        />
+      )}
+      {removingMany && (
+        <Confirm
+          title={picked.length === 1 ? `Remove ${picked[0].name}?` : `Remove ${picked.length} servers?`}
+          text={losing > 0 ? "People who have them lose them the next time Leonida refreshes" : "No one has them yet"}
+          action="Remove"
+          onCancel={() => setRemovingMany(false)}
+          onConfirm={async () => {
+            setRemovingMany(false);
+            for (const s of picked) await guard(() => api.removeServer(s.id)).catch(() => {});
+            sel.clear();
+            await reload();
           }}
         />
       )}
@@ -669,8 +736,7 @@ function UserDialog({
       </label>
       <label>
         Ends on
-        <input className="field" type="date" value={ends} data-empty={ends ? undefined : ""} onChange={(e) => setEnds(e.target.value)} />
-        <small>Leave empty for no end</small>
+        <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
       <div className="switch-row">
         <span id="user-on">

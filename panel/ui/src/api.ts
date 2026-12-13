@@ -74,7 +74,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   status: () => call<Status>("GET", "/status"),
-  setup: (code: string, username: string, password: string) => call("POST", "/setup", { code, username, password }),
+  checkCode: (code: string) => call("POST", "/setup/code", { code }),
+  setup: (s: { code: string; username: string; password: string; name: string; address: string }) => call("POST", "/setup", s),
   login: (username: string, password: string) => call("POST", "/login", { username, password }),
   logout: () => call("POST", "/logout"),
   changePassword: (current: string, password: string) => call("POST", "/password", { current, password }),

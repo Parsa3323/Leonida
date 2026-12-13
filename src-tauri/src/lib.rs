@@ -846,13 +846,6 @@ fn open_logs(app: AppHandle) -> Result<(), String> {
     open_with_system(dir.as_os_str())
 }
 
-/// Open the author's GitHub page in the browser. The address is fixed here,
-/// so the page can't ask to open anything else.
-#[tauri::command]
-fn open_author() -> Result<(), String> {
-    open_with_system("https://github.com/Parsa3323".as_ref())
-}
-
 fn open_with_system(what: &std::ffi::OsStr) -> Result<(), String> {
     let opener = if cfg!(windows) {
         "explorer"
@@ -1119,7 +1112,6 @@ pub fn run() {
             set_settings,
             default_settings,
             open_logs,
-            open_author,
             list_apps,
             ready,
             update_state,
