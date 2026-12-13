@@ -151,6 +151,7 @@ export const api = {
   refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),
   panelLogin: (address: string, username: string, password: string, id?: string) =>
     invoke<Snapshot>("panel_login", { address, username, password, id: id ?? null }),
+  panelPassword: (id: string, current: string, password: string) => invoke<void>("panel_password", { id, current, password }),
   takeLink: () => invoke<string | null>("take_link"),
   removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
   /** Resolves once every server has answered or timed out. */

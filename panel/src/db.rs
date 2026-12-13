@@ -321,6 +321,31 @@ impl Db {
         Ok(id)
     }
 
+    /// The password hash of a user, for checking before they change it.
+    pub fn user_password(&self, id: i64) -> Option<String> {
+        self.0
+            .query_row("SELECT password FROM users WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// A user's own new password. Their other sessions end; the one that
+    /// changed it stays.
+    pub fn set_user_password(&self, id: i64, hash: &str, keep: &str) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE users SET password = ?2 WHERE id = ?1",
+            params![id, hash],
+        )?;
+        self.0.execute(
+            "DELETE FROM sessions WHERE user_id = ?1 AND token != ?2",
+            params![id, keep],
+        )?;
+        Ok(())
+    }
+
     pub fn remove_user(&self, id: i64) -> rusqlite::Result<bool> {
         Ok(self.0.execute("DELETE FROM users WHERE id = ?1", [id])? > 0)
     }

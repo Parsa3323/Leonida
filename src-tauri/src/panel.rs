@@ -115,6 +115,37 @@ pub async fn account(address: &str, token: &str) -> Result<Account, Failed> {
     }
 }
 
+/// Changes this account's password on the panel. The session stays.
+pub async fn change_password(
+    address: &str,
+    token: &str,
+    current: &str,
+    password: &str,
+) -> Result<(), String> {
+    let body = serde_json::json!({ "current": current, "password": password }).to_string();
+    let res = client()?
+        .post(format!("{address}/api/client/password"))
+        .bearer_auth(token)
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(unreachable)?;
+    let status = res.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::METHOD_NOT_ALLOWED
+    {
+        return Err("This panel is too old to change passwords from Leonida. Ask its owner".into());
+    }
+    let text = res.text().await.unwrap_or_default();
+    Err(serde_json::from_str::<Answer>(&text)
+        .ok()
+        .and_then(|a| a.error)
+        .unwrap_or_else(|| format!("The panel answered {status}")))
+}
+
 /// Ends the session on the panel too. Best effort: the token is forgotten
 /// here either way.
 pub async fn logout(address: &str, token: &str) {

@@ -297,6 +297,29 @@ async fn add_subscription(url: String, state: State<'_, AppState>) -> Result<Sna
 }
 
 /// Sign in to a Leonida Panel. With `id`, signs that account in again.
+/// Changes the password of a panel account you're signed in to.
+#[tauri::command]
+async fn panel_password(
+    id: String,
+    current: String,
+    password: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    if password.chars().count() < 8 {
+        return Err("The new password needs at least 8 characters".into());
+    }
+    let address = {
+        let d = state.data.lock().unwrap();
+        d.subscriptions
+            .iter()
+            .find(|s| s.id == id && s.panel.is_some())
+            .map(|s| s.url.clone())
+            .ok_or("That panel account is gone")?
+    };
+    let token = panel::token(&id).ok_or("Sign in to this panel again")?;
+    panel::change_password(&address, &token, &current, &password).await
+}
+
 #[tauri::command]
 async fn panel_login(
     address: String,
@@ -1029,6 +1052,23 @@ pub fn run() {
                 // that weren't installed.
                 #[cfg(any(windows, target_os = "linux"))]
                 let _ = app.deep_link().register_all();
+                // A development build is a console program; started through
+                // a hidden console, a link doesn't flash a terminal.
+                #[cfg(all(windows, debug_assertions))]
+                if let Ok(exe) = std::env::current_exe() {
+                    use std::os::windows::process::CommandExt;
+                    let _ = std::process::Command::new("reg")
+                        .args([
+                            "add",
+                            r"HKCU\Software\Classes\leonida\shell\open\command",
+                            "/ve",
+                            "/f",
+                            "/d",
+                            &format!("conhost.exe --headless \"{}\" \"%1\"", exe.display()),
+                        ])
+                        .creation_flags(0x0800_0000)
+                        .status();
+                }
                 let h = app.handle().clone();
                 app.deep_link().on_open_url(move |e| {
                     for u in e.urls() {
@@ -1099,6 +1139,7 @@ pub fn run() {
             remove_profile,
             add_subscription,
             panel_login,
+            panel_password,
             take_link,
             refresh_subscription,
             remove_subscription,

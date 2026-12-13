@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardPaste, FileUp, Gauge, Link2, LogIn, LogOut, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, LogIn, LogOut, RefreshCw, Trash2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
+import AccountDialog from "./AccountDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
 import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
@@ -416,6 +417,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [signIn, setSignIn] = useState<PanelSignIn | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accounts = subs.filter((s) => s.panel);
   /** A short line at the bottom, like "Signed in to Parsa VPN as ali". */
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number>(undefined);
@@ -641,6 +644,26 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {accountOpen && accounts.length > 0 && !signIn && !removing && (
+        <AccountDialog
+          accounts={accounts}
+          servers={serverCount}
+          refreshing={refreshing}
+          now={now}
+          onRefresh={(id) => void refreshSub(id, true)}
+          onSignOut={(sub) => setRemoving(sub)}
+          onAnother={() => {
+            setAccountOpen(false);
+            openSignIn({ address: "", username: "" });
+          }}
+          onPassword={async (id, current, password) => {
+            await api.panelPassword(id, current, password);
+            const sub = accounts.find((a) => a.id === id);
+            showToast(`Password changed${sub ? ` for ${sub.panel} on ${sub.name}` : ""}`);
+          }}
+          onClose={() => setAccountOpen(false)}
+        />
+      )}
       {toast && (
         <div className="toast" role="status">
           {toast}
@@ -668,7 +691,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
         <aside className="control">
           <div className="status" role="status">
             <p className="status-label">
@@ -744,9 +767,15 @@ export default function App({ initial }: { initial: Initial | null }) {
         <main className="panel" hidden={settingsOpen}>
           <header className="panel-head">
             <h1>Profiles</h1>
-            <button className="icon-btn" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
-              <LogIn size={16} strokeWidth={1.5} />
-            </button>
+            {accounts.length > 0 ? (
+              <button className="icon-btn" aria-label="Panel account" data-tip="Panel account" onClick={() => (setMenuOpen(false), setAccountOpen(true))}>
+                <CircleUserRound size={16} strokeWidth={1.5} />
+              </button>
+            ) : (
+              <button className="icon-btn" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
+                <LogIn size={16} strokeWidth={1.5} />
+              </button>
+            )}
             <button className="ghost" onClick={() => void refreshPanels(true).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
               <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
             </button>

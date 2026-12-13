@@ -624,6 +624,44 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     })))
 }
 
+/// Someone signed in from Leonida changes their own password.
+async fn client_password(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(p): Json<NewPassword>,
+) -> Result<Json<Value>> {
+    let ip = visitor(&app, &headers, addr);
+    check_failures(&app, ip)?;
+    let (id, _, _) = client(&app, &headers)?;
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_string();
+    let hash = app
+        .db
+        .lock()
+        .unwrap()
+        .user_password(id)
+        .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Sign in again"))?;
+    if !password_matches(p.current, hash).await {
+        note_failure(&app, ip);
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Your current password is wrong",
+        ));
+    }
+    check_password(&p.password)?;
+    let hash = hash_password(p.password).await?;
+    app.db
+        .lock()
+        .unwrap()
+        .set_user_password(id, &hash, &hash_token(&token))?;
+    Ok(Json(json!({})))
+}
+
 async fn client_logout(State(app): State<Shared>, headers: HeaderMap) -> Json<Value> {
     if let Some(t) = headers
         .get(header::AUTHORIZATION)
@@ -710,6 +748,7 @@ async fn main() {
         .route("/users/{id}", put(update_user).delete(remove_user))
         .route("/client/login", post(client_login))
         .route("/client/servers", get(client_servers))
+        .route("/client/password", post(client_password))
         .route("/client/logout", post(client_logout));
 
     let router = Router::new().nest("/api", api).fallback(ui).with_state(app);
