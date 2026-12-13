@@ -40,7 +40,9 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(237, 237, 237, 0.32); }
 
-.app { --titlebar: 40px; display: flex; flex-direction: column; height: 100vh; user-select: none; -webkit-user-select: none; }
+.app { --titlebar: 40px; display: flex; flex-direction: column; height: 100vh; user-select: none; -webkit-user-select: none;
+  /* The same as the title bar, so no seam shows where the two meet when the page is scaled */
+  background: linear-gradient(to right, var(--side) 340px, var(--bg) 340px); }
 .shell { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1; min-height: 0; }
 
 /* Left: the connection */
