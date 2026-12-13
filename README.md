@@ -69,7 +69,7 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit, and Leonida reports what it uses so the limit holds. An account works on one device at a time.
 
-<img src="docs/panel.png" alt="Leonida Panel, with four users, their data used and how long each has left">
+<img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 
 Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://parsa3323.github.io/Leonida/docs/#panel).
 
