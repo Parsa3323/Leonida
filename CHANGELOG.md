@@ -7,6 +7,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - Panel servers can carry their OpenVPN login, so Leonida connects without asking for it.
 - Each panel server can let Leonida download updates while connected through it.
 - WireGuard: add `.conf` files, their text or `wireguard://` links, in every tunnel mode and without a driver. The latency test is a real WireGuard handshake, and a WireGuard tab in Settings sets DNS, IPv6, packet size and keepalive. Panels take WireGuard servers too.
+- Leonida Panel servers can be for one person, like a WireGuard file with one key. Add one straight from a user's window, and nobody else can be given it. The panel's pages also stay a comfortable width on large screens.
 - Leonida Panel can let your xray servers count the data instead of Leonida. Choose it in Settings and give each VLESS, VMess or Trojan server its xray API address: each person gets a key of their own on it, their data is counted there every 30 seconds, and the key comes off when a limit is reached or the account ends.
 
 ## 0.3.0

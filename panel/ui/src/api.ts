@@ -17,6 +17,8 @@ export interface Server {
   api: string;
   /** The inbound's tag, or empty to find it by the link's port. */
   inbound: string;
+  /** Only one person may have it, like a WireGuard file with one key. */
+  single: boolean;
   /** How counting on the server went last time. */
   counting: { ok: true; people: number } | { ok: false; error: string } | null;
 }
@@ -32,6 +34,7 @@ export interface ServerInput {
   updates: boolean;
   api: string;
   inbound: string;
+  single: boolean;
 }
 
 export interface User {
@@ -127,7 +130,7 @@ export const api = {
   settings: () => call<PanelSettings>("GET", "/settings"),
   saveSettings: (s: PanelSettings) => call<PanelSettings>("PUT", "/settings", s),
   servers: () => call<Server[]>("GET", "/servers"),
-  addServer: (name: string, config: string) => call("POST", "/servers", { name, config }),
+  addServer: (name: string, config: string, single = false) => call<{ id: number }>("POST", "/servers", { name, config, single }),
   updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),

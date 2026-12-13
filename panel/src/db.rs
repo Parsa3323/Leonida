@@ -28,6 +28,8 @@ pub struct Server {
     pub api: String,
     /// The inbound's tag there, or empty to find it by the link's port.
     pub inbound: String,
+    /// Only one person may have it, like a WireGuard file with one key.
+    pub single: bool,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -48,6 +50,8 @@ pub struct ServerExtra {
     pub api: String,
     #[serde(default)]
     pub inbound: String,
+    #[serde(default)]
+    pub single: bool,
 }
 
 /// A server as Leonida gets it.
@@ -221,6 +225,7 @@ impl Db {
             ("servers", "inbound", "TEXT NOT NULL DEFAULT ''"),
             ("settings", "counting", "TEXT NOT NULL DEFAULT 'client'"),
             ("users", "key", "TEXT"),
+            ("servers", "single", "INTEGER NOT NULL DEFAULT 0"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -343,7 +348,7 @@ impl Db {
             "SELECT s.id, s.name, s.config,
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
-                    s.key_password != '', s.updates, s.api, s.inbound
+                    s.key_password != '', s.updates, s.api, s.inbound, s.single
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -360,15 +365,16 @@ impl Db {
                 updates: r.get(9)?,
                 api: r.get(10)?,
                 inbound: r.get(11)?,
+                single: r.get(12)?,
             })
         })?
         .collect()
     }
 
-    pub fn add_server(&self, name: &str, config: &str) -> rusqlite::Result<i64> {
+    pub fn add_server(&self, name: &str, config: &str, single: bool) -> rusqlite::Result<i64> {
         self.0.execute(
-            "INSERT INTO servers (name, config, created) VALUES (?1, ?2, ?3)",
-            params![name, config, now()],
+            "INSERT INTO servers (name, config, created, single) VALUES (?1, ?2, ?3, ?4)",
+            params![name, config, now(), single],
         )?;
         Ok(self.0.last_insert_rowid())
     }
@@ -382,7 +388,7 @@ impl Db {
     ) -> rusqlite::Result<bool> {
         let changed = self.0.execute(
             "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4, login_username = ?5,
-                updates = ?6, api = ?7, inbound = ?8 WHERE id = ?1",
+                updates = ?6, api = ?7, inbound = ?8, single = ?9 WHERE id = ?1",
             params![
                 id,
                 name,
@@ -391,7 +397,8 @@ impl Db {
                 x.login_username,
                 x.updates,
                 x.api,
-                x.inbound
+                x.inbound,
+                x.single
             ],
         )? > 0;
         if let Some(p) = &x.login_password {
@@ -454,6 +461,32 @@ impl Db {
             }
         }
         Ok(users)
+    }
+
+    /// A one-person server among `servers` that someone other than `user`
+    /// already has: (server name, their username).
+    pub fn single_taken(
+        &self,
+        user: Option<i64>,
+        servers: &[i64],
+    ) -> rusqlite::Result<Option<(String, String)>> {
+        for s in servers {
+            let taken: Option<(String, String)> = self
+                .0
+                .query_row(
+                    "SELECT s.name, p.username FROM servers s
+                     JOIN user_servers u ON u.server_id = s.id
+                     JOIN users p ON p.id = u.user_id
+                     WHERE s.id = ?1 AND s.single = 1 AND u.user_id != ?2",
+                    params![s, user.unwrap_or(-1)],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if taken.is_some() {
+                return Ok(taken);
+            }
+        }
+        Ok(None)
     }
 
     /// Adds the user when `id` is none. `hash` is none to keep the password.

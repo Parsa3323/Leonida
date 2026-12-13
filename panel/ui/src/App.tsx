@@ -444,7 +444,14 @@ function UsersPage({ users, servers, address, counting, guard, reload, error }: 
         <UserDialog
           user={editing === "new" ? null : editing}
           servers={servers}
+          users={users}
           counting={counting}
+          onAddServers={async (found) => {
+            const ids: number[] = [];
+            for (const s of found) ids.push((await guard(() => api.addServer(s.name, s.config, true))).id);
+            await reload();
+            return ids;
+          }}
           onClose={() => setEditing(null)}
           onRemove={(u) => {
             setEditing(null);
@@ -965,7 +972,9 @@ function usageText(used: number, limit: number | null) {
 function UserDialog({
   user,
   servers,
+  users,
   counting,
+  onAddServers,
   onClose,
   onSave,
   onRemove,
@@ -973,7 +982,10 @@ function UserDialog({
 }: {
   user: User | null;
   servers: Server[];
+  users: User[];
   counting: Counting;
+  /** Adds servers only this person gets, and gives their ids. */
+  onAddServers: (found: { name: string; config: string }[]) => Promise<number[]>;
   onClose: () => void;
   onSave: (u: UserInput, id?: number) => Promise<void>;
   onRemove: (u: User) => void;
@@ -985,7 +997,23 @@ function UserDialog({
   const [enabled, setEnabled] = useState(user?.enabled ?? true);
   const [ends, setEnds] = useState(toDate(user?.expire ?? null));
   const [limit, setLimit] = useState(limitToGb(user?.data_limit ?? null));
-  const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : servers.map((s) => s.id)));
+  const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : servers.filter((s) => !s.single).map((s) => s.id)));
+  /** Who else has a one-person server. */
+  const holder = (s: Server) => (s.single ? users.find((u) => u.id !== user?.id && u.servers.includes(s.id))?.username : undefined);
+  const [own, setOwn] = useState<string | null>(null);
+  const [ownError, setOwnError] = useState<string | null>(null);
+  const ownFile = useRef<HTMLInputElement>(null);
+  const addOwn = async (found: { name: string; config: string }[]) => {
+    setOwnError(null);
+    if (found.length === 0) return setOwnError("No share link, OpenVPN profile or WireGuard file in that");
+    try {
+      const ids = await onAddServers(found);
+      setChosen((c) => new Set([...c, ...ids]));
+      setOwn(null);
+    } catch (e) {
+      setOwnError(errorText(e));
+    }
+  };
   const toggle = (id: number) =>
     setChosen((c) => {
       const n = new Set(c);
@@ -1036,16 +1064,54 @@ function UserDialog({
           Servers <small>{chosen.size} of {servers.length}</small>
         </span>
         <ul className="list pick-list" aria-label="Servers">
-          {servers.map((s) => (
-            <li key={s.id}>
-              <button type="button" className="item" role="checkbox" aria-checked={chosen.has(s.id)} onClick={() => toggle(s.id)}>
-                <span className="tick"><Check size={12} strokeWidth={3} /></span>
-                <span className="item-name"><bdi>{s.name}</bdi></span>
-                <span className="item-meta">{protocolOf(s.config)}</span>
-              </button>
-            </li>
-          ))}
+          {servers.map((s) => {
+            const taken = holder(s);
+            return (
+              <li key={s.id}>
+                <button type="button" className="item" role="checkbox" aria-checked={chosen.has(s.id)} disabled={!!taken} onClick={() => toggle(s.id)}>
+                  <span className="tick"><Check size={12} strokeWidth={3} /></span>
+                  <span className="item-name">
+                    <bdi>{s.name}</bdi>
+                    {s.single && <small>{taken ? `Only for ${taken}` : "For one person"}</small>}
+                  </span>
+                  <span className="item-meta">{protocolOf(s.config)}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
+        {own === null ? (
+          <span className="own-actions">
+            <button type="button" className="ghost" onClick={() => (setOwn(""), setOwnError(null))}>
+              <ClipboardPaste {...ICON} /> Paste a server for them
+            </button>
+            <button type="button" className="ghost" onClick={() => ownFile.current?.click()}>
+              <FileUp {...ICON} /> Add a file for them
+            </button>
+          </span>
+        ) : (
+          <span className="own-box">
+            <textarea className="field mono" rows={4} value={own} autoFocus spellCheck={false} onChange={(e) => setOwn(e.target.value)} placeholder="A link, an OpenVPN profile or a WireGuard file, made for this person only" />
+            <span className="own-actions">
+              <button type="button" className="ghost" onClick={() => setOwn(null)}>Cancel</button>
+              <button type="button" className="primary" disabled={readServers(own).length === 0} onClick={() => void addOwn(readServers(own))}>Add for them</button>
+            </span>
+          </span>
+        )}
+        <input
+          ref={ownFile}
+          type="file"
+          accept=".ovpn,.conf,.txt,.json"
+          multiple
+          hidden
+          onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            await addOwn((await Promise.all(files.map(async (f) => readServers(await f.text(), f.name)))).flat());
+          }}
+        />
+        <small>Servers added here are only for this person. Nobody else can be given them</small>
+        {ownError && <small className="error">{ownError}</small>}
       </div>
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
@@ -1073,6 +1139,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
   const [updates, setUpdates] = useState(server.updates);
   const [apiAddress, setApiAddress] = useState(server.api);
+  const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
   const openvpn = protocolOf(config) === "OpenVPN";
   const countable = canCount(config);
@@ -1089,6 +1156,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         updates,
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
+        single,
       },
       server.id,
     ),
@@ -1153,6 +1221,13 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
+      <div className="switch-row">
+        <span id="server-single">
+          Only for one person
+          <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={single} aria-labelledby="server-single" onClick={() => setSingle((v) => !v)} />
+      </div>
       <div className="switch-row">
         <span id="server-updates">
           Updates over this VPN

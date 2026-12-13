@@ -509,11 +509,16 @@ async fn add_server(
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     check_config(&s.config)?;
-    let id = app
-        .db
-        .lock()
-        .unwrap()
-        .add_server(s.name.trim(), s.config.trim())?;
+    // A WireGuard file carries one person's key, so it's for one person.
+    let lower = s.config.to_ascii_lowercase();
+    let wireguard = (lower.contains("[interface]") && lower.contains("[peer]"))
+        || lower.trim_start().starts_with("wireguard://")
+        || lower.trim_start().starts_with("wg://");
+    let id = app.db.lock().unwrap().add_server(
+        s.name.trim(),
+        s.config.trim(),
+        s.extra.single || wireguard,
+    )?;
     Ok(Json(json!({ "id": id })))
 }
 
@@ -531,6 +536,22 @@ async fn update_server(
     let mut x = s.extra;
     x.data_limit = check_limit(x.data_limit)?;
     x.login_username = x.login_username.trim().to_string();
+    if x.single {
+        let users = app
+            .db
+            .lock()
+            .unwrap()
+            .servers()?
+            .into_iter()
+            .find(|v| v.id == id)
+            .map_or(0, |v| v.users);
+        if users > 1 {
+            return Err(fail(
+                StatusCode::CONFLICT,
+                &format!("{users} people have this server. Take it from all but one first"),
+            ));
+        }
+    }
     x.api = x.api.trim().to_string();
     x.inbound = x.inbound.trim().to_string();
     if !x.api.is_empty() {
@@ -625,6 +646,12 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
         }
         None => None,
     };
+    if let Some((server, who)) = app.db.lock().unwrap().single_taken(id, &u.servers)? {
+        return Err(fail(
+            StatusCode::CONFLICT,
+            &format!("{server} is for one person, and {who} has it"),
+        ));
+    }
     let saved = app.db.lock().unwrap().save_user(id, &u, hash.as_deref());
     match saved {
         Ok(id) => {
