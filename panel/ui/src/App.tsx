@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Minus, ClipboardPaste, Copy, FileUp, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import SearchBox, { isMac, type Go } from "./Search";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -148,6 +149,25 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const [settings, setSettings] = useState<PanelSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [searching, setSearching] = useState(false);
+  /** What the search asked a page to open, numbered so the same twice still opens. */
+  const [want, setWant] = useState<(Go & { n: number }) | null>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearching((v) => !v);
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  const go = (g: Go) => {
+    if (g.to === "sign-out") return setSigningOut(true);
+    if (g.to === "page") return setPage(g.page), setWant(null);
+    setPage(g.to === "user" || g.to === "new-user" ? "users" : "servers");
+    setWant((w) => ({ ...g, n: (w?.n ?? 0) + 1 }));
+  };
 
   const guard: Guard = useCallback(
     async <T,>(f: () => Promise<T>) => {
@@ -187,9 +207,14 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
           <Mark />
           <bdi>{settings?.name ?? "Leonida Panel"}</bdi>
         </div>
+        <button className="search-open" onClick={() => setSearching(true)} aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}>
+          <SearchIcon {...ICON} />
+          <span>Search</span>
+          <kbd className="key">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
         <nav className="nav" aria-label="Panel">
           {nav.map((n) => (
-            <button key={n.id} className={`item ${page === n.id ? "selected" : ""}`} aria-current={page === n.id ? "page" : undefined} onClick={() => setPage(n.id)}>
+            <button key={n.id} className={`item ${page === n.id ? "selected" : ""}`} aria-current={page === n.id ? "page" : undefined} onClick={() => (setPage(n.id), setWant(null))}>
               {n.icon}
               <span className="item-name">{n.label}</span>
               {n.count !== undefined && <span className="count">{n.count}</span>}
@@ -202,10 +227,11 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         </button>
       </aside>
       <main className="panel">
-        {page === "users" && users && servers && <UsersPage key="users" users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
-        {page === "servers" && servers && <ServersPage key="servers" servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
+        {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
+        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
+      {searching && <SearchBox users={users ?? []} servers={servers ?? []} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
         <Confirm
           title="Sign out?"
@@ -350,8 +376,12 @@ function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   return { text: d === 1 ? "1 day left" : `${d} days left`, tone: d <= 3 ? "warn" : "" };
 }
 
-function UsersPage({ users, servers, address, counting, guard, reload, error }: { users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function UsersPage({ want, users, servers, address, counting, guard, reload, error }: { want: (Go & { n: number }) | null; users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
+  useEffect(() => {
+    if (want?.to === "new-user") setEditing("new");
+    else if (want?.to === "user") setEditing(users.find((u) => u.id === want.id) ?? null);
+  }, [want?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
   const [query, setQuery] = useState("");
@@ -521,7 +551,7 @@ function UsersPage({ users, servers, address, counting, guard, reload, error }: 
   );
 }
 
-function ServersPage({ servers, counting, guard, reload, error }: { servers: Server[]; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function ServersPage({ want, servers, counting, guard, reload, error }: { want: (Go & { n: number }) | null; servers: Server[]; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<Server | null>(null);
   const [removing, setRemoving] = useState<Server | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -594,6 +624,11 @@ function ServersPage({ servers, counting, guard, reload, error }: { servers: Ser
     }
   };
   const pending = readServers(input).length;
+  useEffect(() => {
+    if (want?.to === "server") setEditing(servers.find((s) => s.id === want.id) ?? null);
+    else if (want?.to === "paste-servers") choose("text");
+    else if (want?.to === "file-servers") choose("file");
+  }, [want?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
