@@ -216,7 +216,7 @@
 
       <section id="updates">
         <h2>Updates</h2>
-        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
+        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. A panel can allow downloads over some of its servers. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
       </section>
 
@@ -425,10 +425,16 @@ docker logs panel</code></pre>
         <dl class="rows">
           <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>), one per line, or the text of an <code>.ovpn</code> profile. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
           <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends, picked on a calendar with shortcuts for a month or a year. A note only you see helps you remember who's who. Turn an account off to pause it without removing it. Right-click a user or server for more, like turning it off. Choose <b>Select</b> there to pick several, then turn them on, off or remove them together. Leonida asks before each of these.</dd></div>
+          <div><dt>OpenVPN logins</dt><dd>If an OpenVPN profile needs a username and password, or a password for its key, type them in the server's window. Leonida signs in with them and keeps them in the system's password store, so people never see or type them. Passwords you save aren't shown again: leave the field empty to keep one. They're kept in the panel's database as typed, because Leonida needs them as they are, so keep that file safe.</dd></div>
+          <div><dt>Updates over this VPN</dt><dd>Leonida downloads its updates only while the VPN is off. Turn on <b>Updates over this VPN</b> in a server's window to let it download while connected through that server. It still installs once the VPN is off, or when the person clicks the update button.</dd></div>
           <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
           <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit and your own password.</dd></div>
         </dl>
         <p>The data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used: for counts nobody can change, they have to come from the servers themselves.</p>
+        <figure class="shot">
+          <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its login, data limit and the switch for updates over this VPN" loading="lazy">
+          <figcaption>An OpenVPN server with its login and updates over it allowed</figcaption>
+        </figure>
         <figure class="shot">
           <img src="../img/panel-limit.png" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
           <figcaption>A user's data limit and what's used of it</figcaption>
