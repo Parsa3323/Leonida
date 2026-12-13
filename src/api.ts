@@ -24,6 +24,8 @@ export interface Subscription {
   updated_at: number;
   /** The username, when this is an account on a Leonida Panel. */
   panel?: string | null;
+  /** Why the panel gives no servers right now, like a used-up data limit. */
+  blocked?: string | null;
 }
 
 export interface Snapshot {

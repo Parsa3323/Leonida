@@ -34,7 +34,7 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
-<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Quiet updates.** Leonida, xray and, on Windows, OpenVPN are checked for updates in the background
+<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Quiet updates.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off
 
 ## Screens
 
@@ -67,9 +67,9 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 ## Leonida Panel
 
-Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida.
+Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit, and Leonida reports what it uses so the limit holds. An account works on one device at a time.
 
-<img src="docs/panel.png" alt="Leonida Panel, with four users and how long each has left">
+<img src="docs/panel.png" alt="Leonida Panel, with four users, their data used and how long each has left">
 
 Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://parsa3323.github.io/Leonida/docs/#panel).
 
@@ -120,6 +120,7 @@ src-tauri/src/          Rust backend
   credentials.rs        saved logins
   sysproxy.rs           system proxy
   updates.rs            background updates
+  usage.rs              data used on panel servers, for their limits
   tray.rs, theme.rs     tray and icons
 scripts/                download the pinned xray and OpenVPN
 design/                 icon sources

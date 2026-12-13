@@ -133,6 +133,8 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .item-name small { font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item.two { min-height: 52px; }
 .item-meta { flex: none; width: 88px; font-size: 13px; color: var(--text-3); }
+.item-usage { flex: none; width: 120px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; padding-right: 16px; }
+.item-usage.off { color: var(--danger); }
 .item-end { flex: none; min-width: 88px; text-align: right; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .item-end.warn { color: var(--warn); }
 .item-end.off { color: var(--text-3); }
@@ -294,10 +296,25 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .nav .count { display: none; }
   .side > .item { margin-left: auto; width: auto; min-height: 36px; }
   .side > .item span { display: none; }
-  .item-meta { display: none; }
+  .item-meta, .item-usage { display: none; }
   .share { flex-direction: column; align-items: center; }
   .share-text { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
 }
+
+/* Data limits */
+.unit-field { position: relative; }
+.unit-field .field { flex: 1; padding-right: 48px; font-variant-numeric: tabular-nums; }
+.unit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--text-3); pointer-events: none; }
+.usage-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.link-btn { margin-left: auto; font-size: 13px; color: var(--text); padding: 0; }
+.link-btn:hover { text-decoration: underline; }
+.meter { display: block; height: 4px; border-radius: 2px; background: #36363a; overflow: hidden; }
+.meter span { display: block; height: 100%; border-radius: 2px; background: var(--text); transition: width 300ms var(--ease); }
+.meter.warn span { background: var(--warn); }
+.meter.full span { background: var(--danger); }
+.setting > label { display: flex; flex-direction: column; gap: 8px; max-width: 400px; }
+.unit-field { display: flex; }
+.setting .unit-field .field { max-width: none; }

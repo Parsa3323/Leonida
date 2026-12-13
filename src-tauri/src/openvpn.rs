@@ -12,7 +12,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const MGMT_PORT: u16 = 7505;
@@ -687,9 +687,18 @@ fn spawn_elevated(bin: &Path, args: &[String]) -> Result<(), String> {
 pub struct Session {
     control: TcpStream,
     alive: Arc<AtomicBool>,
+    /// Bytes in and out since it connected, and how many of them were taken.
+    bytes: Arc<AtomicU64>,
+    taken: AtomicU64,
 }
 
 impl Session {
+    /// Bytes used since the last call.
+    pub fn take_bytes(&self) -> u64 {
+        let now = self.bytes.load(Ordering::SeqCst);
+        now.saturating_sub(self.taken.swap(now, Ordering::SeqCst))
+    }
+
     pub fn is_alive(&self) -> bool {
         self.alive.load(Ordering::SeqCst)
     }
@@ -984,15 +993,27 @@ fn handshake(
     }
 
     let alive = Arc::new(AtomicBool::new(true));
+    let bytes = Arc::new(AtomicU64::new(0));
     let session = Session {
         control: control.try_clone().map_err(|e| e.to_string())?,
         alive: alive.clone(),
+        bytes: bytes.clone(),
+        taken: AtomicU64::new(0),
     };
+    // OpenVPN tells the bytes in and out every few seconds.
+    let _ = control.write_all(b"bytecount 5\n");
     std::thread::spawn(move || {
         loop {
             match lines.next() {
                 Next::Wait => {}
                 Next::Closed => break,
+                Next::Line(l) if l.starts_with(">BYTECOUNT:") => {
+                    let total: u64 = l[">BYTECOUNT:".len()..]
+                        .split(',')
+                        .filter_map(|n| n.trim().parse::<u64>().ok())
+                        .sum();
+                    bytes.store(total, Ordering::SeqCst);
+                }
                 Next::Line(l) if l.starts_with(">PASSWORD:Need") => {
                     if let Some(reply) = answer(&l, &creds) {
                         let _ = control.write_all(reply.as_bytes());

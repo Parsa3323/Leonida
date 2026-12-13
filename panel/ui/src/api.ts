@@ -3,6 +3,10 @@ export interface Server {
   name: string;
   config: string;
   users: number;
+  /** Bytes everyone together may use on it, or null for no limit. */
+  data_limit: number | null;
+  /** Bytes used on it, as Leonida reported them. */
+  used: number;
 }
 
 export interface User {
@@ -13,6 +17,8 @@ export interface User {
   /** Unix seconds, or null for no end. */
   expire: number | null;
   servers: number[];
+  data_limit: number | null;
+  used: number;
 }
 
 export interface UserInput {
@@ -22,11 +28,16 @@ export interface UserInput {
   enabled: boolean;
   expire: number | null;
   servers: number[];
+  data_limit: number | null;
 }
 
 export interface PanelSettings {
   name: string;
   address: string;
+  /** Bytes all users together may use, or null for no limit. */
+  data_limit: number | null;
+  /** Bytes everyone used. Read only. */
+  used?: number;
 }
 
 export interface Status {
@@ -83,7 +94,8 @@ export const api = {
   saveSettings: (s: PanelSettings) => call<PanelSettings>("PUT", "/settings", s),
   servers: () => call<Server[]>("GET", "/servers"),
   addServer: (name: string, config: string) => call("POST", "/servers", { name, config }),
-  updateServer: (id: number, name: string, config: string) => call("PUT", `/servers/${id}`, { name, config }),
+  updateServer: (id: number, name: string, config: string, data_limit: number | null) => call("PUT", `/servers/${id}`, { name, config, data_limit }),
+  resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),
   users: () => call<User[]>("GET", "/users"),
   addUser: (u: UserInput) => call<{ id: number }>("POST", "/users", u),
@@ -153,3 +165,23 @@ export function readServers(text: string, fileName?: string): { name: string; co
   const links = t.match(/\b(?:vless|vmess|trojan|ss):\/\/[^\s"'<>,]+/gi) ?? [];
   return [...new Set(links)].map((config, i) => ({ config, name: nameFromConfig(config) || `${protocolOf(config)} ${i + 1}` }));
 }
+
+const GB = 1024 ** 3;
+
+/** Bytes as people read them: 820 MB, 1.2 GB, 15 GB. */
+export function formatBytes(n: number) {
+  if (n < 1024 ** 2) return `${Math.round(n / 1024)} KB`;
+  if (n < GB) return `${Math.round(n / 1024 ** 2)} MB`;
+  const g = n / GB;
+  return `${g < 10 ? g.toFixed(1).replace(/\.0$/, "") : Math.round(g)} GB`;
+}
+
+/** A limit typed in GB, as bytes; empty for none. */
+export function limitFromGb(text: string): number | null | undefined {
+  const t = text.trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * GB) : undefined;
+}
+
+export const limitToGb = (bytes: number | null) => (bytes ? String(+(bytes / GB).toFixed(2)) : "");

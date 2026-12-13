@@ -46,6 +46,34 @@ fn version_of(bin: &Path) -> Option<Version> {
     parse_version(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// Bytes through the server since the last call, from an xray started with
+/// [`crate::xray::count`].
+pub fn take_bytes(port: u16) -> Option<u64> {
+    let mut cmd = Command::new(xray_path().ok()?);
+    cmd.args([
+        "api",
+        "statsquery",
+        &format!("--server=127.0.0.1:{port}"),
+        "-pattern",
+        "outbound>>>proxy>>>traffic",
+        "-reset",
+    ])
+    .stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let stats = json["stat"].as_array()?;
+    // A counter at zero has no value.
+    Some(stats.iter().filter_map(|s| s["value"].as_u64()).sum())
+}
+
 /// The newest xray the updater downloaded, as `bin/xray-1.2.3`.
 fn updated(data: &Path) -> Option<(Version, PathBuf)> {
     std::fs::read_dir(data.join("bin"))

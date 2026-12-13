@@ -15,6 +15,8 @@ interface Props {
   error: string | null;
   onCancel: () => void;
   onSubmit: (address: string, username: string, password: string) => void;
+  /** Takes the place of another dialog, so the dim behind doesn't flicker. */
+  swap?: boolean;
 }
 
 /** Read `leonida://login?panel=…&user=…`, the link a panel shares. */
@@ -32,7 +34,7 @@ export function readLink(link: string): PanelSignIn | null {
 }
 
 /** Sign in to a Leonida Panel with the account its owner made. */
-export default function PanelDialog({ ask, busy, error, onCancel, onSubmit }: Props) {
+export default function PanelDialog({ ask, busy, error, onCancel, onSubmit, swap }: Props) {
   const [address, setAddress] = useState(ask.address);
   const [username, setUsername] = useState(ask.username);
   const [password, setPassword] = useState("");
@@ -50,7 +52,7 @@ export default function PanelDialog({ ask, busy, error, onCancel, onSubmit }: Pr
   const first = !ask.address ? "address" : !ask.username ? "username" : "password";
 
   return (
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
+    <div className={`backdrop ${swap ? "swap" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby="panel-title" onSubmit={submit}>
         <h2 id="panel-title">{ask.id ? "Sign in again" : "Sign in to a panel"}</h2>
         <p className="dialog-text">{ask.reason ?? "With the account the panel's owner gave you. Your servers appear here and stay up to date"}</p>

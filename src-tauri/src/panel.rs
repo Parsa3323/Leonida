@@ -22,6 +22,9 @@ impl From<Failed> for String {
 
 #[derive(Deserialize)]
 pub struct Server {
+    /// Left out by panels without data limits.
+    #[serde(default)]
+    pub id: Option<i64>,
     pub name: String,
     pub config: String,
 }
@@ -33,6 +36,24 @@ pub struct Account {
     /// Unix seconds.
     pub expire: Option<u64>,
     pub servers: Vec<Server>,
+    /// Bytes used, and the most this account may use.
+    #[serde(default)]
+    pub used: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<u64>,
+    /// Why there are no servers, like a used-up data limit.
+    #[serde(default)]
+    pub blocked: Option<String>,
+}
+
+/// The panel's answer to a usage report.
+#[derive(Deserialize, Default)]
+pub struct Reported {
+    /// Servers this account may no longer use.
+    #[serde(default)]
+    pub stop: Vec<i64>,
+    #[serde(default)]
+    pub blocked: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +165,31 @@ pub async fn change_password(
         .ok()
         .and_then(|a| a.error)
         .unwrap_or_else(|| format!("The panel answered {status}")))
+}
+
+/// Tell the panel how many bytes were used on each of its servers.
+pub async fn report(address: &str, token: &str, used: &[(i64, u64)]) -> Result<Reported, Failed> {
+    let used: Vec<_> = used
+        .iter()
+        .map(|(server, bytes)| serde_json::json!({ "server": server, "bytes": bytes }))
+        .collect();
+    let res = client()
+        .map_err(Failed::Other)?
+        .post(format!("{address}/api/client/usage"))
+        .bearer_auth(token)
+        .header("content-type", "application/json")
+        .body(serde_json::json!({ "used": used }).to_string())
+        .send()
+        .await
+        .map_err(|e| Failed::Other(unreachable(e)))?;
+    let status = res.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+        return Err(Failed::SignIn("Signed out".into()));
+    }
+    if !status.is_success() {
+        return Err(Failed::Other(format!("The panel answered {status}")));
+    }
+    Ok(res.json().await.unwrap_or_default())
 }
 
 /// Ends the session on the panel too. Best effort: the token is forgotten

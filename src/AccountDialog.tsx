@@ -13,12 +13,14 @@ interface Props {
   onAnother: () => void;
   onPassword: (id: string, current: string, password: string) => Promise<void>;
   onClose: () => void;
+  /** Back from another dialog, so the dim behind doesn't flicker. */
+  swap?: boolean;
 }
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** The panel accounts you're signed in to, what they give you, and what you can do. */
-export default function AccountDialog({ accounts, servers, refreshing, now, onRefresh, onSignOut, onAnother, onPassword, onClose }: Props) {
+export default function AccountDialog({ accounts, servers, refreshing, now, onRefresh, onSignOut, onAnother, onPassword, onClose, swap }: Props) {
   const [changing, setChanging] = useState<string | null>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -31,7 +33,7 @@ export default function AccountDialog({ accounts, servers, refreshing, now, onRe
   }, [onClose, changing]);
 
   return (
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`backdrop ${swap ? "swap" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog account" role="dialog" aria-modal="true" aria-labelledby="account-title">
         <div className="dialog-head">
           <h2 id="account-title">{accounts.length === 1 ? "Panel account" : "Panel accounts"}</h2>
@@ -67,10 +69,17 @@ export default function AccountDialog({ accounts, servers, refreshing, now, onRe
                     {days === null ? "Never" : days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`}
                   </dd>
                 </div>
-                {left !== null && (
+                {left !== null ? (
                   <div>
                     <dt>Data left</dt>
-                    <dd>{formatBytes(left)}</dd>
+                    <dd className={a.total && left < a.total * 0.1 ? "warn" : undefined}>
+                      {formatBytes(left)} of {formatBytes(a.total!)}
+                    </dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt>Data used</dt>
+                    <dd>{formatBytes((a.upload ?? 0) + (a.download ?? 0))}</dd>
                   </div>
                 )}
                 <div>
@@ -78,6 +87,7 @@ export default function AccountDialog({ accounts, servers, refreshing, now, onRe
                   <dd>{timeAgo(a.updated_at, now)}</dd>
                 </div>
               </dl>
+              {a.blocked && <p className="account-note">{a.blocked}</p>}
               {changing === a.id ? (
                 <PasswordForm onCancel={() => setChanging(null)} onSave={(c, p) => onPassword(a.id, c, p)} />
               ) : (

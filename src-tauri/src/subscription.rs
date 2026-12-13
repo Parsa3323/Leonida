@@ -21,6 +21,9 @@ pub struct Subscription {
     /// is in the system's password store.
     #[serde(default)]
     pub panel: Option<String>,
+    /// Why the panel gives no servers right now, like a used-up data limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]

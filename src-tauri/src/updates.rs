@@ -17,7 +17,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_MINUTES: [u64; 4] = [2, 4, 12, 60];
-const IDLE_MINUTES: u32 = 15;
+const IDLE_MINUTES: u32 = 5;
 
 pub type Version = (u32, u32, u32);
 
@@ -278,6 +278,15 @@ async fn get_app(
     update: Update,
     mut progress: impl FnMut(f32),
 ) -> Result<(), String> {
+    {
+        use tauri_plugin_notification::NotificationExt;
+        let _ = app
+            .notification()
+            .builder()
+            .title(format!("Downloading Leonida {}", update.version))
+            .body("It installs on its own while you're not using Leonida and the VPN is off.")
+            .show();
+    }
     let mut got = 0usize;
     let bytes = update
         .download(
@@ -392,7 +401,9 @@ pub fn spawn(app: &AppHandle) {
         // Let the window open first.
         tokio::time::sleep(Duration::from_secs(5)).await;
         loop {
-            if !auto(&a) {
+            // Downloads wait for the VPN to be off, so they never go
+            // through it or slow it down.
+            if !auto(&a) || crate::is_busy(&a.state::<crate::AppState>()) {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
             }

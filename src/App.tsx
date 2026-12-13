@@ -167,6 +167,8 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   const refreshSub = async (id: string, thenPing = false) => {
     setRefreshing((r) => ({ ...r, [id]: true }));
+    // A quick panel answers before the icon could turn; let it turn once.
+    const shown = new Promise((r) => setTimeout(r, 700));
     try {
       const snap = await api.refreshSubscription(id);
       apply(snap);
@@ -181,6 +183,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         setSignIn({ address: sub.url, username: sub.panel, id, reason: String(e).replace(/\. Sign in to this panel again$/, "") });
       } else setError(String(e));
     } finally {
+      await shown;
       setRefreshing((r) => ({ ...r, [id]: false }));
     }
   };
@@ -238,6 +241,11 @@ export default function App({ initial }: { initial: Initial | null }) {
   useEffect(() => {
     const stop = listen<Status>("status", (e) => setStatus(e.payload));
     const lost = listen("openvpn-dropped", () => setLost(localStorage.getItem("last")));
+    // A panel's data limit was reached: it already disconnected, if in use.
+    const limit = listen<{ id: string; why: string }>("panel-limit", (e) => {
+      setError(e.payload.why);
+      void refreshSub(e.payload.id);
+    });
     const drop = listen<string>("dropped", (e) => {
       setError(e.payload);
       reconnectLater.current(0);
@@ -246,6 +254,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       void stop.then((f) => f());
       void drop.then((f) => f());
       void lost.then((f) => f());
+      void limit.then((f) => f());
     };
   }, []);
 
@@ -418,6 +427,13 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [signInError, setSignInError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  /** The account dialog is coming back from sign-in or sign-out, not opening. */
+  const accountBack = useRef(false);
+  useEffect(() => {
+    if (!accountOpen) accountBack.current = false;
+    else if (signIn || removing) accountBack.current = true;
+    if (accountOpen && accounts.length === 0 && !signIn && !removing) setAccountOpen(false);
+  });
   const accounts = subs.filter((s) => s.panel);
   /** A short line at the bottom, like "Signed in to Parsa VPN as ali". */
   const [toast, setToast] = useState<string | null>(null);
@@ -607,6 +623,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       )}
       {removing && (
         <ConfirmDialog
+          swap={accountOpen}
           title={removing.panel ? `Sign out of ${subTitle(removing)}?` : `Remove ${subTitle(removing)}?`}
           text={serverCount(removing.id) === 1 ? "Its server goes too" : `Its ${serverCount(removing.id)} servers go too`}
           action={removing.panel ? "Sign out" : "Remove"}
@@ -646,16 +663,14 @@ export default function App({ initial }: { initial: Initial | null }) {
       )}
       {accountOpen && accounts.length > 0 && !signIn && !removing && (
         <AccountDialog
+          swap={accountBack.current}
           accounts={accounts}
           servers={serverCount}
           refreshing={refreshing}
           now={now}
           onRefresh={(id) => void refreshSub(id, true)}
           onSignOut={(sub) => setRemoving(sub)}
-          onAnother={() => {
-            setAccountOpen(false);
-            openSignIn({ address: "", username: "" });
-          }}
+          onAnother={() => openSignIn({ address: "", username: "" })}
           onPassword={async (id, current, password) => {
             await api.panelPassword(id, current, password);
             const sub = accounts.find((a) => a.id === id);
@@ -671,6 +686,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       )}
       {signIn && (
         <PanelDialog
+          swap={accountOpen}
           key={`${signIn.address} ${signIn.username} ${signIn.id ?? ""}`}
           ask={signIn}
           busy={signingIn}
@@ -908,6 +924,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                   )}
                 </div>
                 {sub && <Usage sub={sub} />}
+                {sub?.blocked && <p className="group-note">{sub.blocked}</p>}
                 {notes.length > 0 && (
                   <ul className="notes">
                     {notes.map((n) => (

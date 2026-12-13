@@ -13,6 +13,7 @@ mod theme;
 mod tray;
 mod tunnel;
 mod updates;
+mod usage;
 pub mod xray;
 
 use credentials::Credentials;
@@ -82,6 +83,11 @@ struct AppState {
     shown: AtomicBool,
     /// A `leonida://login` link that opened Leonida, for the page to read.
     link: Mutex<Option<String>>,
+    /// Where xray tells how many bytes went through the server.
+    stats_port: Mutex<Option<u16>>,
+    /// Bytes used on each panel account's servers that the panel hasn't
+    /// heard of yet, by account and server.
+    pending: Mutex<std::collections::HashMap<(String, i64), u64>>,
 }
 
 impl AppState {
@@ -180,6 +186,8 @@ struct Latest {
     profiles: Vec<Profile>,
     usage: subscription::Usage,
     title: Option<String>,
+    /// Why a panel gives no servers right now.
+    blocked: Option<String>,
 }
 
 async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, String> {
@@ -191,6 +199,7 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
         profiles,
         usage: fetched.usage,
         title: fetched.title,
+        blocked: None,
     })
 }
 
@@ -207,6 +216,7 @@ async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
         .filter_map(|s| {
             let mut p = profile::parse(&s.config, next()).ok()?;
             p.name = s.name;
+            p.panel_server = s.id;
             Some(p)
         })
         .collect();
@@ -214,9 +224,12 @@ async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
         profiles,
         usage: subscription::Usage {
             expire: account.expire,
+            download: account.used,
+            total: account.limit,
             ..Default::default()
         },
         title: Some(account.name),
+        blocked: account.blocked,
     })
 }
 
@@ -277,6 +290,7 @@ async fn sync_subscription(
             expire: u.expire,
             updated_at: now_ms(),
             panel: panel_user,
+            blocked: fetched.blocked,
         };
         match existing {
             Some(i) => d.subscriptions[i] = sub,
@@ -614,6 +628,14 @@ fn start_core(
     let state = app.state::<AppState>();
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
+    // Counted for panels with data limits.
+    let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port());
+    if let Ok(port) = stats {
+        xray::count(&mut config, port);
+    }
+    *state.stats_port.lock().unwrap() = stats.ok();
     if settings.mode != Mode::Proxy {
         xray::tunnel(&mut config, settings, server);
         start_tunnel(app, &config)?;
@@ -639,6 +661,9 @@ fn start_core(
 
 /// Stop the core and restore the system proxy.
 fn shutdown(state: &AppState) -> Result<(), String> {
+    // The counts end with the connection.
+    usage::collect(state);
+    *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
     let stopped = core.map_or(Ok(()), |core| stop_core(state, core));
     let session = state.ovpn.lock().unwrap().take();
@@ -998,6 +1023,8 @@ async fn disconnect(app: AppHandle) -> Result<Status, String> {
             .await
             .map_err(|e| e.to_string())?;
     tray::sync(&app);
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move { usage::report(&h).await });
     if let Err(e) = stopped {
         let _ = app.emit("status", Status::Disconnected);
         return Err(e);
@@ -1116,6 +1143,7 @@ pub fn run() {
             watch_core(app.handle().clone());
             theme::watch(app.handle());
             updates::spawn(app.handle());
+            usage::spawn(app.handle().clone());
             Ok(())
         })
         // Closing the window can keep Leonida running in the tray.

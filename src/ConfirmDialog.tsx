@@ -10,10 +10,12 @@ interface Props {
   danger?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Takes the place of another dialog, so the dim behind doesn't flicker. */
+  swap?: boolean;
 }
 
 /** Asks before something that can't be undone, or what to do next. */
-export default function ConfirmDialog({ title, text, action, cancel = "Cancel", danger = true, onCancel, onConfirm }: Props) {
+export default function ConfirmDialog({ title, text, action, cancel = "Cancel", danger = true, onCancel, onConfirm, swap }: Props) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     document.addEventListener("keydown", key);
@@ -21,7 +23,7 @@ export default function ConfirmDialog({ title, text, action, cancel = "Cancel", 
   }, [onCancel]);
 
   return (
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+    <div className={`backdrop ${swap ? "swap" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
         <h2 id="confirm-title">
           <bdi>{title}</bdi>

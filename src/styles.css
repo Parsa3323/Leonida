@@ -178,6 +178,9 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
   position: fixed; inset: var(--titlebar) 0 0; z-index: 12; display: grid; place-items: center;
   background: rgba(0, 0, 0, 0.6); animation: fade 160ms var(--ease);
 }
+.backdrop.swap { animation: none; }
+.backdrop.swap .dialog { animation: swap 200ms var(--ease); }
+@keyframes swap { from { opacity: 0; transform: translateY(4px); } }
 .backdrop::before {
   content: ""; position: fixed; inset: 0 0 auto; height: var(--titlebar);
   background: rgba(0, 0, 0, 0.6); pointer-events: none;
@@ -197,11 +200,18 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .dialog .field[readonly] { color: var(--text-2); }
 
 /* Updates */
-.update { flex: none; width: 46px; height: 100%; display: grid; place-items: center; color: #fff; }
-button.update:hover { background: rgba(255, 255, 255, 0.08); }
+.update { flex: none; width: 46px; height: 100%; display: grid; place-items: center; color: #000; }
+/* A white disc holds the arrow, or the ring while it downloads */
+.update-dot {
+  width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: #fff;
+  transition: transform 160ms var(--ease), background-color 160ms var(--ease); animation: pop 300ms var(--ease);
+}
+button.update:hover .update-dot { background: #e4e4e7; }
+button.update:active .update-dot { transform: scale(0.92); }
 .update svg { display: block; }
-.update circle { fill: none; stroke: #fff; stroke-width: 2; }
-.update .update-track { opacity: 0.24; }
+.update circle { fill: none; stroke: #000; stroke-width: 2; }
+.update .update-track { opacity: 0.16; }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
 .update .update-ring {
   stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear;
 }
@@ -356,6 +366,8 @@ button.update:hover { background: rgba(255, 255, 255, 0.08); }
 .account-card .facts dt { font-size: 12px; color: var(--text-3); }
 .account-card .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .account-card .facts .warn { color: var(--warn); }
+.group-note { margin: 4px 12px 8px; font-size: 13px; line-height: 18px; color: var(--warn); }
+.account-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--warn); }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .account-actions .push { margin-left: auto; }
 .account-card .ghost { background: #2e2e32; }

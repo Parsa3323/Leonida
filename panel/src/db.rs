@@ -13,6 +13,10 @@ pub struct Server {
     pub name: String,
     pub config: String,
     pub users: i64,
+    /// Bytes everyone together may use on it, or none for no limit.
+    pub data_limit: Option<i64>,
+    /// Bytes used on it, as Leonida reported them.
+    pub used: i64,
 }
 
 #[derive(Serialize)]
@@ -24,6 +28,9 @@ pub struct User {
     /// Unix seconds, or none for no end.
     pub expire: Option<i64>,
     pub servers: Vec<i64>,
+    /// Bytes they may use in all, or none for no limit.
+    pub data_limit: Option<i64>,
+    pub used: i64,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +44,8 @@ pub struct UserInput {
     pub expire: Option<i64>,
     #[serde(default)]
     pub servers: Vec<i64>,
+    #[serde(default)]
+    pub data_limit: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -45,6 +54,25 @@ pub struct Settings {
     pub name: String,
     /// Where users reach the panel, for sign-in links.
     pub address: String,
+    /// Bytes all users together may use, or none for no limit.
+    #[serde(default)]
+    pub data_limit: Option<i64>,
+    /// Bytes used by everyone, as Leonida reported them.
+    #[serde(default, skip_deserializing)]
+    pub used: i64,
+}
+
+/// What may still be used, checked on every refresh and report.
+pub struct Allowance {
+    /// Why nothing may be used, if so.
+    pub blocked: Option<&'static str>,
+    pub limit: Option<i64>,
+    pub used: i64,
+}
+
+pub enum Table {
+    Users,
+    Servers,
 }
 
 pub enum Who {
@@ -102,6 +130,24 @@ impl Db {
              );
              INSERT OR IGNORE INTO settings (id, name, address) VALUES (1, 'Leonida Panel', '');",
         )?;
+        // Columns added after the first version.
+        for (table, column, kind) in [
+            ("users", "data_limit", "INTEGER"),
+            ("users", "used", "INTEGER NOT NULL DEFAULT 0"),
+            ("servers", "data_limit", "INTEGER"),
+            ("servers", "used", "INTEGER NOT NULL DEFAULT 0"),
+            ("settings", "data_limit", "INTEGER"),
+            ("sessions", "reported", "INTEGER"),
+        ] {
+            let has: bool = c.query_row(
+                &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
+                [column],
+                |r| r.get::<_, i64>(0).map(|n| n > 0),
+            )?;
+            if !has {
+                c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
         Ok(Db(c))
     }
 
@@ -145,22 +191,30 @@ impl Db {
 
     pub fn settings(&self) -> Settings {
         self.0
-            .query_row("SELECT name, address FROM settings", [], |r| {
-                Ok(Settings {
-                    name: r.get(0)?,
-                    address: r.get(1)?,
-                })
-            })
+            .query_row(
+                "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users) FROM settings",
+                [],
+                |r| {
+                    Ok(Settings {
+                        name: r.get(0)?,
+                        address: r.get(1)?,
+                        data_limit: r.get(2)?,
+                        used: r.get(3)?,
+                    })
+                },
+            )
             .unwrap_or(Settings {
                 name: "Leonida Panel".into(),
                 address: String::new(),
+                data_limit: None,
+                used: 0,
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2",
-            params![s.name, s.address],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3",
+            params![s.name, s.address, s.data_limit],
         )?;
         Ok(())
     }
@@ -201,7 +255,8 @@ impl Db {
     pub fn servers(&self) -> rusqlite::Result<Vec<Server>> {
         let mut q = self.0.prepare(
             "SELECT s.id, s.name, s.config,
-                    (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id)
+                    (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
+                    s.data_limit, s.used
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -210,6 +265,8 @@ impl Db {
                 name: r.get(1)?,
                 config: r.get(2)?,
                 users: r.get(3)?,
+                data_limit: r.get(4)?,
+                used: r.get(5)?,
             })
         })?
         .collect()
@@ -223,11 +280,26 @@ impl Db {
         Ok(self.0.last_insert_rowid())
     }
 
-    pub fn update_server(&self, id: i64, name: &str, config: &str) -> rusqlite::Result<bool> {
+    pub fn update_server(
+        &self,
+        id: i64,
+        name: &str,
+        config: &str,
+        data_limit: Option<i64>,
+    ) -> rusqlite::Result<bool> {
         Ok(self.0.execute(
-            "UPDATE servers SET name = ?2, config = ?3 WHERE id = ?1",
-            params![id, name, config],
+            "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4 WHERE id = ?1",
+            params![id, name, config, data_limit],
         )? > 0)
+    }
+
+    /// Start counting a server's or user's data from nothing again.
+    pub fn reset_usage(&self, table: Table, id: i64) -> rusqlite::Result<bool> {
+        let sql = match table {
+            Table::Users => "UPDATE users SET used = 0 WHERE id = ?1",
+            Table::Servers => "UPDATE servers SET used = 0 WHERE id = ?1",
+        };
+        Ok(self.0.execute(sql, [id])? > 0)
     }
 
     pub fn remove_server(&self, id: i64) -> rusqlite::Result<bool> {
@@ -238,7 +310,7 @@ impl Db {
 
     pub fn users(&self) -> rusqlite::Result<Vec<User>> {
         let mut q = self.0.prepare(
-            "SELECT id, username, note, enabled, expire FROM users ORDER BY username COLLATE NOCASE",
+            "SELECT id, username, note, enabled, expire, data_limit, used FROM users ORDER BY username COLLATE NOCASE",
         )?;
         let mut users: Vec<User> = q
             .query_map([], |r| {
@@ -249,6 +321,8 @@ impl Db {
                     enabled: r.get(3)?,
                     expire: r.get(4)?,
                     servers: Vec::new(),
+                    data_limit: r.get(5)?,
+                    used: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -277,8 +351,8 @@ impl Db {
         let id = match id {
             Some(id) => {
                 t.execute(
-                    "UPDATE users SET username = ?2, note = ?3, enabled = ?4, expire = ?5 WHERE id = ?1",
-                    params![id, u.username, u.note, u.enabled, u.expire],
+                    "UPDATE users SET username = ?2, note = ?3, enabled = ?4, expire = ?5, data_limit = ?6 WHERE id = ?1",
+                    params![id, u.username, u.note, u.enabled, u.expire, u.data_limit],
                 )?;
                 if let Some(h) = hash {
                     t.execute(
@@ -296,15 +370,16 @@ impl Db {
             }
             None => {
                 t.execute(
-                    "INSERT INTO users (username, password, note, enabled, expire, created)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO users (username, password, note, enabled, expire, created, data_limit)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         u.username,
                         hash.unwrap_or(""),
                         u.note,
                         u.enabled,
                         u.expire,
-                        now()
+                        now(),
+                        u.data_limit
                     ],
                 )?;
                 t.last_insert_rowid()
@@ -319,6 +394,15 @@ impl Db {
         }
         t.commit()?;
         Ok(id)
+    }
+
+    /// One device per account: a new sign-in ends the ones before it.
+    pub fn end_other_sessions(&self, user: i64, keep: &str) -> rusqlite::Result<()> {
+        self.0.execute(
+            "DELETE FROM sessions WHERE user_id = ?1 AND token != ?2",
+            params![user, keep],
+        )?;
+        Ok(())
     }
 
     /// The password hash of a user, for checking before they change it.
@@ -378,13 +462,84 @@ impl Db {
         (enabled && expire.is_none_or(|e| e > now())).then_some((name, expire))
     }
 
-    pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<(String, String)>> {
+    /// The servers a user has that still have data left.
+    pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<(i64, String, String)>> {
         let mut q = self.0.prepare(
-            "SELECT s.name, s.config FROM servers s
+            "SELECT s.id, s.name, s.config FROM servers s
              JOIN user_servers u ON u.server_id = s.id
-             WHERE u.user_id = ?1 ORDER BY s.name COLLATE NOCASE",
+             WHERE u.user_id = ?1 AND (s.data_limit IS NULL OR s.used < s.data_limit)
+             ORDER BY s.name COLLATE NOCASE",
         )?;
-        q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?
+        q.query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect()
+    }
+
+    /// Every server given to a user, used up or not.
+    pub fn assigned(&self, user: i64) -> rusqlite::Result<Vec<i64>> {
+        let mut q = self
+            .0
+            .prepare("SELECT server_id FROM user_servers WHERE user_id = ?1")?;
+        q.query_map([user], |r| r.get(0))?.collect()
+    }
+
+    /// What a user may still use: their own limit and the whole panel's.
+    pub fn allowance(&self, user: i64) -> rusqlite::Result<Allowance> {
+        let (limit, used): (Option<i64>, i64) = self.0.query_row(
+            "SELECT data_limit, used FROM users WHERE id = ?1",
+            [user],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let panel = self.settings();
+        let blocked = if limit.is_some_and(|l| used >= l) {
+            Some("Your data allowance is used up. Ask the panel's owner for more")
+        } else if panel.data_limit.is_some_and(|l| panel.used >= l) {
+            Some("This panel's data allowance is used up. Ask its owner")
+        } else {
+            None
+        };
+        Ok(Allowance {
+            blocked,
+            limit,
+            used,
+        })
+    }
+
+    /// When a session last reported data, or began.
+    pub fn last_report(&self, token_hash: &str) -> Option<i64> {
+        self.0
+            .query_row(
+                "SELECT COALESCE(reported, created) FROM sessions WHERE token = ?1",
+                [token_hash],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// Count data a user's Leonida used on their servers.
+    pub fn add_usage(
+        &mut self,
+        user: i64,
+        token_hash: &str,
+        used: &[(i64, i64)],
+    ) -> rusqlite::Result<()> {
+        let t = self.0.transaction()?;
+        let total: i64 = used.iter().map(|(_, b)| b).sum();
+        t.execute(
+            "UPDATE users SET used = used + ?2 WHERE id = ?1",
+            params![user, total],
+        )?;
+        for (server, bytes) in used {
+            t.execute(
+                "UPDATE servers SET used = used + ?2 WHERE id = ?1",
+                params![server, bytes],
+            )?;
+        }
+        t.execute(
+            "UPDATE sessions SET reported = ?2 WHERE token = ?1",
+            params![token_hash, now()],
+        )?;
+        t.commit()
     }
 }

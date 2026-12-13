@@ -6,6 +6,9 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Leonida Panel: a small server you run yourself with Docker, to add servers, make accounts and choose which servers each one gets. It sets up in a few guided steps, adds servers from files or pasted links, and can change many users or servers at once.
 - Sign in to a panel from Leonida with a username and password, or with the panel's sign-in link or QR code. Your servers are checked again whenever Leonida opens, connects or tests, and the session is kept in your system's password store. Your account shows its servers and end date, and you can change your password from Leonida.
+- Data limits on the panel, for each user, each server and the whole panel. Leonida counts what it sends and receives through a panel's servers and reports it, and a server or account that runs out stops until the owner gives more.
+- An account can be signed in on one device at a time. Signing in on another signs the first one out.
+- Updates download on their own while the VPN is off, with a notification when one starts, and install quietly once Leonida has been unused for a few minutes. The update button is a white circle with its progress ring.
 - The title bar shows only the name again, without the author's credit.
 
 ## 0.2.1

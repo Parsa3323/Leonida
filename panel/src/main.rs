@@ -19,7 +19,7 @@ use axum::{
     routing::{get, post, put},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use db::{Db, Settings, UserInput, Who};
+use db::{Db, Settings, Table, UserInput, Who};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -150,6 +150,17 @@ fn valid_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control)
 }
 
+/// A data limit is a positive number of bytes, or none.
+fn check_limit(limit: Option<i64>) -> Result<Option<i64>> {
+    match limit {
+        Some(l) if l <= 0 => Err(fail(
+            StatusCode::BAD_REQUEST,
+            "A data limit is more than nothing. Leave it empty for no limit",
+        )),
+        l => Ok(l),
+    }
+}
+
 fn check_password(p: &str) -> Result<()> {
     if p.chars().count() < 8 {
         return Err(fail(
@@ -262,10 +273,12 @@ async fn check_setup_code(
 }
 
 /// The name and address from setup, checked like the settings page does.
-fn clean_settings(name: &str, address: &str) -> Result<Settings> {
+fn clean_settings(name: &str, address: &str, data_limit: Option<i64>) -> Result<Settings> {
     let s = Settings {
         name: name.trim().to_string(),
         address: address.trim().trim_end_matches('/').to_string(),
+        data_limit: check_limit(data_limit)?,
+        used: 0,
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -310,6 +323,7 @@ async fn setup(
         (name, address) => Some(clean_settings(
             name.as_deref().unwrap_or("Leonida Panel"),
             address.as_deref().unwrap_or(""),
+            None,
         )?),
     };
     let hash = hash_password(s.password).await?;
@@ -423,15 +437,18 @@ async fn put_settings(
     Json(s): Json<Settings>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
-    let s = clean_settings(&s.name, &s.address)?;
-    app.db.lock().unwrap().set_settings(&s)?;
-    Ok(Json(s))
+    let s = clean_settings(&s.name, &s.address, s.data_limit)?;
+    let db = app.db.lock().unwrap();
+    db.set_settings(&s)?;
+    Ok(Json(db.settings()))
 }
 
 #[derive(Deserialize)]
 struct ServerInput {
     name: String,
     config: String,
+    #[serde(default)]
+    data_limit: Option<i64>,
 }
 
 async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
@@ -468,12 +485,12 @@ async fn update_server(
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     check_config(&s.config)?;
-    if !app
-        .db
-        .lock()
-        .unwrap()
-        .update_server(id, s.name.trim(), s.config.trim())?
-    {
+    if !app.db.lock().unwrap().update_server(
+        id,
+        s.name.trim(),
+        s.config.trim(),
+        check_limit(s.data_limit)?,
+    )? {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
     Ok(Json(json!({})))
@@ -489,6 +506,24 @@ async fn remove_server(
     Ok(Json(json!({})))
 }
 
+/// Count a user's or server's data from nothing again.
+async fn reset_usage(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    let table = match kind.as_str() {
+        "users" => Table::Users,
+        "servers" => Table::Servers,
+        _ => return Err(fail(StatusCode::NOT_FOUND, "Nothing to reset")),
+    };
+    if !app.db.lock().unwrap().reset_usage(table, id)? {
+        return Err(fail(StatusCode::NOT_FOUND, "That's gone"));
+    }
+    Ok(Json(json!({})))
+}
+
 async fn list_users(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
     owner(&app, &jar)?;
     Ok(Json(json!(app.db.lock().unwrap().users()?)))
@@ -496,6 +531,7 @@ async fn list_users(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Va
 
 async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<Value>> {
     u.username = u.username.trim().to_string();
+    u.data_limit = check_limit(u.data_limit)?;
     if !valid_name(&u.username) || u.username.contains(char::is_whitespace) {
         return Err(fail(
             StatusCode::BAD_REQUEST,
@@ -582,10 +618,11 @@ async fn client_login(
         return Err(fail(StatusCode::FORBIDDEN, "This account has expired"));
     }
     let token = random_hex(32);
-    app.db
-        .lock()
-        .unwrap()
-        .add_session(&hash_token(&token), Some(id))?;
+    {
+        let db = app.db.lock().unwrap();
+        db.add_session(&hash_token(&token), Some(id))?;
+        db.end_other_sessions(id, &hash_token(&token))?;
+    }
     Ok(Json(json!({ "token": token })))
 }
 
@@ -597,7 +634,10 @@ fn client(app: &App, headers: &HeaderMap) -> Result<(i64, String, Option<i64>)> 
         .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Sign in again"))?;
     let db = app.db.lock().unwrap();
     let Some(Who::User(id)) = db.session(&hash_token(token)) else {
-        return Err(fail(StatusCode::UNAUTHORIZED, "Sign in again"));
+        return Err(fail(
+            StatusCode::UNAUTHORIZED,
+            "This account was signed in on another device, or signed out",
+        ));
     };
     let (name, expire) = db.active_user(id).ok_or_else(|| {
         fail(
@@ -611,16 +651,85 @@ fn client(app: &App, headers: &HeaderMap) -> Result<(i64, String, Option<i64>)> 
 async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result<Json<Value>> {
     let (id, username, expire) = client(&app, &headers)?;
     let db = app.db.lock().unwrap();
-    let servers: Vec<Value> = db
-        .servers_of(id)?
-        .into_iter()
-        .map(|(name, config)| json!({ "name": name, "config": config }))
-        .collect();
+    let allowance = db.allowance(id)?;
+    // Used up: no servers until the owner gives more.
+    let servers: Vec<Value> = if allowance.blocked.is_some() {
+        Vec::new()
+    } else {
+        db.servers_of(id)?
+            .into_iter()
+            .map(|(id, name, config)| json!({ "id": id, "name": name, "config": config }))
+            .collect()
+    };
     Ok(Json(json!({
         "name": db.settings().name,
         "username": username,
         "expire": expire,
         "servers": servers,
+        "used": allowance.used,
+        "limit": allowance.limit,
+        "blocked": allowance.blocked,
+    })))
+}
+
+#[derive(Deserialize)]
+struct Used {
+    server: i64,
+    bytes: i64,
+}
+
+#[derive(Deserialize)]
+struct Report {
+    used: Vec<Used>,
+}
+
+/// The fastest a connection could plausibly be, in bytes a second (10 Gbit/s).
+/// More than that since the last report isn't believed.
+const MOST_PER_SECOND: i64 = 1_250_000_000;
+
+/// Leonida reports the data it used on this account's servers. The answer
+/// says which servers it must stop using.
+async fn client_usage(
+    State(app): State<Shared>,
+    headers: HeaderMap,
+    Json(r): Json<Report>,
+) -> Result<Json<Value>> {
+    let (id, _, _) = client(&app, &headers)?;
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(hash_token)
+        .unwrap_or_default();
+    let mut db = app.db.lock().unwrap();
+    let theirs: Vec<i64> = db.servers_of(id)?.into_iter().map(|(s, ..)| s).collect();
+    // Only their own servers, used up or not, so one account can't use up
+    // another's.
+    let all = db.assigned(id)?;
+    let since = db.last_report(&token).unwrap_or_else(db::now);
+    let mut room = (db::now() - since).clamp(60, 86_400) * MOST_PER_SECOND;
+    let mut used = Vec::new();
+    for u in r.used {
+        if u.bytes <= 0 || !all.contains(&u.server) {
+            continue;
+        }
+        let bytes = u.bytes.min(room);
+        room -= bytes;
+        used.push((u.server, bytes));
+    }
+    db.add_usage(id, &token, &used)?;
+    let allowance = db.allowance(id)?;
+    let left: Vec<i64> = db.servers_of(id)?.into_iter().map(|(s, ..)| s).collect();
+    let stop: Vec<i64> = if allowance.blocked.is_some() {
+        theirs
+    } else {
+        theirs.into_iter().filter(|s| !left.contains(s)).collect()
+    };
+    Ok(Json(json!({
+        "stop": stop,
+        "blocked": allowance.blocked,
+        "used": allowance.used,
+        "limit": allowance.limit,
     })))
 }
 
@@ -749,6 +858,8 @@ async fn main() {
         .route("/client/login", post(client_login))
         .route("/client/servers", get(client_servers))
         .route("/client/password", post(client_password))
+        .route("/client/usage", post(client_usage))
+        .route("/{kind}/{id}/reset", post(reset_usage))
         .route("/client/logout", post(client_logout));
 
     let router = Router::new().nest("/api", api).fallback(ui).with_state(app);

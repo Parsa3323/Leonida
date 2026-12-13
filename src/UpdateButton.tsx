@@ -27,17 +27,19 @@ export default function UpdateButton() {
         aria-label="Downloading updates"
         aria-valuenow={Math.round(state.progress * 100)}
       >
-        <svg width="16" height="16" viewBox="0 0 16 16">
-          <circle cx="8" cy="8" r={R} className="update-track" />
-          <circle
-            cx="8"
-            cy="8"
-            r={R}
-            className="update-ring"
-            strokeDasharray={LENGTH}
-            strokeDashoffset={LENGTH * (1 - state.progress)}
-          />
-        </svg>
+        <span className="update-dot">
+          <svg width="16" height="16" viewBox="0 0 16 16">
+            <circle cx="8" cy="8" r={R} className="update-track" />
+            <circle
+              cx="8"
+              cy="8"
+              r={R}
+              className="update-ring"
+              strokeDasharray={LENGTH}
+              strokeDashoffset={LENGTH * (1 - state.progress)}
+            />
+          </svg>
+        </span>
       </span>
     );
   }
@@ -50,7 +52,9 @@ export default function UpdateButton() {
         aria-label="Ready to update. Restarts Leonida"
         onClick={() => api.installUpdate().catch(() => {})}
       >
-        <ArrowDownToLine size={16} strokeWidth={1.5} />
+        <span className="update-dot">
+          <ArrowDownToLine size={14} strokeWidth={2} />
+        </span>
       </button>
     );
   }

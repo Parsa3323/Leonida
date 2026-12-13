@@ -28,6 +28,9 @@ pub struct Profile {
     #[serde(default)]
     pub subscription_id: Option<String>,
     pub raw: String,
+    /// The server's id on a Leonida Panel, for reporting the data used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_server: Option<i64>,
 }
 
 /// Decode base64 in any of the common alphabets, padded or not.
@@ -110,6 +113,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             port,
             subscription_id: None,
             raw: input.to_string(),
+            panel_server: None,
         });
     }
 
@@ -139,6 +143,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         port,
         subscription_id: None,
         raw: input.to_string(),
+        panel_server: None,
     })
 }
 

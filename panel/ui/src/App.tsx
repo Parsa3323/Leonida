@@ -4,6 +4,9 @@ import QRCode from "qrcode";
 import {
   api,
   daysLeft,
+  formatBytes,
+  limitFromGb,
+  limitToGb,
   nameFromConfig,
   onBusy,
   protocolOf,
@@ -360,7 +363,7 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
     sel.clear();
     await reload();
   };
-  const turn = (u: User, enabled: boolean) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers });
+  const turn = (u: User, enabled: boolean) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers, data_limit: u.data_limit });
   const names = (list: User[]) => (list.length === 1 ? list[0].username : `${list.length} users`);
   const askTurn = (list: User[], enabled: boolean, after: () => Promise<void>) =>
     setAsk({
@@ -419,6 +422,7 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
                         <bdi>{u.username}</bdi>
                         {u.note && <small>{u.note}</small>}
                       </span>
+                      <span className={`item-usage ${u.data_limit && u.used >= u.data_limit ? "off" : ""}`}>{usageText(u.used, u.data_limit)}</span>
                       <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
                       <span className={`item-end ${ex.tone}`}>{ex.text}</span>
                     </button>
@@ -441,6 +445,16 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
           onRemove={(u) => {
             setEditing(null);
             setRemoving(u);
+          }}
+          onReset={(u) => {
+            setEditing(null);
+            setAsk({
+              title: `Reset ${u.username}'s data?`,
+              text: `It counts from nothing again, and their servers come back if the limit stopped them. ${formatBytes(u.used)} used so far`,
+              action: "Reset",
+              danger: false,
+              run: async () => (await guard(() => api.resetUsage("users", u.id)).catch(() => {}), await reload()),
+            });
           }}
           onSave={async (input, id) => {
             await guard(() => (id === undefined ? api.addUser(input) : api.updateUser(id, input)));
@@ -663,6 +677,7 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
                 >
                   {sel.on && <RowTick />}
                   <span className="item-name"><bdi>{s.name}</bdi></span>
+                  <span className={`item-usage ${s.data_limit && s.used >= s.data_limit ? "off" : ""}`}>{usageText(s.used, s.data_limit)}</span>
                   <span className="item-meta">{protocolOf(s.config)}</span>
                   <span className="item-end">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
                 </button>
@@ -679,8 +694,18 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
             setEditing(null);
             setRemoving(s);
           }}
-          onSave={async (name, config, id) => {
-            await guard(() => api.updateServer(id, name, config));
+          onReset={(s) => {
+            setEditing(null);
+            setAsk({
+              title: `Reset ${s.name}'s data?`,
+              text: `It counts from nothing again. ${formatBytes(s.used)} used so far`,
+              action: "Reset",
+              danger: false,
+              run: async () => (await guard(() => api.resetUsage("servers", s.id)).catch(() => {}), await reload()),
+            });
+          }}
+          onSave={async (name, config, limit, id) => {
+            await guard(() => api.updateServer(id, name, config, limit));
             await reload();
             setEditing(null);
           }}
@@ -730,13 +755,14 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
 function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; guard: Guard; onSaved: (s: PanelSettings) => void }) {
   const [name, setName] = useState(settings.name);
   const [address, setAddress] = useState(settings.address);
+  const [limit, setLimit] = useState(limitToGb(settings.data_limit));
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address;
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit);
   const save = useSubmit(async () => {
-    onSaved(await guard(() => api.saveSettings({ name, address })));
+    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null })));
     setSaved(true);
   });
   const change = useSubmit(async () => {
@@ -770,8 +796,15 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             <input className="field" value={address} placeholder={window.location.origin} onChange={(e) => (setAddress(e.target.value), setSaved(false))} spellCheck={false} />
             {plain && <small className="note-warn">Without https://, passwords cross the network unencrypted. The docs show how to add it</small>}
           </label>
+          <div className="setting">
+            <span className="setting-text">
+              Data limit
+              <small>For all users together. When it's used up, everyone's servers stop until you raise it</small>
+            </span>
+            <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
+          </div>
           <div className="setting-actions">
-            <button className="primary" disabled={!dirty || save.busy}>Save</button>
+            <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
             {saved && !dirty && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
             {save.error && <span className="error">{save.error}</span>}
           </div>
@@ -848,24 +881,73 @@ function Confirm({ title, text, action, danger = true, onCancel, onConfirm }: { 
 const toDate = (expire: number | null) => (expire ? new Date(expire * 1000).toISOString().slice(0, 10) : "");
 const fromDate = (v: string) => (v ? Math.floor(new Date(`${v}T23:59:59`).getTime() / 1000) : null);
 
+/** A data limit in GB, what's used of it, and a way to count from nothing again. */
+function LimitField({ label, hint, value, onChange, used, onReset }: { label: string; hint: string; value: string; onChange: (v: string) => void; used?: number; onReset?: () => void }) {
+  const limit = limitFromGb(value);
+  const share = used !== undefined && limit ? Math.min(1, used / limit) : null;
+  return (
+    <label>
+      {label}
+      <span className="row-field unit-field">
+        <input className="field" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="No limit" />
+        <span className="unit" aria-hidden="true">GB</span>
+      </span>
+      {limit === undefined ? (
+        <small className="error">Type a number of GB, or leave it empty for no limit</small>
+      ) : (
+        <small className="usage-line">
+          {used !== undefined ? (
+            <>
+              <span>
+                {formatBytes(used)} used{limit ? ` of ${formatBytes(limit)}` : ""}
+              </span>
+              {used > 0 && onReset && (
+                <button type="button" className="link-btn" onClick={onReset}>
+                  Reset
+                </button>
+              )}
+            </>
+          ) : (
+            hint
+          )}
+        </small>
+      )}
+      {share !== null && (
+        <span className={`meter ${share >= 1 ? "full" : share >= 0.9 ? "warn" : ""}`} aria-hidden="true">
+          <span style={{ width: `${share * 100}%` }} />
+        </span>
+      )}
+    </label>
+  );
+}
+
+/** "1.2 of 10 GB", "1.2 GB", or nothing when nothing was used and there's no limit. */
+function usageText(used: number, limit: number | null) {
+  if (limit) return `${formatBytes(used)} of ${formatBytes(limit)}`;
+  return used > 0 ? formatBytes(used) : "";
+}
+
 function UserDialog({
   user,
   servers,
   onClose,
   onSave,
   onRemove,
+  onReset,
 }: {
   user: User | null;
   servers: Server[];
   onClose: () => void;
   onSave: (u: UserInput, id?: number) => Promise<void>;
   onRemove: (u: User) => void;
+  onReset: (u: User) => void;
 }) {
   const [username, setUsername] = useState(user?.username ?? "");
   const [password, setPassword] = useState(user ? "" : randomPassword());
   const [note, setNote] = useState(user?.note ?? "");
   const [enabled, setEnabled] = useState(user?.enabled ?? true);
   const [ends, setEnds] = useState(toDate(user?.expire ?? null));
+  const [limit, setLimit] = useState(limitToGb(user?.data_limit ?? null));
   const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : servers.map((s) => s.id)));
   const toggle = (id: number) =>
     setChosen((c) => {
@@ -875,7 +957,7 @@ function UserDialog({
       return n;
     });
   const { busy, error, submit } = useSubmit(() =>
-    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen] }, user?.id),
+    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen], data_limit: limitFromGb(limit) ?? null }, user?.id),
   );
 
   return (
@@ -901,6 +983,7 @@ function UserDialog({
         Ends on
         <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
+      <LimitField label="Data limit" hint="On all their servers together" value={limit} onChange={setLimit} used={user?.used} onReset={user ? () => onReset(user) : undefined} />
       <div className="switch-row">
         <span id="user-on">
           Account on
@@ -932,7 +1015,7 @@ function UserDialog({
           </button>
         )}
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy || !username.trim() || (!user && password.length < 8)}>
+        <button className="primary" disabled={busy || !username.trim() || (!user && password.length < 8) || limitFromGb(limit) === undefined}>
           {user ? "Save" : "Add user"}
         </button>
       </div>
@@ -940,10 +1023,11 @@ function UserDialog({
   );
 }
 
-function ServerDialog({ server, onClose, onSave, onRemove }: { server: Server; onClose: () => void; onSave: (name: string, config: string, id: number) => Promise<void>; onRemove: (s: Server) => void }) {
+function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: Server; onClose: () => void; onSave: (name: string, config: string, limit: number | null, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
-  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), config.trim(), server.id));
+  const [limit, setLimit] = useState(limitToGb(server.data_limit));
+  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), config.trim(), limitFromGb(limit) ?? null, server.id));
   return (
     <Dialog title={`Edit ${server.name}`} onClose={onClose} onSubmit={submit}>
       <label>
@@ -954,13 +1038,14 @@ function ServerDialog({ server, onClose, onSave, onRemove }: { server: Server; o
         Link or OpenVPN profile
         <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
       </label>
+      <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost text-danger push" onClick={() => onRemove(server)}>
           Remove
         </button>
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy || !name.trim() || !config.trim()}>Save</button>
+        <button className="primary" disabled={busy || !name.trim() || !config.trim() || limitFromGb(limit) === undefined}>Save</button>
       </div>
     </Dialog>
   );

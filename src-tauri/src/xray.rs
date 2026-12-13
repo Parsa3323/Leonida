@@ -414,6 +414,15 @@ pub fn free_ports(settings: &Settings) -> (u16, u16) {
     }
 }
 
+/// Have a `config` count the bytes through its server, for reading on
+/// localhost at `port`.
+pub fn count(config: &mut Value, port: u16) {
+    config["stats"] = json!({});
+    config["api"] = json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["StatsService"] });
+    config["policy"] =
+        json!({ "system": { "statsOutboundUplink": true, "statsOutboundDownlink": true } });
+}
+
 /// Have a `config` listen on these ports.
 pub fn listen(config: &mut Value, (socks, http): (u16, u16)) {
     config["inbounds"][0]["port"] = json!(socks);
