@@ -22,6 +22,8 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 
 <img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; **Subscriptions.** Add a URL to get all its servers, with the data and days you have left
 
+<img src="docs/icons/login.svg" alt="" width="20" align="top">&nbsp; **Panel accounts.** Sign in with a username from a Leonida Panel, and get the servers its owner chose for you
+
 <img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Latency at a glance.** Every server is tested when Leonida opens and after each refresh
 
 <img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **App by app.** Send all apps through V2Ray or OpenVPN, only some, or all but some
@@ -62,6 +64,14 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 | **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
 | **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
+
+## Leonida Panel
+
+Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers, make an account for each person and choose which servers they get. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you, and their list stays up to date.
+
+<img src="docs/panel.png" alt="Leonida Panel, with four users and how long each has left">
+
+Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://parsa3323.github.io/Leonida/docs/#panel).
 
 ## Docs
 
