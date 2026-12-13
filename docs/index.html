@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=5">
+  <link rel="stylesheet" href="docs.css?v=6">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -35,6 +35,7 @@
         <li class="toc-group">Use it</li>
         <li><a href="#add">Add servers</a></li>
         <li><a href="#subscriptions">Subscriptions</a></li>
+        <li><a href="#panel-account">Panel accounts</a></li>
         <li><a href="#connect">Connect</a></li>
         <li><a href="#openvpn-login">OpenVPN sign-in</a></li>
         <li><a href="#tunnel">What goes through the tunnel</a></li>
@@ -48,6 +49,12 @@
         <li><a href="#s-sites">Sites</a></li>
         <li><a href="#s-v2ray">V2Ray</a></li>
         <li><a href="#s-openvpn">OpenVPN</a></li>
+        <li class="toc-group">Leonida Panel</li>
+        <li><a href="#panel">What it is</a></li>
+        <li><a href="#panel-setup">Set it up</a></li>
+        <li><a href="#panel-https">HTTPS</a></li>
+        <li><a href="#panel-use">Servers and users</a></li>
+        <li><a href="#panel-care">Looking after it</a></li>
         <li class="toc-group">More</li>
         <li><a href="#problems">When something goes wrong</a></li>
         <li><a href="#data">Where your data lives</a></li>
@@ -127,6 +134,22 @@
           <li>Click the name to fold the list away.</li>
         </ul>
         <p>Some providers only answer certain apps. If yours returns nothing, set the <b>User agent</b> in <a href="#s-general">General</a> to the one they expect.</p>
+      </section>
+
+      <section id="panel-account">
+        <h2>Panel accounts</h2>
+        <p>Someone who runs a <a href="#panel">Leonida Panel</a> can give you a username and password instead of links. Signing in brings the servers they chose for you, and they stay up to date like a subscription.</p>
+        <ul class="list">
+          <li>Open the sign-in link or scan the QR code they sent you. Leonida opens with the panel and your username filled in, so you only type the password.</li>
+          <li>Or choose <b>Add</b>, then <b>Panel account</b>, or the sign-in icon next to <b>Test</b>, and type the panel's address, your username and password.</li>
+        </ul>
+        <figure class="shot">
+          <img src="../img/panel-signin.png" width="900" height="620" alt="The panel sign-in window with the address and username filled in from a link" loading="lazy">
+          <figcaption>Signing in from a link</figcaption>
+        </figure>
+        <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again.</p>
+        <p>To leave, use the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
+        <p>Leonida only talks to a panel you sign in to. It never looks for panels by itself.</p>
       </section>
 
       <section id="connect">
@@ -346,6 +369,75 @@
         </dl>
       </section>
 
+      <section id="panel">
+        <h2>Leonida Panel</h2>
+        <p>The panel is a small server you run yourself. You add your servers to it once, make an account for each person and choose which servers they get. They sign in from Leonida and their list stays up to date, so you change a server in one place instead of sending new links to everyone.</p>
+        <figure class="shot">
+          <img src="../img/panel.png" width="1200" height="720" alt="Leonida Panel with four users, how many servers each has and how long they have left" loading="lazy">
+          <figcaption>Users, with their servers and how long they have left</figcaption>
+        </figure>
+        <p>Nothing is hosted for you. The panel runs on your machine, and its data stays there: one SQLite file with your servers, the accounts, and hashes of their passwords.</p>
+      </section>
+
+      <section id="panel-setup">
+        <h2>Set it up</h2>
+        <p>You need a server with <a href="https://docs.docker.com/engine/install/">Docker</a>, like a small VPS, and a domain or subdomain pointed at it if you want HTTPS (you do, see below).</p>
+        <pre><code>git clone https://github.com/Parsa3323/Leonida
+cd Leonida/panel
+nano docker-compose.yml     # put your domain where vpn.example.com is
+docker compose up -d
+docker compose logs panel   # shows the setup code</code></pre>
+        <p>Open your domain in a browser. The first page asks for the setup code from the log, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
+        <h3>Without Compose</h3>
+        <pre><code>docker build -t leonida-panel .
+docker run -d --name panel -p 8080:8080 -v panel:/data leonida-panel
+docker logs panel</code></pre>
+        <p>This serves the panel on port 8080 without HTTPS. It's fine for trying it out on your own network. For anything else, put it behind HTTPS as below.</p>
+        <h3>Without Docker</h3>
+        <p>Build the page with <code>npm ci</code> and <code>npm run build</code> in <code>panel/ui</code>, then the server with <code>cargo build --release</code> in <code>panel</code>. The one file it makes, <code>target/release/leonida-panel</code>, has the page inside it.</p>
+        <table>
+          <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>PANEL_PORT</code></td><td>The port it listens on. <code>8080</code> if not set</td></tr>
+            <tr><td><code>PANEL_DATA</code></td><td>The folder for its data. <code>./data</code>, or <code>/data</code> in Docker</td></tr>
+            <tr><td><code>PANEL_TRUST_PROXY</code></td><td>Set to <code>1</code> behind a reverse proxy, so it sees each visitor's real address and knows the page is on HTTPS. Leave it out otherwise</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="panel-https">
+        <h2>HTTPS</h2>
+        <p>People type their password into Leonida and you type yours into the panel. Without HTTPS both cross the network in the clear, so anyone on the way can read them. Leonida warns when a panel's address starts with <code>http://</code>.</p>
+        <p>The <code>docker-compose.yml</code> in <code>panel</code> already does this with <a href="https://caddyserver.com">Caddy</a>, which gets and renews a certificate by itself. Point your domain's DNS at the server, make sure ports 80 and 443 are open, and set the domain in the file.</p>
+        <p>If you already run nginx or another proxy, send your domain to port 8080 and set <code>PANEL_TRUST_PROXY=1</code>. Don't set it when the panel is reachable directly, or anyone could pretend to be any address and get around the limit on wrong passwords.</p>
+      </section>
+
+      <section id="panel-use">
+        <h2>Servers and users</h2>
+        <dl class="rows">
+          <div><dt>Servers</dt><dd>Paste one share link (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>) or the text of an <code>.ovpn</code> profile for each server. The name comes from the link and is what people see in Leonida.</dd></div>
+          <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends. A note only you see helps you remember who's who. Turn an account off to pause it without removing it.</dd></div>
+          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, and your own password.</dd></div>
+        </dl>
+        <h3>Sharing an account</h3>
+        <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
+        <figure class="shot">
+          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window with a QR code, the sign-in link and the account's details" loading="lazy">
+          <figcaption>The link opens Leonida with the panel and username filled in</figcaption>
+        </figure>
+        <p>Changes reach people the next time Leonida refreshes: when it opens, when they press refresh, or as often as they set in <a href="#s-general">General</a>. A new password, turning an account off and removing it all sign that person out.</p>
+      </section>
+
+      <section id="panel-care">
+        <h2>Looking after it</h2>
+        <ul class="list">
+          <li><b>Back up</b> the data folder, or the <code>panel</code> volume with Docker. It holds everything.</li>
+          <li><b>Forgot your password?</b> Run <code>docker compose exec panel leonida-panel reset-owner</code>, then restart the panel with <code>docker compose restart panel</code>. The log shows a new setup code. Your servers and users stay.</li>
+          <li><b>Update</b> with <code>git pull</code>, then <code>docker compose up -d --build</code>.</li>
+          <li>After ten wrong passwords from one address in fifteen minutes, the panel stops answering that address for a while.</li>
+        </ul>
+      </section>
+
       <section id="problems">
         <h2>When something goes wrong</h2>
         <dl class="qa">
@@ -400,6 +492,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=5"></script>
+  <script src="docs.js?v=6"></script>
 </body>
 </html>
