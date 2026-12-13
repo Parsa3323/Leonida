@@ -11,7 +11,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Proxy", "Sites", "V2Ray", "OpenVPN"] as const;
+const TABS = ["Tunnel", "General", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -588,6 +588,40 @@ function OpenVpnPage({ values, platform, set }: Page) {
   );
 }
 
+function WireGuardPage({ values, set }: Page) {
+  return (
+    <>
+      <Group title="Connection">
+        <Switch
+          name="Use the profile's DNS"
+          about="Look names up at the servers the profile names, when it names any"
+          value={values.wg_dns}
+          onChange={(wg_dns) => set({ wg_dns })}
+        />
+        <Switch
+          name="IPv6"
+          about="Reach sites over IPv6 too, when the profile has an IPv6 address"
+          value={values.wg_ipv6}
+          onChange={(wg_ipv6) => set({ wg_ipv6 })}
+        />
+      </Group>
+      <Group title="Speed and stability">
+        <Num name="Largest packet" about="Empty for the profile's, or 1420" value={values.wg_mtu} min={576} max={9000} auto unit="bytes" onChange={(wg_mtu) => set({ wg_mtu })} />
+        <Num
+          name="Keep alive every"
+          about="Empty for the profile's. Helps behind routers that forget quiet connections"
+          value={values.wg_keepalive}
+          min={1}
+          max={600}
+          auto
+          unit="seconds"
+          onChange={(wg_keepalive) => set({ wg_keepalive })}
+        />
+      </Group>
+    </>
+  );
+}
+
 interface Props {
   platform: Platform;
   values: Values;
@@ -667,6 +701,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {tab === "Sites" && <SitesPage {...page} />}
         {tab === "V2Ray" && <V2RayPage {...page} />}
         {tab === "OpenVPN" && <OpenVpnPage {...page} />}
+        {tab === "WireGuard" && <WireGuardPage {...page} />}
       </div>
     </main>
   );

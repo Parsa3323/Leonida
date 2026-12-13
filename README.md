@@ -8,7 +8,7 @@
 
 [![Build](https://github.com/Parsa3323/Leonida/actions/workflows/build.yml/badge.svg)](https://github.com/Parsa3323/Leonida/actions/workflows/build.yml)
 
-Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or drop in an `.ovpn` file, pick a server, and slide to connect.
+Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Paste a link or drop in an `.ovpn` or WireGuard file, pick a server, and slide to connect.
 
 ```
   You                                                  Server
@@ -18,7 +18,7 @@ Leonida is a desktop VPN client for **V2Ray** and **OpenVPN**. Paste a link or d
 
 ## What it does
 
-<img src="docs/icons/link.svg" alt="" width="20" align="top">&nbsp; **Every common link.** VLESS, VMess, Trojan, Shadowsocks and OpenVPN profiles, side by side
+<img src="docs/icons/link.svg" alt="" width="20" align="top">&nbsp; **Every common link.** VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles, side by side
 
 <img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; **Subscriptions.** Add a URL to get all its servers, with the data and days you have left
 
@@ -121,6 +121,7 @@ src-tauri/src/          Rust backend
   sysproxy.rs           system proxy
   updates.rs            background updates
   usage.rs              data used on panel servers, for their limits
+  wireguard.rs          WireGuard files and links, and the handshake test
   tray.rs, theme.rs     tray and icons
 scripts/                download the pinned xray and OpenVPN
 design/                 icon sources

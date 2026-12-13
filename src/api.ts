@@ -110,6 +110,10 @@ export interface Settings {
   ovpn_proxy: string;
   ovpn_verb: number;
   ovpn_extra: string;
+  wg_mtu: number;
+  wg_keepalive: number;
+  wg_ipv6: boolean;
+  wg_dns: boolean;
 }
 
 export interface Credentials {
@@ -147,7 +151,7 @@ export const api = {
   openLogs: () => invoke<void>("open_logs"),
   listApps: () => invoke<AppRule[]>("list_apps"),
   getState: () => invoke<Snapshot>("get_state"),
-  importText: (input: string) => invoke<Profile[]>("import_text", { input }),
+  importText: (input: string, name?: string) => invoke<Profile[]>("import_text", { input, name: name ?? null }),
   removeProfile: (id: string) => invoke<void>("remove_profile", { id }),
   addSubscription: (url: string) => invoke<Snapshot>("add_subscription", { url }),
   refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),

@@ -175,15 +175,24 @@ fn check_password(p: &str) -> Result<()> {
 /// when it imports it.
 fn check_config(config: &str) -> Result<()> {
     let c = config.trim();
-    let link = ["vless://", "vmess://", "trojan://", "ss://"]
-        .iter()
-        .any(|p| c.starts_with(p))
+    let link = [
+        "vless://",
+        "vmess://",
+        "trojan://",
+        "ss://",
+        "wireguard://",
+        "wg://",
+    ]
+    .iter()
+    .any(|p| c.to_ascii_lowercase().starts_with(p))
         && !c.contains(char::is_whitespace);
     let ovpn = c.lines().any(|l| l.trim_start().starts_with("remote "));
-    if c.is_empty() || c.len() > 64 * 1024 || !(link || ovpn) {
+    let lower = c.to_ascii_lowercase();
+    let wireguard = lower.contains("[interface]") && lower.contains("[peer]");
+    if c.is_empty() || c.len() > 64 * 1024 || !(link || ovpn || wireguard) {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            "Paste one share link (vless://, vmess://, trojan://, ss://) or an OpenVPN profile",
+            "Paste one share link (vless://, vmess://, trojan://, ss://, wireguard://), an OpenVPN profile or a WireGuard file",
         ));
     }
     Ok(())

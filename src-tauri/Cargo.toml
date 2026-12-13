@@ -35,6 +35,11 @@ keyring = { version = "3", default-features = false, features = ["windows-native
 sha2 = "0.11.3"
 tauri-plugin-notification = "2"
 tauri-plugin-deep-link = "2"
+blake2 = "0.10"
+hmac = "0.12"
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

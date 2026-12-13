@@ -124,9 +124,15 @@ export const api = {
 export function protocolOf(config: string): string {
   const c = config.trim();
   const scheme = c.match(/^([a-z0-9]+):\/\//i)?.[1]?.toLowerCase();
-  const names: Record<string, string> = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", ss: "Shadowsocks" };
+  const names: Record<string, string> = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", wg: "WireGuard" };
   if (scheme) return names[scheme] ?? scheme;
+  if (isWireGuardFile(c)) return "WireGuard";
   return "OpenVPN";
+}
+
+/** A wg-quick file, with an [Interface] and a [Peer]. */
+export function isWireGuardFile(text: string): boolean {
+  return /^\s*\[interface\]/im.test(text) && /^\s*\[peer\]/im.test(text);
 }
 
 /** A name from the link's fragment, or a VMess link's own name. */
@@ -175,11 +181,10 @@ export function daysLeft(expire: number | null): number | null {
 export function readServers(text: string, fileName?: string): { name: string; config: string }[] {
   const t = text.replace(/^\uFEFF/, "").trim();
   if (!t) return [];
-  if (/^\s*remote\s/m.test(t)) {
-    const base = fileName?.replace(/\.(ovpn|conf|txt)$/i, "") ?? "";
-    return [{ name: base || "OpenVPN", config: t }];
-  }
-  const links = t.match(/\b(?:vless|vmess|trojan|ss):\/\/[^\s"'<>,]+/gi) ?? [];
+  const base = fileName?.replace(/\.(ovpn|conf|txt)$/i, "") ?? "";
+  if (isWireGuardFile(t)) return [{ name: base || "WireGuard", config: t }];
+  if (/^\s*remote\s/m.test(t)) return [{ name: base || "OpenVPN", config: t }];
+  const links = t.match(/\b(?:vless|vmess|trojan|ss|wireguard|wg):\/\/[^\s"'<>,]+/gi) ?? [];
   return [...new Set(links)].map((config, i) => ({ config, name: nameFromConfig(config) || `${protocolOf(config)} ${i + 1}` }));
 }
 

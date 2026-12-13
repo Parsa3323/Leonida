@@ -66,6 +66,27 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         return Err("Nothing to import".into());
     }
 
+    // wg-quick files are kept as links.
+    if crate::wireguard::is_conf(input) {
+        let link = crate::wireguard::to_link(&crate::wireguard::from_conf(input)?);
+        return parse(&link, id);
+    }
+    if crate::wireguard::is_link(input) {
+        let wg = crate::wireguard::parse_link(input)?;
+        return Ok(Profile {
+            id,
+            name: wg.name.clone().unwrap_or_else(|| wg.host.clone()),
+            kind: Kind::V2ray,
+            protocol: "wireguard".into(),
+            host: Some(wg.host.clone()),
+            port: Some(wg.port),
+            subscription_id: None,
+            raw: crate::wireguard::to_link(&wg),
+            panel_server: None,
+            panel_updates: false,
+        });
+    }
+
     if let Some((scheme, rest)) = input.split_once("://") {
         let scheme = scheme.to_ascii_lowercase();
         let (body, fragment) = match rest.split_once('#') {

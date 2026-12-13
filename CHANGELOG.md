@@ -6,6 +6,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Panel servers can carry their OpenVPN login, so Leonida connects without asking for it.
 - Each panel server can let Leonida download updates while connected through it.
+- WireGuard: add `.conf` files, their text or `wireguard://` links, in every tunnel mode and without a driver. The latency test is a real WireGuard handshake, and a WireGuard tab in Settings sets DNS, IPv6, packet size and keepalive. Panels take WireGuard servers too.
 
 ## 0.3.0
 

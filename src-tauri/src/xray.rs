@@ -346,6 +346,10 @@ fn around(proxy: Value, s: &Settings) -> Value {
 
 /// The config for a share link.
 pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
+    if crate::wireguard::is_link(raw_link) {
+        let wg = crate::wireguard::parse_link(raw_link)?;
+        return Ok(around(crate::wireguard::outbound(&wg, settings), settings));
+    }
     let link = parse_link(raw_link)?;
     Ok(around(outbound(&link, settings)?, settings))
 }
@@ -431,6 +435,9 @@ pub fn listen(config: &mut Value, (socks, http): (u16, u16)) {
 
 /// The server a link points at.
 pub fn server(raw_link: &str) -> Result<(String, u16), String> {
+    if crate::wireguard::is_link(raw_link) {
+        return crate::wireguard::parse_link(raw_link).map(|w| (w.host, w.port));
+    }
     parse_link(raw_link).map(|l| (l.host, l.port))
 }
 
@@ -445,6 +452,15 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
             if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
                 s["address"] = json!(server);
             }
+        }
+        // WireGuard's server is its peer's endpoint.
+        if let Some(peer) = out.get_mut("peers").and_then(|l| l.get_mut(0))
+            && let Some(port) = peer["endpoint"]
+                .as_str()
+                .and_then(|e| e.rsplit_once(':'))
+                .map(|(_, p)| p.to_string())
+        {
+            peer["endpoint"] = json!(format!("{server}:{port}"));
         }
     }
 

@@ -621,7 +621,7 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
                 <FileUp {...ICON} />
                 <span>
                   File
-                  <small>.ovpn, .txt or .conf</small>
+                  <small>.ovpn, WireGuard .conf or .txt</small>
                 </span>
               </button>
               <button role="menuitem" onClick={() => choose("text")}>
@@ -645,7 +645,7 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
               className="field"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="vmess://, vless://, trojan://, ss:// links, one per line, or .ovpn contents"
+              placeholder="vmess://, vless://, trojan://, ss://, wireguard:// links, one per line, or an .ovpn or WireGuard file's text"
               rows={4}
               autoFocus
               spellCheck={false}

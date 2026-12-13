@@ -24,7 +24,7 @@ function formatUptime(ms: number) {
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
-    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks" }[p.protocol] ?? p.protocol);
+    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard" }[p.protocol] ?? p.protocol);
 
 /** undefined: not measured yet, null: timed out. */
 type PingMap = Record<string, number | null | undefined>;
@@ -374,9 +374,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     await connectTo(id);
   };
 
-  const importText = (text: string) =>
+  const importText = (text: string, name?: string) =>
     run(async () => {
-      const added = await api.importText(text);
+      const added = await api.importText(text, name);
       setProfiles((list) => [...list, ...added]);
       setSelected((cur) => cur ?? added[0]?.id ?? null);
       setInput("");
@@ -395,7 +395,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    for (const f of files) await importText(await f.text());
+    // A file's name names what it holds, when it holds one profile.
+    for (const f of files) await importText(await f.text(), f.name.replace(/\.[^.]+$/, ""));
   };
 
   const choose = (what: "text" | "file" | "subscription") => {
@@ -819,7 +820,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                     <FileUp size={16} strokeWidth={1.5} />
                     <span>
                       File
-                      <small>.ovpn, .txt or .conf</small>
+                      <small>.ovpn, WireGuard .conf or .txt</small>
                     </span>
                   </button>
                   <button role="menuitem" onClick={() => choose("text")}>
@@ -849,7 +850,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="vmess://, vless://, trojan://, ss:// links, one per line, or .ovpn contents"
+                  placeholder="vmess://, vless://, trojan://, ss://, wireguard:// links, one per line, or an .ovpn or WireGuard file's text"
                   rows={4}
                   autoFocus
                 />

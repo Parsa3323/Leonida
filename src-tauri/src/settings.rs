@@ -140,6 +140,16 @@ pub struct Settings {
     pub ovpn_verb: u32,
     /// More options, one per line.
     pub ovpn_extra: String,
+
+    // WireGuard
+    /// 0 for the profile's, or 1420.
+    pub wg_mtu: u32,
+    /// Seconds between keepalives. 0 for the profile's.
+    pub wg_keepalive: u32,
+    /// Use the tunnel's IPv6 address when the profile has one.
+    pub wg_ipv6: bool,
+    /// Look names up at the profile's DNS servers rather than `dns`.
+    pub wg_dns: bool,
 }
 
 impl Default for Settings {
@@ -197,6 +207,10 @@ impl Default for Settings {
             ovpn_old_certs: false,
             ovpn_compress: String::new(),
             ovpn_dco: true,
+            wg_mtu: 0,
+            wg_keepalive: 0,
+            wg_ipv6: true,
+            wg_dns: true,
             ovpn_mtu: 0,
             ovpn_mss: 0,
             ovpn_ping: 0,

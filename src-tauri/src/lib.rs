@@ -14,6 +14,7 @@ mod tray;
 mod tunnel;
 mod updates;
 mod usage;
+mod wireguard;
 pub mod xray;
 
 use credentials::Credentials;
@@ -161,8 +162,19 @@ fn get_state(state: State<AppState>) -> Snapshot {
 /// Import pasted text or file contents: one or many share links, a base64
 /// list of them, or a single `.ovpn` config.
 #[tauri::command]
-fn import_text(input: String, state: State<AppState>) -> Result<Vec<Profile>, String> {
-    let added = profile::parse_many(&input, id_gen("p"))?;
+fn import_text(
+    input: String,
+    name: Option<String>,
+    state: State<AppState>,
+) -> Result<Vec<Profile>, String> {
+    let mut added = profile::parse_many(&input, id_gen("p"))?;
+    // A WireGuard file names nothing itself; its file's name does.
+    if let ([p], Some(name)) = (added.as_mut_slice(), name.filter(|n| !n.trim().is_empty()))
+        && p.protocol == "wireguard"
+        && wireguard::parse_link(&p.raw).is_ok_and(|w| w.name.is_none())
+    {
+        p.name = name.trim().to_string();
+    }
     state.data.lock().unwrap().profiles.extend(added.clone());
     state.save();
     Ok(added)
@@ -480,20 +492,27 @@ async fn ping_all(
     if tunneling(&state) {
         return Ok(());
     }
-    let targets: Vec<(String, Option<String>, Option<u16>)> = state
+    let targets: Vec<_> = state
         .data
         .lock()
         .unwrap()
         .profiles
         .iter()
         .filter(|p| subscription.is_none() || p.subscription_id == subscription)
-        .map(|p| (p.id.clone(), p.host.clone(), p.port))
+        .map(|p| {
+            let wg = wireguard::is_link(&p.raw)
+                .then(|| wireguard::parse_link(&p.raw).ok())
+                .flatten();
+            (p.id.clone(), p.host.clone(), p.port, wg)
+        })
         .collect();
     let wait = Duration::from_secs(state.data.lock().unwrap().settings.ping_secs.clamp(1, 30));
     let mut set = tokio::task::JoinSet::new();
-    for (id, host, port) in targets {
+    for (id, host, port, wg) in targets {
         set.spawn(async move {
             let ms = match (host, port) {
+                // UDP, so a handshake rather than a connect.
+                _ if wg.is_some() => wireguard::ping(wg.as_ref().unwrap(), wait).await,
                 (Some(h), Some(p)) => {
                     let start = Instant::now();
                     let conn = tokio::net::TcpStream::connect((h.as_str(), p));
@@ -1026,6 +1045,13 @@ async fn connect_inner(
         return connect_openvpn(profile, credentials, save, dir, settings, app).await;
     }
 
+    let mut settings = settings;
+    if settings.wg_dns
+        && let Ok(wg) = wireguard::parse_link(&profile.raw)
+        && !wireguard::dns_v4(&wg).is_empty()
+    {
+        settings.dns = wireguard::dns_v4(&wg);
+    }
     let config = xray::config(&profile.raw, &settings)?;
     let mut server = None;
     if settings.mode != Mode::Proxy {
