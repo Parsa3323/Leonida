@@ -55,7 +55,6 @@
         }
         case "import_text": case "add_subscription": case "panel_login": await wait(600); throw "This is a preview. Get Leonida to add your own servers";
         case "remove_profile": case "remove_subscription": throw "This is a preview";
-        case "open_author": window.open("https://github.com/Parsa3323", "_blank", "noopener"); return null;
         default: return null;
       }
     },

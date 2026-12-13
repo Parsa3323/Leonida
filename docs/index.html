@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=6">
+  <link rel="stylesheet" href="docs.css?v=7">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -387,7 +387,10 @@ cd Leonida/panel
 nano docker-compose.yml     # put your domain where vpn.example.com is
 docker compose up -d
 docker compose logs panel   # shows the setup code</code></pre>
-        <p>Open your domain in a browser. The first page asks for the setup code from the log, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
+        <p>Open your domain in a browser. Setup asks one thing at a time: the setup code from the log, a name for the panel, the address people reach it at, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
+        <figure class="shot">
+          <img src="../img/panel-setup.png" width="1200" height="720" alt="The first step of setting up Leonida Panel, asking for the setup code" loading="lazy">
+        </figure>
         <h3>Without Compose</h3>
         <pre><code>docker build -t leonida-panel .
 docker run -d --name panel -p 8080:8080 -v panel:/data leonida-panel
@@ -416,7 +419,7 @@ docker logs panel</code></pre>
         <h2>Servers and users</h2>
         <dl class="rows">
           <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>), one per line, or the text of an <code>.ovpn</code> profile. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
-          <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends. A note only you see helps you remember who's who. Turn an account off to pause it without removing it.</dd></div>
+          <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends, picked on a calendar with shortcuts for a month or a year. A note only you see helps you remember who's who. Turn an account off to pause it without removing it. Tick the box beside several users, or servers, to turn them on, off or remove them together.</dd></div>
           <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, and your own password.</dd></div>
         </dl>
         <h3>Sharing an account</h3>
@@ -492,6 +495,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=6"></script>
+  <script src="docs.js?v=7"></script>
 </body>
 </html>
