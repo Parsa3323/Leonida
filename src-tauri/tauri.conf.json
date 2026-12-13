@@ -55,7 +55,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "V2Ray and OpenVPN client",
+    "shortDescription": "V2Ray, OpenVPN and WireGuard client",
     "category": "Utility",
     "resources": {
       "binaries/geoip.dat": "geoip.dat",
