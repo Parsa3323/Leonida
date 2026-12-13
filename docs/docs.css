@@ -1,0 +1,87 @@
+/* Docs: a contents rail and one long article, set like the app's settings. */
+.crumb { color: var(--text-3); font-weight: 400; }
+.nav nav a[aria-current="page"] { color: var(--text); }
+
+.docs {
+  display: grid; grid-template-columns: 220px minmax(0, 720px); gap: 64px;
+  max-width: var(--page); margin: 0 auto; padding: 48px 24px 96px;
+}
+
+/* Contents */
+.toc { position: sticky; top: 88px; align-self: start; max-height: calc(100vh - 112px); overflow-y: auto; scrollbar-width: none; }
+.toc::-webkit-scrollbar { display: none; }
+.toc-toggle { display: none; }
+.toc ol { display: grid; gap: 2px; font-size: 14px; line-height: 20px; }
+.toc a {
+  display: block; padding: 4px 12px; border-radius: 8px; color: var(--text-2);
+  transition: color 160ms var(--ease), background-color 160ms var(--ease);
+}
+.toc a:hover { color: var(--text); }
+.toc a.current { color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.toc-group { padding: 20px 12px 4px; color: var(--text-3); font-size: 13px; }
+.toc-group:first-child { padding-top: 0; }
+
+/* Article */
+.doc { min-width: 0; }
+.doc-head { padding-bottom: 40px; border-bottom: 1px solid var(--line); }
+.doc h1 { font-size: 40px; line-height: 48px; font-weight: 500; letter-spacing: -0.02em; }
+.doc .lede { margin-top: 16px; font-size: 18px; line-height: 28px; color: var(--text-2); }
+.doc section { padding-top: 48px; scroll-margin-top: 72px; }
+.doc section + section { margin-top: 8px; }
+.doc h2 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.01em; }
+.doc section.ref h2::before { content: "Settings"; display: block; font-size: 14px; line-height: 20px; color: var(--text-3); letter-spacing: 0; }
+.doc h3 { margin-top: 32px; font-size: 16px; font-weight: 500; }
+.doc p, .doc .list, .doc table, .doc .rows, .doc .qa, .doc pre, .doc .note, .doc .shot { margin-top: 16px; }
+.doc p, .doc .list { color: var(--text-2); }
+.doc b { color: var(--text); font-weight: 500; }
+.doc a:not(.button) { color: var(--text); text-decoration: underline; text-decoration-color: rgba(237, 237, 237, 0.3); text-underline-offset: 3px; transition: text-decoration-color 160ms var(--ease); }
+.doc a:not(.button):hover { text-decoration-color: var(--text); }
+.doc code, .doc kbd { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; }
+.doc :not(pre) > code { padding: 2px 6px; border-radius: 4px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.doc kbd { padding: 1px 6px; border-radius: 4px; background: var(--raised); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.4), inset 0 0 0 1px var(--line); color: var(--text); }
+
+.doc .list { display: grid; gap: 8px; }
+.doc .list li { position: relative; padding-left: 20px; }
+.doc .list li::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+
+/* Settings rows, as in the app: the name, its default, what it does. */
+.rows { border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.rows > div { padding: 16px 20px; }
+.rows > div + div { border-top: 1px solid var(--line); }
+.rows dt { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-weight: 500; }
+.rows dd { margin: 4px 0 0; color: var(--text-2); font-size: 15px; }
+.default { flex: none; max-width: 50%; text-align: right; color: var(--text-3); font-weight: 400; font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.qa > div { padding: 20px 0; border-top: 1px solid var(--line); }
+.qa > div:last-child { border-bottom: 1px solid var(--line); }
+.qa dt { font-weight: 500; }
+.qa dd { margin: 4px 0 0; color: var(--text-2); }
+
+.doc table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.doc th { text-align: left; font-weight: 400; color: var(--text-3); font-size: 14px; padding: 0 16px 8px 0; }
+.doc td { padding: 12px 16px 12px 0; border-top: 1px solid var(--line); color: var(--text-2); vertical-align: top; }
+.doc td:first-child { color: var(--text); }
+
+.doc pre { padding: 16px 20px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; line-height: 22px; }
+
+.note { padding: 16px 20px; border-radius: 12px; background: var(--surface); box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--line); }
+.note p { margin-top: 4px; }
+
+.shot img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgba(0, 0, 0, 0.5); }
+.shot figcaption { margin-top: 12px; color: var(--text-3); font-size: 14px; }
+
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 900px) {
+  .docs { grid-template-columns: 1fr; gap: 24px; padding: 24px 16px 64px; }
+  .toc { position: static; max-height: none; }
+  .toc-toggle {
+    display: flex; align-items: center; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 12px;
+    font: inherit; color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+  }
+  .toc ol { display: none; margin-top: 8px; }
+  .toc.open ol { display: grid; }
+  .doc h1 { font-size: 32px; line-height: 40px; }
+  .rows dt { flex-direction: column; gap: 2px; }
+  .default { max-width: none; text-align: left; }
+}

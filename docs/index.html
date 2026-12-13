@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Leonida docs</title>
+  <meta name="description" content="How to install Leonida, add V2Ray and OpenVPN servers, choose what goes through the tunnel, and what every setting does.">
+  <link rel="icon" href="../img/icon.svg">
+  <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body class="docs-page">
+  <header class="nav">
+    <a class="brand" href="../" aria-label="Leonida, home">
+      <span class="mark" aria-hidden="true"></span>Leonida <span class="crumb">Docs</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="../#features">Features</a>
+      <a href="../#changelog">Changelog</a>
+      <a href="./" aria-current="page">Docs</a>
+      <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
+    </nav>
+    <a class="button small" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
+  </header>
+
+  <div class="docs">
+    <aside class="toc" aria-label="On this page">
+      <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">Contents</button>
+      <ol id="toc-list">
+        <li class="toc-group">Start</li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#first-run">First run</a></li>
+        <li class="toc-group">Use it</li>
+        <li><a href="#add">Add servers</a></li>
+        <li><a href="#subscriptions">Subscriptions</a></li>
+        <li><a href="#connect">Connect</a></li>
+        <li><a href="#openvpn-login">OpenVPN sign-in</a></li>
+        <li><a href="#tunnel">What goes through the tunnel</a></li>
+        <li><a href="#tray">Tray and notifications</a></li>
+        <li><a href="#updates">Updates</a></li>
+        <li class="toc-group">Settings</li>
+        <li><a href="#settings">How settings work</a></li>
+        <li><a href="#s-tunnel">Tunnel</a></li>
+        <li><a href="#s-general">General</a></li>
+        <li><a href="#s-proxy">Proxy</a></li>
+        <li><a href="#s-sites">Sites</a></li>
+        <li><a href="#s-v2ray">V2Ray</a></li>
+        <li><a href="#s-openvpn">OpenVPN</a></li>
+        <li class="toc-group">More</li>
+        <li><a href="#problems">When something goes wrong</a></li>
+        <li><a href="#data">Where your data lives</a></li>
+        <li><a href="#safety">Profile safety</a></li>
+        <li><a href="#build">Build it yourself</a></li>
+      </ol>
+    </aside>
+
+    <article class="doc">
+      <header class="doc-head">
+        <h1>Leonida docs</h1>
+        <p class="lede">Everything Leonida does, from the first install to every switch in Settings. Each setting lists what it starts as, so you can always find your way back.</p>
+      </header>
+
+      <section id="install">
+        <h2>Install</h2>
+        <p>Download the file for your system from the <a href="https://github.com/Parsa3323/Leonida/releases/latest">latest release</a>.</p>
+        <table>
+          <thead><tr><th>System</th><th>File</th><th>OpenVPN</th></tr></thead>
+          <tbody>
+            <tr><td>Windows 10 and 11</td><td><code>_x64-setup.exe</code></td><td>Installed with Leonida if it's missing</td></tr>
+            <tr><td>macOS, Intel and Apple silicon</td><td><code>.dmg</code></td><td>Installed from Homebrew the first time you use it</td></tr>
+            <tr><td>Debian and Ubuntu</td><td><code>.deb</code></td><td>Installed as a dependency</td></tr>
+            <tr><td>Fedora and openSUSE</td><td><code>.rpm</code></td><td>Install it yourself, for example <code>sudo dnf install openvpn</code></td></tr>
+            <tr><td>Any Linux</td><td><code>.AppImage</code></td><td>Install it yourself</td></tr>
+          </tbody>
+        </table>
+        <p>V2Ray needs nothing else: Leonida carries its own copy of <a href="https://github.com/XTLS/Xray-core">xray-core</a>.</p>
+        <aside class="note">
+          <strong>A warning on first open is expected.</strong>
+          <p>The installers aren't signed by Microsoft or Apple yet. On Windows, choose More info, then Run anyway. On macOS, right-click Leonida in Applications and choose Open.</p>
+        </aside>
+        <h3>Replacing an older version</h3>
+        <p>Run the new installer over the old one. It asks once, closes the running Leonida, installs the new version and opens it again. Your profiles and settings stay.</p>
+      </section>
+
+      <section id="first-run">
+        <h2>First run</h2>
+        <p>Leonida opens in the middle of the screen with an empty profile list. The left side shows your connection, the right side lists your servers.</p>
+        <figure class="shot">
+          <img src="../img/main.png" width="900" height="620" alt="Leonida with a local OpenVPN profile and a subscription of V2Ray servers" loading="lazy">
+          <figcaption>The main window, shown with sample servers</figcaption>
+        </figure>
+        <p>Click the arrow next to the name in the title bar to open Settings. Click it again, or press <kbd>Esc</kbd>, to come back.</p>
+      </section>
+
+      <section id="add">
+        <h2>Add servers</h2>
+        <p>Use <b>Add</b> at the top of the profile list. There are three ways in.</p>
+        <dl class="rows">
+          <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="#subscriptions">Subscriptions</a>.</dd></div>
+          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it.</dd></div>
+          <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile.</dd></div>
+        </dl>
+        <h3>Links Leonida reads</h3>
+        <table>
+          <thead><tr><th>Link</th><th>Protocol</th></tr></thead>
+          <tbody>
+            <tr><td><code>vless://</code></td><td>VLESS, including REALITY</td></tr>
+            <tr><td><code>vmess://</code></td><td>VMess</td></tr>
+            <tr><td><code>trojan://</code></td><td>Trojan</td></tr>
+            <tr><td><code>ss://</code></td><td>Shadowsocks</td></tr>
+            <tr><td><code>.ovpn</code> text</td><td>OpenVPN</td></tr>
+          </tbody>
+        </table>
+        <p>Profiles you add yourself go under <b>Local</b>. Servers from a subscription go under the subscription's name. A flag in front of a server comes from the country named in it.</p>
+        <p>To remove a profile, right-click it and choose <b>Remove</b>. Leonida asks first. To remove a subscription and all its servers, use the bin icon next to its name.</p>
+      </section>
+
+      <section id="subscriptions">
+        <h2>Subscriptions</h2>
+        <p>Each subscription shows when it was last updated and, when the provider sends them, how much data and how many days you have left. The bar fills as you use data.</p>
+        <ul class="list">
+          <li>Click the refresh icon, or right-click the name and choose <b>Refresh</b>, to fetch it now.</li>
+          <li>Leonida refreshes every subscription on start, or as often as you choose in <a href="#s-general">General</a>.</li>
+          <li>After a refresh, its servers are tested again so the latency stays current.</li>
+          <li>Click the name to fold the list away.</li>
+        </ul>
+        <p>Some providers only answer certain apps. If yours returns nothing, set the <b>User agent</b> in <a href="#s-general">General</a> to the one they expect.</p>
+      </section>
+
+      <section id="connect">
+        <h2>Connect</h2>
+        <p>Click a server to choose it, then drag the knob across <b>Slide to connect</b>. With the keyboard, focus the knob and press <kbd>Enter</kbd>. Slide back to disconnect.</p>
+        <figure class="shot">
+          <img src="../img/connected.png" width="900" height="620" alt="Leonida connected to Frankfurt, with the route between this computer and the server lit green" loading="lazy">
+          <figcaption>Connected: the route turns green and the timer starts</figcaption>
+        </figure>
+        <p>While connected, the left side shows the protocol, server, port, latency and what the tunnel covers. For subscription servers it adds the data and days left.</p>
+        <h3>Latency</h3>
+        <p>Every server is tested when Leonida opens. Press <b>Test</b> to test them all again. A number in green is the round trip in milliseconds. <b>Timeout</b> means the server didn't answer in time; you can change how long Leonida waits in <a href="#s-general">General</a>.</p>
+        <p>When all apps go through the tunnel, Leonida skips the test, because every answer would come back through the tunnel itself.</p>
+        <h3>When a connection drops</h3>
+        <dl class="rows">
+          <div><dt>V2Ray</dt><dd>Leonida says why under the slider. With <b>Reconnect</b> on, it tries again after 2, 5, 15, 30 and 60 seconds.</dd></div>
+          <div><dt>OpenVPN</dt><dd>A notification says OpenVPN disconnected, and Leonida opens with a choice to connect again or close.</dd></div>
+        </dl>
+      </section>
+
+      <section id="openvpn-login">
+        <h2>OpenVPN sign-in</h2>
+        <p>If a profile needs a username and password, or a password for its private key, Leonida asks when you connect.</p>
+        <figure class="shot">
+          <img src="../img/login.png" width="900" height="620" alt="The sign-in window with username, password and private key password" loading="lazy">
+          <figcaption>Only the fields the profile needs are shown</figcaption>
+        </figure>
+        <p>With <b>Save on this computer</b> checked, the login goes into your system's password store: Credential Manager on Windows, Keychain on macOS, Secret Service on Linux. Leonida never writes it to its own files. To remove it, right-click the profile and choose <b>Forget saved login</b>.</p>
+      </section>
+
+      <section id="tunnel">
+        <h2>What goes through the tunnel</h2>
+        <p>Choose this in Settings under <a href="#s-tunnel">Tunnel</a>. It applies to V2Ray and OpenVPN alike.</p>
+        <figure class="shot">
+          <img src="../img/settings.png" width="900" height="620" alt="Settings open on the Tunnel tab, with two apps chosen" loading="lazy">
+          <figcaption>Only some apps, with Discord and Steam chosen</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Browsers <span class="default">Default</span></dt><dd>Leonida sets the system proxy, which browsers and many other apps follow. Needs no admin permission.</dd></div>
+          <div><dt>All apps</dt><dd>A virtual network adapter carries everything on the computer.</dd></div>
+          <div><dt>Only some apps</dt><dd>The apps you pick use the tunnel. Everything else connects as usual.</dd></div>
+          <div><dt>All but some apps</dt><dd>Everything uses the tunnel except the apps you pick.</dd></div>
+        </dl>
+        <p>Every choice but Browsers needs admin permission, asked once each time you open Leonida.</p>
+        <h3>Choosing apps</h3>
+        <p>Press <b>Add</b> to search the apps installed on your computer, or <b>Browse</b> to pick a program file. Apps are recognized by their program name, so a chosen app also covers its helper processes with the same name.</p>
+        <aside class="note">
+          <strong>On a Mac</strong>
+          <p>OpenVPN profiles decide what they carry unless you choose All apps.</p>
+        </aside>
+      </section>
+
+      <section id="tray">
+        <h2>Tray and notifications</h2>
+        <p>Closing the window keeps Leonida running in the tray, or the menu bar on a Mac. The helmet icon turns green while you're connected. Click it to open the window, or right-click it to quit.</p>
+        <p>The first time the window closes after you start the computer, a notification says Leonida is still running. It shows once per start, not every time.</p>
+        <p>To make closing the window quit Leonida instead, change <b>Closing the window</b> in <a href="#s-general">General</a>.</p>
+      </section>
+
+      <section id="updates">
+        <h2>Updates</h2>
+        <p>Leonida checks for a new version on start and every 6 hours. A ring around the update icon in the title bar shows the download. When it's ready, click the icon to restart into the new version.</p>
+        <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
+      </section>
+
+      <section id="settings">
+        <h2>How settings work</h2>
+        <p>Settings has six tabs. Changes save as you make them.</p>
+        <ul class="list">
+          <li>Settings that shape the connection apply on the next connect. While connected, a bar offers to <b>Reconnect</b> so they take effect now.</li>
+          <li>Settings about the app itself, like starting with the computer, apply right away.</li>
+          <li><b>Reset settings</b> in General brings everything back to the defaults below. Your profiles stay.</li>
+        </ul>
+        <p>Use the arrow keys to move between tabs.</p>
+      </section>
+
+      <section id="s-tunnel" class="ref">
+        <h2>Tunnel</h2>
+        <h3>What goes through the tunnel</h3>
+        <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="#tunnel">What goes through the tunnel</a>.</p>
+        <h3>Names and packets</h3>
+        <dl class="rows">
+          <div><dt>DNS servers <span class="default">1.1.1.1, 8.8.8.8</span></dt><dd>Where the tunnel looks up site names. IP addresses, separated by commas.</dd></div>
+          <div><dt>Largest packet <span class="default">1500 bytes</span></dt><dd>The tunnel adapter's MTU. Lower it, to 1400 for example, if some sites never finish loading.</dd></div>
+        </dl>
+      </section>
+
+      <section id="s-general" class="ref">
+        <h2>General</h2>
+        <h3>Start</h3>
+        <dl class="rows">
+          <div><dt>Start with the computer <span class="default">Off</span></dt><dd>Opens Leonida in the tray when you sign in.</dd></div>
+          <div><dt>Connect on start <span class="default">Off</span></dt><dd>Connects to the server you used last as soon as Leonida opens.</dd></div>
+          <div><dt>Reconnect <span class="default">Off</span></dt><dd>Tries again when a V2Ray connection drops. OpenVPN asks you instead.</dd></div>
+        </dl>
+        <h3>Window and updates</h3>
+        <dl class="rows">
+          <div><dt>Closing the window <span class="default">Keeps Leonida in the tray</span></dt><dd>Or quits Leonida, disconnecting first.</dd></div>
+          <div><dt>Update automatically <span class="default">On</span></dt><dd>Leonida, xray and OpenVPN.</dd></div>
+        </dl>
+        <h3>Subscriptions and tests</h3>
+        <dl class="rows">
+          <div><dt>Refresh subscriptions <span class="default">On start</span></dt><dd>Or every hour, 6 hours, 12 hours or day.</dd></div>
+          <div><dt>User agent <span class="default">Leonida</span></dt><dd>The name Leonida gives providers when it fetches a subscription.</dd></div>
+          <div><dt>Give up a test after <span class="default">3 seconds</span></dt><dd>How long a latency test waits for a server, from 1 to 30 seconds.</dd></div>
+        </dl>
+        <h3>Problems</h3>
+        <dl class="rows">
+          <div><dt>V2Ray log <span class="default">Warnings</span></dt><dd>Off, Errors, Warnings, Detailed or Everything.</dd></div>
+          <div><dt>OpenVPN log <span class="default">Normal</span></dt><dd>Normal, Detailed or Everything.</dd></div>
+          <div><dt>Open logs</dt><dd>Opens the folder with <code>xray.log</code> and <code>openvpn.log</code>.</dd></div>
+          <div><dt>Reset settings</dt><dd>Brings every setting back to its default. Asks first.</dd></div>
+        </dl>
+      </section>
+
+      <section id="s-proxy" class="ref">
+        <h2>Proxy</h2>
+        <p>These apply to V2Ray.</p>
+        <h3>System proxy</h3>
+        <dl class="rows">
+          <div><dt>Set it when connecting <span class="default">On</span></dt><dd>Points the system proxy at Leonida. Browsers follow it when only they are tunneled. Leonida turns it off again when you disconnect or quit.</dd></div>
+          <div><dt>Addresses that skip it <span class="default">localhost, 127.*, 10.*, 172.16.*, 192.168.*</span></dt><dd>One on each line. A <code>*</code> matches anything.</dd></div>
+        </dl>
+        <h3>On this computer</h3>
+        <dl class="rows">
+          <div><dt>SOCKS port <span class="default">10808</span></dt><dd>For apps you point at Leonida yourself. If it's taken, Leonida picks a free one.</dd></div>
+          <div><dt>HTTP port <span class="default">10809</span></dt><dd>The port the system proxy uses.</dd></div>
+          <div><dt>UDP <span class="default">On</span></dt><dd>Carries calls and games for apps set to use SOCKS.</dd></div>
+        </dl>
+        <h3>On your network</h3>
+        <dl class="rows">
+          <div><dt>Share the connection <span class="default">Off</span></dt><dd>Lets phones and other computers use this one as their proxy, over SOCKS and HTTP.</dd></div>
+          <div><dt>Port <span class="default">10810</span></dt><dd>The port they connect to.</dd></div>
+          <div><dt>Username and password</dt><dd>Without a username, anyone on your network can use it.</dd></div>
+        </dl>
+      </section>
+
+      <section id="s-sites" class="ref">
+        <h2>Sites</h2>
+        <p>Rules for single sites. Write one site or address on each line, like <code>example.com</code> or <code>203.0.113.7</code>. A site covers its subdomains. OpenVPN skips these rules when it tunnels all apps.</p>
+        <h3>Outside the tunnel</h3>
+        <dl class="rows">
+          <div><dt>Local network <span class="default">On</span></dt><dd>Printers, routers and other devices near you stay reachable.</dd></div>
+          <div><dt>Sites in <span class="default">No country</span></dt><dd>Sends sites in Iran, China or Russia straight out, without the tunnel.</dd></div>
+          <div><dt>These too</dt><dd>More sites that skip the tunnel.</dd></div>
+        </dl>
+        <h3>Always in the tunnel</h3>
+        <dl class="rows">
+          <div><dt>Sites</dt><dd>Sites that always use the tunnel, even when another rule would send them outside it.</dd></div>
+        </dl>
+        <h3>Blocked</h3>
+        <dl class="rows">
+          <div><dt>Ads <span class="default">Off</span></dt><dd>Blocks known ad servers.</dd></div>
+          <div><dt>QUIC <span class="default">Off</span></dt><dd>Makes browsers fall back to TCP, which some servers carry better.</dd></div>
+          <div><dt>BitTorrent <span class="default">Off</span></dt><dd>Blocks torrent traffic, which many providers forbid.</dd></div>
+          <div><dt>Sites</dt><dd>Sites that never load.</dd></div>
+        </dl>
+      </section>
+
+      <section id="s-v2ray" class="ref">
+        <h2>V2Ray</h2>
+        <h3>Getting past filters</h3>
+        <dl class="rows">
+          <div><dt>Split the first packets <span class="default">Off</span></dt><dd>Breaks the start of each connection into small pieces, which some filters can't read.</dd></div>
+          <div><dt>Packets to split <span class="default">tlshello</span></dt><dd>The TLS greeting, or a range of packets like <code>1-3</code>.</dd></div>
+          <div><dt>Size of a piece <span class="default">100-200 bytes</span></dt><dd>A number or a range.</dd></div>
+          <div><dt>Wait between pieces <span class="default">10-20 ms</span></dt><dd>A number or a range.</dd></div>
+          <div><dt>Look like <span class="default">As in the link</span></dt><dd>The browser that servers and filters see: Chrome, Firefox, Safari, Edge, iPhone, Android or any browser at random.</dd></div>
+        </dl>
+        <h3>Connections</h3>
+        <dl class="rows">
+          <div><dt>Share one connection <span class="default">Off</span></dt><dd>Opens sites faster by sending several requests over one connection. Not every server supports it.</dd></div>
+          <div><dt>Shared by <span class="default">8 requests</span></dt><dd>How many requests share a connection, from 1 to 128.</dd></div>
+        </dl>
+        <h3>Site rules</h3>
+        <dl class="rows">
+          <div><dt>Read site names from traffic <span class="default">On</span></dt><dd>Lets rules for sites work for apps that connect by address. Rules on the Sites tab need it.</dd></div>
+          <div><dt>Recognize sites by <span class="default">Name</span></dt><dd>Name, Name then address, or Name and address. Looking up addresses catches more, but adds a lookup to each new site.</dd></div>
+        </dl>
+      </section>
+
+      <section id="s-openvpn" class="ref">
+        <h2>OpenVPN</h2>
+        <p>Settings marked Auto leave the choice to the profile and the server.</p>
+        <h3>Connection</h3>
+        <dl class="rows">
+          <div><dt>Let profiles choose what to tunnel <span class="default">Off</span></dt><dd>Follows the routes in the profile instead of your choice in the Tunnel tab.</dd></div>
+          <div><dt>Protocol <span class="default">As in the profile</span></dt><dd>Or only UDP, or only TCP.</dd></div>
+          <div><dt>Give up connecting after <span class="default">60 seconds</span></dt><dd>From 10 to 600 seconds.</dd></div>
+          <div><dt>Connect through a proxy</dt><dd>Like <code>socks5://127.0.0.1:1080</code> or <code>http://127.0.0.1:8080</code>.</dd></div>
+        </dl>
+        <h3>Names and addresses</h3>
+        <dl class="rows">
+          <div><dt>Use your DNS servers <span class="default">Off</span></dt><dd>Uses the DNS servers from the Tunnel tab instead of the ones the VPN server sends.</dd></div>
+          <div><dt>Block other DNS <span class="default">Off</span></dt><dd>Windows only. When all apps are tunneled, stops lookups from leaking outside the tunnel.</dd></div>
+          <div><dt>IPv6 <span class="default">On</span></dt><dd>Carries IPv6 when the server offers it.</dd></div>
+        </dl>
+        <h3>Security</h3>
+        <dl class="rows">
+          <div><dt>Oldest TLS version <span class="default">As in the profile</span></dt><dd>1.0, 1.2 or 1.3.</dd></div>
+          <div><dt>New keys every <span class="default">Auto</span></dt><dd>From 60 to 86400 seconds.</dd></div>
+          <div><dt>Old ciphers <span class="default">Off</span></dt><dd>Less secure. Only for old servers that need them.</dd></div>
+          <div><dt>Old certificates <span class="default">Off</span></dt><dd>Less secure. Accepts certificates signed with weak algorithms.</dd></div>
+          <div><dt>Compression <span class="default">As in the profile</span></dt><dd>Off, Only incoming, or On. Compression makes the connection less secure.</dd></div>
+        </dl>
+        <h3>Speed and stability</h3>
+        <dl class="rows">
+          <div><dt>Fast driver <span class="default">On</span></dt><dd>Moves the work into the system's network driver. Turn it off if the connection is unstable.</dd></div>
+          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The tunnel's MTU, from 576 to 9000 bytes.</dd></div>
+          <div><dt>Largest TCP piece <span class="default">Auto</span></dt><dd>OpenVPN's <code>mssfix</code>.</dd></div>
+          <div><dt>Check the connection every <span class="default">Auto</span></dt><dd>How often OpenVPN checks the server is there.</dd></div>
+          <div><dt>Restart when silent for <span class="default">Auto</span></dt><dd>How long without an answer before OpenVPN reconnects.</dd></div>
+        </dl>
+        <h3>Anything else</h3>
+        <dl class="rows">
+          <div><dt>More OpenVPN options</dt><dd>One on each line, as in a profile, like <code>sndbuf 0</code>. Options that could run programs are refused here too.</dd></div>
+        </dl>
+      </section>
+
+      <section id="problems">
+        <h2>When something goes wrong</h2>
+        <dl class="qa">
+          <div><dt>A server shows Timeout</dt><dd>It didn't answer within the test time. It may be down, blocked, or slow; try <b>Test</b> again, or raise <b>Give up a test after</b>.</dd></div>
+          <div><dt>Connected, but some sites never load</dt><dd>Lower <b>Largest packet</b> in the Tunnel tab to 1400. If it's only some sites, try turning on QUIC under Blocked.</dd></div>
+          <div><dt>Connected, but nothing loads</dt><dd>Try another server first. With V2Ray, try <b>Split the first packets</b> or a different <b>Look like</b>.</dd></div>
+          <div><dt>OpenVPN keeps dropping</dt><dd>Turn off <b>Fast driver</b>, or set <b>Protocol</b> to Only TCP.</dd></div>
+          <div><dt>OpenVPN says it isn't installed</dt><dd>On macOS, run <code>brew install openvpn</code>. On Linux, install the <code>openvpn</code> package.</dd></div>
+          <div><dt>The admin prompt keeps coming back</dt><dd>It's asked once each time Leonida opens, for every choice but Browsers. Choosing Browsers avoids it.</dd></div>
+          <div><dt>The internet is gone after disconnecting</dt><dd>Leonida removes its routes and turns off its proxy when it disconnects. If it was closed abruptly, open Leonida again: it turns off a proxy left behind. Restarting the computer clears anything else.</dd></div>
+        </dl>
+        <p>For anything else, open the logs from <b>General</b>, then <b>Open logs</b>, and include them in an <a href="https://github.com/Parsa3323/Leonida/issues">issue</a>. Remove server addresses and passwords first.</p>
+      </section>
+
+      <section id="data">
+        <h2>Where your data lives</h2>
+        <p>Profiles, subscriptions, settings and logs stay on your computer, in one folder:</p>
+        <table>
+          <tbody>
+            <tr><td>Windows</td><td><code>%APPDATA%\com.leonida.app</code></td></tr>
+            <tr><td>macOS</td><td><code>~/Library/Application Support/com.leonida.app</code></td></tr>
+            <tr><td>Linux</td><td><code>~/.local/share/com.leonida.app</code></td></tr>
+          </tbody>
+        </table>
+        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, and GitHub to check for updates.</p>
+      </section>
+
+      <section id="safety">
+        <h2>Profile safety</h2>
+        <p>OpenVPN runs as admin, and some profile options tell it to run programs or write files. Leonida refuses any profile that uses one, and says which line to remove. Among them:</p>
+        <p class="tags"><code>up</code> <code>down</code> <code>route-up</code> <code>route-pre-down</code> <code>ipchange</code> <code>learn-address</code> <code>tls-verify</code> <code>auth-user-pass-verify</code> <code>client-connect</code> <code>client-disconnect</code> <code>dns-updown</code> <code>plugin</code> <code>config</code> <code>cd</code> <code>log</code> <code>status</code> <code>writepid</code> <code>management</code></p>
+        <p>Every line is checked, including the ones inside inline blocks.</p>
+      </section>
+
+      <section id="build">
+        <h2>Build it yourself</h2>
+        <p>You need Node 22 or later, Rust 1.88 or later and the <a href="https://tauri.app/start/prerequisites/">Tauri prerequisites</a> for your system.</p>
+        <pre><code>git clone https://github.com/Parsa3323/Leonida
+cd Leonida
+npm install
+npm run tauri dev      # run it
+npm run tauri build    # build installers</code></pre>
+        <p>On Debian or Ubuntu, install these first:</p>
+        <pre><code>sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf</code></pre>
+        <p>Leonida is built with <a href="https://tauri.app">Tauri</a>, <a href="https://github.com/XTLS/Xray-core">xray-core</a> (MPL 2.0) and <a href="https://github.com/OpenVPN/openvpn">OpenVPN</a> (GPL 2.0, unmodified).</p>
+      </section>
+    </article>
+  </div>
+
+  <footer class="foot">
+    <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
+    <span class="muted">Free, with its source on GitHub</span>
+    <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
+  </footer>
+  <script src="docs.js"></script>
+</body>
+</html>
