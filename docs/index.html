@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=10">
+  <link rel="stylesheet" href="docs.css?v=11">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -55,6 +55,7 @@
         <li><a href="#panel-setup">Set it up</a></li>
         <li><a href="#panel-https">HTTPS</a></li>
         <li><a href="#panel-use">Servers and users</a></li>
+        <li><a href="#panel-counting">Counting on servers</a></li>
         <li><a href="#panel-care">Looking after it</a></li>
         <li class="toc-group">More</li>
         <li><a href="#problems">When something goes wrong</a></li>
@@ -437,14 +438,14 @@ docker logs panel</code></pre>
       <section id="panel-use">
         <h2>Servers and users</h2>
         <dl class="rows">
-          <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>), one per line, or the text of an <code>.ovpn</code> profile. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
+          <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>wireguard://</code>), one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
           <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends, picked on a calendar with shortcuts for a month or a year. A note only you see helps you remember who's who. Turn an account off to pause it without removing it. Right-click a user or server for more, like turning it off. Choose <b>Select</b> there to pick several, then turn them on, off or remove them together. Leonida asks before each of these.</dd></div>
           <div><dt>OpenVPN logins</dt><dd>If an OpenVPN profile needs a username and password, or a password for its key, type them in the server's window. Leonida signs in with them and keeps them in the system's password store, so people never see or type them. Passwords you save aren't shown again: leave the field empty to keep one. They're kept in the panel's database as typed, because Leonida needs them as they are, so keep that file safe.</dd></div>
           <div><dt>Updates over this VPN</dt><dd>Leonida downloads its updates only while the VPN is off. Turn on <b>Updates over this VPN</b> in a server's window to let it download while connected through that server. It still installs once the VPN is off, or when the person clicks the update button.</dd></div>
           <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
-          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit and your own password.</dd></div>
+          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit, who counts data and your own password.</dd></div>
         </dl>
-        <p>The data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used: for counts nobody can change, they have to come from the servers themselves.</p>
+        <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
         <figure class="shot">
           <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its login, data limit and the switch for updates over this VPN" loading="lazy">
           <figcaption>An OpenVPN server with its login and updates over it allowed</figcaption>
@@ -460,6 +461,36 @@ docker logs panel</code></pre>
           <figcaption>The link opens Leonida with the panel and username filled in</figcaption>
         </figure>
         <p>Changes reach people the next time Leonida refreshes: when it opens, when they press refresh, or as often as they set in <a href="#s-general">General</a>. A new password, turning an account off and removing it all sign that person out.</p>
+      </section>
+
+      <section id="panel-counting">
+        <h2>Counting on your servers</h2>
+        <p>If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes on their computer affects it.</p>
+        <ol class="steps">
+          <li>In <b>Settings</b>, under <b>Who counts data</b>, choose <b>Servers count it</b> and save.</li>
+          <li>On each server, turn on xray's API and its counting for each person. Add this to the server's xray config, next to <code>inbounds</code>, and restart xray:
+<pre><code>"api": {
+  "tag": "api",
+  "listen": "127.0.0.1:10085",
+  "services": ["HandlerService", "StatsService"]
+},
+"stats": {},
+"policy": {
+  "levels": { "0": { "statsUserUplink": true, "statsUserDownlink": true } }
+}</code></pre></li>
+          <li>Click the server on the panel and type the API address in <b>xray API address</b>, like <code>127.0.0.1:10085</code> when the panel runs on the same machine. The panel finds the inbound by the port in the server's link. If it can't, for example behind a CDN on another port, type the inbound's tag.</li>
+        </ol>
+        <p>The server's window then says how many people are let in, or what went wrong. From then on the panel gives each person a key of their own on that server and puts it in the link their Leonida gets. Every 30 seconds it reads what each key used. When a limit is reached, or an account is turned off, ends or is removed, the panel takes that key off the server, so the person is cut off even with a link copied out of Leonida. The key in the link you pasted stays yours. If xray restarts, the panel puts the keys back within 30 seconds.</p>
+        <p>Shadowsocks, WireGuard and OpenVPN servers, and servers without an API address, are still counted by Leonida. Going back to <b>Leonida reports it</b> takes the panel's keys off the servers, and people get the link you pasted again.</p>
+        <p><b>Keep the API private.</b> xray's API has no password, and anyone who reaches it can add their own users. Let it listen on <code>127.0.0.1</code> when the panel is on the same machine, or on a private network address, and never open its port to the internet. With the Docker setup, the panel reaches the machine it runs on as <code>host.docker.internal</code>: let xray's API listen on <code>172.17.0.1:10085</code> and type <code>host.docker.internal:10085</code> in the panel. If a firewall such as ufw is on, allow that port from Docker's networks only.</p>
+        <figure class="shot">
+          <img src="../img/panel-counting.png" width="1200" height="720" alt="The panel's Settings with Who counts data set to Servers count it" loading="lazy">
+          <figcaption>Who counts data, in Settings</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with its xray API address and the note that one person is let in" loading="lazy">
+          <figcaption>A server counting its own data</figcaption>
+        </figure>
       </section>
 
       <section id="panel-care">
@@ -526,6 +557,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=10"></script>
+  <script src="docs.js?v=11"></script>
 </body>
 </html>
