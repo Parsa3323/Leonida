@@ -22,6 +22,8 @@ export interface Subscription {
   /** Unix seconds; null or 0 means no expiry. */
   expire: number | null;
   updated_at: number;
+  /** The username, when this is an account on a Leonida Panel. */
+  panel?: string | null;
 }
 
 export interface Snapshot {
@@ -148,6 +150,9 @@ export const api = {
   removeProfile: (id: string) => invoke<void>("remove_profile", { id }),
   addSubscription: (url: string) => invoke<Snapshot>("add_subscription", { url }),
   refreshSubscription: (id: string) => invoke<Snapshot>("refresh_subscription", { id }),
+  panelLogin: (address: string, username: string, password: string, id?: string) =>
+    invoke<Snapshot>("panel_login", { address, username, password, id: id ?? null }),
+  takeLink: () => invoke<string | null>("take_link"),
   removeSubscription: (id: string) => invoke<Snapshot>("remove_subscription", { id }),
   /** Resolves once every server has answered or timed out. */
   /** Every profile, or one subscription's. */
