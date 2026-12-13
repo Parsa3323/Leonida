@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=8">
+  <link rel="stylesheet" href="docs.css?v=9">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -147,10 +147,11 @@
           <img src="../img/panel-signin.png" width="900" height="620" alt="The panel sign-in window with the address and username filled in from a link" loading="lazy">
           <figcaption>Signing in from a link</figcaption>
         </figure>
-        <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again.</p>
-        <p>Once you're signed in, the sign-in icon above the list becomes your account. It shows who you're signed in as, how many servers you have, when your access ends and when it was last updated. From there you can refresh, change your password, sign out or sign in to another panel. Changing your password keeps you signed in here and signs you out everywhere else.</p>
+        <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again. An account works on one device at a time: signing in somewhere else signs this one out.</p>
+        <p>If the owner gave you a data limit, your account shows how much is left. Leonida counts what passes through the panel's servers and tells the panel every minute and when you disconnect. When the limit is reached, Leonida disconnects, says why, and the servers come back once the owner gives you more.</p>
+        <p>Once you're signed in, the sign-in icon above the list becomes your account. It shows who you're signed in as, how many servers you have, when your access ends, how much data you've used or have left, and when it was last updated. From there you can refresh, change your password, sign out or sign in to another panel. Changing your password keeps you signed in here and signs you out everywhere else.</p>
         <figure class="shot">
-          <img src="../img/panel-account.png" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends and buttons to change the password or sign out" loading="lazy">
+          <img src="../img/panel-account.png" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends, data left and buttons to change the password or sign out" loading="lazy">
         </figure>
         <p>To leave, use <b>Sign out</b> there or the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
         <p>Leonida only talks to a panel you sign in to. It never looks for panels by itself.</p>
@@ -215,7 +216,7 @@
 
       <section id="updates">
         <h2>Updates</h2>
-        <p>Leonida checks for a new version on start and every 6 hours. A ring around the update icon in the title bar shows the download. When it's ready, click the icon to restart into the new version.</p>
+        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
       </section>
 
@@ -377,7 +378,7 @@
         <h2>Leonida Panel</h2>
         <p>The panel is a small server you run yourself. You add your servers to it once, make an account for each person and choose which servers they get. They sign in from Leonida and their list stays up to date, so you change a server in one place instead of sending new links to everyone.</p>
         <figure class="shot">
-          <img src="../img/panel.png" width="1200" height="720" alt="Leonida Panel with four users, how many servers each has and how long they have left" loading="lazy">
+          <img src="../img/panel.png" width="1200" height="720" alt="Leonida Panel with four users, their data used, how many servers each has and how long they have left" loading="lazy">
           <figcaption>Users, with their servers and how long they have left</figcaption>
         </figure>
         <p>Nothing is hosted for you. The panel runs on your machine, and its data stays there: one SQLite file with your servers, the accounts, and hashes of their passwords.</p>
@@ -424,8 +425,14 @@ docker logs panel</code></pre>
         <dl class="rows">
           <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>), one per line, or the text of an <code>.ovpn</code> profile. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
           <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends, picked on a calendar with shortcuts for a month or a year. A note only you see helps you remember who's who. Turn an account off to pause it without removing it. Right-click a user or server for more, like turning it off. Choose <b>Select</b> there to pick several, then turn them on, off or remove them together. Leonida asks before each of these.</dd></div>
-          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, and your own password.</dd></div>
+          <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
+          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit and your own password.</dd></div>
         </dl>
+        <p>The data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used: for counts nobody can change, they have to come from the servers themselves.</p>
+        <figure class="shot">
+          <img src="../img/panel-limit.png" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
+          <figcaption>A user's data limit and what's used of it</figcaption>
+        </figure>
         <h3>Sharing an account</h3>
         <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
         <figure class="shot">
@@ -499,6 +506,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=8"></script>
+  <script src="docs.js?v=9"></script>
 </body>
 </html>
