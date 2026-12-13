@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=7">
+  <link rel="stylesheet" href="docs.css?v=8">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -148,7 +148,11 @@
           <figcaption>Signing in from a link</figcaption>
         </figure>
         <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again.</p>
-        <p>To leave, use the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
+        <p>Once you're signed in, the sign-in icon above the list becomes your account. It shows who you're signed in as, how many servers you have, when your access ends and when it was last updated. From there you can refresh, change your password, sign out or sign in to another panel. Changing your password keeps you signed in here and signs you out everywhere else.</p>
+        <figure class="shot">
+          <img src="../img/panel-account.png" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends and buttons to change the password or sign out" loading="lazy">
+        </figure>
+        <p>To leave, use <b>Sign out</b> there or the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
         <p>Leonida only talks to a panel you sign in to. It never looks for panels by itself.</p>
       </section>
 
@@ -495,6 +499,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=7"></script>
+  <script src="docs.js?v=8"></script>
 </body>
 </html>
