@@ -165,6 +165,12 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .menu svg { flex: none; margin-top: 2px; color: var(--text-2); }
 .menu span { display: flex; flex-direction: column; }
 .menu small { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.menu.left { left: 0; right: auto; }
+.menu.pick { width: 320px; }
+.menu.pick button { align-items: center; justify-content: space-between; }
+.menu.pick button > span { flex: 1; min-width: 0; }
+.setting .menu-wrap { align-self: flex-start; }
+.dialog .menu-wrap { align-self: flex-start; }
 
 /* Settings, as the app's */
 .group + .group { margin-top: 20px; padding-top: 20px; position: relative; }
@@ -175,15 +181,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .setting-text { display: flex; flex-direction: column; min-width: 0; }
 .setting-text small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .setting .field { max-width: 400px; }
-.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 560px; }
-.choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left; color: var(--text); transition: background-color 150ms var(--ease), box-shadow 150ms var(--ease); }
-.choice:hover { background: var(--raised); }
-.choice[aria-checked="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px rgba(237, 237, 237, 0.24); }
-.choice > span:last-child { display: flex; flex-direction: column; gap: 2px; }
-.choice small { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.choice-dot { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-3); }
-.choice[aria-checked="true"] .choice-dot { box-shadow: inset 0 0 0 5px var(--text); }
-@media (max-width: 640px) { .choices { grid-template-columns: 1fr; } }
 .setting-actions { display: flex; align-items: center; gap: 12px; padding: 8px 12px 0; }
 .setting-actions .saved { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); }
 

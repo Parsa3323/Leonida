@@ -766,6 +766,59 @@ function ServersPage({ servers, counting, guard, reload, error }: { servers: Ser
   );
 }
 
+/** A button that opens a menu below it, closed by a click elsewhere or Escape. */
+function DropMenu({ label, align = "right", className = "", children }: { label: React.ReactNode; align?: "left" | "right"; className?: string; children: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Only the menu, not a window around it.
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={wrap}>
+      <button type="button" className={`ghost ${open ? "active" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {label} <ChevronDown {...ICON} className={`chev ${open ? "up" : ""}`} />
+      </button>
+      {open && (
+        <div className={`menu ${align === "left" ? "left" : ""} ${className}`} role="menu">
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A choice from a short list, drawn like the app's settings. */
+function Pick<T extends string>({ value, options, onChange }: { value: T; options: { id: T; name: string; about: string }[]; onChange: (v: T) => void }) {
+  return (
+    <DropMenu label={options.find((o) => o.id === value)?.name ?? value} align="left" className="pick">
+      {(close) =>
+        options.map((o) => (
+          <button type="button" key={o.id} role="menuitemradio" aria-checked={o.id === value} onClick={() => (close(), onChange(o.id))}>
+            <span>
+              {o.name}
+              <small>{o.about}</small>
+            </span>
+            {o.id === value && <Check {...ICON} />}
+          </button>
+        ))
+      }
+    </DropMenu>
+  );
+}
+
 const COUNTING: { id: Counting; name: string; about: string }[] = [
   { id: "client", name: "Leonida reports it", about: "Works with every server, with no setup on them" },
   { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each person gets their own key on VLESS, VMess and Trojan servers you run with xray" },
@@ -823,22 +876,12 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             </span>
             <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
           </div>
-          <div className="setting" role="radiogroup" aria-labelledby="counting-head">
-            <span className="setting-text" id="counting-head">
+          <div className="setting">
+            <span className="setting-text">
               Who counts data
               <small>For every limit on this panel</small>
             </span>
-            <div className="choices">
-              {COUNTING.map((c) => (
-                <button type="button" key={c.id} role="radio" aria-checked={counting === c.id} className="choice" onClick={() => (setCounting(c.id), setSaved(false))}>
-                  <span className="choice-dot" />
-                  <span>
-                    {c.name}
-                    <small>{c.about}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Pick value={counting} options={COUNTING} onChange={(c) => (setCounting(c), setSaved(false))} />
             {counting === "client" ? (
               <small className="note-warn">Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
             ) : (
@@ -1081,14 +1124,26 @@ function UserDialog({
           })}
         </ul>
         {own === null ? (
-          <span className="own-actions">
-            <button type="button" className="ghost" onClick={() => (setOwn(""), setOwnError(null))}>
-              <ClipboardPaste {...ICON} /> Paste a server for them
-            </button>
-            <button type="button" className="ghost" onClick={() => ownFile.current?.click()}>
-              <FileUp {...ICON} /> Add a file for them
-            </button>
-          </span>
+          <DropMenu label={<><Plus {...ICON} /> Server only for them</>} align="left">
+            {(close) => (
+              <>
+                <button type="button" role="menuitem" onClick={() => (close(), ownFile.current?.click())}>
+                  <FileUp {...ICON} />
+                  <span>
+                    File
+                    <small>A WireGuard file or .ovpn made for them</small>
+                  </span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => (close(), setOwn(""), setOwnError(null))}>
+                  <ClipboardPaste {...ICON} />
+                  <span>
+                    Paste
+                    <small>A link or config text. Nobody else can be given it</small>
+                  </span>
+                </button>
+              </>
+            )}
+          </DropMenu>
         ) : (
           <span className="own-box">
             <textarea className="field mono" rows={4} value={own} autoFocus spellCheck={false} onChange={(e) => setOwn(e.target.value)} placeholder="A link, an OpenVPN profile or a WireGuard file, made for this person only" />
@@ -1110,7 +1165,6 @@ function UserDialog({
             await addOwn((await Promise.all(files.map(async (f) => readServers(await f.text(), f.name)))).flat());
           }}
         />
-        <small>Servers added here are only for this person. Nobody else can be given them</small>
         {ownError && <small className="error">{ownError}</small>}
       </div>
       {error && <p className="error">{error}</p>}
