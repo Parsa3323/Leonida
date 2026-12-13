@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, KeyRound, LogOut, Plus, RefreshCw, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ClipboardPaste, Copy, FileUp, LogOut, Plus, RefreshCw, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
   daysLeft,
   nameFromConfig,
+  onBusy,
   protocolOf,
   randomPassword,
+  readServers,
   signInLink,
   SignedOut,
   type PanelSettings,
@@ -25,6 +27,40 @@ function Mark({ size = 16 }: { size?: number }) {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const ICON = { size: 16, strokeWidth: 1.5 } as const;
+
+/** The bar along the top: fills while a request is out, finishes when it's back. */
+function LoadingBar() {
+  const [state, setState] = useState<"idle" | "on" | "done">("idle");
+  const timer = useRef<number>(0);
+  useEffect(
+    () =>
+      onBusy((busy) => {
+        clearTimeout(timer.current);
+        if (busy) {
+          // Quick answers don't flash a bar, and a request right after
+          // another carries on the same one.
+          timer.current = window.setTimeout(() => setState("on"), 120);
+        } else {
+          timer.current = window.setTimeout(() => {
+            setState((s) => (s === "on" ? "done" : "idle"));
+            timer.current = window.setTimeout(() => setState("idle"), 600);
+          }, 150);
+        }
+      }),
+    [],
+  );
+  return <div className={`loading ${state === "idle" ? "" : state}`} aria-hidden="true" />;
+}
+
+export default function Root() {
+  return (
+    <>
+      <LoadingBar />
+      <Gate />
+    </>
+  );
+}
 
 // Signing in
 
@@ -36,109 +72,104 @@ function Gate() {
   }, []);
   useEffect(load, [load]);
 
-  if (error) return <Center><p className="error">{error}</p></Center>;
+  if (error) return <main className="center"><p className="error">{error}</p></main>;
   if (!status) return null;
   if (status.setup) return <Setup onDone={load} />;
   if (!status.signed_in) return <Login name={status.name} onDone={load} />;
   return <Panel onSignedOut={load} />;
 }
 
-function Center({ children }: { children: React.ReactNode }) {
-  return <main className="center">{children}</main>;
-}
-
-function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
-  return (
-    <label className="field-row">
-      <span className="field-label">{label}</span>
-      {children}
-      {hint && <small className="field-hint">{hint}</small>}
-    </label>
-  );
+function useSubmit(run: () => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await run();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, submit };
 }
 
 function Setup({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await api.setup(code, username, password);
-      onDone();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
-  };
+  const { busy, error, submit } = useSubmit(async () => {
+    await api.setup(code, username, password);
+    onDone();
+  });
   return (
-    <Center>
-      <form className="card" onSubmit={submit}>
-        <span className="card-mark"><Mark size={24} /></span>
+    <main className="center">
+      <form className="dialog" onSubmit={submit}>
+        <span className="card-mark"><Mark /> Leonida Panel</span>
         <h1>Set up your panel</h1>
-        <p className="muted">Make the owner's account. The setup code is printed in the panel's log when it starts.</p>
-        <Field label="Setup code">
-          <input className="field" value={code} onChange={(e) => setCode(e.target.value)} autoFocus spellCheck={false} autoComplete="off" />
-        </Field>
-        <Field label="Username">
+        <p className="dialog-text">Make the owner's account. The setup code is printed in the panel's log when it starts</p>
+        <label>
+          Setup code
+          <input className="field mono" value={code} onChange={(e) => setCode(e.target.value)} autoFocus spellCheck={false} autoComplete="off" />
+        </label>
+        <label>
+          Username
           <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} />
-        </Field>
-        <Field label="Password" hint="At least 8 characters">
+        </label>
+        <label>
+          Password
           <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        </Field>
+          <small>At least 8 characters</small>
+        </label>
         {error && <p className="error">{error}</p>}
-        <button className="primary wide" disabled={busy || !code || !username || password.length < 8}>
-          Create account
-        </button>
+        <div className="import-actions">
+          <button className="primary" disabled={busy || !code || !username || password.length < 8}>
+            {busy ? "Creating" : "Create account"}
+          </button>
+        </div>
       </form>
-    </Center>
+    </main>
   );
 }
 
 function Login({ name, onDone }: { name: string; onDone: () => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await api.login(username, password);
-      onDone();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
-  };
+  const { busy, error, submit } = useSubmit(async () => {
+    await api.login(username, password);
+    onDone();
+  });
   return (
-    <Center>
-      <form className="card" onSubmit={submit}>
-        <span className="card-mark"><Mark size={24} /></span>
-        <h1>Sign in to {name}</h1>
-        <Field label="Username">
+    <main className="center">
+      <form className="dialog" onSubmit={submit}>
+        <span className="card-mark"><Mark /> Leonida Panel</span>
+        <h1>Sign in to <bdi>{name}</bdi></h1>
+        <label>
+          Username
           <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" spellCheck={false} />
-        </Field>
-        <Field label="Password">
+        </label>
+        <label>
+          Password
           <input className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        </Field>
+        </label>
         {error && <p className="error">{error}</p>}
-        <button className="primary wide" disabled={busy || !username || !password}>
-          Sign in
-        </button>
+        <div className="import-actions">
+          <button className="primary" disabled={busy || !username || !password}>
+            {busy ? "Signing in" : "Sign in"}
+          </button>
+        </div>
       </form>
-    </Center>
+    </main>
   );
 }
 
 // The panel
 
 type Page = "users" | "servers" | "settings";
+type Guard = <T>(f: () => Promise<T>) => Promise<T>;
 
 function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const [page, setPage] = useState<Page>("users");
@@ -147,36 +178,35 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const [settings, setSettings] = useState<PanelSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const guard = useCallback(
-    async (f: () => Promise<unknown>) => {
+  const guard: Guard = useCallback(
+    async <T,>(f: () => Promise<T>) => {
       setError(null);
       try {
-        await f();
+        return await f();
       } catch (e) {
         if (e instanceof SignedOut) onSignedOut();
-        else setError(errorText(e));
         throw e;
       }
     },
     [onSignedOut],
   );
-  const reload = useCallback(
-    () =>
-      guard(async () => {
-        const [u, s, st] = await Promise.all([api.users(), api.servers(), api.settings()]);
-        setUsers(u);
-        setServers(s);
-        setSettings(st);
-      }).catch(() => {}),
-    [guard],
-  );
+  const reload = useCallback(async () => {
+    try {
+      const [u, s, st] = await guard(() => Promise.all([api.users(), api.servers(), api.settings()]));
+      setUsers(u);
+      setServers(s);
+      setSettings(st);
+    } catch (e) {
+      if (!(e instanceof SignedOut)) setError(errorText(e));
+    }
+  }, [guard]);
   useEffect(() => void reload(), [reload]);
 
   const address = settings?.address || window.location.origin;
   const nav: { id: Page; label: string; icon: React.ReactNode; count?: number }[] = [
-    { id: "users", label: "Users", icon: <Users size={16} strokeWidth={1.5} />, count: users?.length },
-    { id: "servers", label: "Servers", icon: <ServerIcon size={16} strokeWidth={1.5} />, count: servers?.length },
-    { id: "settings", label: "Settings", icon: <Settings2 size={16} strokeWidth={1.5} /> },
+    { id: "users", label: "Users", icon: <Users {...ICON} />, count: users?.length },
+    { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: servers?.length },
+    { id: "settings", label: "Settings", icon: <Settings2 {...ICON} /> },
   ];
 
   return (
@@ -184,52 +214,27 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
       <aside className="side">
         <div className="brand">
           <Mark />
-          <span className="brand-name">{settings?.name ?? "Leonida Panel"}</span>
+          <bdi>{settings?.name ?? "Leonida Panel"}</bdi>
         </div>
         <nav className="nav" aria-label="Panel">
           {nav.map((n) => (
-            <button key={n.id} className={`nav-item ${page === n.id ? "selected" : ""}`} aria-current={page === n.id ? "page" : undefined} onClick={() => setPage(n.id)}>
+            <button key={n.id} className={`item ${page === n.id ? "selected" : ""}`} aria-current={page === n.id ? "page" : undefined} onClick={() => setPage(n.id)}>
               {n.icon}
-              <span>{n.label}</span>
-              {n.count !== undefined && <small>{n.count}</small>}
+              <span className="item-name">{n.label}</span>
+              {n.count !== undefined && <span className="count">{n.count}</span>}
             </button>
           ))}
         </nav>
-        <button className="nav-item signout" onClick={() => void api.logout().finally(onSignedOut)}>
-          <LogOut size={16} strokeWidth={1.5} />
-          <span>Sign out</span>
+        <button className="item signout" onClick={() => void api.logout().finally(onSignedOut)}>
+          <LogOut {...ICON} />
+          <span className="item-name">Sign out</span>
         </button>
       </aside>
-      <main className="content">
-        {error && <p className="error banner">{error}</p>}
-        {page === "users" && users && servers && <UsersPage users={users} servers={servers} address={address} guard={guard} reload={reload} />}
-        {page === "servers" && servers && <ServersPage servers={servers} guard={guard} reload={reload} />}
-        {page === "settings" && settings && <SettingsPage settings={settings} guard={guard} onSaved={setSettings} />}
+      <main className="panel">
+        {page === "users" && users && servers && <UsersPage key="users" users={users} servers={servers} address={address} guard={guard} reload={reload} error={error} />}
+        {page === "servers" && servers && <ServersPage key="servers" servers={servers} guard={guard} reload={reload} error={error} />}
+        {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
-    </div>
-  );
-}
-
-type Guard = (f: () => Promise<unknown>) => Promise<void>;
-
-function Head({ title, about, action }: { title: string; about?: string; action?: React.ReactNode }) {
-  return (
-    <header className="page-head">
-      <div>
-        <h1>{title}</h1>
-        {about && <p className="muted">{about}</p>}
-      </div>
-      {action}
-    </header>
-  );
-}
-
-function Empty({ title, text, action }: { title: string; text: string; action?: React.ReactNode }) {
-  return (
-    <div className="empty">
-      <h2>{title}</h2>
-      <p className="muted">{text}</p>
-      {action}
     </div>
   );
 }
@@ -238,58 +243,57 @@ function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   if (!u.enabled) return { text: "Turned off", tone: "off" };
   const d = daysLeft(u.expire);
   if (d === null) return { text: "No end", tone: "" };
-  if (d <= 0) return { text: "Expired", tone: "off" };
+  if (d <= 0) return { text: "Ended", tone: "off" };
   return { text: d === 1 ? "1 day left" : `${d} days left`, tone: d <= 3 ? "warn" : "" };
 }
 
-function UsersPage({ users, servers, address, guard, reload }: { users: User[]; servers: Server[]; address: string; guard: Guard; reload: () => Promise<void> }) {
+function UsersPage({ users, servers, address, guard, reload, error }: { users: User[]; servers: Server[]; address: string; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const shown = users.filter((u) => `${u.username} ${u.note}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const add = (
-    <button className="ghost" onClick={() => setEditing("new")} disabled={servers.length === 0}>
-      <Plus size={16} strokeWidth={1.5} /> Add
-    </button>
-  );
 
   return (
     <>
-      <Head title="Users" about="People who sign in to Leonida with an account you made" action={users.length > 0 ? add : undefined} />
-      {users.length === 0 ? (
-        servers.length === 0 ? (
-          <Empty title="Add a server first" text="Users get servers from this panel, so start in Servers." />
+      <header className="panel-head">
+        <h1>Users</h1>
+        <button className="ghost" onClick={() => setEditing("new")} disabled={servers.length === 0}>
+          <Plus {...ICON} /> Add
+        </button>
+      </header>
+      <div className="scroll">
+        {error && <p className="error about">{error}</p>}
+        {users.length === 0 ? (
+          <p className="empty">{servers.length === 0 ? "Add a server first, then make accounts that get it" : "No users yet. Add one, choose its servers, then share its sign-in link"}</p>
         ) : (
-          <Empty title="No users yet" text="Make an account, choose its servers, then share the sign-in link." action={add} />
-        )
-      ) : (
-        <>
-          {users.length > 6 && <input className="field search" placeholder="Search" aria-label="Search users" value={query} onChange={(e) => setQuery(e.target.value)} />}
-          <ul className="list">
-            {shown.map((u) => {
-              const ex = expiryText(u);
-              return (
-                <li key={u.id} className="row-wrap">
-                  <button className="row" onClick={() => setEditing(u)}>
-                    <span className={`dot ${ex.tone}`} aria-hidden="true" />
-                    <span className="row-name">
-                      <bdi>{u.username}</bdi>
-                      {u.note && <small>{u.note}</small>}
-                    </span>
-                    <span className="row-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
-                    <span className={`row-meta wide ${ex.tone}`}>{ex.text}</span>
-                  </button>
-                  <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" onClick={() => setSharing({ username: u.username })}>
-                    <Share2 size={16} strokeWidth={1.5} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {shown.length === 0 && <p className="muted pad">No one matches</p>}
-        </>
-      )}
+          <>
+            {users.length > 6 && <input className="field search" placeholder="Search" aria-label="Search users" value={query} onChange={(e) => setQuery(e.target.value)} />}
+            <ul className="list">
+              {shown.map((u) => {
+                const ex = expiryText(u);
+                return (
+                  <li key={u.id} className="row-wrap">
+                    <button className={`item ${u.note ? "two" : ""}`} onClick={() => setEditing(u)}>
+                      <span className={`dot ${ex.tone}`} aria-hidden="true" />
+                      <span className="item-name">
+                        <bdi>{u.username}</bdi>
+                        {u.note && <small>{u.note}</small>}
+                      </span>
+                      <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
+                      <span className={`item-end ${ex.tone}`}>{ex.text}</span>
+                    </button>
+                    <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" onClick={() => setSharing({ username: u.username })}>
+                      <Share2 {...ICON} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {shown.length === 0 && <p className="empty">No one matches</p>}
+          </>
+        )}
+      </div>
       {editing && (
         <UserDialog
           user={editing === "new" ? null : editing}
@@ -315,8 +319,8 @@ function UsersPage({ users, servers, address, guard, reload }: { users: User[]; 
           action="Remove"
           onCancel={() => setRemoving(null)}
           onConfirm={async () => {
-            await guard(() => api.removeUser(removing.id)).catch(() => {});
             setRemoving(null);
+            await guard(() => api.removeUser(removing.id)).catch(() => {});
             await reload();
           }}
         />
@@ -325,42 +329,152 @@ function UsersPage({ users, servers, address, guard, reload }: { users: User[]; 
   );
 }
 
-function ServersPage({ servers, guard, reload }: { servers: Server[]; guard: Guard; reload: () => Promise<void> }) {
-  const [editing, setEditing] = useState<Server | "new" | null>(null);
+function ServersPage({ servers, guard, reload, error }: { servers: Server[]; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+  const [editing, setEditing] = useState<Server | null>(null);
   const [removing, setRemoving] = useState<Server | null>(null);
-  const add = (
-    <button className="ghost" onClick={() => setEditing("new")}>
-      <Plus size={16} strokeWidth={1.5} /> Add
-    </button>
-  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [input, setInput] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [menuOpen]);
+
+  /** Adds every server found, one at a time, and says what didn't work. */
+  const add = async (found: { name: string; config: string }[]) => {
+    setNote(null);
+    if (found.length === 0) {
+      setNote("No share links or OpenVPN profile in that");
+      return false;
+    }
+    setBusy(true);
+    const failed: string[] = [];
+    for (const s of found) {
+      try {
+        await guard(() => api.addServer(s.name, s.config));
+      } catch (e) {
+        if (e instanceof SignedOut) return false;
+        failed.push(`${s.name}: ${errorText(e)}`);
+      }
+    }
+    await reload();
+    setBusy(false);
+    const added = found.length - failed.length;
+    if (failed.length) setNote(`${added === 1 ? "1 server added" : `${added} servers added`}. ${failed.join(". ")}`);
+    return failed.length === 0;
+  };
+  const addText = async () => {
+    if (await add(readServers(input))) {
+      setInput("");
+      setSheet(false);
+    }
+  };
+  const onFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const found = (await Promise.all(files.map(async (f) => readServers(await f.text(), f.name)))).flat();
+    await add(found);
+  };
+  const choose = (what: "text" | "file") => {
+    setMenuOpen(false);
+    setNote(null);
+    if (what === "file") fileInput.current?.click();
+    else {
+      setInput("");
+      setSheet(true);
+    }
+  };
+  const pending = readServers(input).length;
+
   return (
     <>
-      <Head title="Servers" about="Share links and OpenVPN profiles that you hand out to users" action={servers.length > 0 ? add : undefined} />
-      {servers.length === 0 ? (
-        <Empty title="No servers yet" text="Paste a vless://, vmess://, trojan:// or ss:// link, or an OpenVPN profile." action={add} />
-      ) : (
-        <ul className="list">
-          {servers.map((s) => (
-            <li key={s.id} className="row-wrap">
-              <button className="row" onClick={() => setEditing(s)}>
-                <span className="row-name"><bdi>{s.name}</bdi></span>
-                <span className="row-meta">{protocolOf(s.config)}</span>
-                <span className="row-meta wide">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
+      <header className="panel-head">
+        <h1>Servers</h1>
+        <div className="menu-wrap" ref={menuRef}>
+          <button className={`ghost ${menuOpen ? "active" : ""}`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+            Add <ChevronDown {...ICON} className={`chev ${menuOpen ? "up" : ""}`} />
+          </button>
+          {menuOpen && (
+            <div className="menu" role="menu">
+              <button role="menuitem" onClick={() => choose("file")}>
+                <FileUp {...ICON} />
+                <span>
+                  File
+                  <small>.ovpn, .txt or .conf</small>
+                </span>
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              <button role="menuitem" onClick={() => choose("text")}>
+                <ClipboardPaste {...ICON} />
+                <span>
+                  Paste
+                  <small>Share links or config text</small>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+        <input ref={fileInput} type="file" accept=".ovpn,.conf,.txt,.json" multiple hidden onChange={onFiles} />
+      </header>
+      <div className="scroll">
+        {sheet && (
+          <div className="import">
+            <textarea
+              className="field"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="vmess://, vless://, trojan://, ss:// links, one per line, or .ovpn contents"
+              rows={4}
+              autoFocus
+              spellCheck={false}
+            />
+            <div className="import-actions">
+              {input.trim() && <small className="push">{pending === 0 ? "Nothing to add in that yet" : pending === 1 ? "1 server" : `${pending} servers`}</small>}
+              <button className="ghost" onClick={() => setSheet(false)}>Cancel</button>
+              <button className="primary" onClick={() => void addText()} disabled={busy || pending === 0}>
+                {busy ? "Adding" : pending > 1 ? "Add servers" : "Add server"}
+              </button>
+            </div>
+          </div>
+        )}
+        {(note || error) && <p className="error about">{note ?? error}</p>}
+        {servers.length === 0 && !sheet ? (
+          <p className="empty">No servers yet. Add a file, or paste share links or an OpenVPN profile</p>
+        ) : (
+          <ul className="list">
+            {servers.map((s) => (
+              <li key={s.id}>
+                <button className="item" onClick={() => setEditing(s)}>
+                  <span className="item-name"><bdi>{s.name}</bdi></span>
+                  <span className="item-meta">{protocolOf(s.config)}</span>
+                  <span className="item-end">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {editing && (
         <ServerDialog
-          server={editing === "new" ? null : editing}
+          server={editing}
           onClose={() => setEditing(null)}
           onRemove={(s) => {
             setEditing(null);
             setRemoving(s);
           }}
           onSave={async (name, config, id) => {
-            await guard(() => (id === undefined ? api.addServer(name, config) : api.updateServer(id, name, config)));
+            await guard(() => api.updateServer(id, name, config));
             await reload();
             setEditing(null);
           }}
@@ -373,8 +487,8 @@ function ServersPage({ servers, guard, reload }: { servers: Server[]; guard: Gua
           action="Remove"
           onCancel={() => setRemoving(null)}
           onConfirm={async () => {
-            await guard(() => api.removeServer(removing.id)).catch(() => {});
             setRemoving(null);
+            await guard(() => api.removeServer(removing.id)).catch(() => {});
             await reload();
           }}
         />
@@ -391,95 +505,113 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
   const dirty = name !== settings.name || address !== settings.address;
+  const save = useSubmit(async () => {
+    onSaved(await guard(() => api.saveSettings({ name, address })));
+    setSaved(true);
+  });
+  const change = useSubmit(async () => {
+    await guard(() => api.changePassword(current, next));
+    setCurrent("");
+    setNext("");
+    setChanged(true);
+  });
+  const plain = address ? address.startsWith("http://") : window.location.protocol === "http:";
 
   return (
     <>
-      <Head title="Settings" />
-      <form
-        className="group"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void guard(async () => {
-            onSaved(await api.saveSettings({ name, address }));
-            setSaved(true);
-          }).catch(() => {});
-        }}
-      >
-        <h2>Panel</h2>
-        <Field label="Name" hint="Users see it in Leonida as the name of their server list">
-          <input className="field" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} />
-        </Field>
-        <Field label="Address" hint="Where users reach this panel, used in sign-in links">
-          <input className="field" value={address} placeholder={window.location.origin} onChange={(e) => (setAddress(e.target.value), setSaved(false))} spellCheck={false} />
-        </Field>
-        {address.startsWith("http://") || (!address && window.location.protocol === "http:") ? (
-          <p className="warn-text">Without https://, passwords cross the network unencrypted. The docs show how to add it.</p>
-        ) : null}
-        <div className="actions">
-          {saved && !dirty && <span className="muted"><Check size={14} strokeWidth={2} /> Saved</span>}
-          <button className="primary" disabled={!dirty}>Save</button>
-        </div>
-      </form>
-      <form
-        className="group"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void guard(async () => {
-            await api.changePassword(current, next);
-            setCurrent("");
-            setNext("");
-            setChanged(true);
-          }).catch(() => {});
-        }}
-      >
-        <h2>Your password</h2>
-        <Field label="Current password">
-          <input className="field" type="password" value={current} onChange={(e) => (setCurrent(e.target.value), setChanged(false))} autoComplete="current-password" />
-        </Field>
-        <Field label="New password" hint="At least 8 characters. Signs you out everywhere else">
-          <input className="field" type="password" value={next} onChange={(e) => (setNext(e.target.value), setChanged(false))} autoComplete="new-password" />
-        </Field>
-        <div className="actions">
-          {changed && <span className="muted"><Check size={14} strokeWidth={2} /> Changed</span>}
-          <button className="primary" disabled={!current || next.length < 8}>Change password</button>
-        </div>
-      </form>
+      <header className="panel-head">
+        <h1>Settings</h1>
+      </header>
+      <div className="scroll">
+        <form className="group" onSubmit={save.submit}>
+          <div className="group-head"><h2>Panel</h2></div>
+          <label className="setting">
+            <span className="setting-text">
+              Name
+              <small>Shown in Leonida above this panel's servers</small>
+            </span>
+            <input className="field" value={name} onChange={(e) => (setName(e.target.value), setSaved(false))} />
+          </label>
+          <label className="setting">
+            <span className="setting-text">
+              Address
+              <small>Where people reach this panel, used in sign-in links</small>
+            </span>
+            <input className="field" value={address} placeholder={window.location.origin} onChange={(e) => (setAddress(e.target.value), setSaved(false))} spellCheck={false} />
+            {plain && <small className="note-warn">Without https://, passwords cross the network unencrypted. The docs show how to add it</small>}
+          </label>
+          <div className="setting-actions">
+            <button className="primary" disabled={!dirty || save.busy}>Save</button>
+            {saved && !dirty && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
+            {save.error && <span className="error">{save.error}</span>}
+          </div>
+        </form>
+        <form className="group" onSubmit={change.submit}>
+          <div className="group-head"><h2>Your password</h2></div>
+          <label className="setting">
+            <span className="setting-text">Current password</span>
+            <input className="field" type="password" value={current} onChange={(e) => (setCurrent(e.target.value), setChanged(false))} autoComplete="current-password" />
+          </label>
+          <label className="setting">
+            <span className="setting-text">
+              New password
+              <small>At least 8 characters. Signs you out everywhere else</small>
+            </span>
+            <input className="field" type="password" value={next} onChange={(e) => (setNext(e.target.value), setChanged(false))} autoComplete="new-password" />
+          </label>
+          <div className="setting-actions">
+            <button className="primary" disabled={!current || next.length < 8 || change.busy}>Change password</button>
+            {changed && <span className="saved"><Check size={14} strokeWidth={2} /> Changed</span>}
+            {change.error && <span className="error">{change.error}</span>}
+          </div>
+        </form>
+      </div>
     </>
   );
 }
 
 // Dialogs
 
-function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function useEscape(f: () => void) {
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && f();
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
+  }, [f]);
+}
+
+function Dialog({ title, onClose, children, onSubmit }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
+  useEscape(onClose);
+  const Box = onSubmit ? "form" : "div";
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`dialog ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+      <Box className="dialog wide" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
         <header className="dialog-head">
-          <h2>{title}</h2>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}>
-            <X size={16} strokeWidth={1.5} />
+          <h2><bdi>{title}</bdi></h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+            <X {...ICON} />
           </button>
         </header>
         {children}
-      </div>
+      </Box>
     </div>
   );
 }
 
 function Confirm({ title, text, action, onCancel, onConfirm }: { title: string; text: string; action: string; onCancel: () => void; onConfirm: () => void }) {
+  useEscape(onCancel);
   return (
-    <Dialog title={title} onClose={onCancel}>
-      <p className="muted">{text}</p>
-      <div className="actions">
-        <button className="ghost" onClick={onCancel} autoFocus>Cancel</button>
-        <button className="primary danger" onClick={onConfirm}>{action}</button>
+    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h2><bdi>{title}</bdi></h2>
+        <p className="dialog-text">{text}</p>
+        <div className="import-actions">
+          {/* Focused, so Enter doesn't remove. */}
+          <button className="ghost" onClick={onCancel} autoFocus>Cancel</button>
+          <button className="primary danger" onClick={onConfirm}>{action}</button>
+        </div>
       </div>
-    </Dialog>
+    </div>
   );
 }
 
@@ -505,8 +637,6 @@ function UserDialog({
   const [enabled, setEnabled] = useState(user?.enabled ?? true);
   const [ends, setEnds] = useState(toDate(user?.expire ?? null));
   const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : servers.map((s) => s.id)));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const toggle = (id: number) =>
     setChosen((c) => {
       const n = new Set(c);
@@ -514,136 +644,95 @@ function UserDialog({
       else n.add(id);
       return n;
     });
+  const { busy, error, submit } = useSubmit(() =>
+    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen] }, user?.id),
+  );
 
   return (
-    <Dialog title={user ? `Edit ${user.username}` : "New user"} onClose={onClose} wide>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen] }, user?.id);
-          } catch (err) {
-            setError(errorText(err));
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="two">
-          <Field label="Username">
-            <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!user} spellCheck={false} autoComplete="off" />
-          </Field>
-          <Field label={user ? "New password" : "Password"} hint={user ? "Leave empty to keep it" : undefined}>
-            <span className="with-button">
-              <input className="field mono" value={password} onChange={(e) => setPassword(e.target.value)} spellCheck={false} autoComplete="off" placeholder={user ? "Unchanged" : ""} />
-              <button type="button" className="icon-btn" aria-label="Make a new password" title="Make a new password" onClick={() => setPassword(randomPassword())}>
-                <RefreshCw size={16} strokeWidth={1.5} />
-              </button>
-            </span>
-          </Field>
-        </div>
-        <div className="two">
-          <Field label="Note" hint="Only you see it">
-            <input className="field" value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <Field label="Ends on" hint="Leave empty for no end">
-            <input className="field" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
-          </Field>
-        </div>
-        <label className="switch-row">
-          <span>
-            Account on
-            <small>Turned off, they can't sign in or refresh</small>
-          </span>
-          <input type="checkbox" role="switch" className="switch" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-        </label>
-        <fieldset className="servers">
-          <legend>
-            Servers <small>{chosen.size} of {servers.length}</small>
-          </legend>
-          <ul className="list check-list">
-            {servers.map((s) => (
-              <li key={s.id}>
-                <label className={`row check ${chosen.has(s.id) ? "selected" : ""}`}>
-                  <input type="checkbox" checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                  <span className="row-name"><bdi>{s.name}</bdi></span>
-                  <span className="row-meta">{protocolOf(s.config)}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          {user && (
-            <button type="button" className="ghost danger-text push" onClick={() => onRemove(user)}>
-              Remove user
-            </button>
-          )}
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={busy || !username.trim() || (!user && password.length < 8)}>
-            {user ? "Save" : "Add user"}
+    <Dialog title={user ? `Edit ${user.username}` : "New user"} onClose={onClose} onSubmit={submit}>
+      <label>
+        Username
+        <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus={!user} spellCheck={false} autoComplete="off" />
+      </label>
+      <label>
+        {user ? "New password" : "Password"}
+        <span className="row-field">
+          <input className="field mono" value={password} onChange={(e) => setPassword(e.target.value)} spellCheck={false} autoComplete="off" placeholder={user ? "Leave empty to keep it" : ""} />
+          <button type="button" className="icon-btn" aria-label="Make a new password" title="Make a new password" onClick={() => setPassword(randomPassword())}>
+            <RefreshCw {...ICON} />
           </button>
-        </div>
-      </form>
+        </span>
+      </label>
+      <label>
+        Note
+        <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Only you see it" />
+      </label>
+      <label>
+        Ends on
+        <input className="field" type="date" value={ends} data-empty={ends ? undefined : ""} onChange={(e) => setEnds(e.target.value)} />
+        <small>Leave empty for no end</small>
+      </label>
+      <div className="switch-row">
+        <span id="user-on">
+          Account on
+          <small>Turned off, they can't sign in or refresh</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={enabled} aria-labelledby="user-on" onClick={() => setEnabled((v) => !v)} />
+      </div>
+      <div className="label">
+        <span className="pick-head">
+          Servers <small>{chosen.size} of {servers.length}</small>
+        </span>
+        <ul className="list pick-list" aria-label="Servers">
+          {servers.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="item" role="checkbox" aria-checked={chosen.has(s.id)} onClick={() => toggle(s.id)}>
+                <span className="tick"><Check size={12} strokeWidth={3} /></span>
+                <span className="item-name"><bdi>{s.name}</bdi></span>
+                <span className="item-meta">{protocolOf(s.config)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        {user && (
+          <button type="button" className="ghost text-danger push" onClick={() => onRemove(user)}>
+            Remove
+          </button>
+        )}
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !username.trim() || (!user && password.length < 8)}>
+          {user ? "Save" : "Add user"}
+        </button>
+      </div>
     </Dialog>
   );
 }
 
-function ServerDialog({ server, onClose, onSave, onRemove }: { server: Server | null; onClose: () => void; onSave: (name: string, config: string, id?: number) => Promise<void>; onRemove: (s: Server) => void }) {
-  const [name, setName] = useState(server?.name ?? "");
-  const [config, setConfig] = useState(server?.config ?? "");
-  const [named, setNamed] = useState(!!server);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function ServerDialog({ server, onClose, onSave, onRemove }: { server: Server; onClose: () => void; onSave: (name: string, config: string, id: number) => Promise<void>; onRemove: (s: Server) => void }) {
+  const [name, setName] = useState(server.name);
+  const [config, setConfig] = useState(server.config);
+  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), config.trim(), server.id));
   return (
-    <Dialog title={server ? `Edit ${server.name}` : "New server"} onClose={onClose} wide>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError(null);
-          try {
-            await onSave(name.trim(), config.trim(), server?.id);
-          } catch (err) {
-            setError(errorText(err));
-            setBusy(false);
-          }
-        }}
-      >
-        <Field label="Link or OpenVPN profile">
-          <textarea
-            className="field mono"
-            rows={8}
-            value={config}
-            autoFocus={!server}
-            spellCheck={false}
-            placeholder="vless://… or the text of a .ovpn file"
-            onChange={(e) => {
-              setConfig(e.target.value);
-              if (!named) setName(nameFromConfig(e.target.value));
-            }}
-          />
-        </Field>
-        <Field label="Name" hint="What users see in their list">
-          <input className="field" value={name} onChange={(e) => (setName(e.target.value), setNamed(true))} />
-        </Field>
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          {server && (
-            <button type="button" className="ghost danger-text push" onClick={() => onRemove(server)}>
-              Remove server
-            </button>
-          )}
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-          <button className="primary" disabled={busy || !name.trim() || !config.trim()}>
-            {server ? "Save" : "Add server"}
-          </button>
-        </div>
-      </form>
+    <Dialog title={`Edit ${server.name}`} onClose={onClose} onSubmit={submit}>
+      <label>
+        Name
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
+      </label>
+      <label>
+        Link or OpenVPN profile
+        <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost text-danger push" onClick={() => onRemove(server)}>
+          Remove
+        </button>
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !name.trim() || !config.trim()}>Save</button>
+      </div>
     </Dialog>
   );
 }
@@ -661,7 +750,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         });
       }}
     >
-      {done ? <Check size={16} strokeWidth={1.5} /> : <Copy size={16} strokeWidth={1.5} />} {done ? "Copied" : label}
+      {done ? <Check {...ICON} /> : <Copy {...ICON} />} {done ? "Copied" : label}
     </button>
   );
 }
@@ -678,31 +767,24 @@ function ShareDialog({ address, username, password, onClose }: { address: string
   );
 
   return (
-    <Dialog title={`Share sign-in for ${username}`} onClose={onClose} wide>
+    <Dialog title={`Share ${username}`} onClose={onClose}>
+      <p className="dialog-text">The link opens Leonida with the panel and username filled in, so they only type the password</p>
       <div className="share">
         <div className="qr" aria-label="QR code of the sign-in link" role="img" dangerouslySetInnerHTML={{ __html: qr }} />
         <div className="share-text">
-          <p className="muted">Opening this link starts Leonida with the panel and username filled in. They only type the password.</p>
           <code className="link">{link}</code>
           <dl className="facts">
             <div><dt>Panel</dt><dd>{address}</dd></div>
             <div><dt>Username</dt><dd>{username}</dd></div>
-            {password && (
-              <div>
-                <dt><KeyRound size={14} strokeWidth={1.5} /> Password</dt>
-                <dd className="mono">{password}</dd>
-              </div>
-            )}
+            {password && <div><dt>Password</dt><dd className="mono">{password}</dd></div>}
           </dl>
-          {password && <p className="warn-text">Copy the password now. The panel keeps only a hash of it, so it can't show it again.</p>}
-          <div className="actions start">
-            <CopyButton text={link} label="Copy link" />
-            <CopyButton text={details} label={password ? "Copy all" : "Copy details"} />
-          </div>
         </div>
+      </div>
+      {password && <p className="note-warn">Copy the password now. The panel keeps only a hash of it, so it can't show it again</p>}
+      <div className="import-actions">
+        <CopyButton text={link} label="Copy link" />
+        <CopyButton text={details} label={password ? "Copy all" : "Copy details"} />
       </div>
     </Dialog>
   );
 }
-
-export default Gate;

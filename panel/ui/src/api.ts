@@ -37,7 +37,29 @@ export interface Status {
 
 export class SignedOut extends Error {}
 
+/** Requests under way, for the bar along the top. */
+let pending = 0;
+const watchers = new Set<(busy: boolean) => void>();
+export function onBusy(f: (busy: boolean) => void): () => void {
+  watchers.add(f);
+  return () => void watchers.delete(f);
+}
+function track(step: 1 | -1) {
+  const was = pending > 0;
+  pending += step;
+  if (was !== pending > 0) watchers.forEach((f) => f(pending > 0));
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  track(1);
+  try {
+    return await send<T>(method, path, body);
+  } finally {
+    track(-1);
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? {} : { "content-type": "application/json" },
@@ -77,9 +99,19 @@ export function protocolOf(config: string): string {
   return "OpenVPN";
 }
 
-/** A name from the link's fragment, when it has one. */
+/** A name from the link's fragment, or a VMess link's own name. */
 export function nameFromConfig(config: string): string {
-  const hash = config.trim().split("#")[1];
+  const c = config.trim();
+  if (/^vmess:\/\//i.test(c) && !c.includes("#")) {
+    try {
+      const raw = c.slice(8).replace(/-/g, "+").replace(/_/g, "/");
+      const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), (ch) => ch.charCodeAt(0))));
+      if (typeof json.ps === "string") return json.ps.trim();
+    } catch {
+      /* not JSON */
+    }
+  }
+  const hash = c.split("#")[1];
   if (!hash || config.includes("\n")) return "";
   try {
     return decodeURIComponent(hash.replace(/\+/g, " ")).trim();
@@ -104,4 +136,19 @@ export function randomPassword(): string {
 export function daysLeft(expire: number | null): number | null {
   if (!expire) return null;
   return Math.ceil((expire * 1000 - Date.now()) / 86_400_000);
+}
+
+/**
+ * Pasted text or a file, read the way Leonida reads it: an OpenVPN profile is
+ * one server, and anything else is every share link found in it.
+ */
+export function readServers(text: string, fileName?: string): { name: string; config: string }[] {
+  const t = text.replace(/^\uFEFF/, "").trim();
+  if (!t) return [];
+  if (/^\s*remote\s/m.test(t)) {
+    const base = fileName?.replace(/\.(ovpn|conf|txt)$/i, "") ?? "";
+    return [{ name: base || "OpenVPN", config: t }];
+  }
+  const links = t.match(/\b(?:vless|vmess|trojan|ss):\/\/[^\s"'<>,]+/gi) ?? [];
+  return [...new Set(links)].map((config, i) => ({ config, name: nameFromConfig(config) || `${protocolOf(config)} ${i + 1}` }));
 }
