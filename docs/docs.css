@@ -73,15 +73,59 @@
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 900px) {
-  .docs { grid-template-columns: 1fr; gap: 24px; padding: 24px 16px 64px; }
-  .toc { position: static; max-height: none; }
-  .toc-toggle {
-    display: flex; align-items: center; width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: 12px;
-    font: inherit; color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+  .docs { grid-template-columns: 1fr; gap: 0; padding: 0 16px 64px; }
+
+  /* Contents: a bar under the navigation that names the section you're in. */
+  .toc {
+    position: sticky; top: 60px; z-index: 1; max-height: none; overflow: visible;
+    margin: 0 -16px; padding: 8px 16px; background: rgba(14, 14, 15, 0.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
   }
-  .toc ol { display: none; margin-top: 8px; }
+  .toc-toggle {
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 10px;
+    font: inherit; font-size: 15px; color: var(--text); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+  }
+  .toc-toggle .here { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .toc-toggle::after {
+    content: ""; flex: none; margin-left: auto; width: 8px; height: 8px;
+    border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+    transform: translateY(-2px) rotate(45deg); transition: transform 160ms var(--ease);
+  }
+  .toc.open .toc-toggle::after { transform: translateY(2px) rotate(-135deg); }
+  .toc ol {
+    display: none; position: absolute; left: 16px; right: 16px; top: 52px;
+    max-height: min(60vh, 480px); overflow-y: auto; padding: 8px; border-radius: 12px;
+    background: var(--raised); box-shadow: inset 0 0 0 1px var(--line), 0 24px 48px rgba(0, 0, 0, 0.6);
+    font-size: 15px; line-height: 22px;
+  }
   .toc.open ol { display: grid; }
+  .toc a { padding: 8px 12px; }
+  .toc-group { padding: 16px 12px 4px; }
+
+  .doc section { scroll-margin-top: 124px; padding-top: 40px; }
+  .doc-head { padding: 32px 0 32px; }
   .doc h1 { font-size: 32px; line-height: 40px; }
+  .doc .lede { font-size: 16px; line-height: 26px; }
+  .doc h2 { font-size: 22px; line-height: 30px; }
+
+  /* Long names and paths wrap instead of pushing the page sideways. */
+  .doc :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
+  .doc pre { margin-left: -16px; margin-right: -16px; border-radius: 0; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* Tables read as short stacked entries. */
+  .doc table, .doc tbody, .doc tr, .doc td { display: block; }
+  .doc thead { display: none; }
+  .doc tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  .doc tr:last-child { border-bottom: 1px solid var(--line); }
+  .doc td { padding: 0; border: 0; }
+  .doc td + td { margin-top: 4px; }
+  .doc td:first-child { font-weight: 500; }
+
+  .rows > div { padding: 14px 16px; }
   .rows dt { flex-direction: column; gap: 2px; }
-  .default { max-width: none; text-align: left; }
+  .default { max-width: none; text-align: left; font-size: 13px; }
+  .rows dd { font-size: 15px; line-height: 22px; }
+  .note { padding: 14px 16px; }
+  .shot { margin-left: -4px; margin-right: -4px; }
+  .shot img { border-radius: 10px; }
 }
