@@ -9,7 +9,9 @@
 //! `leonida-panel reset-owner` forgets the owner's account, so a new one can
 //! be made with a fresh setup code.
 
+mod counting;
 mod db;
+mod xray;
 
 use axum::{
     Json, Router,
@@ -42,6 +44,10 @@ struct App {
     failures: Mutex<HashMap<IpAddr, (u32, Instant)>>,
     /// Behind a reverse proxy, the visitor's address is in X-Forwarded-For.
     trust_proxy: bool,
+    /// Wakes the counting on servers after a change.
+    wake: tokio::sync::Notify,
+    /// How counting went on each server, last time.
+    counting: Mutex<HashMap<i64, counting::Status>>,
 }
 
 /// Who is asking, for counting wrong passwords.
@@ -282,12 +288,23 @@ async fn check_setup_code(
 }
 
 /// The name and address from setup, checked like the settings page does.
-fn clean_settings(name: &str, address: &str, data_limit: Option<i64>) -> Result<Settings> {
+fn clean_settings(
+    name: &str,
+    address: &str,
+    data_limit: Option<i64>,
+    counting: &str,
+) -> Result<Settings> {
     let s = Settings {
         name: name.trim().to_string(),
         address: address.trim().trim_end_matches('/').to_string(),
         data_limit: check_limit(data_limit)?,
         used: 0,
+        counting: if counting == "server" {
+            "server"
+        } else {
+            "client"
+        }
+        .to_string(),
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -333,6 +350,7 @@ async fn setup(
             name.as_deref().unwrap_or("Leonida Panel"),
             address.as_deref().unwrap_or(""),
             None,
+            "client",
         )?),
     };
     let hash = hash_password(s.password).await?;
@@ -446,9 +464,10 @@ async fn put_settings(
     Json(s): Json<Settings>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
-    let s = clean_settings(&s.name, &s.address, s.data_limit)?;
+    let s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
     let db = app.db.lock().unwrap();
     db.set_settings(&s)?;
+    app.wake.notify_one();
     Ok(Json(db.settings()))
 }
 
@@ -462,7 +481,22 @@ struct ServerInput {
 
 async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
     owner(&app, &jar)?;
-    Ok(Json(json!(app.db.lock().unwrap().servers()?)))
+    let servers = app.db.lock().unwrap().servers()?;
+    let status = app.counting.lock().unwrap().clone();
+    let list: Vec<Value> = servers
+        .into_iter()
+        .map(|s| {
+            let id = s.id;
+            let mut v = json!(s);
+            v["counting"] = match status.get(&id) {
+                Some(counting::Status::Counting(n)) => json!({ "ok": true, "people": n }),
+                Some(counting::Status::Failed(e)) => json!({ "ok": false, "error": e }),
+                None => Value::Null,
+            };
+            v
+        })
+        .collect();
+    Ok(Json(json!(list)))
 }
 
 async fn add_server(
@@ -497,6 +531,26 @@ async fn update_server(
     let mut x = s.extra;
     x.data_limit = check_limit(x.data_limit)?;
     x.login_username = x.login_username.trim().to_string();
+    x.api = x.api.trim().to_string();
+    x.inbound = x.inbound.trim().to_string();
+    if !x.api.is_empty() {
+        let port = x
+            .api
+            .rsplit_once(':')
+            .and_then(|(_, p)| p.parse::<u16>().ok());
+        if port.is_none() || x.api.contains("://") || x.api.contains(char::is_whitespace) {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "Write the API address as host:port, like 127.0.0.1:10085",
+            ));
+        }
+        if xray::keyed_protocol(&s.config).is_none() {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "Only VLESS, VMess and Trojan servers can be counted on the server",
+            ));
+        }
+    }
     if !app
         .db
         .lock()
@@ -505,6 +559,7 @@ async fn update_server(
     {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
+    app.wake.notify_one();
     Ok(Json(json!({})))
 }
 
@@ -514,7 +569,16 @@ async fn remove_server(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
     owner(&app, &jar)?;
-    app.db.lock().unwrap().remove_server(id)?;
+    let gone = {
+        let db = app.db.lock().unwrap();
+        let gone = db.servers()?.into_iter().find(|s| s.id == id);
+        db.remove_server(id)?;
+        gone
+    };
+    // Take the people the panel added off its xray.
+    if let Some(s) = gone.filter(|s| !s.api.is_empty()) {
+        tokio::spawn(counting::forget(s.api, s.config, s.inbound, s.id));
+    }
     Ok(Json(json!({})))
 }
 
@@ -533,6 +597,7 @@ async fn reset_usage(
     if !app.db.lock().unwrap().reset_usage(table, id)? {
         return Err(fail(StatusCode::NOT_FOUND, "That's gone"));
     }
+    app.wake.notify_one();
     Ok(Json(json!({})))
 }
 
@@ -562,7 +627,10 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
     };
     let saved = app.db.lock().unwrap().save_user(id, &u, hash.as_deref());
     match saved {
-        Ok(id) => Ok(Json(json!({ "id": id }))),
+        Ok(id) => {
+            app.wake.notify_one();
+            Ok(Json(json!({ "id": id })))
+        }
         Err(rusqlite::Error::SqliteFailure(e, _))
             if e.code == rusqlite::ErrorCode::ConstraintViolation =>
         {
@@ -601,6 +669,7 @@ async fn remove_user(
 ) -> Result<Json<Value>> {
     owner(&app, &jar)?;
     app.db.lock().unwrap().remove_user(id)?;
+    app.wake.notify_one();
     Ok(Json(json!({})))
 }
 
@@ -664,6 +733,13 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     let (id, username, expire) = client(&app, &headers)?;
     let db = app.db.lock().unwrap();
     let allowance = db.allowance(id)?;
+    // Servers that count give each person a key of their own.
+    let counted = db.counted_ids()?;
+    let key = if counted.is_empty() {
+        String::new()
+    } else {
+        db.user_key(id)?
+    };
     // Used up: no servers until the owner gives more.
     let servers: Vec<Value> = if allowance.blocked.is_some() {
         Vec::new()
@@ -671,7 +747,12 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         db.servers_of(id)?
             .into_iter()
             .map(|s| {
-                let mut v = json!({ "id": s.id, "name": s.name, "config": s.config, "updates": s.updates });
+                let config = if counted.contains(&s.id) {
+                    xray::with_key(&s.config, &key).unwrap_or(s.config)
+                } else {
+                    s.config
+                };
+                let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates });
                 if let Some((username, password, key_password)) = s.login {
                     v["login"] = json!({ "username": username, "password": password, "key_password": key_password });
                 }
@@ -724,11 +805,13 @@ async fn client_usage(
     // Only their own servers, used up or not, so one account can't use up
     // another's.
     let all = db.assigned(id)?;
+    // Servers that count their own data aren't taken from Leonida.
+    let counted = db.counted_ids()?;
     let since = db.last_report(&token).unwrap_or_else(db::now);
     let mut room = (db::now() - since).clamp(60, 86_400) * MOST_PER_SECOND;
     let mut used = Vec::new();
     for u in r.used {
-        if u.bytes <= 0 || !all.contains(&u.server) {
+        if u.bytes <= 0 || !all.contains(&u.server) || counted.contains(&u.server) {
             continue;
         }
         let bytes = u.bytes.min(room);
@@ -859,7 +942,10 @@ async fn main() {
         setup_code: Mutex::new(setup_code),
         failures: Mutex::new(HashMap::new()),
         trust_proxy: std::env::var("PANEL_TRUST_PROXY").is_ok_and(|v| v == "1" || v == "true"),
+        wake: tokio::sync::Notify::new(),
+        counting: Mutex::new(HashMap::new()),
     });
+    tokio::spawn(counting::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))

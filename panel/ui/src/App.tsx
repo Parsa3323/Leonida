@@ -3,6 +3,8 @@ import { Check, ChevronDown, Minus, ClipboardPaste, Copy, FileUp, LogOut, Pencil
 import QRCode from "qrcode";
 import {
   api,
+  canCount,
+  type Counting,
   daysLeft,
   formatBytes,
   limitFromGb,
@@ -200,8 +202,8 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         </button>
       </aside>
       <main className="panel">
-        {page === "users" && users && servers && <UsersPage key="users" users={users} servers={servers} address={address} guard={guard} reload={reload} error={error} />}
-        {page === "servers" && servers && <ServersPage key="servers" servers={servers} guard={guard} reload={reload} error={error} />}
+        {page === "users" && users && servers && <UsersPage key="users" users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
+        {page === "servers" && servers && <ServersPage key="servers" servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
       {signingOut && (
@@ -348,7 +350,7 @@ function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   return { text: d === 1 ? "1 day left" : `${d} days left`, tone: d <= 3 ? "warn" : "" };
 }
 
-function UsersPage({ users, servers, address, guard, reload, error }: { users: User[]; servers: Server[]; address: string; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function UsersPage({ users, servers, address, counting, guard, reload, error }: { users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
@@ -442,6 +444,7 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
         <UserDialog
           user={editing === "new" ? null : editing}
           servers={servers}
+          counting={counting}
           onClose={() => setEditing(null)}
           onRemove={(u) => {
             setEditing(null);
@@ -511,7 +514,7 @@ function UsersPage({ users, servers, address, guard, reload, error }: { users: U
   );
 }
 
-function ServersPage({ servers, guard, reload, error }: { servers: Server[]; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function ServersPage({ servers, counting, guard, reload, error }: { servers: Server[]; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<Server | null>(null);
   const [removing, setRemoving] = useState<Server | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -690,6 +693,7 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
       {editing && (
         <ServerDialog
           server={editing}
+          counting={counting}
           onClose={() => setEditing(null)}
           onRemove={(s) => {
             setEditing(null);
@@ -709,6 +713,8 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
             await guard(() => api.updateServer(id, input));
             await reload();
             setEditing(null);
+            // The server's answer to counting comes a moment later.
+            if (input.api) setTimeout(() => void reload(), 2000);
           }}
         />
       )}
@@ -753,17 +759,23 @@ function ServersPage({ servers, guard, reload, error }: { servers: Server[]; gua
   );
 }
 
+const COUNTING: { id: Counting; name: string; about: string }[] = [
+  { id: "client", name: "Leonida reports it", about: "Works with every server, with no setup on them" },
+  { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each person gets their own key on VLESS, VMess and Trojan servers you run with xray" },
+];
+
 function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; guard: Guard; onSaved: (s: PanelSettings) => void }) {
   const [name, setName] = useState(settings.name);
   const [address, setAddress] = useState(settings.address);
   const [limit, setLimit] = useState(limitToGb(settings.data_limit));
+  const [counting, setCounting] = useState<Counting>(settings.counting);
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit);
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting;
   const save = useSubmit(async () => {
-    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null })));
+    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting })));
     setSaved(true);
   });
   const change = useSubmit(async () => {
@@ -803,7 +815,28 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               <small>For all users together. When it's used up, everyone's servers stop until you raise it</small>
             </span>
             <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
-            <small className="note-warn">Leonida counts this data on each person's computer and reports it. Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
+          </div>
+          <div className="setting" role="radiogroup" aria-labelledby="counting-head">
+            <span className="setting-text" id="counting-head">
+              Who counts data
+              <small>For every limit on this panel</small>
+            </span>
+            <div className="choices">
+              {COUNTING.map((c) => (
+                <button type="button" key={c.id} role="radio" aria-checked={counting === c.id} className="choice" onClick={() => (setCounting(c.id), setSaved(false))}>
+                  <span className="choice-dot" />
+                  <span>
+                    {c.name}
+                    <small>{c.about}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {counting === "client" ? (
+              <small className="note-warn">Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
+            ) : (
+              <small className="limit-note">Set the xray API address in each server's window. Servers without one, and WireGuard, OpenVPN and Shadowsocks servers, are still counted by Leonida</small>
+            )}
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
@@ -932,6 +965,7 @@ function usageText(used: number, limit: number | null) {
 function UserDialog({
   user,
   servers,
+  counting,
   onClose,
   onSave,
   onRemove,
@@ -939,6 +973,7 @@ function UserDialog({
 }: {
   user: User | null;
   servers: Server[];
+  counting: Counting;
   onClose: () => void;
   onSave: (u: UserInput, id?: number) => Promise<void>;
   onRemove: (u: User) => void;
@@ -986,7 +1021,9 @@ function UserDialog({
         <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
       <LimitField label="Data limit" hint="On all their servers together" value={limit} onChange={setLimit} used={user?.used} onReset={user ? () => onReset(user) : undefined} />
-      {limitFromGb(limit) ? <small className="limit-note">Counted by their Leonida, so a changed copy can report less than it uses</small> : null}
+      {limitFromGb(limit) && servers.some((s) => chosen.has(s.id) && !(counting === "server" && s.api && canCount(s.config))) ? (
+        <small className="limit-note">{counting === "server" ? "Some of their servers have no xray API set, so their Leonida counts the data there" : "Counted by their Leonida, so a changed copy can report less than it uses"}</small>
+      ) : null}
       <div className="switch-row">
         <span id="user-on">
           Account on
@@ -1026,7 +1063,7 @@ function UserDialog({
   );
 }
 
-function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: Server; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
+function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: { server: Server; counting: Counting; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
   const [limit, setLimit] = useState(limitToGb(server.data_limit));
@@ -1035,7 +1072,11 @@ function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: 
   const [loginPass, setLoginPass] = useState<string | undefined>(undefined);
   const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
   const [updates, setUpdates] = useState(server.updates);
+  const [apiAddress, setApiAddress] = useState(server.api);
+  const [inbound, setInbound] = useState(server.inbound);
   const openvpn = protocolOf(config) === "OpenVPN";
+  const countable = canCount(config);
+  const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
     onSave(
       {
@@ -1046,6 +1087,8 @@ function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: 
         login_password: openvpn ? loginPass : "",
         key_password: openvpn ? keyPass : "",
         updates,
+        api: countable ? apiAddress.trim() : "",
+        inbound: countable ? inbound.trim() : "",
       },
       server.id,
     ),
@@ -1080,6 +1123,33 @@ function ServerDialog({ server, onClose, onSave, onRemove, onReset }: { server: 
             Key password
             <input className="field" type="password" value={keyPass ?? ""} onChange={(e) => setKeyPass(e.target.value)} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
           </label>
+        </>
+      )}
+      {counting === "server" && countable && (
+        <>
+          <span className="sub-head">
+            Counting on this server
+            <small>The panel gives each person a key of their own on this server's xray and counts their data there. Keep the API private: on the same machine, or a private network</small>
+          </span>
+          <div className="pair">
+            <label>
+              xray API address
+              <input className="field" value={apiAddress} onChange={(e) => setApiAddress(e.target.value)} spellCheck={false} autoComplete="off" placeholder="127.0.0.1:10085" />
+            </label>
+            <label>
+              Inbound tag
+              <input className="field" value={inbound} onChange={(e) => setInbound(e.target.value)} spellCheck={false} autoComplete="off" placeholder="Found by the link's port" />
+            </label>
+          </div>
+          {!apiAddress.trim() ? (
+            <small className="limit-note">Without it, Leonida reports the data used here</small>
+          ) : apiAddress.trim() !== server.api ? null : status?.ok ? (
+            <small className="limit-note">Counting. {status.people === 1 ? "1 person" : `${status.people} people`} let in now</small>
+          ) : status ? (
+            <small className="error">{status.error}</small>
+          ) : (
+            <small className="limit-note">Connecting</small>
+          )}
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />

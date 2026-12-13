@@ -24,6 +24,10 @@ pub struct Server {
     pub has_key_password: bool,
     /// Leonida may download its updates while connected through it.
     pub updates: bool,
+    /// Where the panel reaches this server's xray API, to count on the server.
+    pub api: String,
+    /// The inbound's tag there, or empty to find it by the link's port.
+    pub inbound: String,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -40,6 +44,10 @@ pub struct ServerExtra {
     pub key_password: Option<String>,
     #[serde(default)]
     pub updates: bool,
+    #[serde(default)]
+    pub api: String,
+    #[serde(default)]
+    pub inbound: String,
 }
 
 /// A server as Leonida gets it.
@@ -92,6 +100,41 @@ pub struct Settings {
     /// Bytes used by everyone, as Leonida reported them.
     #[serde(default, skip_deserializing)]
     pub used: i64,
+    /// Who counts data: "client", Leonida reports it, or "server", each
+    /// server's xray counts it.
+    #[serde(default = "client")]
+    pub counting: String,
+}
+
+fn client() -> String {
+    "client".into()
+}
+
+/// A server the panel counts on, and who may use it now.
+pub struct Counted {
+    pub id: i64,
+    pub config: String,
+    pub api: String,
+    pub inbound: String,
+    /// (user id, key) of each person who may use it now.
+    pub people: Vec<(i64, String)>,
+}
+
+/// A new key for a person, in the form VLESS and VMess take.
+pub fn new_key() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("no randomness");
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = hex::encode(b);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
 }
 
 /// What may still be used, checked on every refresh and report.
@@ -174,6 +217,10 @@ impl Db {
             ("servers", "login_password", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "key_password", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "updates", "INTEGER NOT NULL DEFAULT 0"),
+            ("servers", "api", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "inbound", "TEXT NOT NULL DEFAULT ''"),
+            ("settings", "counting", "TEXT NOT NULL DEFAULT 'client'"),
+            ("users", "key", "TEXT"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -228,7 +275,8 @@ impl Db {
     pub fn settings(&self) -> Settings {
         self.0
             .query_row(
-                "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users) FROM settings",
+                "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
+                        counting FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -236,6 +284,7 @@ impl Db {
                         address: r.get(1)?,
                         data_limit: r.get(2)?,
                         used: r.get(3)?,
+                        counting: r.get(4)?,
                     })
                 },
             )
@@ -244,13 +293,14 @@ impl Db {
                 address: String::new(),
                 data_limit: None,
                 used: 0,
+                counting: client(),
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3",
-            params![s.name, s.address, s.data_limit],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4",
+            params![s.name, s.address, s.data_limit, s.counting],
         )?;
         Ok(())
     }
@@ -293,7 +343,7 @@ impl Db {
             "SELECT s.id, s.name, s.config,
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
-                    s.key_password != '', s.updates
+                    s.key_password != '', s.updates, s.api, s.inbound
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -308,6 +358,8 @@ impl Db {
                 has_login_password: r.get(7)?,
                 has_key_password: r.get(8)?,
                 updates: r.get(9)?,
+                api: r.get(10)?,
+                inbound: r.get(11)?,
             })
         })?
         .collect()
@@ -330,8 +382,17 @@ impl Db {
     ) -> rusqlite::Result<bool> {
         let changed = self.0.execute(
             "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4, login_username = ?5,
-                updates = ?6 WHERE id = ?1",
-            params![id, name, config, x.data_limit, x.login_username, x.updates],
+                updates = ?6, api = ?7, inbound = ?8 WHERE id = ?1",
+            params![
+                id,
+                name,
+                config,
+                x.data_limit,
+                x.login_username,
+                x.updates,
+                x.api,
+                x.inbound
+            ],
         )? > 0;
         if let Some(p) = &x.login_password {
             self.0.execute(
@@ -567,6 +628,100 @@ impl Db {
             limit,
             used,
         })
+    }
+
+    /// A person's own key for servers that count, made the first time.
+    pub fn user_key(&self, id: i64) -> rusqlite::Result<String> {
+        let key: Option<String> =
+            self.0
+                .query_row("SELECT key FROM users WHERE id = ?1", [id], |r| r.get(0))?;
+        if let Some(k) = key {
+            return Ok(k);
+        }
+        let k = new_key();
+        self.0
+            .execute("UPDATE users SET key = ?2 WHERE id = ?1", params![id, k])?;
+        Ok(k)
+    }
+
+    /// The servers whose xray the panel talks to, and who may use each now.
+    /// When Leonida reports data, no one is let in by the panel.
+    pub fn counted(&self) -> rusqlite::Result<Vec<Counted>> {
+        let counting = self.settings().counting == "server";
+        let mut q = self.0.prepare(
+            "SELECT id, config, api, inbound, data_limit IS NULL OR used < data_limit
+             FROM servers WHERE api != ''",
+        )?;
+        let rows: Vec<(i64, String, String, String, bool)> = q
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut q = self.0.prepare(
+            "SELECT u.user_id FROM user_servers u JOIN users p ON p.id = u.user_id
+             WHERE u.server_id = ?1 AND p.enabled = 1
+               AND (p.expire IS NULL OR p.expire > ?2)",
+        )?;
+        let mut out = Vec::new();
+        for (id, config, api, inbound, left) in rows {
+            if crate::xray::keyed_protocol(&config).is_none() {
+                continue;
+            }
+            let mut people = Vec::new();
+            if counting && left {
+                let users: Vec<i64> = q
+                    .query_map(params![id, now()], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                for u in users {
+                    if self.allowance(u)?.blocked.is_none() {
+                        people.push((u, self.user_key(u)?));
+                    }
+                }
+            }
+            out.push(Counted {
+                id,
+                config,
+                api,
+                inbound,
+                people,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Servers whose data their xray counts, so Leonida's reports for them
+    /// are left out.
+    pub fn counted_ids(&self) -> rusqlite::Result<Vec<i64>> {
+        if self.settings().counting != "server" {
+            return Ok(Vec::new());
+        }
+        let mut q = self
+            .0
+            .prepare("SELECT id, config FROM servers WHERE api != ''")?;
+        let rows: Vec<(i64, String)> = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, c)| crate::xray::keyed_protocol(c).is_some())
+            .map(|(id, _)| id)
+            .collect())
+    }
+
+    /// Data the servers counted: (user, server, bytes).
+    pub fn add_counted(&mut self, used: &[(i64, i64, i64)]) -> rusqlite::Result<()> {
+        let t = self.0.transaction()?;
+        for (user, server, bytes) in used {
+            t.execute(
+                "UPDATE users SET used = used + ?2 WHERE id = ?1",
+                params![user, bytes],
+            )?;
+            t.execute(
+                "UPDATE servers SET used = used + ?2 WHERE id = ?1",
+                params![server, bytes],
+            )?;
+        }
+        t.commit()
     }
 
     /// When a session last reported data, or began.

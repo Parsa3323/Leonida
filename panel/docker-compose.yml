@@ -6,6 +6,9 @@ services:
     restart: unless-stopped
     environment:
       PANEL_TRUST_PROXY: "1"
+    # Lets the panel reach an xray API on this machine, to count data there.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - panel:/data
   caddy:

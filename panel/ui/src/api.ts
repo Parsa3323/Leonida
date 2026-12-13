@@ -13,6 +13,12 @@ export interface Server {
   has_key_password: boolean;
   /** Leonida may download updates while connected through it. */
   updates: boolean;
+  /** Where the panel reaches this server's xray API, to count there. */
+  api: string;
+  /** The inbound's tag, or empty to find it by the link's port. */
+  inbound: string;
+  /** How counting on the server went last time. */
+  counting: { ok: true; people: number } | { ok: false; error: string } | null;
 }
 
 export interface ServerInput {
@@ -24,6 +30,8 @@ export interface ServerInput {
   login_password?: string;
   key_password?: string;
   updates: boolean;
+  api: string;
+  inbound: string;
 }
 
 export interface User {
@@ -55,6 +63,15 @@ export interface PanelSettings {
   data_limit: number | null;
   /** Bytes everyone used. Read only. */
   used?: number;
+  /** Who counts data: Leonida, or each server's xray. */
+  counting: Counting;
+}
+
+export type Counting = "client" | "server";
+
+/** Protocols whose servers can count each person's data themselves. */
+export function canCount(config: string): boolean {
+  return /^(vless|vmess|trojan):\/\//i.test(config.trim());
 }
 
 export interface Status {
