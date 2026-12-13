@@ -58,16 +58,16 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 ## How it connects
 
-| | V2Ray | OpenVPN |
-|:--|:--|:--|
-| **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system |
-| **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes |
-| **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects |
-| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | |
+| | V2Ray | OpenVPN | WireGuard |
+|:--|:--|:--|:--|
+| **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system | xray-core too, with no driver to install |
+| **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes | Browsers, all apps, or the ones you choose |
+| **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects | Only for more than browsers, once per run |
+| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | | The same as V2Ray |
 
 ## Leonida Panel
 
-Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, including OpenVPN profiles and WireGuard files, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit. Leonida reports what it uses, or, on VLESS, VMess and Trojan servers you run with xray, the servers count it themselves with a key for each person, so the limit holds even for copied links. Press Ctrl+K to search everything in the panel. A server made for one person, like a WireGuard file with one key, can be added straight from their window, and nobody else can be given it. An account works on one device at a time. OpenVPN servers can carry their login, so nobody types it, and each server can let Leonida download updates while connected through it.
+Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit, and Leonida reports what it uses so the limit holds. An account works on one device at a time.
 
 <img src="docs/panel.png" alt="Leonida Panel, with four users, their data used and how long each has left">
 
