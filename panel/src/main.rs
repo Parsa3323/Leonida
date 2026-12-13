@@ -1,0 +1,691 @@
+//! Leonida Panel: an owner adds servers and users here, and Leonida signs
+//! users in to get the servers they were given.
+//!
+//! Settings come from the environment:
+//! - `PANEL_PORT`, where to listen (8080)
+//! - `PANEL_DATA`, the folder for the database (`./data`)
+//! - `PANEL_TRUST_PROXY=1`, behind a reverse proxy such as Caddy
+//!
+//! `leonida-panel reset-owner` forgets the owner's account, so a new one can
+//! be made with a fresh setup code.
+
+mod db;
+
+use axum::{
+    Json, Router,
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+    routing::{get, post, put},
+};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use db::{Db, Settings, UserInput, Who};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const COOKIE: &str = "panel_session";
+
+#[derive(rust_embed::Embed)]
+#[folder = "ui/dist"]
+struct Ui;
+
+struct App {
+    db: Mutex<Db>,
+    /// The code that lets the first visitor become the owner.
+    setup_code: Mutex<Option<String>>,
+    /// Failed sign-ins, by address, to slow down guessing.
+    failures: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+    /// Behind a reverse proxy, the visitor's address is in X-Forwarded-For.
+    trust_proxy: bool,
+}
+
+/// Who is asking, for counting wrong passwords.
+fn visitor(app: &App, headers: &HeaderMap, addr: SocketAddr) -> IpAddr {
+    if app.trust_proxy
+        && let Some(ip) = headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(',').next_back())
+            .and_then(|v| v.trim().parse().ok())
+    {
+        return ip;
+    }
+    addr.ip()
+}
+
+type Shared = Arc<App>;
+
+struct Error(StatusCode, String);
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        eprintln!("database: {e}");
+        Error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Something went wrong. Try again".into(),
+        )
+    }
+}
+
+fn fail(status: StatusCode, msg: &str) -> Error {
+    Error(status, msg.into())
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+fn random_hex(bytes: usize) -> String {
+    let mut b = vec![0u8; bytes];
+    getrandom::fill(&mut b).expect("no randomness");
+    hex::encode(b)
+}
+
+fn hash_token(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+async fn hash_password(password: String) -> Result<String> {
+    tokio::task::spawn_blocking(move || {
+        use argon2::password_hash::PasswordHasher;
+        argon2::Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|h| h.to_string())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .ok()
+    .and_then(|r| r.ok())
+    .ok_or_else(|| {
+        fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Couldn't save the password",
+        )
+    })
+}
+
+async fn password_matches(password: String, hash: String) -> bool {
+    tokio::task::spawn_blocking(move || {
+        use argon2::password_hash::{PasswordVerifier, phc::PasswordHash};
+        PasswordHash::new(&hash).is_ok_and(|h| {
+            argon2::Argon2::default()
+                .verify_password(password.as_bytes(), &h)
+                .is_ok()
+        })
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Ten wrong passwords from one address lock it out for 15 minutes.
+fn check_failures(app: &App, ip: IpAddr) -> Result<()> {
+    let mut f = app.failures.lock().unwrap();
+    f.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(15 * 60));
+    if f.get(&ip).is_some_and(|(n, _)| *n >= 10) {
+        return Err(fail(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many wrong passwords. Try again in 15 minutes",
+        ));
+    }
+    Ok(())
+}
+
+fn note_failure(app: &App, ip: IpAddr) {
+    let mut f = app.failures.lock().unwrap();
+    let e = f.entry(ip).or_insert((0, Instant::now()));
+    e.0 += 1;
+}
+
+fn valid_name(s: &str) -> bool {
+    let s = s.trim();
+    !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control)
+}
+
+fn check_password(p: &str) -> Result<()> {
+    if p.chars().count() < 8 {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Use at least 8 characters for the password",
+        ));
+    }
+    Ok(())
+}
+
+/// A server is a share link or an OpenVPN profile. Leonida checks the rest
+/// when it imports it.
+fn check_config(config: &str) -> Result<()> {
+    let c = config.trim();
+    let link = ["vless://", "vmess://", "trojan://", "ss://"]
+        .iter()
+        .any(|p| c.starts_with(p))
+        && !c.contains(char::is_whitespace);
+    let ovpn = c.lines().any(|l| l.trim_start().starts_with("remote "));
+    if c.is_empty() || c.len() > 64 * 1024 || !(link || ovpn) {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Paste one share link (vless://, vmess://, trojan://, ss://) or an OpenVPN profile",
+        ));
+    }
+    Ok(())
+}
+
+// Owner
+
+fn owner(app: &App, jar: &CookieJar) -> Result<()> {
+    let token = jar
+        .get(COOKIE)
+        .map(|c| c.value().to_string())
+        .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Sign in again"))?;
+    match app.db.lock().unwrap().session(&hash_token(&token)) {
+        Some(Who::Owner) => Ok(()),
+        _ => Err(fail(StatusCode::UNAUTHORIZED, "Sign in again")),
+    }
+}
+
+fn session_cookie(token: String, secure: bool) -> Cookie<'static> {
+    let mut c = Cookie::new(COOKIE, token);
+    c.set_http_only(true);
+    c.set_same_site(SameSite::Strict);
+    c.set_path("/");
+    c.set_secure(secure);
+    c.set_max_age(time_days(30));
+    c
+}
+
+fn time_days(days: i64) -> time::Duration {
+    time::Duration::days(days)
+}
+
+/// Behind a proxy that speaks HTTPS, cookies should only travel over it.
+fn is_https(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("https"))
+}
+
+async fn status(State(app): State<Shared>, jar: CookieJar) -> Json<Value> {
+    let setup = !app.db.lock().unwrap().has_owner();
+    let signed_in = !setup && owner(&app, &jar).is_ok();
+    let settings = app.db.lock().unwrap().settings();
+    Json(json!({ "setup": setup, "signed_in": signed_in, "name": settings.name }))
+}
+
+#[derive(Deserialize)]
+struct Setup {
+    code: String,
+    username: String,
+    password: String,
+}
+
+async fn setup(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(s): Json<Setup>,
+) -> Result<(CookieJar, Json<Value>)> {
+    let ip = visitor(&app, &headers, addr);
+    check_failures(&app, ip)?;
+    if app.db.lock().unwrap().has_owner() {
+        return Err(fail(StatusCode::CONFLICT, "The panel already has an owner"));
+    }
+    let expected = app.setup_code.lock().unwrap().clone().unwrap_or_default();
+    if expected.is_empty() || s.code.trim() != expected {
+        note_failure(&app, ip);
+        return Err(fail(
+            StatusCode::FORBIDDEN,
+            "That setup code is wrong. It's printed in the panel's log",
+        ));
+    }
+    if !valid_name(&s.username) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Choose a username"));
+    }
+    check_password(&s.password)?;
+    let hash = hash_password(s.password).await?;
+    let token = random_hex(32);
+    {
+        let db = app.db.lock().unwrap();
+        db.set_owner(s.username.trim(), &hash)?;
+        db.add_session(&hash_token(&token), None)?;
+    }
+    *app.setup_code.lock().unwrap() = None;
+    Ok((
+        jar.add(session_cookie(token, is_https(&headers))),
+        Json(json!({})),
+    ))
+}
+
+#[derive(Deserialize)]
+struct Login {
+    username: String,
+    password: String,
+}
+
+async fn login(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(l): Json<Login>,
+) -> Result<(CookieJar, Json<Value>)> {
+    let ip = visitor(&app, &headers, addr);
+    check_failures(&app, ip)?;
+    let stored = app.db.lock().unwrap().owner();
+    let ok = match stored {
+        Some((user, hash)) => {
+            user.eq_ignore_ascii_case(l.username.trim()) && password_matches(l.password, hash).await
+        }
+        None => false,
+    };
+    if !ok {
+        note_failure(&app, ip);
+        return Err(fail(StatusCode::UNAUTHORIZED, "Wrong username or password"));
+    }
+    let token = random_hex(32);
+    app.db
+        .lock()
+        .unwrap()
+        .add_session(&hash_token(&token), None)?;
+    Ok((
+        jar.add(session_cookie(token, is_https(&headers))),
+        Json(json!({})),
+    ))
+}
+
+async fn logout(State(app): State<Shared>, jar: CookieJar) -> CookieJar {
+    if let Some(c) = jar.get(COOKIE) {
+        app.db.lock().unwrap().end_session(&hash_token(c.value()));
+    }
+    jar.remove(Cookie::build(COOKIE).path("/"))
+}
+
+#[derive(Deserialize)]
+struct NewPassword {
+    current: String,
+    password: String,
+}
+
+async fn change_password(
+    State(app): State<Shared>,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Json(p): Json<NewPassword>,
+) -> Result<(CookieJar, Json<Value>)> {
+    owner(&app, &jar)?;
+    let (user, hash) = app
+        .db
+        .lock()
+        .unwrap()
+        .owner()
+        .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Sign in again"))?;
+    if !password_matches(p.current, hash).await {
+        return Err(fail(
+            StatusCode::FORBIDDEN,
+            "Your current password is wrong",
+        ));
+    }
+    check_password(&p.password)?;
+    let hash = hash_password(p.password).await?;
+    let token = random_hex(32);
+    {
+        let db = app.db.lock().unwrap();
+        db.set_owner(&user, &hash)?;
+        db.add_session(&hash_token(&token), None)?;
+    }
+    Ok((
+        jar.add(session_cookie(token, is_https(&headers))),
+        Json(json!({})),
+    ))
+}
+
+async fn get_settings(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Settings>> {
+    owner(&app, &jar)?;
+    Ok(Json(app.db.lock().unwrap().settings()))
+}
+
+async fn put_settings(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Json(mut s): Json<Settings>,
+) -> Result<Json<Settings>> {
+    owner(&app, &jar)?;
+    s.name = s.name.trim().to_string();
+    s.address = s.address.trim().trim_end_matches('/').to_string();
+    if !valid_name(&s.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
+    }
+    if !s.address.is_empty()
+        && !(s.address.starts_with("https://") || s.address.starts_with("http://"))
+    {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "The address starts with https:// or http://",
+        ));
+    }
+    app.db.lock().unwrap().set_settings(&s)?;
+    Ok(Json(s))
+}
+
+#[derive(Deserialize)]
+struct ServerInput {
+    name: String,
+    config: String,
+}
+
+async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    Ok(Json(json!(app.db.lock().unwrap().servers()?)))
+}
+
+async fn add_server(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Json(s): Json<ServerInput>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    if !valid_name(&s.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
+    }
+    check_config(&s.config)?;
+    let id = app
+        .db
+        .lock()
+        .unwrap()
+        .add_server(s.name.trim(), s.config.trim())?;
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn update_server(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+    Json(s): Json<ServerInput>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    if !valid_name(&s.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
+    }
+    check_config(&s.config)?;
+    if !app
+        .db
+        .lock()
+        .unwrap()
+        .update_server(id, s.name.trim(), s.config.trim())?
+    {
+        return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
+    }
+    Ok(Json(json!({})))
+}
+
+async fn remove_server(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    app.db.lock().unwrap().remove_server(id)?;
+    Ok(Json(json!({})))
+}
+
+async fn list_users(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    Ok(Json(json!(app.db.lock().unwrap().users()?)))
+}
+
+async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<Value>> {
+    u.username = u.username.trim().to_string();
+    if !valid_name(&u.username) || u.username.contains(char::is_whitespace) {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Choose a username without spaces",
+        ));
+    }
+    let hash = match u.password.take().filter(|p| !p.is_empty()) {
+        Some(p) => {
+            check_password(&p)?;
+            Some(hash_password(p).await?)
+        }
+        None if id.is_none() => {
+            return Err(fail(StatusCode::BAD_REQUEST, "Give the user a password"));
+        }
+        None => None,
+    };
+    let saved = app.db.lock().unwrap().save_user(id, &u, hash.as_deref());
+    match saved {
+        Ok(id) => Ok(Json(json!({ "id": id }))),
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if e.code == rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            Err(fail(
+                StatusCode::CONFLICT,
+                "Someone already has that username",
+            ))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn add_user(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Json(u): Json<UserInput>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    save_user(&app, None, u).await
+}
+
+async fn update_user(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+    Json(u): Json<UserInput>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    save_user(&app, Some(id), u).await
+}
+
+async fn remove_user(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    app.db.lock().unwrap().remove_user(id)?;
+    Ok(Json(json!({})))
+}
+
+// Users, signing in from Leonida
+
+async fn client_login(
+    State(app): State<Shared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(l): Json<Login>,
+) -> Result<Json<Value>> {
+    let ip = visitor(&app, &headers, addr);
+    check_failures(&app, ip)?;
+    let found = app.db.lock().unwrap().user_login(l.username.trim());
+    let Some((id, hash, enabled, expire)) = found else {
+        note_failure(&app, ip);
+        return Err(fail(StatusCode::UNAUTHORIZED, "Wrong username or password"));
+    };
+    if !password_matches(l.password, hash).await {
+        note_failure(&app, ip);
+        return Err(fail(StatusCode::UNAUTHORIZED, "Wrong username or password"));
+    }
+    if !enabled {
+        return Err(fail(StatusCode::FORBIDDEN, "This account is turned off"));
+    }
+    if expire.is_some_and(|e| e <= db::now()) {
+        return Err(fail(StatusCode::FORBIDDEN, "This account has expired"));
+    }
+    let token = random_hex(32);
+    app.db
+        .lock()
+        .unwrap()
+        .add_session(&hash_token(&token), Some(id))?;
+    Ok(Json(json!({ "token": token })))
+}
+
+fn client(app: &App, headers: &HeaderMap) -> Result<(i64, String, Option<i64>)> {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Sign in again"))?;
+    let db = app.db.lock().unwrap();
+    let Some(Who::User(id)) = db.session(&hash_token(token)) else {
+        return Err(fail(StatusCode::UNAUTHORIZED, "Sign in again"));
+    };
+    let (name, expire) = db.active_user(id).ok_or_else(|| {
+        fail(
+            StatusCode::FORBIDDEN,
+            "This account has expired or is turned off",
+        )
+    })?;
+    Ok((id, name, expire))
+}
+
+async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result<Json<Value>> {
+    let (id, username, expire) = client(&app, &headers)?;
+    let db = app.db.lock().unwrap();
+    let servers: Vec<Value> = db
+        .servers_of(id)?
+        .into_iter()
+        .map(|(name, config)| json!({ "name": name, "config": config }))
+        .collect();
+    Ok(Json(json!({
+        "name": db.settings().name,
+        "username": username,
+        "expire": expire,
+        "servers": servers,
+    })))
+}
+
+async fn client_logout(State(app): State<Shared>, headers: HeaderMap) -> Json<Value> {
+    if let Some(t) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+    {
+        app.db.lock().unwrap().end_session(&hash_token(t));
+    }
+    Json(json!({}))
+}
+
+// The interface
+
+async fn ui(uri: Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    let (file, path) = match Ui::get(path) {
+        Some(f) if !path.is_empty() => (f, path),
+        _ => match Ui::get("index.html") {
+            Some(f) => (f, "index.html"),
+            None => return (StatusCode::NOT_FOUND, "The interface wasn't built").into_response(),
+        },
+    };
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    let cache = if path.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    (
+        [
+            (header::CONTENT_TYPE, mime.as_ref().to_string()),
+            (header::CACHE_CONTROL, cache.to_string()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+            (header::X_FRAME_OPTIONS, "DENY".to_string()),
+            (header::REFERRER_POLICY, "no-referrer".to_string()),
+        ],
+        file.data,
+    )
+        .into_response()
+}
+
+#[tokio::main]
+async fn main() {
+    let data = std::env::var("PANEL_DATA").unwrap_or_else(|_| "data".into());
+    let port: u16 = std::env::var("PANEL_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8080);
+    std::fs::create_dir_all(&data).expect("can't make the data folder");
+    let db =
+        Db::open(&std::path::Path::new(&data).join("panel.db")).expect("can't open the database");
+
+    if std::env::args().nth(1).as_deref() == Some("reset-owner") {
+        db.remove_owner().expect("can't reset the owner");
+        println!("The owner's account is gone. Start the panel to make a new one.");
+        return;
+    }
+
+    let setup_code = (!db.has_owner()).then(|| random_hex(4));
+    if let Some(code) = &setup_code {
+        println!();
+        println!("  Leonida Panel has no owner yet.");
+        println!("  Open it in a browser and enter this setup code: {code}");
+        println!();
+    }
+    let app = Arc::new(App {
+        db: Mutex::new(db),
+        setup_code: Mutex::new(setup_code),
+        failures: Mutex::new(HashMap::new()),
+        trust_proxy: std::env::var("PANEL_TRUST_PROXY").is_ok_and(|v| v == "1" || v == "true"),
+    });
+
+    let api = Router::new()
+        .route("/status", get(status))
+        .route("/setup", post(setup))
+        .route("/login", post(login))
+        .route("/logout", post(logout))
+        .route("/password", post(change_password))
+        .route("/settings", get(get_settings).put(put_settings))
+        .route("/servers", get(list_servers).post(add_server))
+        .route("/servers/{id}", put(update_server).delete(remove_server))
+        .route("/users", get(list_users).post(add_user))
+        .route("/users/{id}", put(update_user).delete(remove_user))
+        .route("/client/login", post(client_login))
+        .route("/client/servers", get(client_servers))
+        .route("/client/logout", post(client_logout));
+
+    let router = Router::new().nest("/api", api).fallback(ui).with_state(app);
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("can't listen on the port");
+    println!("Leonida Panel is listening on port {port}");
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(stopped())
+    .await
+    .expect("the server stopped");
+}
+
+/// Ctrl+C, or `docker stop`.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("can't watch for SIGTERM");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}
