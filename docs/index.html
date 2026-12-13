@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=9">
+  <link rel="stylesheet" href="docs.css?v=10">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -49,6 +49,7 @@
         <li><a href="#s-sites">Sites</a></li>
         <li><a href="#s-v2ray">V2Ray</a></li>
         <li><a href="#s-openvpn">OpenVPN</a></li>
+        <li><a href="#s-wireguard">WireGuard</a></li>
         <li class="toc-group">Leonida Panel</li>
         <li><a href="#panel">What it is</a></li>
         <li><a href="#panel-setup">Set it up</a></li>
@@ -106,8 +107,8 @@
         <p>Use <b>Add</b> at the top of the profile list. There are three ways in.</p>
         <dl class="rows">
           <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="#subscriptions">Subscriptions</a>.</dd></div>
-          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it.</dd></div>
-          <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile.</dd></div>
+          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. A WireGuard file's name becomes the server's name.</dd></div>
+          <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file.</dd></div>
         </dl>
         <h3>Links Leonida reads</h3>
         <table>
@@ -117,6 +118,8 @@
             <tr><td><code>vmess://</code></td><td>VMess</td></tr>
             <tr><td><code>trojan://</code></td><td>Trojan</td></tr>
             <tr><td><code>ss://</code></td><td>Shadowsocks</td></tr>
+            <tr><td><code>wireguard://</code> or <code>wg://</code></td><td>WireGuard, including WARP's reserved bytes</td></tr>
+            <tr><td>WireGuard <code>.conf</code> text</td><td>WireGuard</td></tr>
             <tr><td><code>.ovpn</code> text</td><td>OpenVPN</td></tr>
           </tbody>
         </table>
@@ -336,6 +339,17 @@
         </dl>
       </section>
 
+      <section id="s-wireguard" class="ref">
+        <h2>WireGuard</h2>
+        <p>WireGuard runs inside xray, so it needs no driver and works in every tunnel mode, browsers only or all apps. Leonida uses the first peer in a file. The latency shown for a WireGuard server is a real handshake: only a server that knows your key answers, so a timeout can also mean the key is wrong.</p>
+        <dl class="rows">
+          <div><dt>Use the profile's DNS <span class="default">On</span></dt><dd>Looks names up at the DNS servers the profile names, when it names any. Off uses the DNS servers in the Tunnel tab.</dd></div>
+          <div><dt>IPv6 <span class="default">On</span></dt><dd>Reaches sites over IPv6 too, when the profile gives you an IPv6 address. Off keeps everything on IPv4.</dd></div>
+          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The profile's MTU, or 1420. Lower it, to 1280 for example, if pages stall half loaded.</dd></div>
+          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive. Set 25 seconds if the connection goes quiet behind a router.</dd></div>
+        </dl>
+      </section>
+
       <section id="s-openvpn" class="ref">
         <h2>OpenVPN</h2>
         <p>Settings marked Auto leave the choice to the profile and the server.</p>
@@ -512,6 +526,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=9"></script>
+  <script src="docs.js?v=10"></script>
 </body>
 </html>
