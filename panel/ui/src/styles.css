@@ -165,12 +165,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .menu svg { flex: none; margin-top: 2px; color: var(--text-2); }
 .menu span { display: flex; flex-direction: column; }
 .menu small { font-size: 12px; line-height: 16px; color: var(--text-2); }
-.menu.left { left: 0; right: auto; }
-.menu.pick { width: 320px; }
-.menu.pick button { align-items: center; justify-content: space-between; }
-.menu.pick button > span { flex: 1; min-width: 0; }
-.setting .menu-wrap { align-self: flex-start; }
-.dialog .menu-wrap { align-self: flex-start; }
 
 /* Settings, as the app's */
 .group + .group { margin-top: 20px; padding-top: 20px; position: relative; }
@@ -212,7 +206,7 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .dialog .switch-row small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .dialog .item:hover { background: #262629; }
 .dialog .item[aria-checked="true"] { background: #2a2a2d; }
-.pick-list { max-height: 204px; overflow-y: auto; margin: 0 -12px; padding: 0 0 0 0; }
+.pick-list { max-height: 204px; overflow-y: auto; }
 .pick-list .item { height: 40px; min-height: 40px; }
 .pick-head { display: flex; justify-content: space-between; }
 .pick-list .item:disabled { opacity: 0.45; cursor: default; }
@@ -220,6 +214,19 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .own-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
 .own-box { display: flex; flex-direction: column; gap: 8px; }
 .own-box .own-actions { justify-content: flex-end; }
+.own-box .push { margin-right: auto; }
+/* A choice of a few, drawn like the app's Tunnel tab */
+.counting { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 12px; }
+.counting > .setting-text, .counting > small { padding: 0 12px; }
+.counting .list { max-width: 560px; }
+.choice.item { min-height: 56px; cursor: pointer; }
+.choice input {
+  appearance: none; flex: none; width: 16px; height: 16px; margin: 2px; border-radius: 8px; cursor: inherit;
+  border: 2px solid var(--text-3); transition: border 160ms var(--ease);
+}
+.choice input:checked { border: 5px solid var(--text); }
+.choice-text { display: flex; flex-direction: column; min-width: 0; padding: 8px 0; }
+.choice small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .pick-head small { font-variant-numeric: tabular-nums; }
 
 /* Signing in: the dialog on its own */
