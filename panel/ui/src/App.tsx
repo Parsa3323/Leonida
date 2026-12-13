@@ -802,6 +802,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               <small>For all users together. When it's used up, everyone's servers stop until you raise it</small>
             </span>
             <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
+            <small className="note-warn">Leonida counts this data on each person's computer and reports it. Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
@@ -984,6 +985,7 @@ function UserDialog({
         <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
       <LimitField label="Data limit" hint="On all their servers together" value={limit} onChange={setLimit} used={user?.used} onReset={user ? () => onReset(user) : undefined} />
+      {limitFromGb(limit) ? <small className="limit-note">Counted by their Leonida, so a changed copy can report less than it uses</small> : null}
       <div className="switch-row">
         <span id="user-on">
           Account on

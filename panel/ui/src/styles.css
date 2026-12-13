@@ -318,3 +318,4 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .setting > label { display: flex; flex-direction: column; gap: 8px; max-width: 400px; }
 .unit-field { display: flex; }
 .setting .unit-field .field { max-width: none; }
+.limit-note { margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
