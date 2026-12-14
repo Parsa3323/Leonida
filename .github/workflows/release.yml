@@ -11,7 +11,10 @@ on:
 permissions:
   contents: write
 
-concurrency: release
+# Pushing a tag again replaces the run still going for it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   prepare:
@@ -33,6 +36,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A draft left by an earlier run for this tag goes first.
+          for old in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+              --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id"); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$old"
+          done
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
             -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F generate_release_notes=true --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
