@@ -1,12 +1,14 @@
 name: Panel image
 
 # Publishes Leonida Panel as a Docker image on GitHub's registry, for x64 and
-# ARM. Run it by hand from the Actions tab. The panel has builds of its own,
+# ARM, with each Leonida release, or by hand from the Actions tab. The panel has builds of its own,
 # apart from the app's versions: 0.<commits to panel/>.<this workflow's run>,
 # like 0.142.7, which only ever grow. Panels made from these images find newer
 # ones there and update themselves. Nothing goes on the releases page.
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

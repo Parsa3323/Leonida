@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.4.0
 
 - A panel server can be a subscription link, like the one Marzban makes for each user. Leonida fetches it and shows every server in it, and it's for one person by default.
 - Leonida Panel can make accounts on Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify and s-ui. Add one with **Add → Another panel**: everyone you give it gets their own account there through its API, turned on and off and ended with theirs, its data counted toward their limits, and its subscription handed to Leonida.
