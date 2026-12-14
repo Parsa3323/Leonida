@@ -1,3 +1,4 @@
+import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
@@ -154,6 +155,17 @@ export default function App({ initial }: { initial: Initial | null }) {
       if (run === pingRun.current) setPinging(false);
     }
   };
+
+  /** Pulling the list down: new servers from every subscription, then fresh pings. */
+  const listScroll = useRef<HTMLDivElement>(null);
+  const pulled = usePullToRefresh(
+    listScroll,
+    async () => {
+      await Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id)));
+      await pingAll(true);
+    },
+    platform === "android",
+  );
 
   const pingSub = async (id: string, ids: string[]) => {
     if (cantPing()) return;
@@ -869,7 +881,8 @@ export default function App({ initial }: { initial: Initial | null }) {
             />
           </header>
 
-          <div className="scroll" tabIndex={-1}>
+          <div className="scroll" tabIndex={-1} ref={listScroll}>
+          {platform === "android" && <PullIndicator {...pulled} />}
           {sheet && (
             <div className="import" key={sheet}>
               {sheet === "text" ? (
