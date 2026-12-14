@@ -120,7 +120,7 @@ class LeonidaVpn : VpnService() {
         else -> String.format("%.0f B/s", bytesPerSec.coerceAtLeast(0.0))
     }
 
-    private fun establish(name: String, mtu: Int, dns: List<String>): Int {
+    private fun establish(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int {
         tunnel?.close()
         val b = Builder()
             .setSession(name.ifEmpty { "Leonida" })
@@ -129,8 +129,20 @@ class LeonidaVpn : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addAddress("fdfe:4c45:4f4e::2", 126)
             .addRoute("::", 0)
-            .addDisallowedApplication(packageName)
             .setBlocking(false)
+        // Leonida's own traffic, xray's included, always goes around the
+        // tunnel. Apps that aren't installed anymore are skipped.
+        val installed = { id: String ->
+            try { packageManager.getPackageInfo(id, 0); true } catch (e: Exception) { false }
+        }
+        if (mode == "only") {
+            val picked = apps.filter { it != packageName && installed(it) }
+            if (picked.isEmpty()) throw IllegalStateException("None of the apps you picked for the tunnel are on this phone")
+            for (id in picked) b.addAllowedApplication(id)
+        } else {
+            b.addDisallowedApplication(packageName)
+            if (mode == "except") for (id in apps) if (id != packageName && installed(id)) b.addDisallowedApplication(id)
+        }
         for (d in dns) b.addDnsServer(d)
         if (dns.isEmpty()) b.addDnsServer("1.1.1.1")
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
@@ -151,7 +163,7 @@ class LeonidaVpn : VpnService() {
     // settings.
     override fun onRevoke() {
         shut()
-        onStopped?.invoke("Another VPN took over")
+        onStopped?.invoke("Another VPN app took over, so Leonida disconnected")
     }
 
     override fun onDestroy() {
@@ -174,7 +186,7 @@ class LeonidaVpn : VpnService() {
         @Volatile private var waiting: CompletableFuture<LeonidaVpn>? = null
 
         /** Starts the service if needed and opens the tunnel. Returns its descriptor. */
-        fun open(context: Context, name: String, mtu: Int, dns: List<String>): Int {
+        fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int {
             val future = CompletableFuture<LeonidaVpn>()
             running?.let { future.complete(it) }
             waiting = future
@@ -182,7 +194,7 @@ class LeonidaVpn : VpnService() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             val service = future.get(5, TimeUnit.SECONDS)
             waiting = null
-            return service.establish(name, mtu, dns)
+            return service.establish(name, mtu, dns, mode, apps)
         }
 
         fun close() {

@@ -221,7 +221,7 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
         fd if fd >= 0 => {
             let copy = unsafe { libc::dup(fd) };
             if copy < 0 {
-                return Err("Couldn't hand the VPN to xray".into());
+                return Err("Leonida couldn't start the connection on the VPN".into());
             }
             cmd.env("XRAY_TUN_FD", copy.to_string());
             Some(copy)
@@ -230,7 +230,7 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
     };
     let spawned = cmd
         .spawn()
-        .map_err(|e| format!("Could not start xray: {e}"));
+        .map_err(|e| format!("Leonida couldn't start the connection: {e}"));
     #[cfg(target_os = "android")]
     if let Some(copy) = tun {
         unsafe { libc::close(copy) };
@@ -245,7 +245,28 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
             .rev()
             .find(|l| !l.trim().is_empty())
             .unwrap_or("");
-        return Err(format!("xray exited ({status}): {last}"));
+        // The log keeps the details; say what it means.
+        let _ = status;
+        return Err(plain(last));
     }
     Ok(Running { child })
+}
+
+/// What xray's last words mean for the person connecting.
+fn plain(last: &str) -> String {
+    let l = last.to_lowercase();
+    if l.contains("address already in use") || l.contains("only one usage of each socket") {
+        "Another app is using one of Leonida's ports. Close it, or pick other ports in Settings"
+            .into()
+    } else if l.contains("failed to load config")
+        || l.contains("infra/conf")
+        || l.contains("invalid")
+    {
+        "This server's settings can't be used. Check the link, or ask your provider for a new one"
+            .into()
+    } else if l.contains("permission denied") || l.contains("operation not permitted") {
+        "The system didn't let Leonida start the connection".into()
+    } else {
+        "The connection couldn't start. Try another server, or check that the link is right".into()
+    }
 }

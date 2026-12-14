@@ -77,8 +77,8 @@ export interface Initial {
 function coverage(s: Values, kind: Profile["kind"], platform: Platform) {
   const n = s.apps.length;
   const apps = n === 1 ? "1 app" : `${n} apps`;
-  // A phone's connection always takes every app.
-  if (platform === "android") return "All apps";
+  // A phone has no system proxy, so that choice takes every app there.
+  if (platform === "android" && s.mode === "proxy") return "All apps";
   if (kind === "openvpn" && (s.ovpn_routes || (platform === "macos" && s.mode !== "all"))) return "Set by the profile";
   return { proxy: "Browsers", all: "All apps", only: n ? apps : "No apps", except: n ? `All but ${apps}` : "All apps" }[s.mode];
 }

@@ -723,7 +723,7 @@ fn dropped(app: &AppHandle, why: &str) {
     #[cfg(mobile)]
     mobile::notify(
         "Disconnected",
-        &format!("Your connection ended: {why}. Open Leonida to connect again."),
+        &format!("{why}. Open Leonida to connect again."),
     );
     let _ = shutdown(&app.state::<AppState>());
     let _ = app.emit("status", Status::Disconnected);
@@ -757,7 +757,7 @@ fn watch_core(app: AppHandle) {
                 && running.has_ended()
             {
                 drop(core);
-                dropped(&app, "xray stopped on its own");
+                dropped(&app, "The connection to the server stopped unexpectedly");
             }
         }
     });
@@ -803,7 +803,18 @@ fn start_core(
             .map(|p| p.name.clone())
             .unwrap_or_default();
         let dns: Vec<String> = dns.iter().map(ToString::to_string).collect();
-        let fd = mobile::start(&name, settings.mtu, &dns)?;
+        let mode = match settings.mode {
+            Mode::Only => "only",
+            Mode::Except => "except",
+            _ => "all",
+        };
+        let apps: Vec<String> = settings.apps.iter().map(|a| a.id.clone()).collect();
+        if mode == "only" && apps.is_empty() {
+            return Err(
+                "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
+            );
+        }
+        let fd = mobile::start(&name, settings.mtu, &dns, mode, &apps)?;
         engine::TUN_FD.store(fd, Ordering::SeqCst);
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let config_path = dir.join("xray.json");

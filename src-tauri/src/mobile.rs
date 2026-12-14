@@ -37,6 +37,9 @@ struct Start<'a> {
     name: &'a str,
     mtu: u32,
     dns: &'a [String],
+    /// "all", "only" or "except", for `apps`.
+    mode: &'a str,
+    apps: &'a [String],
 }
 
 #[derive(Deserialize)]
@@ -46,16 +49,31 @@ struct Started {
 
 /// Ask Android for the VPN, asking the user first if they haven't allowed
 /// it yet. Blocks. Returns the tunnel's descriptor.
-pub fn start(name: &str, mtu: u32, dns: &[String]) -> Result<i32, String> {
+pub fn start(
+    name: &str,
+    mtu: u32,
+    dns: &[String],
+    mode: &str,
+    apps: &[String],
+) -> Result<i32, String> {
     let vpn = VPN.get().ok_or("This phone can't make a VPN")?;
-    vpn.run_mobile_plugin::<Started>("start", Start { name, mtu, dns })
-        .map(|s| s.fd)
-        .map_err(|e| match e {
-            tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
-                r.message.unwrap_or_else(|| "The VPN didn't start".into())
-            }
-            e => e.to_string(),
-        })
+    vpn.run_mobile_plugin::<Started>(
+        "start",
+        Start {
+            name,
+            mtu,
+            dns,
+            mode,
+            apps,
+        },
+    )
+    .map(|s| s.fd)
+    .map_err(|e| match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+            r.message.unwrap_or_else(|| "The VPN didn't start".into())
+        }
+        e => e.to_string(),
+    })
 }
 
 /// Hear when the VPN ends without Leonida asking: the notification's
@@ -85,6 +103,18 @@ fn watch(app: tauri::AppHandle) {
     if let Some(vpn) = VPN.get() {
         let _ = vpn.run_mobile_plugin::<serde_json::Value>("watch", Watch { handler });
     }
+}
+
+/// The phone's apps that use the internet, to pick for the tunnel.
+pub fn apps() -> Vec<crate::settings::App> {
+    #[derive(Deserialize)]
+    struct Apps {
+        apps: Vec<crate::settings::App>,
+    }
+    VPN.get()
+        .and_then(|vpn| vpn.run_mobile_plugin::<Apps>("apps", ()).ok())
+        .map(|a| a.apps)
+        .unwrap_or_default()
 }
 
 /// A notification that opens Leonida.

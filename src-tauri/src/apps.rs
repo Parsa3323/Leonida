@@ -36,7 +36,7 @@ pub fn list() -> Vec<App> {
     apps
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 pub fn list() -> Vec<App> {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut apps: Vec<App> = [
@@ -54,7 +54,7 @@ pub fn list() -> Vec<App> {
     apps
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn desktop_entry(text: &str) -> Option<App> {
     let main = text.split("\n[").next()?;
     let get = |k: &str| {
@@ -79,6 +79,12 @@ fn desktop_entry(text: &str) -> Option<App> {
         name: get("Name")?.to_string(),
         icon: None,
     })
+}
+
+/// The phone's apps that can use the internet.
+#[cfg(target_os = "android")]
+pub fn list() -> Vec<App> {
+    crate::mobile::apps()
 }
 
 #[cfg(all(test, windows))]

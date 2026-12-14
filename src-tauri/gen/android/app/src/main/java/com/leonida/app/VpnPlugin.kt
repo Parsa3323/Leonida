@@ -33,6 +33,8 @@ class StartArgs {
     var name: String = ""
     var mtu: Int = 1500
     var dns: Array<String> = arrayOf()
+    var mode: String = "all"
+    var apps: Array<String> = arrayOf()
 }
 
 @InvokeArg
@@ -78,6 +80,43 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("Leonida needs your OK to make a VPN")
         }
     }
+
+    /** The apps that can use the internet, with small icons, for the tunnel's app picker. */
+    @Command
+    fun apps(invoke: Invoke) {
+        Thread {
+            val pm = activity.packageManager
+            val list = app.tauri.plugin.JSArray()
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.applicationInfo }
+                .distinctBy { it.packageName }
+                .filter { it.packageName != activity.packageName }
+                .filter {
+                    try {
+                        pm.getPackageInfo(it.packageName, PackageManager.GET_PERMISSIONS)
+                            .requestedPermissions?.contains(Manifest.permission.INTERNET) == true
+                    } catch (e: Exception) { false }
+                }
+                .map { it to pm.getApplicationLabel(it).toString() }
+                .sortedBy { it.second.lowercase() }
+                .forEach { (info, label) ->
+                    list.put(JSObject().put("id", info.packageName).put("name", label).put("icon", icon(pm, info)))
+                }
+            invoke.resolve(JSObject().put("apps", list))
+        }.start()
+    }
+
+    private fun icon(pm: PackageManager, info: android.content.pm.ApplicationInfo): String? = try {
+        val d = pm.getApplicationIcon(info)
+        val bmp = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        d.setBounds(0, 0, 48, 48)
+        d.draw(c)
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    } catch (e: Exception) { null }
 
     /** Rust hears here when the VPN ends without it asking. */
     @Command
@@ -154,7 +193,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         // The service starts on the main thread, so wait for it elsewhere.
         Thread {
             try {
-                val fd = LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList())
+                val fd = LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList())
                 invoke.resolve(JSObject().put("fd", fd))
                 // The speed and disconnects show as notifications, which
                 // Android asks about once.

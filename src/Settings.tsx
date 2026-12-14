@@ -50,7 +50,14 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function TunnelPage({ values, platform, set }: Page) {
+function TunnelPage({ values: saved, platform, set }: Page) {
+  const phone = platform === "android";
+  // A phone has no system proxy for browsers alone: everything goes
+  // through Android's VPN unless some apps are picked.
+  const values = phone && saved.mode === "proxy" ? { ...saved, mode: "all" as TunnelMode } : saved;
+  const modes = phone
+    ? MODES.filter((m) => m.mode !== "proxy").map((m) => (m.mode === "all" ? { ...m, about: "Everything on this phone" } : m))
+    : MODES;
   const [adding, setAdding] = useState(false);
   const [installed, setInstalled] = useState<AppRule[] | null>(null);
   const [search, setSearch] = useState("");
@@ -76,7 +83,7 @@ function TunnelPage({ values, platform, set }: Page) {
           <h2 id="tunnel-title">What goes through the tunnel</h2>
         </div>
         <div className="list" role="radiogroup" aria-labelledby="tunnel-title">
-          {MODES.map(({ mode, name, about }) => (
+          {modes.map(({ mode, name, about }) => (
             <label className={`item choice ${values.mode === mode ? "selected" : ""}`} key={mode}>
               <input type="radio" name="mode" checked={values.mode === mode} onChange={() => set({ mode })} />
               <span className="choice-text">
@@ -86,11 +93,11 @@ function TunnelPage({ values, platform, set }: Page) {
             </label>
           ))}
         </div>
-        {values.mode !== "proxy" && <p className="hint">Needs admin permission, once each time you open Leonida</p>}
+        {!phone && values.mode !== "proxy" && <p className="hint">Needs admin permission, once each time you open Leonida</p>}
         {platform === "macos" && values.mode !== "all" && (
           <p className="hint">On a Mac, OpenVPN profiles decide this themselves unless you choose all apps</p>
         )}
-        {values.ovpn_routes && <p className="hint">OpenVPN profiles decide this themselves, as set in the OpenVPN tab</p>}
+        {!phone && values.ovpn_routes && <p className="hint">OpenVPN profiles decide this themselves, as set in the OpenVPN tab</p>}
       </section>
 
       {chooses && (
@@ -140,7 +147,7 @@ function TunnelPage({ values, platform, set }: Page) {
                   spellCheck={false}
                   autoFocus
                 />
-                {platform !== "macos" && (
+                {platform !== "macos" && !phone && (
                   <button className="ghost" onClick={() => file.current?.click()}>
                     <FolderOpen size={16} strokeWidth={1.5} /> Browse
                   </button>
@@ -303,9 +310,11 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         )}
         <div className="setting-actions">
-          <button className="ghost" onClick={() => void api.openLogs()}>
-            Open logs
-          </button>
+          {platform !== "android" && (
+            <button className="ghost" onClick={() => void api.openLogs()}>
+              Open logs
+            </button>
+          )}
           <button className="ghost" onClick={onReset}>
             Reset settings
           </button>
@@ -641,7 +650,7 @@ interface Props {
 
 export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
-  const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Tunnel" && t !== "Proxy" && t !== "OpenVPN") : TABS;
+  const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy" && t !== "OpenVPN") : TABS;
   const [tab, setTab] = useState<Tab>(tabs[0]);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);

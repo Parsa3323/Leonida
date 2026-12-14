@@ -103,7 +103,7 @@ npm run android dev                        # run it on a phone plugged in with U
 npm run android build -- --apk --target aarch64
 ```
 
-The phone app is the same interface on three pages, Connection, Profiles and Settings, picked from a bar at the bottom, with V2Ray and WireGuard through Android's own VPN. While connected, a notification shows the speed each way and has a Disconnect button, and another tells you if the connection ends on its own. A new release shows as a pill at the top right: tap it to download, then again to install. OpenVPN isn't in it yet.
+The phone app is the same interface on three pages, Connection, Profiles and Settings, picked from a bar at the bottom, with V2Ray and WireGuard through Android's own VPN. While connected, a notification shows the speed each way and has a Disconnect button, and another tells you if the connection ends on its own. A new release shows as a pill at the top right: tap it to download, then again to install. The Tunnel settings choose all apps, only some, or all but some, from a list of the phone's apps. OpenVPN isn't in it yet.
 
 </details>
 

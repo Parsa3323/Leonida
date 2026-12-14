@@ -271,7 +271,7 @@ impl Core {
         }
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("Could not start xray: {e}"))?;
+            .map_err(|e| format!("Leonida couldn't start the connection: {e}"))?;
         child::tie(&child);
         // Dropped right after, so xray sees the end of it.
         let written = child
@@ -285,7 +285,7 @@ impl Core {
         };
         let (Some(Ok(())), Some(out)) = (written, out) else {
             core.stop();
-            return Err("xray couldn't read its settings".into());
+            return Err("This server's settings can't be used. Check the link, or ask your provider for a new one".into());
         };
         let (tx, lines) = mpsc::channel();
         let wanted = core.wanted.clone();
@@ -320,8 +320,8 @@ impl Core {
                     core.stop();
                     let why = last.rsplit(" > ").next().unwrap_or("").trim();
                     return Err(match e {
-                        RecvTimeoutError::Timeout => "xray took too long to start".into(),
-                        RecvTimeoutError::Disconnected => format!("xray stopped: {why}"),
+                        RecvTimeoutError::Timeout => "The connection took too long to start".into(),
+                        RecvTimeoutError::Disconnected => format!("The connection stopped: {why}"),
                     });
                 }
             }
