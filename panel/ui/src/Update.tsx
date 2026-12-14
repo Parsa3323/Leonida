@@ -68,3 +68,13 @@ export default function UpdateButton() {
     </button>
   );
 }
+
+/** The panel's build, quietly, at the foot of the sidebar. */
+export function BuildNumber() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    api.update().then((i) => setVersion(i.version), () => {});
+  }, []);
+  if (!version) return null;
+  return <p className="build">Build {version}</p>;
+}

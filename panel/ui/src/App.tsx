@@ -31,7 +31,7 @@ import {
 } from "./api";
 import DatePicker from "./DatePicker";
 import Setup from "./Setup";
-import UpdateButton from "./Update";
+import UpdateButton, { BuildNumber } from "./Update";
 import { IconPicker, ServerIcon as IconOf } from "./ServerIcon";
 
 function Mark({ size = 16 }: { size?: number }) {
@@ -233,6 +233,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
           <LogOut {...ICON} />
           <span className="item-name">Sign out</span>
         </button>
+        <BuildNumber />
       </aside>
       <main className="panel">
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
