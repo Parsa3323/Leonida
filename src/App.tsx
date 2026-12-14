@@ -400,14 +400,22 @@ export default function App({ initial }: { initial: Initial | null }) {
       setPage(i === 1 ? "profiles" : "connection");
     }
   };
-  /** Dragging along the tab pill moves between pages under the finger. */
+  /**
+   * Dragging along the tab pill moves the highlight under the finger, and
+   * the page it rests on opens when the finger lifts, so pages aren't
+   * built and thrown away on the way.
+   */
+  const [dragAt, setDragAt] = useState<number | null>(null);
   const dragTabs = (e: React.TouchEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const i = Math.max(0, Math.min(2, Math.floor(((e.touches[0].clientX - box.left) / box.width) * 3)));
-    if (i !== lastIndex.current) {
-      tick();
-      openPage(i);
-    }
+    if (i !== (dragAt ?? pageIndex)) tick();
+    if (i !== dragAt) setDragAt(i);
+  };
+  const dropTabs = () => {
+    if (dragAt === null) return;
+    if (dragAt !== pageIndex) openPage(dragAt);
+    setDragAt(null);
   };
   // Phones show one page at a time, picked from the bar at the bottom.
   /** Settings changed since connecting. */
@@ -1042,9 +1050,9 @@ export default function App({ initial }: { initial: Initial | null }) {
         </main>
       </div>
       {platform === "android" && (
-        <nav className="pages" role="tablist" onTouchMove={dragTabs} inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+        <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
-          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${pageIndex * 100}%)` }} />
+          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(dragAt ?? pageIndex) * 100}%)` }} />
           {(
             [
               ["connection", "Connection", Shield],

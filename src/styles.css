@@ -455,5 +455,9 @@ button.update-pill:active { transform: scale(0.95); }
 @keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
 .android.from-right.page-connection .control, .android.from-right.page-profiles .panel, .android.from-right.page-settings .settings { animation: from-right 260ms var(--ease); }
 .android.from-left.page-connection .control, .android.from-left.page-profiles .panel, .android.from-left.page-settings .settings { animation: from-left 260ms var(--ease); }
-.android .settings .scroll { animation: none; }
+/* Settings tabs keep their rise, and on phones also slide from their side */
+@keyframes tab-right { from { opacity: 0; transform: translate(24px, -4px); } }
+@keyframes tab-left { from { opacity: 0; transform: translate(-24px, -4px); } }
+.android .settings .scroll.tab-from-right { animation: tab-right 260ms var(--ease); }
+.android .settings .scroll.tab-from-left { animation: tab-left 260ms var(--ease); }
 .pages { touch-action: none; }

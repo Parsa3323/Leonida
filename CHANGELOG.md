@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab.
+- On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab. The Settings tabs slide the same way.
 
 ## 0.5.0
 

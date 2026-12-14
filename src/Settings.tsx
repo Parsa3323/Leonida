@@ -691,6 +691,13 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy" && t !== "OpenVPN") : TABS;
   const [tab, setTab] = useState<Tab>(tabs[0]);
+  /** Phones: a tab's page slides in from its side of the tab row. */
+  const lastTab = useRef(tab);
+  const [tabFrom, setTabFrom] = useState<"" | "left" | "right">("");
+  if (lastTab.current !== tab) {
+    setTabFrom(tabs.indexOf(tab) > tabs.indexOf(lastTab.current) ? "right" : "left");
+    lastTab.current = tab;
+  }
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
 
@@ -748,7 +755,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           </button>
         </div>
       )}
-      <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
+      <div className={`scroll ${tabFrom ? `tab-from-${tabFrom}` : ""}`} id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
