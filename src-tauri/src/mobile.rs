@@ -117,6 +117,16 @@ pub fn apps() -> Vec<crate::settings::App> {
         .unwrap_or_default()
 }
 
+/// The page has drawn its first frame: let the splash screen go.
+pub fn ready() {
+    // Off the calling thread, which may be the one Android answers on.
+    std::thread::spawn(|| {
+        if let Some(vpn) = VPN.get() {
+            let _ = vpn.run_mobile_plugin::<serde_json::Value>("ready", ());
+        }
+    });
+}
+
 /// The phone's address on its hotspot, if it's on.
 pub fn hotspot() -> Option<String> {
     #[derive(Deserialize)]

@@ -1059,6 +1059,9 @@ fn take_link(state: State<AppState>) -> Option<String> {
 /// The page is drawn, so the window can appear without flashing.
 #[tauri::command]
 fn ready(app: AppHandle) {
+    // Phones keep their splash screen up until now.
+    #[cfg(mobile)]
+    mobile::ready();
     if !app.state::<AppState>().start_hidden.load(Ordering::SeqCst) {
         app.state::<AppState>().shown.store(true, Ordering::SeqCst);
         tray::show(&app);

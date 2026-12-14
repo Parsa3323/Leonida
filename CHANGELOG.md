@@ -2,12 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.5.2
 
 - Phone updates install through Android's own installer: after one OK, Leonida closes, Android shows its Updating screen and opens the new version. If Android can't update it, a notification says why in plain words.
 - The phone app can't be pinched or zoomed out anymore, and nothing pans sideways.
 - A calmer phone layout: the connection sits in the middle of its page with the slider right under it, the header is smaller, the tab pill drops its shadow, rows share one rhythm, and Profiles shows Account by name while signing in moves into Add.
 - While the phone app starts, it shows the shape of the Connection page instead of a blank screen, and a subscription still loading shows placeholder rows instead of an empty list.
+- Android opens on Leonida's helmet on the app's own dark, with no white square, and holds it until the app has drawn, so no blank web page shows. When no server is chosen, the details step back in gray.
 
 ## 0.5.1
 

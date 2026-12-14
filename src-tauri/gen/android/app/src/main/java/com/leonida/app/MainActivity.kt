@@ -20,12 +20,32 @@ class MainActivity : TauriActivity() {
       view.setPadding(0, 0, 0, keyboard)
       insets
     }
+    // The splash screen stays until the page has its first real frame, so
+    // the blank web view behind it is never seen. A few seconds at most.
+    val since = System.currentTimeMillis()
+    content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+      override fun onPreDraw(): Boolean {
+        if (!ready && System.currentTimeMillis() - since < 3000) {
+          content.postDelayed({ content.invalidate() }, 50)
+          return false
+        }
+        content.viewTreeObserver.removeOnPreDrawListener(this)
+        return true
+      }
+    })
+  }
+
+  companion object {
+    @Volatile var ready = false
   }
 
   // Back closes what's open in the page first. With nothing open, Leonida
   // goes to the background rather than closing, so a connection stays up.
   override fun onWebViewCreate(webView: WebView) {
-    // An app, not a web page: no pinching or zooming out.
+    // An app, not a web page: no pinching, no zooming out, and no web
+    // scroll bar along the edge.
+    webView.isVerticalScrollBarEnabled = false
+    webView.isHorizontalScrollBarEnabled = false
     webView.settings.apply {
       setSupportZoom(false)
       builtInZoomControls = false

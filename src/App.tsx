@@ -811,7 +811,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         />
       )}
       <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
-        <aside className="control">
+        <aside className={`control ${current ? "" : "no-profile"}`}>
           <div className="status" role="status">
             <p className="status-label">
               {connected ? "Connected for" : "Your connection"}

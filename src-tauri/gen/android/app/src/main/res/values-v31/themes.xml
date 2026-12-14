@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Android 12 and newer open apps on a splash screen: Leonida's is the
+         helmet alone on the app's own dark, with no tile behind it. -->
+    <style name="Theme.leonida" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0E0E0F</item>
+        <item name="android:navigationBarColor">#0E0E0F</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#0E0E0F</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#0E0E0F</item>
+    </style>
+</resources>

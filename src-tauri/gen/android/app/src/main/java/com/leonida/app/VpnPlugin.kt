@@ -82,6 +82,18 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** The page has drawn: the splash screen can go. */
+    @Command
+    fun ready(invoke: Invoke) {
+        // The web view paints a moment after the page says it's ready.
+        val content = activity.findViewById<android.view.View>(android.R.id.content)
+        content.postDelayed({
+            MainActivity.ready = true
+            content.invalidate()
+        }, 250)
+        invoke.resolve()
+    }
+
     /** The apps that can use the internet, with small icons, for the tunnel's app picker. */
     @Command
     fun apps(invoke: Invoke) {
