@@ -1151,7 +1151,7 @@ function UserDialog({
         <span className="pick-head">
           Servers <small>{chosen.size} of {servers.length}</small>
         </span>
-        <ul className="list pick-list" aria-label="Servers">
+        <ul className={`list pick-list ${servers.some((s) => s.single && hasOpenVpnLogin(s)) ? "with-login" : ""}`} aria-label="Servers">
           {servers.map((s) => {
             const taken = holder(s);
             return (

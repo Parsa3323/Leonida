@@ -417,5 +417,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .icon-flags span { flex-direction: row; }
 /* A one-person OpenVPN server's login, from a user's server list */
 .pick-list li.has-login { position: relative; }
-.pick-list li.has-login .item { padding-right: 48px; }
+/* Every row leaves the button's room, so the kinds line up. */
+.pick-list.with-login .item { padding-right: 48px; }
 .pick-list .row-login { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }
