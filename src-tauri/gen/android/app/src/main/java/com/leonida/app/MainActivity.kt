@@ -25,6 +25,14 @@ class MainActivity : TauriActivity() {
   // Back closes what's open in the page first. With nothing open, Leonida
   // goes to the background rather than closing, so a connection stays up.
   override fun onWebViewCreate(webView: WebView) {
+    // An app, not a web page: no pinching or zooming out.
+    webView.settings.apply {
+      setSupportZoom(false)
+      builtInZoomControls = false
+      displayZoomControls = false
+      useWideViewPort = false
+      loadWithOverviewMode = false
+    }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         webView.evaluateJavascript("window.leonidaBack ? window.leonidaBack() : false") { handled ->

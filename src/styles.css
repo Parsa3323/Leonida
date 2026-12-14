@@ -462,3 +462,6 @@ button.update-pill:active { transform: scale(0.95); }
 .android .tabs button[aria-selected="true"] { background: none; }
 .android .tabs { touch-action: pan-y; }
 .pages { touch-action: none; }
+
+/* Phones: nothing is wider than the screen, so nothing pans sideways */
+.android, .android .settings, .android .panel, .android .control { overflow-x: hidden; max-width: 100vw; }

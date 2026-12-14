@@ -5,6 +5,7 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - Phone updates install through Android's own installer: after one OK, Leonida closes, Android shows its Updating screen and opens the new version. If Android can't update it, a notification says why in plain words.
+- The phone app can't be pinched or zoomed out anymore, and nothing pans sideways.
 
 ## 0.5.1
 
