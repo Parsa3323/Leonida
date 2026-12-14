@@ -238,6 +238,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
                     for mut p in profile::parse_many(&fetched.body, &mut next).unwrap_or_default() {
                         p.panel_server = s.id;
                         p.panel_updates = s.updates;
+                        p.panel_icon = s.icon.clone();
                         profiles.push(p);
                     }
                 }
@@ -251,6 +252,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
         p.name = s.name;
         p.panel_server = s.id;
         p.panel_updates = s.updates;
+        p.panel_icon = s.icon;
         if let Some(login) = s.login {
             logins.push((p.raw.clone(), login));
         }

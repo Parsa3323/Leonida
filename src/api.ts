@@ -10,6 +10,8 @@ export interface Profile {
   host: string | null;
   port: number | null;
   subscription_id: string | null;
+  /** The icon a panel's owner chose: "flag:de" or a symbol's name. */
+  panel_icon?: string;
 }
 
 export interface Subscription {

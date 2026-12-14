@@ -34,6 +34,9 @@ pub struct Profile {
     /// The panel lets Leonida download updates while connected through it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub panel_updates: bool,
+    /// The icon the panel's owner chose: "flag:de" or a symbol's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_icon: Option<String>,
 }
 
 /// Decode base64 in any of the common alphabets, padded or not.
@@ -84,6 +87,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: crate::wireguard::to_link(&wg),
             panel_server: None,
             panel_updates: false,
+            panel_icon: None,
         });
     }
 
@@ -139,6 +143,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: input.to_string(),
             panel_server: None,
             panel_updates: false,
+            panel_icon: None,
         });
     }
 
@@ -170,6 +175,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         raw: input.to_string(),
         panel_server: None,
         panel_updates: false,
+        panel_icon: None,
     })
 }
 

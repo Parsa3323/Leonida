@@ -180,6 +180,42 @@ fn check_limit(limit: Option<i64>) -> Result<Option<i64>> {
     }
 }
 
+/// A server's icon: a country's flag as "flag:" and its two-letter code,
+/// one of the symbols Leonida draws, or empty for the flag its name suggests.
+fn check_icon(icon: &str) -> Result<String> {
+    const SYMBOLS: [&str; 20] = [
+        "globe",
+        "shield",
+        "zap",
+        "rocket",
+        "star",
+        "heart",
+        "home",
+        "briefcase",
+        "building",
+        "gamepad",
+        "film",
+        "music",
+        "graduation",
+        "cloud",
+        "server",
+        "lock",
+        "wifi",
+        "crown",
+        "flame",
+        "leaf",
+    ];
+    let icon = icon.trim().to_ascii_lowercase();
+    let flag = icon
+        .strip_prefix("flag:")
+        .is_some_and(|c| c.len() == 2 && c.chars().all(|c| c.is_ascii_lowercase()));
+    if icon.is_empty() || flag || SYMBOLS.contains(&icon.as_str()) {
+        Ok(icon)
+    } else {
+        Err(fail(StatusCode::BAD_REQUEST, "Choose one of the icons"))
+    }
+}
+
 fn check_password(p: &str) -> Result<()> {
     if p.chars().count() < 8 {
         return Err(fail(
@@ -586,6 +622,7 @@ async fn update_server(
     let mut x = s.extra;
     x.data_limit = check_limit(x.data_limit)?;
     x.login_username = x.login_username.trim().to_string();
+    x.icon = check_icon(&x.icon)?;
     // Only OpenVPN profiles sign in with a username and password.
     x.ask_login &= s
         .config
@@ -655,6 +692,7 @@ async fn update_remote(
     x.inbound = String::new();
     x.single = false;
     x.ask_login = false;
+    x.icon = check_icon(&x.icon)?;
     if let Some(input) = s.remote {
         let conf = input
             .into_conf(Some(&old))
@@ -883,6 +921,9 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                     s.config
                 };
                 let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates });
+                if !s.icon.is_empty() {
+                    v["icon"] = json!(s.icon);
+                }
                 if let Some((username, password, key_password)) = s.login {
                     v["login"] = json!({ "username": username, "password": password, "key_password": key_password });
                 }

@@ -394,3 +394,14 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 /* The same radio list inside a dialog */
 .dialog .choices .choice { flex-direction: row; align-items: center; gap: 12px; font-size: 14px; color: var(--text); }
 .dialog .choices .choice small { font-size: 12px; }
+
+/* A server's icon, as Leonida shows it */
+.server-icon { flex: none; color: var(--text-2); }
+.server-icon.flag { width: 20px; height: 15px; border-radius: 3px; display: block; }
+.item-icon { flex: none; width: 20px; display: grid; place-items: center; }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-grid button { height: 32px; min-width: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; background: #2e2e32; color: var(--text-2); font-size: 13px; transition: background-color 120ms, color 120ms; }
+.icon-grid button:hover { background: #38383c; color: var(--text); }
+.icon-grid button.on { background: var(--text); color: #1c1c1e; }
+.icon-grid button.on .server-icon { color: #1c1c1e; }
+.icon-grid button.auto { padding: 0 12px; }

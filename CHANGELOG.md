@@ -7,6 +7,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - A panel server can be a subscription link, like the one Marzban makes for each user. Leonida fetches it and shows every server in it, and it's for one person by default.
 - Leonida Panel can make accounts on Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify and s-ui. Add one with **Add → Another panel**: everyone you give it gets their own account there through its API, turned on and off and ended with theirs, its data counted toward their limits, and its subscription handed to Leonida.
 - An OpenVPN server on the panel can let each person type their own username and password. Choose **Each person types their own** under OpenVPN login in the server's window, and Leonida asks for it the first time they connect.
+- Give a panel server an icon, one of 20 symbols or any country's flag, in its window. Leonida shows it beside the server instead of the flag its name suggests.
 
 ## 0.3.1
 

@@ -15,6 +15,8 @@ export interface Server {
   updates: boolean;
   /** Leonida asks each person for their own OpenVPN username and password. */
   ask_login: boolean;
+  /** What Leonida shows beside it: "flag:de", a symbol's name, or empty for the flag its name suggests. */
+  icon: string;
   /** Where the panel reaches this server's xray API, to count there. */
   api: string;
   /** The inbound's tag, or empty to find it by the link's port. */
@@ -81,6 +83,7 @@ export interface ServerInput {
   key_password?: string;
   updates: boolean;
   ask_login?: boolean;
+  icon?: string;
   api: string;
   inbound: string;
   single: boolean;

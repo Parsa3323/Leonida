@@ -69,7 +69,7 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit, and Leonida reports what it uses so the limit holds. An account works on one device at a time.
 
-Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it as a server with **Add → Another panel**. Everyone you give it gets an account of their own there, made through that panel's API: it's turned off and ends with their account here, its data counts toward their limit, and Leonida gets its subscription.
+Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it as a server with **Add → Another panel**. Everyone you give it gets an account of their own there, made through that panel's API: it's turned off and ends with their account here, its data counts toward their limit, and Leonida gets its subscription. Each server can also have an icon, a symbol or a country's flag, that Leonida shows beside it.
 
 <img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 

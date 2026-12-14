@@ -27,6 +27,9 @@ pub struct Server {
     pub updates: bool,
     /// Leonida asks each person for their own OpenVPN username and password.
     pub ask_login: bool,
+    /// What Leonida shows beside it: "flag:de", a symbol's name, or empty
+    /// for the flag its name suggests.
+    pub icon: String,
     /// Where the panel reaches this server's xray API, to count on the server.
     pub api: String,
     /// The inbound's tag there, or empty to find it by the link's port.
@@ -54,6 +57,8 @@ pub struct ServerExtra {
     #[serde(default)]
     pub ask_login: bool,
     #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
     pub api: String,
     #[serde(default)]
     pub inbound: String,
@@ -68,6 +73,7 @@ pub struct GivenServer {
     pub config: String,
     pub login: Option<(String, String, String)>,
     pub updates: bool,
+    pub icon: String,
 }
 
 #[derive(Serialize)]
@@ -255,6 +261,7 @@ impl Db {
             ("servers", "single", "INTEGER NOT NULL DEFAULT 0"),
             ("servers", "remote", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "ask_login", "INTEGER NOT NULL DEFAULT 0"),
+            ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -378,7 +385,7 @@ impl Db {
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
-                    s.ask_login
+                    s.ask_login, s.icon
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -401,6 +408,7 @@ impl Db {
                 inbound: r.get(11)?,
                 single: r.get(12)?,
                 ask_login: r.get(14)?,
+                icon: r.get(15)?,
             })
         })?
         .collect()
@@ -430,7 +438,7 @@ impl Db {
     ) -> rusqlite::Result<bool> {
         let changed = self.0.execute(
             "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4, login_username = ?5,
-                updates = ?6, api = ?7, inbound = ?8, single = ?9, ask_login = ?10 WHERE id = ?1",
+                updates = ?6, api = ?7, inbound = ?8, single = ?9, ask_login = ?10, icon = ?11 WHERE id = ?1",
             params![
                 id,
                 name,
@@ -441,7 +449,8 @@ impl Db {
                 x.api,
                 x.inbound,
                 x.single,
-                x.ask_login
+                x.ask_login,
+                x.icon
             ],
         )? > 0;
         if let Some(p) = &x.login_password {
@@ -816,7 +825,7 @@ impl Db {
             "SELECT s.id, s.name,
                     CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
                     s.login_username, s.login_password, s.key_password, s.updates,
-                    s.ask_login
+                    s.ask_login, s.icon
              FROM servers s
              JOIN user_servers u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
@@ -852,6 +861,7 @@ impl Db {
                 login: (!ask_login && (!u.is_empty() || !p.is_empty() || !k.is_empty()))
                     .then_some((u, p, k)),
                 updates: r.get(6)?,
+                icon: r.get(8)?,
             })
         })?
         .collect()

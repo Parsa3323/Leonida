@@ -30,6 +30,7 @@ import {
 } from "./api";
 import DatePicker from "./DatePicker";
 import Setup from "./Setup";
+import { IconPicker, ServerIcon as IconOf } from "./ServerIcon";
 
 function Mark({ size = 16 }: { size?: number }) {
   return (
@@ -734,6 +735,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
                   }}
                 >
                   {sel.on && <RowTick />}
+                  {servers.some((x) => x.icon) && <span className="item-icon">{s.icon && <IconOf icon={s.icon} />}</span>}
                   <span className="item-name"><bdi>{s.name}</bdi></span>
                   <span className={`item-usage ${s.data_limit && s.used >= s.data_limit ? "off" : ""}`}>{usageText(s.used, s.data_limit)}</span>
                   <span className="item-meta">{serverKind(s)}</span>
@@ -1202,6 +1204,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
   const [updates, setUpdates] = useState(server.updates);
   const [askLogin, setAskLogin] = useState(server.ask_login);
+  const [icon, setIcon] = useState(server.icon);
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
@@ -1221,6 +1224,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         key_password: openvpn ? keyPass : "",
         updates,
         ask_login: openvpn && askLogin,
+        icon,
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
         single,
@@ -1234,6 +1238,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         Name
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
       </label>
+      <IconPicker value={icon} onChange={setIcon} />
       {remote ? (
         <>
           <RemoteFields value={remote} saved={server.remote} onChange={setRemote} />

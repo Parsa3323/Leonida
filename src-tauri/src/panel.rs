@@ -33,6 +33,9 @@ pub struct Server {
     /// Leonida may download updates while connected through it.
     #[serde(default)]
     pub updates: bool,
+    /// What to show beside it: "flag:de" or a symbol's name.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 #[derive(Deserialize)]

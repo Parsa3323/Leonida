@@ -531,7 +531,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           aria-disabled={connected}
           onClick={() => !connected && setSelected(p.id)}
         >
-          <Flag country={country} />
+          <Flag country={country} icon={p.panel_icon} />
           <bdi className="item-name">{text}</bdi>
           <span className="item-protocol">{protocolLabel(p)}</span>
           <PingValue ms={pings[p.id]} pending={isPinging(p)} />
