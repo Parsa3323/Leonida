@@ -1187,6 +1187,11 @@ function UserDialog({
   );
 }
 
+const LOGIN_CHOICES = [
+  { ask: false, name: "The same for everyone", about: "Type it here. Leonida signs in with it, so people never see it" },
+  { ask: true, name: "Each person types their own", about: "Leonida asks for it, and the key's password if it has one, the first time they connect. It's kept in their system's password store" },
+];
+
 function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: { server: Server; counting: Counting; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
@@ -1196,6 +1201,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [loginPass, setLoginPass] = useState<string | undefined>(undefined);
   const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
   const [updates, setUpdates] = useState(server.updates);
+  const [askLogin, setAskLogin] = useState(server.ask_login);
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
@@ -1214,6 +1220,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         login_password: openvpn ? loginPass : "",
         key_password: openvpn ? keyPass : "",
         updates,
+        ask_login: openvpn && askLogin,
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
         single,
@@ -1248,22 +1255,37 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         <>
           <span className="sub-head">
             OpenVPN login
-            <small>Leonida signs in with it, so people don't have to. Leave it empty if the profile needs none</small>
+            <small>Only if the profile needs a username and password</small>
           </span>
-          <div className="pair">
-            <label>
-              Username
-              <input className="field" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} spellCheck={false} autoComplete="off" placeholder="None" />
-            </label>
-            <label>
-              Password
-              <input className="field" type="password" value={loginPass ?? ""} onChange={(e) => setLoginPass(e.target.value)} autoComplete="new-password" placeholder={server.has_login_password ? "Saved. Type to change" : "None"} />
-            </label>
+          <div className="list choices" role="radiogroup" aria-label="OpenVPN login">
+            {LOGIN_CHOICES.map((c) => (
+              <label className={`item choice ${askLogin === c.ask ? "selected" : ""}`} key={String(c.ask)}>
+                <input type="radio" name="ask-login" checked={askLogin === c.ask} onChange={() => setAskLogin(c.ask)} />
+                <span className="choice-text">
+                  {c.name}
+                  <small>{c.about}</small>
+                </span>
+              </label>
+            ))}
           </div>
-          <label>
-            Key password
-            <input className="field" type="password" value={keyPass ?? ""} onChange={(e) => setKeyPass(e.target.value)} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
-          </label>
+          {!askLogin && (
+            <div className="pair">
+              <label>
+                Username
+                <input className="field" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} spellCheck={false} autoComplete="off" placeholder="None" />
+              </label>
+              <label>
+                Password
+                <input className="field" type="password" value={loginPass ?? ""} onChange={(e) => setLoginPass(e.target.value)} autoComplete="new-password" placeholder={server.has_login_password ? "Saved. Type to change" : "None"} />
+              </label>
+            </div>
+          )}
+          {!askLogin && (
+            <label>
+              Key password
+              <input className="field" type="password" value={keyPass ?? ""} onChange={(e) => setKeyPass(e.target.value)} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
+            </label>
+          )}
         </>
       )}
       {counting === "server" && countable && (

@@ -13,6 +13,8 @@ export interface Server {
   has_key_password: boolean;
   /** Leonida may download updates while connected through it. */
   updates: boolean;
+  /** Leonida asks each person for their own OpenVPN username and password. */
+  ask_login: boolean;
   /** Where the panel reaches this server's xray API, to count there. */
   api: string;
   /** The inbound's tag, or empty to find it by the link's port. */
@@ -78,6 +80,7 @@ export interface ServerInput {
   login_password?: string;
   key_password?: string;
   updates: boolean;
+  ask_login?: boolean;
   api: string;
   inbound: string;
   single: boolean;

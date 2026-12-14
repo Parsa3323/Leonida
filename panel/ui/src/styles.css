@@ -391,3 +391,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .kinds button { height: 32px; padding: 0 12px; border-radius: 8px; background: #2e2e32; color: var(--text-2); font-size: 13px; transition: background-color 120ms, color 120ms; }
 .kinds button:hover { background: #38383c; color: var(--text); }
 .kinds button.on { background: var(--text); color: #1c1c1e; }
+/* The same radio list inside a dialog */
+.dialog .choices .choice { flex-direction: row; align-items: center; gap: 12px; font-size: 14px; color: var(--text); }
+.dialog .choices .choice small { font-size: 12px; }

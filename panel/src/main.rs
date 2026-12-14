@@ -586,6 +586,11 @@ async fn update_server(
     let mut x = s.extra;
     x.data_limit = check_limit(x.data_limit)?;
     x.login_username = x.login_username.trim().to_string();
+    // Only OpenVPN profiles sign in with a username and password.
+    x.ask_login &= s
+        .config
+        .lines()
+        .any(|l| l.trim_start().starts_with("remote "));
     if x.single {
         let users = app
             .db
@@ -649,6 +654,7 @@ async fn update_remote(
     x.api = String::new();
     x.inbound = String::new();
     x.single = false;
+    x.ask_login = false;
     if let Some(input) = s.remote {
         let conf = input
             .into_conf(Some(&old))

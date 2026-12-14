@@ -25,6 +25,8 @@ pub struct Server {
     pub has_key_password: bool,
     /// Leonida may download its updates while connected through it.
     pub updates: bool,
+    /// Leonida asks each person for their own OpenVPN username and password.
+    pub ask_login: bool,
     /// Where the panel reaches this server's xray API, to count on the server.
     pub api: String,
     /// The inbound's tag there, or empty to find it by the link's port.
@@ -49,6 +51,8 @@ pub struct ServerExtra {
     pub key_password: Option<String>,
     #[serde(default)]
     pub updates: bool,
+    #[serde(default)]
+    pub ask_login: bool,
     #[serde(default)]
     pub api: String,
     #[serde(default)]
@@ -250,6 +254,7 @@ impl Db {
             ("users", "key", "TEXT"),
             ("servers", "single", "INTEGER NOT NULL DEFAULT 0"),
             ("servers", "remote", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "ask_login", "INTEGER NOT NULL DEFAULT 0"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -372,7 +377,8 @@ impl Db {
             "SELECT s.id, s.name, s.config,
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
-                    s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote
+                    s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
+                    s.ask_login
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -394,6 +400,7 @@ impl Db {
                 api: r.get(10)?,
                 inbound: r.get(11)?,
                 single: r.get(12)?,
+                ask_login: r.get(14)?,
             })
         })?
         .collect()
@@ -423,7 +430,7 @@ impl Db {
     ) -> rusqlite::Result<bool> {
         let changed = self.0.execute(
             "UPDATE servers SET name = ?2, config = ?3, data_limit = ?4, login_username = ?5,
-                updates = ?6, api = ?7, inbound = ?8, single = ?9 WHERE id = ?1",
+                updates = ?6, api = ?7, inbound = ?8, single = ?9, ask_login = ?10 WHERE id = ?1",
             params![
                 id,
                 name,
@@ -433,7 +440,8 @@ impl Db {
                 x.updates,
                 x.api,
                 x.inbound,
-                x.single
+                x.single,
+                x.ask_login
             ],
         )? > 0;
         if let Some(p) = &x.login_password {
@@ -807,7 +815,8 @@ impl Db {
         let mut q = self.0.prepare(
             "SELECT s.id, s.name,
                     CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
-                    s.login_username, s.login_password, s.key_password, s.updates
+                    s.login_username, s.login_password, s.key_password, s.updates,
+                    s.ask_login
              FROM servers s
              JOIN user_servers u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
@@ -817,11 +826,31 @@ impl Db {
         )?;
         q.query_map([user], |r| {
             let (u, p, k): (String, String, String) = (r.get(3)?, r.get(4)?, r.get(5)?);
+            let ask_login: bool = r.get(7)?;
+            let mut config: String = r.get(2)?;
+            if ask_login {
+                // Each person types their own login. Nothing is sent for it,
+                // or every refresh would replace the one they saved.
+                // OpenVPN asks for a login only when the profile says so. The
+                // note also gives the profile a new id in Leonida, so a login
+                // saved for it before isn't used.
+                if !config
+                    .lines()
+                    .any(|l| l.trim_start().starts_with("auth-user-pass"))
+                {
+                    config = format!("{}\nauth-user-pass\n", config.trim_end());
+                }
+                config = format!(
+                    "{}\n# Leonida asks for this server's login\n",
+                    config.trim_end()
+                );
+            }
             Ok(GivenServer {
                 id: r.get(0)?,
                 name: r.get(1)?,
-                config: r.get(2)?,
-                login: (!u.is_empty() || !p.is_empty() || !k.is_empty()).then_some((u, p, k)),
+                config,
+                login: (!ask_login && (!u.is_empty() || !p.is_empty() || !k.is_empty()))
+                    .then_some((u, p, k)),
                 updates: r.get(6)?,
             })
         })?
