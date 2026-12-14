@@ -16,7 +16,7 @@ const LABEL = {
 /**
  * Nothing at all, until there's a newer panel: then a small round button
  * after its name, the same as Leonida's, that grows into a pill saying it's
- * ready to download. Nothing happens on its own. One click downloads it, and
+ * ready to download when hovered. Nothing happens on its own. One click downloads it, and
  * the pill says it's ready to install. Another click installs it, and the page
  * loads again once the panel is back.
  */
@@ -24,7 +24,6 @@ export default function UpdateButton() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [working, setWorking] = useState<"downloading" | "installing" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   const read = () => api.update().then(setInfo, () => {});
   useEffect(() => {
@@ -34,12 +33,6 @@ export default function UpdateButton() {
   }, []);
 
   const shown = !!info && (info.available || info.ready || info.busy || working !== null);
-  // Show the circle first, then let it grow into the pill.
-  useEffect(() => {
-    if (!shown) return setOpen(false);
-    const t = setTimeout(() => setOpen(true), 400);
-    return () => clearTimeout(t);
-  }, [shown]);
   if (!shown || !info) return null;
 
   const step = working ?? (info.busy ? "downloading" : info.ready ? "install" : "download");
@@ -79,6 +72,8 @@ export default function UpdateButton() {
   };
 
   const busy = step === "downloading" || step === "installing";
+  // A circle until hovered, but a pill while it works and once it's ready to install.
+  const open = busy || step === "install" || !!error;
   const label = error ? "Try again" : LABEL[step];
   const tip = error ?? (step === "install" ? `Installs panel ${info.latest} and restarts the panel` : `Panel ${info.latest}`);
   return (
