@@ -1,6 +1,7 @@
 import {
   Briefcase,
   Building2,
+  ChevronDown,
   Cloud,
   Crown,
   Film,
@@ -87,6 +88,7 @@ export function ServerIcon({ icon }: { icon: string }) {
 
 /** Choose a symbol or a country's flag, or leave it to the name. */
 export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+  const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
   const flags = useMemo(() => {
     const q = find.trim().toLowerCase();
@@ -94,21 +96,34 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
     return CODES.filter((c) => c === q || countryName(c).toLowerCase().includes(q)).slice(0, 16);
   }, [find]);
   const current = value.startsWith("flag:") ? value.slice(5) : null;
+  const label = !value ? "Automatic" : current ? countryName(current) : (SYMBOLS.find(([id]) => id === value)?.[2] ?? value);
+  if (!open) {
+    return (
+      <div className="label">
+        Icon
+        <button type="button" className="field icon-pick" onClick={() => setOpen(true)} aria-expanded={false}>
+          <span className="item-icon">{value ? <ServerIcon icon={value} /> : <Globe className="server-icon" size={16} strokeWidth={1.5} aria-hidden />}</span>
+          <span className="icon-pick-name">{label}</span>
+          <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="label">
       Icon
       <small>What Leonida shows beside it. Automatic uses the flag its name suggests</small>
       <div className="icon-grid" role="radiogroup" aria-label="Icon">
-        <button type="button" role="radio" aria-checked={value === ""} className={`auto ${value === "" ? "on" : ""}`} onClick={() => onChange("")}>
+        <button type="button" role="radio" aria-checked={value === ""} className={`auto ${value === "" ? "on" : ""}`} onClick={() => (onChange(""), setOpen(false))}>
           Automatic
         </button>
         {current && (
-          <button type="button" role="radio" aria-checked className="on" title={countryName(current)} onClick={() => onChange(value)}>
+          <button type="button" role="radio" aria-checked className="on" title={countryName(current)} onClick={() => setOpen(false)}>
             <ServerIcon icon={value} />
           </button>
         )}
         {SYMBOLS.map(([id, Icon, name]) => (
-          <button type="button" key={id} role="radio" aria-checked={value === id} aria-label={name} title={name} className={value === id ? "on" : ""} onClick={() => onChange(id)}>
+          <button type="button" key={id} role="radio" aria-checked={value === id} aria-label={name} title={name} className={value === id ? "on" : ""} onClick={() => (onChange(id), setOpen(false))}>
             <Icon size={16} strokeWidth={1.5} aria-hidden />
           </button>
         ))}
@@ -117,7 +132,7 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (icon
       {flags.length > 0 && (
         <div className="icon-grid flags">
           {flags.map((c) => (
-            <button type="button" key={c} role="radio" aria-checked={value === `flag:${c}`} className={value === `flag:${c}` ? "on" : ""} onClick={() => (onChange(`flag:${c}`), setFind(""))}>
+            <button type="button" key={c} role="radio" aria-checked={value === `flag:${c}`} className={value === `flag:${c}` ? "on" : ""} onClick={() => (onChange(`flag:${c}`), setFind(""), setOpen(false))}>
               <img className="server-icon flag" src={flagUrl(c)} alt="" draggable={false} />
               <span>{countryName(c)}</span>
             </button>

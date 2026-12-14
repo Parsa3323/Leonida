@@ -405,3 +405,6 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .icon-grid button.on { background: var(--text); color: #1c1c1e; }
 .icon-grid button.on .server-icon { color: #1c1c1e; }
 .icon-grid button.auto { padding: 0 12px; }
+.icon-pick { display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); cursor: pointer; }
+.icon-pick .icon-pick-name { flex: 1; }
+.icon-pick > svg { color: var(--text-3); }
