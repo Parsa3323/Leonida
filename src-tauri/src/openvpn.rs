@@ -321,6 +321,10 @@ pub fn for_phone(config: &str, s: &Settings) -> Result<String, String> {
         Routes::All
     };
     let mut out = runnable(config, Routes::Profile);
+    // A profile whose last line has no line break would run into ours.
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
     out.push_str(&options(s, routes)?);
     let mut legacy = legacy_args(config).into_iter();
     while let Some(name) = legacy.next() {
@@ -1077,6 +1081,8 @@ mod tests {
     #[test]
     fn phone_config_sends_everything_and_asks_for_the_login() {
         let profile = "client\nremote vpn.example.com 1194\ncipher AES-128-CBC\n<auth-user-pass>\nsara\n</auth-user-pass>\n";
+        let ends_bare = for_phone("client\nauth-nocache", &Settings::default()).unwrap();
+        assert!(ends_bare.lines().any(|l| l == "auth-nocache"));
         let out = for_phone(profile, &Settings::default()).unwrap();
         assert!(out.contains("redirect-gateway def1"));
         assert!(out.lines().any(|l| l == "auth-user-pass"));

@@ -133,8 +133,13 @@ object OpenVpn {
                     listOf("error", "failed", "cannot", "could not", "unrecognized", "options error").any { low.contains(it) }
             }
         } ?: return plain
-        // Machine-readable lines start with a time and flags.
+        // Management lines start with a time and flags, and OpenVPN's own
+        // output with a time, microseconds and a flag word.
         val text = line.split(",", limit = 4).let { if (it.size == 4 && it[0].all(Char::isDigit)) it[3] else line }
+            .split(" ").dropWhile { w -> w.isEmpty() || w.all { it.isDigit() || it == '.' } || Regex("[0-9a-f]{4}").matches(w) }
+            .joinToString(" ")
+            .removePrefix("Options error: ")
+            .replace(Regex(" \\(2\\.[0-9][^)]*\\)$"), "")
         return "$plain. ${text.trim()}"
     }
 

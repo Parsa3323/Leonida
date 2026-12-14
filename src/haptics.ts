@@ -72,11 +72,13 @@ export function dropHovers() {
   }
 }
 
-/** Every tap on a button or a row ticks, once, on the way down. */
+/** Every tap on a button or a row ticks, once. */
 export function tickOnTaps() {
   if (!isPhone) return;
+  // On a real tap only: a finger that lands on a row to scroll the list
+  // shouldn't tick.
   document.addEventListener(
-    "pointerdown",
+    "click",
     (e) => {
       const el = (e.target as Element | null)?.closest("button, [role=button], [role=menuitem], label, .item");
       if (!el || el.classList.contains("slider-knob") || (el as HTMLButtonElement).disabled) return;

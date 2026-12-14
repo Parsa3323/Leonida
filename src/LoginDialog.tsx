@@ -1,5 +1,6 @@
 import { useEffect, type FormEvent } from "react";
 import type { Credentials, LoginRequest } from "./api";
+import { detectPlatform } from "./TitleBar";
 
 interface Props {
   ask: LoginRequest;
@@ -63,7 +64,7 @@ export default function LoginDialog({ ask, name, onCancel, onSubmit }: Props) {
         )}
         <label className="check">
           <input type="checkbox" name="save" defaultChecked />
-          Save on this computer
+          Save on this {detectPlatform() === "android" ? "phone" : "computer"}
         </label>
         <div className="import-actions">
           <button type="button" className="ghost" onClick={onCancel}>
