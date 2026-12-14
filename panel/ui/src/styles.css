@@ -425,14 +425,21 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .pick-list .row-login { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }
 
 /* A newer panel, the same as Leonida's update button */
-.update { flex: none; width: 24px; height: 24px; margin-left: 4px; display: grid; place-items: center; color: #000; }
-.update-dot {
-  width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: #fff;
-  transition: transform 160ms var(--ease), background-color 160ms var(--ease); animation: pop 300ms var(--ease);
+/* A circle that grows into a pill once it's shown */
+.update {
+  flex: none; display: flex; align-items: center; height: 24px; max-width: 24px; margin-left: 4px; padding: 0;
+  overflow: hidden; border-radius: 12px; background: #fff; color: #000; font-size: 12px; font-weight: 500; white-space: nowrap;
+  transition: max-width 360ms var(--ease), background-color 160ms var(--ease), transform 160ms var(--ease);
+  animation: pop 300ms var(--ease);
 }
-button.update:hover .update-dot { background: #e4e4e7; }
-button.update:active .update-dot { transform: scale(0.92); }
-button.update.failed .update-dot { background: var(--danger); }
+.update.open { max-width: 160px; }
+.update:hover:not(:disabled) { background: #e4e4e7; }
+.update:active:not(:disabled) { transform: scale(0.96); }
+.update:disabled { cursor: default; opacity: 1; }
+.update.failed { background: var(--danger); }
+.update-icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; }
+.update-text { padding-right: 10px; opacity: 0; transition: opacity 200ms var(--ease); }
+.update.open .update-text { opacity: 1; transition-delay: 120ms; }
 .update svg { display: block; }
 .update circle { fill: none; stroke: #000; stroke-width: 2; }
 .update .update-track { opacity: 0.16; }

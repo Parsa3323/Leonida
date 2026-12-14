@@ -1,8 +1,9 @@
 //! The panel updates itself from its Docker image on GitHub's registry.
 //!
-//! It reads the version of the newest image, and when the owner asks, takes
+//! It reads the version of the newest image. When the owner asks, it takes
 //! the panel's program out of that image, checks it against the digest the
-//! registry gives, keeps it in the data folder and runs it in its place. The
+//! registry gives and keeps it ready in the data folder. When they ask again,
+//! it runs it in its place. Nothing downloads or installs on its own. The
 //! data folder survives the container, so a restarted container runs the
 //! newer program kept there until its own image catches up.
 
@@ -35,12 +36,15 @@ const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 #[derive(Default, Clone)]
 pub struct State {
     pub latest: Option<String>,
+    /// The version downloaded and ready to install.
+    pub ready: Option<String>,
     pub busy: bool,
     pub error: Option<String>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     latest: None,
+    ready: None,
     busy: false,
     error: None,
 });
@@ -82,8 +86,24 @@ pub fn newer(a: &str, b: &str) -> bool {
 /// The panel's data folder, where an update is kept.
 static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// The installed update, run in place of the image's own program.
 fn kept(data: &Path) -> PathBuf {
     data.join("bin").join("leonida-panel")
+}
+
+/// A downloaded update, waiting for the owner to install it.
+fn ready(data: &Path) -> PathBuf {
+    data.join("bin").join("leonida-panel.ready")
+}
+
+/// The version a program says it is.
+fn version_of(path: &Path) -> Option<String> {
+    std::process::Command::new(path)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
 /// At start: run the newer program kept in the data folder instead, if there
@@ -91,20 +111,27 @@ fn kept(data: &Path) -> PathBuf {
 /// so it goes.
 pub fn hand_over(data: &Path) {
     let _ = DATA.set(data.to_path_buf());
-    if !supported() || std::env::var_os(HANDOFF).is_some() {
+    if !supported() {
+        return;
+    }
+    // A download from before the restart is still ready to install.
+    let waiting = ready(data);
+    if waiting.exists() {
+        match version_of(&waiting) {
+            Some(v) if newer(&v, VERSION) => STATE.lock().unwrap().ready = Some(v),
+            _ => {
+                let _ = std::fs::remove_file(&waiting);
+            }
+        }
+    }
+    if std::env::var_os(HANDOFF).is_some() {
         return;
     }
     let path = kept(data);
     if !path.exists() {
         return;
     }
-    let theirs = std::process::Command::new(&path)
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    match theirs {
+    match version_of(&path) {
         Some(v) if newer(&v, VERSION) => run_instead(&path),
         _ => {
             let _ = std::fs::remove_file(&path);
@@ -284,9 +311,8 @@ fn program_in(layer: &[u8]) -> Result<Option<Vec<u8>>, String> {
     Ok(None)
 }
 
-/// Fetches the newest program and keeps it in the data folder. The caller
-/// then hands over to it with [`restart`].
-pub async fn install() -> Result<String, String> {
+/// Fetches the newest program and keeps it ready in the data folder.
+pub async fn download() -> Result<String, String> {
     let data = DATA.get().ok_or("The panel can't update itself")?;
     let arch = arch().ok_or("This panel can't update itself")?;
     {
@@ -299,10 +325,29 @@ pub async fn install() -> Result<String, String> {
     let result = fetch(data, arch).await;
     let mut s = STATE.lock().unwrap();
     s.busy = false;
-    if let Err(e) = &result {
-        s.error = Some(e.clone());
+    match &result {
+        Ok(v) => {
+            s.ready = Some(v.clone());
+            s.error = None;
+        }
+        Err(e) => s.error = Some(e.clone()),
     }
     result
+}
+
+/// Puts the downloaded program in place. The caller then hands over to it
+/// with [`restart`].
+pub fn install() -> Result<String, String> {
+    let data = DATA.get().ok_or("The panel can't update itself")?;
+    let version = STATE
+        .lock()
+        .unwrap()
+        .ready
+        .clone()
+        .ok_or("Download the update first")?;
+    std::fs::rename(ready(data), kept(data))
+        .map_err(|e| format!("Couldn't install the update: {e}"))?;
+    Ok(version)
 }
 
 async fn fetch(data: &Path, arch: &str) -> Result<String, String> {
@@ -328,9 +373,9 @@ async fn fetch(data: &Path, arch: &str) -> Result<String, String> {
     }
     let program = program.ok_or("The panel isn't in its image")?;
 
-    let path = kept(data);
+    let path = ready(data);
     std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let temp = path.with_extension("new");
+    let temp = kept(data).with_extension("new");
     std::fs::write(&temp, &program).map_err(|e| format!("Couldn't save the update: {e}"))?;
     #[cfg(unix)]
     {
@@ -347,7 +392,7 @@ async fn fetch(data: &Path, arch: &str) -> Result<String, String> {
         let _ = std::fs::remove_file(&temp);
         return Err("The update isn't the version it should be".into());
     }
-    std::fs::rename(&temp, &path).map_err(|e| e.to_string())?;
+    std::fs::rename(&temp, ready(data)).map_err(|e| e.to_string())?;
     Ok(version)
 }
 

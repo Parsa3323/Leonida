@@ -4,6 +4,8 @@ export interface UpdateInfo {
   supported: boolean;
   latest: string | null;
   available: boolean;
+  /** A newer panel is downloaded and ready to install. */
+  ready: boolean;
   busy: boolean;
   error: string | null;
 }
@@ -186,7 +188,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   status: () => call<Status>("GET", "/status"),
   update: () => call<UpdateInfo>("GET", "/update"),
-  installUpdate: () => call<{ version: string }>("POST", "/update"),
+  downloadUpdate: () => call<{ version: string }>("POST", "/update/download"),
+  installUpdate: () => call<{ version: string }>("POST", "/update/install"),
   checkCode: (code: string) => call("POST", "/setup/code", { code }),
   setup: (s: { code: string; username: string; password: string; name: string; address: string }) => call("POST", "/setup", s),
   login: (username: string, password: string) => call("POST", "/login", { username, password }),

@@ -1096,17 +1096,25 @@ async fn get_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Va
         "supported": update::supported(),
         "latest": s.latest,
         "available": s.latest.as_deref().is_some_and(|l| update::newer(l, update::VERSION)),
+        "ready": s.ready.as_deref().is_some_and(|r| update::newer(r, update::VERSION)),
         "busy": s.busy,
         "error": s.error,
     })))
 }
 
-/// Fetches the newest panel and restarts into it.
-async fn install_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+/// Fetches the newest panel, ready to install.
+async fn download_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
     owner(&app, &jar)?;
-    let version = update::install()
+    let version = update::download()
         .await
         .map_err(|e| fail(StatusCode::BAD_GATEWAY, &e))?;
+    Ok(Json(json!({ "version": version })))
+}
+
+/// Installs the downloaded panel and restarts into it.
+async fn install_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    let version = update::install().map_err(|e| fail(StatusCode::CONFLICT, &e))?;
     update::restart();
     Ok(Json(json!({ "version": version })))
 }
@@ -1167,7 +1175,9 @@ async fn main() {
         .route("/logout", post(logout))
         .route("/password", post(change_password))
         .route("/settings", get(get_settings).put(put_settings))
-        .route("/update", get(get_update).post(install_update))
+        .route("/update", get(get_update))
+        .route("/update/download", post(download_update))
+        .route("/update/install", post(install_update))
         .route("/servers", get(list_servers).post(add_server))
         .route("/servers/{id}", put(update_server).delete(remove_server))
         .route("/users", get(list_users).post(add_user))
