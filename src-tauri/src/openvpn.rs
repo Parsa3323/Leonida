@@ -3,6 +3,10 @@
 //! It needs admin rights to create the tunnel, so we start it elevated
 //! (UAC on Windows, the admin password dialog on macOS, pkexec on Linux)
 //! and control it through its management port.
+//!
+//! On phones, Leonida brings its own OpenVPN and the Kotlin side runs it, so
+//! only the config parts here are used there.
+#![cfg_attr(mobile, allow(dead_code))]
 
 use crate::credentials::Credentials;
 use crate::settings::{Mode, Settings};
@@ -303,6 +307,30 @@ fn without_routes(config: &str) -> String {
         .lines()
         .filter(keep)
         .fold(String::new(), |out, l| out + l + "\n")
+}
+
+/// The whole config for OpenVPN on a phone: the profile, the user's
+/// settings, and what old servers need. Android's VPN decides which apps go
+/// through, so all of the phone's traffic is sent into the tunnel, unless
+/// profiles may choose.
+#[cfg(any(mobile, test))]
+pub fn for_phone(config: &str, s: &Settings) -> Result<String, String> {
+    let routes = if s.ovpn_routes {
+        Routes::Profile
+    } else {
+        Routes::All
+    };
+    let mut out = runnable(config, Routes::Profile);
+    out.push_str(&options(s, routes)?);
+    let mut legacy = legacy_args(config).into_iter();
+    while let Some(name) = legacy.next() {
+        let name = name.trim_start_matches("--").to_string();
+        match name.as_str() {
+            "disable-dco" => out.push_str("disable-dco\n"),
+            _ => out.push_str(&format!("{name} {}\n", legacy.next().unwrap_or_default())),
+        }
+    }
+    Ok(out)
 }
 
 /// The user's settings as OpenVPN options.
@@ -1045,6 +1073,17 @@ fn stop_leftover() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_config_sends_everything_and_asks_for_the_login() {
+        let profile = "client\nremote vpn.example.com 1194\ncipher AES-128-CBC\n<auth-user-pass>\nsara\n</auth-user-pass>\n";
+        let out = for_phone(profile, &Settings::default()).unwrap();
+        assert!(out.contains("redirect-gateway def1"));
+        assert!(out.lines().any(|l| l == "auth-user-pass"));
+        assert!(!out.contains("<auth-user-pass>"));
+        assert!(out.contains("data-ciphers-fallback AES-128-CBC"));
+        assert!(out.lines().any(|l| l == "disable-dco"));
+    }
 
     #[test]
     fn allows_normal_profiles() {

@@ -9,3 +9,7 @@
 /src/main/jniLibs/*/libgeoip.so
 /src/main/jniLibs/*/libgeosite.so
 /src/main/jniLibs/*/xray.version
+# OpenVPN for Android, from scripts/build-openvpn-android.sh
+/src/main/jniLibs/*/libopenvpn.so
+/src/main/jniLibs/*/libovpnexec.so
+/src/main/jniLibs/*/openvpn.version

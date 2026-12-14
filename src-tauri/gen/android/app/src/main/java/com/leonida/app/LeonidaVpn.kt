@@ -18,8 +18,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * The VPN itself. It sends every app's traffic into a tunnel that xray reads,
- * except Leonida's own, so xray reaches the server directly.
+ * The VPN itself. It sends every app's traffic into a tunnel that xray or
+ * OpenVPN reads, except Leonida's own, so they reach the server directly.
  */
 class LeonidaVpn : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
@@ -132,6 +132,17 @@ class LeonidaVpn : VpnService() {
             .setBlocking(false)
         // Leonida's own traffic, xray's included, always goes around the
         // tunnel. Apps that aren't installed anymore are skipped.
+        only(b, mode, apps)
+        for (d in dns) b.addDnsServer(d)
+        if (dns.isEmpty()) b.addDnsServer("1.1.1.1")
+        if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+        val pfd = b.establish() ?: throw IllegalStateException("Leonida needs your OK to make a VPN")
+        tunnel = pfd
+        return pfd.fd
+    }
+
+    /** Which apps the tunnel takes: all but Leonida, only some, or all but some. */
+    private fun only(b: Builder, mode: String, apps: List<String>) {
         val installed = { id: String ->
             try { packageManager.getPackageInfo(id, 0); true } catch (e: Exception) { false }
         }
@@ -143,15 +154,47 @@ class LeonidaVpn : VpnService() {
             b.addDisallowedApplication(packageName)
             if (mode == "except") for (id in apps) if (id != packageName && installed(id)) b.addDisallowedApplication(id)
         }
-        for (d in dns) b.addDnsServer(d)
-        if (dns.isEmpty()) b.addDnsServer("1.1.1.1")
+    }
+
+    /** What OpenVPN asks the tunnel to be. */
+    class Tun {
+        var address = ""
+        var prefix = 32
+        var address6: Pair<String, Int>? = null
+        var mtu = 1500
+        val routes = mutableListOf<Pair<String, Int>>()
+        val routes6 = mutableListOf<Pair<String, Int>>()
+        val dns = mutableListOf<String>()
+        val domains = mutableListOf<String>()
+    }
+
+    /** OpenVPN's tunnel. The descriptor stays open here too, for as long as it's in use. */
+    fun tun(name: String, t: Tun, mode: String, apps: List<String>): ParcelFileDescriptor {
+        val b = Builder().setSession(name.ifEmpty { "Leonida" }).setMtu(t.mtu).setBlocking(false)
+        if (t.address.isNotEmpty()) b.addAddress(t.address, t.prefix)
+        t.address6?.let { b.addAddress(it.first, it.second) }
+        for ((net, len) in t.routes) {
+            try { b.addRoute(net, len) } catch (e: IllegalArgumentException) {
+                // A route like 10.8.0.1/24 has host bits set: use its network.
+                val bits = net.split(".").map { it.toInt() }.fold(0L) { a, x -> (a shl 8) or x.toLong() }
+                val masked = if (len == 0) 0L else bits and (0xFFFFFFFFL shl (32 - len)) and 0xFFFFFFFFL
+                b.addRoute((0..3).joinToString(".") { ((masked shr (24 - it * 8)) and 255).toString() }, len)
+            }
+        }
+        for ((net, len) in t.routes6) try { b.addRoute(net, len) } catch (_: IllegalArgumentException) {}
+        for (d in t.dns) try { b.addDnsServer(d) } catch (_: IllegalArgumentException) {}
+        for (d in t.domains) b.addSearchDomain(d)
+        only(b, mode, apps)
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
         val pfd = b.establish() ?: throw IllegalStateException("Leonida needs your OK to make a VPN")
+        val old = tunnel
         tunnel = pfd
-        return pfd.fd
+        old?.close()
+        return pfd
     }
 
     private fun shut() {
+        Thread { OpenVpn.stop() }.start()
         ticker.removeCallbacksAndMessages(null)
         tunnel?.close()
         tunnel = null
@@ -185,8 +228,8 @@ class LeonidaVpn : VpnService() {
         @Volatile private var running: LeonidaVpn? = null
         @Volatile private var waiting: CompletableFuture<LeonidaVpn>? = null
 
-        /** Starts the service if needed and opens the tunnel. Returns its descriptor. */
-        fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int {
+        /** Starts the service if needed, with its notification. Blocks. */
+        fun service(context: Context, name: String): LeonidaVpn {
             val future = CompletableFuture<LeonidaVpn>()
             running?.let { future.complete(it) }
             waiting = future
@@ -194,8 +237,12 @@ class LeonidaVpn : VpnService() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             val service = future.get(5, TimeUnit.SECONDS)
             waiting = null
-            return service.establish(name, mtu, dns, mode, apps)
+            return service
         }
+
+        /** Starts the service if needed and opens the tunnel. Returns its descriptor. */
+        fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
+            service(context, name).establish(name, mtu, dns, mode, apps)
 
         fun close() {
             running?.shut()

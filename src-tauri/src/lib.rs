@@ -860,6 +860,9 @@ fn shutdown(state: &AppState) -> Result<(), String> {
     *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
     let stopped = core.map_or(Ok(()), |core| stop_core(state, core));
+    // OpenVPN on a phone runs inside Android's VPN, without a core here.
+    #[cfg(mobile)]
+    mobile::stop();
     let session = state.ovpn.lock().unwrap().take();
     if let Some(s) = session {
         s.stop();
@@ -930,7 +933,87 @@ async fn connect(
     result
 }
 
+/// OpenVPN on a phone, run by the Kotlin side inside Android's VPN.
+#[cfg(mobile)]
+async fn connect_openvpn_phone(
+    profile: Profile,
+    given: Option<Credentials>,
+    save: bool,
+    settings: Settings,
+    app: &AppHandle,
+) -> Result<Status, ConnectError> {
+    openvpn::check_safe(&profile.raw)?;
+    let config = openvpn::for_phone(&profile.raw, &settings)?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<AppState>();
+        let needs = openvpn::needs(&profile.raw);
+        let id = profile.id;
+        let typed = given.is_some();
+        let creds = given.or_else(|| credentials::load(&id)).unwrap_or_default();
+        let ask = |key: bool, message: Option<String>| ConnectError::Login {
+            login: needs.login || !key,
+            key: needs.key || key,
+            username: if creds.username.is_empty() {
+                needs.username.clone()
+            } else {
+                creds.username.clone()
+            },
+            message,
+        };
+        if (needs.login && (creds.username.is_empty() || creds.password.is_empty()))
+            || (needs.key && creds.key_password.is_empty())
+        {
+            return Err(ask(needs.key && !needs.login, None));
+        }
+        let mode = match settings.mode {
+            Mode::Only => "only",
+            Mode::Except => "except",
+            _ => "all",
+        };
+        let apps: Vec<String> = settings.apps.iter().map(|a| a.id.clone()).collect();
+        if mode == "only" && apps.is_empty() {
+            return Err(
+                "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
+            );
+        }
+        let dns: Vec<String> = settings.dns.iter().map(ToString::to_string).collect();
+        mobile::openvpn(
+            &config,
+            &profile.name,
+            &creds,
+            &dns,
+            mode,
+            &apps,
+            settings.ovpn_timeout,
+        )
+        .map_err(|e| match e {
+            mobile::OpenvpnError::Login { key, message } => ask(key, Some(message)),
+            mobile::OpenvpnError::Other(m) => ConnectError::Other(m),
+        })?;
+        let mut warning = None;
+        if typed && save {
+            warning = credentials::save(&id, &creds)
+                .err()
+                .map(|e| format!("Connected, but the login couldn't be saved: {e}"));
+        } else if typed {
+            credentials::forget(&id);
+        }
+        let status = Status::Connected {
+            profile_id: id,
+            since: now_ms(),
+            warning,
+            tunnel: true,
+        };
+        *state.status.lock().unwrap() = status.clone();
+        Ok(status)
+    })
+    .await
+    .map_err(|e| ConnectError::Other(e.to_string()))?
+}
+
 /// `given` is what the user just typed; otherwise the saved login is used.
+#[cfg(desktop)]
 async fn connect_openvpn(
     profile: Profile,
     given: Option<Credentials>,
@@ -1222,11 +1305,9 @@ async fn connect_inner(
         return Err("Choose at least one app to tunnel in settings".into());
     }
     if profile.kind == profile::Kind::Openvpn {
-        if cfg!(mobile) {
-            return Err(
-                "OpenVPN isn't in Leonida for phones yet. V2Ray and WireGuard servers work".into(),
-            );
-        }
+        #[cfg(mobile)]
+        return connect_openvpn_phone(profile, credentials, save, settings, app).await;
+        #[cfg(desktop)]
         return connect_openvpn(profile, credentials, save, dir, settings, app).await;
     }
 

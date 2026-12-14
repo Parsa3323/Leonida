@@ -147,6 +147,7 @@ jobs:
           echo "$KEYSTORE" | base64 -d > "$LEONIDA_KEYSTORE"
           npm ci
           node scripts/fetch-xray-android.mjs
+          bash scripts/build-openvpn-android.sh
           node -p 'JSON.stringify({ version: process.env.GITHUB_REF_NAME.slice(1) })' > src-tauri/tauri.release.conf.json
           npx tauri android build --apk --target aarch64 --target x86_64 --config src-tauri/tauri.release.conf.json
           version="${GITHUB_REF_NAME#v}"

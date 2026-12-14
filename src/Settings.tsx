@@ -610,12 +610,15 @@ function OpenVpnPage({ values, platform, set }: Page) {
         />
       </Group>
       <Group title="Speed and stability">
-        <Switch
-          name="Fast driver"
-          about="Turn off if the connection is unstable"
-          value={values.ovpn_dco}
-          onChange={(ovpn_dco) => set({ ovpn_dco })}
-        />
+        {/* Phones have no OpenVPN driver of their own. */}
+        {platform !== "android" && (
+          <Switch
+            name="Fast driver"
+            about="Turn off if the connection is unstable"
+            value={values.ovpn_dco}
+            onChange={(ovpn_dco) => set({ ovpn_dco })}
+          />
+        )}
         <Num name="Largest packet" value={values.ovpn_mtu} min={576} max={9000} auto unit="bytes" onChange={(ovpn_mtu) => set({ ovpn_mtu })} />
         <Num name="Largest TCP piece" about="mssfix" value={values.ovpn_mss} min={500} max={9000} auto unit="bytes" onChange={(ovpn_mss) => set({ ovpn_mss })} />
         <Num name="Check the connection every" value={values.ovpn_ping} min={1} max={3600} auto unit="seconds" onChange={(ovpn_ping) => set({ ovpn_ping })} />
@@ -690,7 +693,7 @@ interface Props {
 
 export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
-  const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy" && t !== "OpenVPN") : TABS;
+  const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
   const [tab, setTab] = useState<Tab>(tabs[0]);
   const phone = platform === "android";
   /**

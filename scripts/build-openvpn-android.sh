@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Builds OpenVPN for Android into the Android project's native libraries, as
+# libovpnexec.so (the program) and libopenvpn.so (OpenVPN itself), from
+# ics-openvpn's sources: OpenVPN 2 with the Android support Leonida's Kotlin
+# side talks to. Needs git, cmake, ninja and the NDK (NDK_HOME).
+#
+#   bash scripts/build-openvpn-android.sh
+set -euo pipefail
+
+COMMIT=406ca60e28a6a927064539c32f97a0b6839f8d3f
+ABIS="arm64-v8a x86_64"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+libs="$root/src-tauri/gen/android/app/src/main/jniLibs"
+work="${TMPDIR:-/tmp}/leonida-openvpn"
+ndk="${NDK_HOME:?Set NDK_HOME to the Android NDK}"
+strip="$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)/llvm-strip"
+
+done_already=true
+for abi in $ABIS; do
+  [ "$(cat "$libs/$abi/openvpn.version" 2>/dev/null)" = "$COMMIT" ] || done_already=false
+done
+$done_already && exit 0
+
+if [ ! -d "$work/src" ]; then
+  git init -q "$work/src"
+  git -C "$work/src" remote add origin https://github.com/schwabe/ics-openvpn.git
+fi
+git -C "$work/src" fetch -q --depth 1 origin "$COMMIT"
+git -C "$work/src" checkout -q FETCH_HEAD
+git -C "$work/src" submodule update -q --init --depth 1 main/src/main/cpp/openssl main/src/main/cpp/openvpn \
+  main/src/main/cpp/lz4 main/src/main/cpp/fmt main/src/main/cpp/asio main/src/main/cpp/mbedtls main/src/main/cpp/openvpn3
+
+for abi in $ABIS; do
+  # ics-openvpn skips its OpenVPN 3 part, which needs SWIG, when the output
+  # folder looks like one of its "skeleton" builds. Leonida only uses OpenVPN 2.
+  build="$work/build/intermediates/cmake/skeleton/$abi"
+  out="$build/build/intermediates/cmake/skeleton/release/obj/$abi"
+  cmake -S "$work/src/main/src/main/cpp" -B "$build" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$out/"
+  cmake --build "$build" --target openvpn libovpnexec.so
+  mkdir -p "$libs/$abi"
+  "$strip" -o "$libs/$abi/libopenvpn.so" "$out/libopenvpn.so"
+  "$strip" -o "$libs/$abi/libovpnexec.so" "$build/libovpnexec.so"
+  printf %s "$COMMIT" > "$libs/$abi/openvpn.version"
+done

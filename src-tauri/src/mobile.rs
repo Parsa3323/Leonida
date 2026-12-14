@@ -40,6 +40,69 @@ struct Start<'a> {
     /// "all", "only" or "except", for `apps`.
     mode: &'a str,
     apps: &'a [String],
+    /// An OpenVPN profile to run instead, with its login.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    openvpn: &'a str,
+    username: &'a str,
+    password: &'a str,
+    key_password: &'a str,
+    /// Seconds to wait for OpenVPN to connect.
+    timeout: u64,
+}
+
+/// Why OpenVPN on the phone didn't connect.
+pub enum OpenvpnError {
+    /// It needs the login, or the key's password, or got a wrong one.
+    Login {
+        key: bool,
+        message: String,
+    },
+    Other(String),
+}
+
+/// Run an OpenVPN profile through Android's VPN. Blocks until it's connected.
+pub fn openvpn(
+    config: &str,
+    name: &str,
+    creds: &crate::credentials::Credentials,
+    dns: &[String],
+    mode: &str,
+    apps: &[String],
+    timeout: u64,
+) -> Result<(), OpenvpnError> {
+    let vpn = VPN
+        .get()
+        .ok_or_else(|| OpenvpnError::Other("This phone can't make a VPN".into()))?;
+    vpn.run_mobile_plugin::<Started>(
+        "start",
+        Start {
+            name,
+            mtu: 1500,
+            dns,
+            mode,
+            apps,
+            openvpn: config,
+            username: &creds.username,
+            password: &creds.password,
+            key_password: &creds.key_password,
+            timeout,
+        },
+    )
+    .map(|_| ())
+    .map_err(|e| match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+            let message = r.message.unwrap_or_else(|| "OpenVPN didn't connect".into());
+            match r.code.as_deref() {
+                Some("login") => OpenvpnError::Login {
+                    key: false,
+                    message,
+                },
+                Some("key") => OpenvpnError::Login { key: true, message },
+                _ => OpenvpnError::Other(message),
+            }
+        }
+        e => OpenvpnError::Other(e.to_string()),
+    })
 }
 
 #[derive(Deserialize)]
@@ -65,6 +128,11 @@ pub fn start(
             dns,
             mode,
             apps,
+            openvpn: "",
+            username: "",
+            password: "",
+            key_password: "",
+            timeout: 0,
         },
     )
     .map(|s| s.fd)

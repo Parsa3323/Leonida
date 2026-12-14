@@ -36,6 +36,12 @@ class StartArgs {
     var dns: Array<String> = arrayOf()
     var mode: String = "all"
     var apps: Array<String> = arrayOf()
+    /** An OpenVPN profile to run, instead of a tunnel for xray. */
+    var openvpn: String = ""
+    var username: String = ""
+    var password: String = ""
+    var keyPassword: String = ""
+    var timeout: Int = 60
 }
 
 @InvokeArg
@@ -248,11 +254,23 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         // The service starts on the main thread, so wait for it elsewhere.
         Thread {
             try {
-                val fd = LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList())
+                val fd = if (args.openvpn.isNotEmpty()) {
+                    OpenVpn.start(
+                        activity.applicationContext,
+                        OpenVpn.Args(args.openvpn, args.name, args.username, args.password, args.keyPassword,
+                            args.dns.toList(), args.mode, args.apps.toList(), args.timeout)
+                    )
+                    -1
+                } else {
+                    LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList())
+                }
                 invoke.resolve(JSObject().put("fd", fd))
                 // The speed and disconnects show as notifications, which
                 // Android asks about once.
                 activity.runOnUiThread { askToNotify() }
+            } catch (e: OpenVpn.NeedsLogin) {
+                // The Rust side asks for the login and tries again.
+                invoke.reject(e.message, if (e.key) "key" else "login")
             } catch (e: Exception) {
                 invoke.reject(e.message ?: "The VPN didn't start")
             }
