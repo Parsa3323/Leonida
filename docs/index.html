@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=13">
+  <link rel="stylesheet" href="docs.css?v=15">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -27,6 +27,11 @@
 
   <div class="docs">
     <aside class="toc" aria-label="On this page">
+      <div class="search" role="search">
+        <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" aria-controls="results" aria-expanded="false">
+        <kbd aria-hidden="true">/</kbd>
+        <ol id="results" class="results" role="listbox" aria-label="Results" hidden></ol>
+      </div>
       <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">Contents <span class="here"></span></button>
       <ol id="toc-list">
         <li class="toc-group">Start</li>
@@ -41,6 +46,15 @@
         <li><a href="#tunnel">What goes through the tunnel</a></li>
         <li><a href="#tray">Tray and notifications</a></li>
         <li><a href="#updates">Updates</a></li>
+        <li class="toc-group">Android</li>
+        <li><a href="#android">Install on Android</a></li>
+        <li><a href="#a-pages">The three pages</a></li>
+        <li><a href="#a-connect">Connect on a phone</a></li>
+        <li><a href="#a-notify">Notifications</a></li>
+        <li><a href="#a-apps">Choosing apps</a></li>
+        <li><a href="#a-hotspot">Share over the hotspot</a></li>
+        <li><a href="#a-updates">Updates on Android</a></li>
+        <li><a href="#a-differences">What's different</a></li>
         <li class="toc-group">Settings</li>
         <li><a href="#settings">How settings work</a></li>
         <li><a href="#s-tunnel">Tunnel</a></li>
@@ -90,9 +104,8 @@
           <strong>A warning on first open is expected.</strong>
           <p>The installers aren't signed by Microsoft or Apple yet. On Windows, choose More info, then Run anyway. On macOS, right-click Leonida in Applications and choose Open.</p>
         </aside>
-        <h3 id="android">On Android</h3>
-        <p>Get Leonida for Android as an APK from the <a href="https://github.com/Parsa3323/Leonida/releases/latest">latest release</a>. It's the same app on three pages, picked from a pill at the bottom, which you can tap or slide along: your connection with the slider under your thumb, your servers, and the settings. While you're connected, a notification shows the speed each way and has a Disconnect button, and another tells you if the connection ends on its own. A new version shows as a pill at the top right: tap it to download, and again to install. Android then closes Leonida, shows its Updating screen and opens the new version. In Settings, under Tunnel, you choose whether every app goes through Leonida, only the apps you pick, or all but those. Pull the profile list down to refresh your subscriptions and test every server again.</p>
-<p>There are two ways to use the phone's connection on a computer. If the computer has Leonida, join the phone's hotspot and open Profiles: the phone shows at the top with the server it's connected to, and Connect through it puts the whole computer on that connection, in the same modes as any other server. Without Leonida, set the computer's proxy by hand to the address and port the phone shows under Share over the hotspot. V2Ray and WireGuard servers, subscriptions and panel accounts go through Android's own VPN, which asks for your OK the first time you connect. The slider ticks as you drag it and clicks where letting go connects, and connecting and errors can be felt too. OpenVPN comes later.</p>
+        <h3>On Android</h3>
+        <p>Android 7 or newer. See <a href="#android">Leonida on Android</a> for how to install it and everything that works differently on a phone.</p>
         <h3>Replacing an older version</h3>
         <p>Run the new installer over the old one. It asks once, closes the running Leonida, installs the new version and opens it again. Your profiles and settings stay.</p>
       </section>
@@ -226,6 +239,92 @@
         <h2>Updates</h2>
         <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. A panel can allow downloads over some of its servers. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
+      </section>
+
+      <section id="android">
+        <h2>Install on Android</h2>
+        <p>Leonida for Android is the same app as on a computer, laid out for one hand. It needs Android 7 or newer.</p>
+        <ol class="steps">
+          <li>On the phone, open the <a href="https://github.com/Parsa3323/Leonida/releases/latest">latest release</a> and download <code>Leonida-&lt;version&gt;-android.apk</code>.</li>
+          <li>Open the downloaded file. The first time, Android asks to allow installs from your browser or file manager: allow it, then go back.</li>
+          <li>Tap <b>Install</b>, then <b>Open</b>.</li>
+        </ol>
+        <p>Your servers, subscriptions and settings live only on the phone. To bring the ones from your computer, add the same subscription or panel account, or paste the same links.</p>
+        <aside class="note">
+          <strong>"App not installed"</strong>
+          <p>Android only updates an app with one signed by the same key. If your copy came from somewhere other than the releases, such as a test build, uninstall it once and install the release. Your profiles on the phone go with it, so note your subscription links first.</p>
+        </aside>
+      </section>
+
+      <section id="a-pages">
+        <h2>The three pages</h2>
+        <p>A pill at the bottom holds three pages. Tap one, or slide your finger along the pill and let go on the page you want. Back closes a menu or dialog first, then returns to Connection, then leaves Leonida running in the background.</p>
+        <dl class="rows">
+          <div><dt>Connection</dt><dd>Whether you're connected and for how long, the server, its protocol and latency, what the connection covers, and the slider that connects and disconnects.</dd></div>
+          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription and test the servers again. <b>Test</b> and <b>Add</b> sit at the top.</dd></div>
+          <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row.</dd></div>
+        </dl>
+      </section>
+
+      <section id="a-connect">
+        <h2>Connect on a phone</h2>
+        <ol class="steps">
+          <li>Choose a server in <b>Profiles</b>.</li>
+          <li>On <b>Connection</b>, drag the slider to the right and let go at the end.</li>
+          <li>The first time, Android asks to let Leonida set up a VPN connection. Tap <b>OK</b>. A key icon in the status bar shows while it's on.</li>
+        </ol>
+        <p>Drag the slider back to disconnect, or use <b>Disconnect</b> in the notification. The slider ticks under your finger as you drag it, and the phone gives a short buzz when the connection opens or fails.</p>
+        <p>V2Ray servers of every kind Leonida reads, WireGuard, subscriptions and panel accounts all work. OpenVPN doesn't work on phones yet.</p>
+        <h3>When something goes wrong</h3>
+        <p>Errors say what happened in plain words: a server's settings can't be used, another app holds a port Leonida needs, or the connection to the server stopped. If another VPN app turns on, Android gives the VPN to it, and Leonida says so. With <b>Reconnect</b> on in <a href="#s-general">General</a>, a dropped connection is tried again by itself.</p>
+      </section>
+
+      <section id="a-notify">
+        <h2>Notifications</h2>
+        <p>Leonida asks to show notifications the first time you connect. While you're connected, a notification stays in the shade with the server's name, how long you've been connected and the speed each way, updated every second. Its <b>Disconnect</b> button ends the connection without opening Leonida. On newer Android versions it also shows as a live chip in the status bar.</p>
+        <p>If the connection ends on its own, a second notification says why, and tapping it opens Leonida to connect again.</p>
+      </section>
+
+      <section id="a-apps">
+        <h2>Choosing apps</h2>
+        <p>In Settings, under <a href="#s-tunnel">Tunnel</a>, choose what goes through Leonida on the phone.</p>
+        <dl class="rows">
+          <div><dt>All apps <span class="default">Default</span></dt><dd>Everything on the phone uses the connection.</dd></div>
+          <div><dt>Only some apps</dt><dd>Only the apps you pick use it. Everything else connects as usual.</dd></div>
+          <div><dt>All but some apps</dt><dd>Everything uses it except the apps you pick.</dd></div>
+        </dl>
+        <p>Press <b>Add</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect.</p>
+      </section>
+
+      <section id="a-hotspot">
+        <h2>Share over the hotspot</h2>
+        <p>Android never sends a hotspot's traffic through a VPN app, so Leonida shares its connection another way. Turn on <b>Share over the hotspot</b> in Settings, under Tunnel, then connect and turn on the phone's hotspot. Set a username and password there if others can join your hotspot.</p>
+        <h3>A computer with Leonida</h3>
+        <ol class="steps">
+          <li>Join the phone's hotspot from the computer and open Leonida.</li>
+          <li>The phone appears at the top of <b>Profiles</b> with the server it's connected to.</li>
+          <li>Press <b>Connect through it</b>. If the phone has a username, Leonida asks for it.</li>
+        </ol>
+        <p>The computer then uses the phone's own connection, not a copy of its server, and every choice in <a href="#tunnel">What goes through the tunnel</a> works as with any other server.</p>
+        <h3>Any other device</h3>
+        <p>Set the device's proxy to the address and port Leonida shows under the switch. It answers both HTTP and SOCKS. On Windows, that's Settings, Network &amp; internet, Proxy, Manual proxy setup. Browsers and most apps follow it.</p>
+      </section>
+
+      <section id="a-updates">
+        <h2>Updates on Android</h2>
+        <p>Leonida checks for a new version when it opens and every 6 hours. A pill at the top right says <b>Update to</b> the new version. Nothing downloads until you tap it: the pill then shows the download, and says <b>Install</b> when it's ready.</p>
+        <p>Tap <b>Install</b> and confirm once. Android closes Leonida, shows its Updating screen and opens the new version. The first time, Android asks to let Leonida install apps: allow it and tap Install again. If Android can't update it, a notification says why.</p>
+      </section>
+
+      <section id="a-differences">
+        <h2>What's different on a phone</h2>
+        <ul class="list">
+          <li>OpenVPN isn't on phones yet, so its tab is hidden.</li>
+          <li>There's no system proxy for browsers alone, so the Proxy tab and the Browsers choice are left out. Android's VPN carries the apps you choose.</li>
+          <li>Leonida doesn't start with the phone, and there's no tray. Closing it with Back keeps a connection running.</li>
+          <li>Logs can't be opened from Settings.</li>
+          <li>Servers and settings aren't shared with your computer.</li>
+        </ul>
       </section>
 
       <section id="settings">
@@ -608,6 +707,6 @@ npm run tauri build    # build installers</code></pre>
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="docs.js?v=13"></script>
+  <script src="docs.js?v=15"></script>
 </body>
 </html>

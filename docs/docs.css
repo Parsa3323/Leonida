@@ -132,3 +132,51 @@
   .shot { margin-left: -4px; margin-right: -4px; }
   .shot img { border-radius: 10px; }
 }
+
+/* Search, at the top of the contents */
+.search { position: relative; margin-bottom: 16px; }
+.search input {
+  width: 100%; height: 36px; padding: 0 36px 0 34px; border: 0; border-radius: 10px; font: inherit; font-size: 14px;
+  color: var(--text); background: var(--surface) no-repeat 11px 50% / 15px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385858b' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  box-shadow: inset 0 0 0 1px var(--line); outline: none; transition: box-shadow 160ms var(--ease);
+}
+.search input::placeholder { color: var(--text-3); }
+.search input:focus { box-shadow: inset 0 0 0 1px rgba(237, 237, 237, 0.24); }
+.search input::-webkit-search-cancel-button { display: none; }
+.search kbd {
+  position: absolute; right: 8px; top: 8px; padding: 0 6px; border-radius: 4px; font: 12px/20px ui-monospace, Consolas, monospace;
+  color: var(--text-3); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); pointer-events: none;
+}
+.search input:focus ~ kbd, .search input:not(:placeholder-shown) ~ kbd { display: none; }
+.results {
+  position: absolute; z-index: 5; left: 0; top: 44px; width: min(420px, calc(100vw - 32px)); max-height: min(70vh, 520px); overflow-y: auto;
+  padding: 6px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line), 0 24px 48px rgba(0, 0, 0, 0.6);
+}
+.results a { display: grid; gap: 2px; padding: 10px 12px; border-radius: 8px; color: var(--text-2); }
+.results [aria-selected="true"] a, .results a:hover { background: rgba(237, 237, 237, 0.06); }
+.r-title { color: var(--text); font-size: 14px; font-weight: 500; }
+.r-place { color: var(--text-3); font-size: 12px; }
+.r-text { font-size: 13px; line-height: 19px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.results mark { background: none; color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.r-none { padding: 12px; color: var(--text-3); font-size: 14px; }
+.toc ol.results { display: block; }
+.toc ol.results[hidden] { display: none; }
+.doc h3, .doc dt { scroll-margin-top: 96px; }
+.toc.searching { overflow: visible; }
+
+@media (max-width: 900px) {
+  /* On phones the search sits beside the contents bar, and takes it over while used. */
+  .toc { display: flex; gap: 8px; }
+  .toc-toggle { flex: 1; min-width: 0; }
+  .search { order: 2; flex: none; width: 40px; margin: 0; transition: width 200ms var(--ease); }
+  .search input { height: 40px; padding: 0; background-position: 50% 50%; color: transparent; }
+  .search input::placeholder { color: transparent; }
+  .search kbd { display: none; }
+  .toc.searching .search { flex: 1; width: auto; }
+  .toc.searching .search input { padding: 0 12px 0 36px; background-position: 12px 50%; color: var(--text); font-size: 16px; }
+  .toc.searching .search input::placeholder { color: var(--text-3); }
+  .toc.searching .toc-toggle { display: none; }
+  .toc ol.results { position: absolute; left: 16px; right: 16px; top: 52px; width: auto; padding: 6px; font-size: 14px; }
+  .doc h3, .doc dt { scroll-margin-top: 136px; }
+}
