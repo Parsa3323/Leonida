@@ -274,7 +274,7 @@
           <li>The first time, Android asks to let Leonida set up a VPN connection. Tap <b>OK</b>. A key icon in the status bar shows while it's on.</li>
         </ol>
         <p>Drag the slider back to disconnect, or use <b>Disconnect</b> in the notification. The slider ticks under your finger as you drag it, and the phone gives a short buzz when the connection opens or fails.</p>
-        <p>V2Ray servers of every kind Leonida reads, WireGuard, subscriptions and panel accounts all work. OpenVPN doesn't work on phones yet.</p>
+        <p>V2Ray servers of every kind Leonida reads, WireGuard, OpenVPN, subscriptions and panel accounts all work. An OpenVPN profile asks for its sign-in or key password as it does on a computer.</p>
         <h3>When something goes wrong</h3>
         <p>Errors say what happened in plain words: a server's settings can't be used, another app holds a port Leonida needs, or the connection to the server stopped. If another VPN app turns on, Android gives the VPN to it, and Leonida says so. With <b>Reconnect</b> on in <a href="#s-general">General</a>, a dropped connection is tried again by itself.</p>
       </section>
@@ -319,7 +319,7 @@
       <section id="a-differences">
         <h2>What's different on a phone</h2>
         <ul class="list">
-          <li>OpenVPN isn't on phones yet, so its tab is hidden.</li>
+          <li>OpenVPN works on phones, but Share over the hotspot needs a V2Ray or WireGuard server.</li>
           <li>There's no system proxy for browsers alone, so the Proxy tab and the Browsers choice are left out. Android's VPN carries the apps you choose.</li>
           <li>Leonida doesn't start with the phone, and there's no tray. Closing it with Back keeps a connection running.</li>
           <li>Logs can't be opened from Settings.</li>
