@@ -11,6 +11,7 @@
 
 mod counting;
 mod db;
+mod remote;
 mod xray;
 
 use axum::{
@@ -48,6 +49,18 @@ struct App {
     wake: tokio::sync::Notify,
     /// How counting went on each server, last time.
     counting: Mutex<HashMap<i64, counting::Status>>,
+    /// Wakes the work on other panels after a change.
+    remote_wake: tokio::sync::Notify,
+    /// How each server that is another panel went, last time.
+    remote: Mutex<HashMap<i64, counting::Status>>,
+}
+
+impl App {
+    /// Something people have changed: bring the servers in step.
+    fn changed(&self) {
+        self.wake.notify_one();
+        self.remote_wake.notify_one();
+    }
 }
 
 /// Who is asking, for counting wrong passwords.
@@ -477,14 +490,18 @@ async fn put_settings(
     let s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
     let db = app.db.lock().unwrap();
     db.set_settings(&s)?;
-    app.wake.notify_one();
+    app.changed();
     Ok(Json(db.settings()))
 }
 
 #[derive(Deserialize)]
 struct ServerInput {
     name: String,
+    #[serde(default)]
     config: String,
+    /// Another panel the server is, instead of a config.
+    #[serde(default)]
+    remote: Option<remote::Input>,
     #[serde(flatten)]
     extra: ServerExtra,
 }
@@ -492,7 +509,8 @@ struct ServerInput {
 async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
     owner(&app, &jar)?;
     let servers = app.db.lock().unwrap().servers()?;
-    let status = app.counting.lock().unwrap().clone();
+    let mut status = app.counting.lock().unwrap().clone();
+    status.extend(app.remote.lock().unwrap().clone());
     let list: Vec<Value> = servers
         .into_iter()
         .map(|s| {
@@ -518,6 +536,22 @@ async fn add_server(
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
+    if let Some(input) = s.remote {
+        let conf = input
+            .into_conf(None)
+            .map_err(|e| fail(StatusCode::BAD_REQUEST, &e))?;
+        // Signing in now says at once if something's wrong.
+        remote::Remote::open(&conf)
+            .await
+            .map_err(|e| fail(StatusCode::BAD_REQUEST, &e))?;
+        let id = app
+            .db
+            .lock()
+            .unwrap()
+            .add_server(s.name.trim(), "", false, Some(&conf))?;
+        app.changed();
+        return Ok(Json(json!({ "id": id })));
+    }
     check_config(&s.config)?;
     // A WireGuard file carries one person's key, and a subscription link is
     // usually made for one user, so both are for one person.
@@ -529,6 +563,7 @@ async fn add_server(
         s.name.trim(),
         s.config.trim(),
         s.extra.single || wireguard || is_subscription(&s.config),
+        None,
     )?;
     Ok(Json(json!({ "id": id })))
 }
@@ -542,6 +577,10 @@ async fn update_server(
     owner(&app, &jar)?;
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
+    }
+    let old = app.db.lock().unwrap().server_remote(id);
+    if let Some(old) = old {
+        return update_remote(&app, id, s, old).await;
     }
     check_config(&s.config)?;
     let mut x = s.extra;
@@ -591,7 +630,46 @@ async fn update_server(
     {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
-    app.wake.notify_one();
+    app.changed();
+    Ok(Json(json!({})))
+}
+
+/// A server that is another panel: its name, limit and connection change.
+async fn update_remote(
+    app: &App,
+    id: i64,
+    s: ServerInput,
+    old: remote::Conf,
+) -> Result<Json<Value>> {
+    let mut x = s.extra;
+    x.data_limit = check_limit(x.data_limit)?;
+    x.login_username = String::new();
+    x.login_password = None;
+    x.key_password = None;
+    x.api = String::new();
+    x.inbound = String::new();
+    x.single = false;
+    if let Some(input) = s.remote {
+        let conf = input
+            .into_conf(Some(&old))
+            .map_err(|e| fail(StatusCode::BAD_REQUEST, &e))?;
+        let same = serde_json::to_string(&conf).ok() == serde_json::to_string(&old).ok();
+        if !same {
+            remote::Remote::open(&conf)
+                .await
+                .map_err(|e| fail(StatusCode::BAD_REQUEST, &e))?;
+            app.db.lock().unwrap().set_server_remote(id, &conf)?;
+        }
+    }
+    if !app
+        .db
+        .lock()
+        .unwrap()
+        .update_server(id, s.name.trim(), "", &x)?
+    {
+        return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
+    }
+    app.changed();
     Ok(Json(json!({})))
 }
 
@@ -601,12 +679,20 @@ async fn remove_server(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
     owner(&app, &jar)?;
-    let gone = {
+    let (gone, other) = {
         let db = app.db.lock().unwrap();
         let gone = db.servers()?.into_iter().find(|s| s.id == id);
+        let other = db.server_remote(id).map(|c| {
+            let accounts = db.remote_accounts(id).unwrap_or_default();
+            (c, accounts.into_iter().map(|a| a.account).collect())
+        });
         db.remove_server(id)?;
-        gone
+        (gone, other)
     };
+    // Take the accounts the panel made off the other panel.
+    if let Some((conf, accounts)) = other {
+        tokio::spawn(remote::forget(conf, accounts));
+    }
     // Take the people the panel added off its xray.
     if let Some(s) = gone.filter(|s| !s.api.is_empty()) {
         tokio::spawn(counting::forget(s.api, s.config, s.inbound, s.id));
@@ -629,7 +715,7 @@ async fn reset_usage(
     if !app.db.lock().unwrap().reset_usage(table, id)? {
         return Err(fail(StatusCode::NOT_FOUND, "That's gone"));
     }
-    app.wake.notify_one();
+    app.changed();
     Ok(Json(json!({})))
 }
 
@@ -666,7 +752,7 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
     let saved = app.db.lock().unwrap().save_user(id, &u, hash.as_deref());
     match saved {
         Ok(id) => {
-            app.wake.notify_one();
+            app.changed();
             Ok(Json(json!({ "id": id })))
         }
         Err(rusqlite::Error::SqliteFailure(e, _))
@@ -707,7 +793,7 @@ async fn remove_user(
 ) -> Result<Json<Value>> {
     owner(&app, &jar)?;
     app.db.lock().unwrap().remove_user(id)?;
-    app.wake.notify_one();
+    app.changed();
     Ok(Json(json!({})))
 }
 
@@ -843,8 +929,10 @@ async fn client_usage(
     // Only their own servers, used up or not, so one account can't use up
     // another's.
     let all = db.assigned(id)?;
-    // Servers that count their own data aren't taken from Leonida.
-    let counted = db.counted_ids()?;
+    // Servers that count their own data aren't taken from Leonida, nor
+    // other panels, which count it there.
+    let mut counted = db.counted_ids()?;
+    counted.extend(db.remote_ids()?);
     let since = db.last_report(&token).unwrap_or_else(db::now);
     let mut room = (db::now() - since).clamp(60, 86_400) * MOST_PER_SECOND;
     let mut used = Vec::new();
@@ -953,6 +1041,10 @@ async fn ui(uri: Uri) -> Response {
 
 #[tokio::main]
 async fn main() {
+    // For reaching other panels. ring rather than aws-lc-rs, which needs
+    // CMake and NASM to build on Windows.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let data = std::env::var("PANEL_DATA").unwrap_or_else(|_| "data".into());
     let port: u16 = std::env::var("PANEL_PORT")
         .ok()
@@ -982,8 +1074,11 @@ async fn main() {
         trust_proxy: std::env::var("PANEL_TRUST_PROXY").is_ok_and(|v| v == "1" || v == "true"),
         wake: tokio::sync::Notify::new(),
         counting: Mutex::new(HashMap::new()),
+        remote_wake: tokio::sync::Notify::new(),
+        remote: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
+    tokio::spawn(remote::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))

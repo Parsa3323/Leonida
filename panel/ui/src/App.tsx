@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -12,12 +12,16 @@ import {
   limitToGb,
   nameFromConfig,
   onBusy,
+  PANELS,
+  type PanelKind,
   protocolOf,
   randomPassword,
   readServers,
+  serverKind,
   signInLink,
   SignedOut,
   type PanelSettings,
+  type RemoteInput,
   type Server,
   type ServerInput,
   type Status,
@@ -556,6 +560,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
   const [removing, setRemoving] = useState<Server | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [input, setInput] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -676,6 +681,13 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
                   <small>Share or subscription links, or config text</small>
                 </span>
               </button>
+              <button role="menuitem" onClick={() => (setMenuOpen(false), setNote(null), setLinking(true))}>
+                <Link2 {...ICON} />
+                <span>
+                  Another panel
+                  <small>An account there for each person you give it</small>
+                </span>
+              </button>
             </div>
           )}
         </div>
@@ -724,7 +736,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
                   {sel.on && <RowTick />}
                   <span className="item-name"><bdi>{s.name}</bdi></span>
                   <span className={`item-usage ${s.data_limit && s.used >= s.data_limit ? "off" : ""}`}>{usageText(s.used, s.data_limit)}</span>
-                  <span className="item-meta">{protocolOf(s.config)}</span>
+                  <span className="item-meta">{serverKind(s)}</span>
                   <span className="item-end">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
                 </button>
               </li>
@@ -756,7 +768,19 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
             await reload();
             setEditing(null);
             // The server's answer to counting comes a moment later.
-            if (input.api) setTimeout(() => void reload(), 2000);
+            if (input.api || input.remote) setTimeout(() => void reload(), 2000);
+          }}
+        />
+      )}
+      {linking && (
+        <RemoteDialog
+          onClose={() => setLinking(false)}
+          onSave={async (name, remote) => {
+            await guard(() => api.addRemote(name, remote));
+            await reload();
+            setLinking(false);
+            // Its accounts are made a moment later.
+            setTimeout(() => void reload(), 3000);
           }}
         />
       )}
@@ -1084,7 +1108,7 @@ function UserDialog({
         <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
       <LimitField label="Data limit" hint="On all their servers together" value={limit} onChange={setLimit} used={user?.used} onReset={user ? () => onReset(user) : undefined} />
-      {limitFromGb(limit) && servers.some((s) => chosen.has(s.id) && !(counting === "server" && s.api && canCount(s.config))) ? (
+      {limitFromGb(limit) && servers.some((s) => chosen.has(s.id) && !s.remote && !(counting === "server" && s.api && canCount(s.config))) ? (
         <small className="limit-note">{counting === "server" ? "Some of their servers have no xray API set, so their Leonida counts the data there" : "Counted by their Leonida, so a changed copy can report less than it uses"}</small>
       ) : null}
       <div className="switch-row">
@@ -1109,7 +1133,7 @@ function UserDialog({
                     <bdi>{s.name}</bdi>
                     {s.single && <small>{taken ? `Only for ${taken}` : "For one person"}</small>}
                   </span>
-                  <span className="item-meta">{protocolOf(s.config)}</span>
+                  <span className="item-meta">{serverKind(s)}</span>
                 </button>
               </li>
             );
@@ -1175,12 +1199,14 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
-  const openvpn = protocolOf(config) === "OpenVPN";
-  const countable = canCount(config);
+  const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
+  const openvpn = !remote && protocolOf(config) === "OpenVPN";
+  const countable = !remote && canCount(config);
   const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
     onSave(
       {
+        ...(remote ? { remote } : {}),
         name: name.trim(),
         config: config.trim(),
         data_limit: limitFromGb(limit) ?? null,
@@ -1201,10 +1227,23 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         Name
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
       </label>
-      <label>
-        Link, subscription or OpenVPN profile
-        <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
-      </label>
+      {remote ? (
+        <>
+          <RemoteFields value={remote} saved={server.remote} onChange={setRemote} />
+          {status?.ok ? (
+            <small className="limit-note">In step. {status.people === 1 ? "1 account" : `${status.people} accounts`} there</small>
+          ) : status ? (
+            <small className="error">{status.error}</small>
+          ) : (
+            <small className="limit-note">Connecting</small>
+          )}
+        </>
+      ) : (
+        <label>
+          Link, subscription or OpenVPN profile
+          <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
+        </label>
+      )}
       {openvpn && (
         <>
           <span className="sub-head">
@@ -1255,13 +1294,13 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
-      <div className="switch-row">
+      {!remote && <div className="switch-row">
         <span id="server-single">
           Only for one person
           <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
         </span>
         <button type="button" className="switch" role="switch" aria-checked={single} aria-labelledby="server-single" onClick={() => setSingle((v) => !v)} />
-      </div>
+      </div>}
       <div className="switch-row">
         <span id="server-updates">
           Updates over this VPN
@@ -1275,7 +1314,124 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
           Remove
         </button>
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy || !name.trim() || !config.trim() || limitFromGb(limit) === undefined}>Save</button>
+        <button className="primary" disabled={busy || !name.trim() || (!remote && !config.trim()) || (!!remote && !remoteReady(remote, server.remote)) || limitFromGb(limit) === undefined}>{busy && remote ? "Signing in" : "Save"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** What each panel needs, in the words its own pages use. */
+const PANEL_HELP: Record<PanelKind, { address: string; list: string; login: "password" | "either" | "token" | "link"; sub: boolean }> = {
+  marzban: { address: "https://panel.example.com:8000", list: "Inbounds", login: "password", sub: false },
+  pasarguard: { address: "https://panel.example.com:8000", list: "Groups", login: "password", sub: false },
+  marzneshin: { address: "https://panel.example.com:8000", list: "Services", login: "password", sub: false },
+  "3x-ui": { address: "https://example.com:2053/path", list: "Inbounds", login: "either", sub: true },
+  "x-ui": { address: "https://example.com:54321/path", list: "Inbounds", login: "password", sub: true },
+  hiddify: { address: "https://example.com/path/secret-code/", list: "", login: "link", sub: true },
+  "s-ui": { address: "https://example.com:2095/app", list: "Inbounds", login: "token", sub: true },
+};
+
+/** Enough to sign in with: a new password or token, or one already saved. */
+function remoteReady(r: RemoteInput, saved?: RemoteInput | { has_password: boolean; has_token: boolean } | null) {
+  if (!/^https?:\/\/\S+$/i.test(r.address.trim())) return false;
+  const help = PANEL_HELP[r.kind];
+  const keptPassword = !!saved && "has_password" in saved && saved.has_password && r.password === undefined;
+  const keptToken = !!saved && "has_token" in saved && saved.has_token && r.token === undefined;
+  const password = !!r.username.trim() && (!!r.password || keptPassword);
+  const token = !!r.token?.trim() || keptToken;
+  if (help.login === "password") return password;
+  if (help.login === "either") return password || token;
+  if (help.login === "token") return token;
+  return true;
+}
+
+function RemoteFields({ value, saved, onChange }: { value: RemoteInput; saved?: { has_password: boolean; has_token: boolean } | null; onChange: (r: RemoteInput) => void }) {
+  const set = (patch: Partial<RemoteInput>) => onChange({ ...value, ...patch });
+  const help = PANEL_HELP[value.kind];
+  return (
+    <>
+      <div className="label">
+        Panel
+        <div className="kinds" role="radiogroup" aria-label="Panel">
+          {PANELS.map((p) => (
+            <button type="button" key={p.id} role="radio" aria-checked={value.kind === p.id} className={value.kind === p.id ? "on" : ""} onClick={() => set({ kind: p.id })}>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label>
+        {help.login === "link" ? "Admin link" : "Address"}
+        <input className="field" value={value.address} onChange={(e) => set({ address: e.target.value })} spellCheck={false} autoComplete="off" placeholder={help.address} />
+        {help.login === "link" && <small>The link you open Hiddify's admin pages with. Its secret code signs the panel in</small>}
+      </label>
+      {(help.login === "password" || help.login === "either") && (
+        <div className="pair">
+          <label>
+            Admin username
+            <input className="field" value={value.username} onChange={(e) => set({ username: e.target.value })} spellCheck={false} autoComplete="off" />
+          </label>
+          <label>
+            Password
+            <input className="field" type="password" value={value.password ?? ""} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" placeholder={saved?.has_password ? "Saved. Type to change" : ""} />
+          </label>
+        </div>
+      )}
+      {(help.login === "token" || help.login === "either") && (
+        <label>
+          API token{help.login === "either" ? ", instead of the password" : ""}
+          <input className="field" type="password" value={value.token ?? ""} onChange={(e) => set({ token: e.target.value })} autoComplete="off" spellCheck={false} placeholder={saved?.has_token ? "Saved. Type to change" : help.login === "token" ? "From Admins, then API tokens" : "Optional"} />
+        </label>
+      )}
+      <div className={help.list && help.sub ? "pair" : ""}>
+        {help.list && (
+          <label>
+            {help.list} people get
+            <input className="field" value={value.inbounds} onChange={(e) => set({ inbounds: e.target.value })} spellCheck={false} autoComplete="off" placeholder="All. Or names, with commas" />
+          </label>
+        )}
+        {help.sub && (
+          <label>
+            Subscription address
+            <input className="field" value={value.sub} onChange={(e) => set({ sub: e.target.value })} spellCheck={false} autoComplete="off" placeholder="Read from the panel" />
+          </label>
+        )}
+      </div>
+      <div className="switch-row">
+        <span id="remote-insecure">
+          Accept a self-signed certificate
+          <small>Only for a panel you run, reached by its IP address</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={value.insecure} aria-labelledby="remote-insecure" onClick={() => set({ insecure: !value.insecure })} />
+      </div>
+    </>
+  );
+}
+
+function RemoteDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: string, r: RemoteInput) => Promise<void> }) {
+  const [remote, setRemote] = useState<RemoteInput>({ kind: "marzban", address: "", username: "", inbounds: "", sub: "", insecure: false });
+  const [name, setName] = useState("");
+  const kindName = PANELS.find((p) => p.id === remote.kind)?.name ?? "Panel";
+  const fallback = (() => {
+    try {
+      return `${kindName} ${new URL(remote.address.trim()).hostname}`;
+    } catch {
+      return kindName;
+    }
+  })();
+  const { busy, error, submit } = useSubmit(() => onSave(name.trim() || fallback, remote));
+  return (
+    <Dialog title="Connect another panel" onClose={onClose} onSubmit={submit}>
+      <p className="dialog-text">Everyone you give this server gets an account of their own there. Leonida Panel keeps it on or off, ends it with theirs, counts what it uses and hands Leonida its subscription</p>
+      <RemoteFields value={remote} onChange={setRemote} />
+      <label>
+        Name
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={fallback} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !remoteReady(remote)}>{busy ? "Signing in" : "Connect"}</button>
       </div>
     </Dialog>
   );

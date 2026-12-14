@@ -3,6 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 
 pub struct Db(Connection);
@@ -30,6 +31,8 @@ pub struct Server {
     pub inbound: String,
     /// Only one person may have it, like a WireGuard file with one key.
     pub single: bool,
+    /// Another panel the server is, like Marzban, with no secrets.
+    pub remote: Option<crate::remote::View>,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -149,6 +152,16 @@ pub struct Allowance {
     pub used: i64,
 }
 
+/// An account the panel made on another panel.
+pub struct RemoteAccount {
+    pub user: i64,
+    pub account: crate::remote::Account,
+    /// Bytes it had used there when last read.
+    pub used: i64,
+    /// What it was last set to, to tell when it must change.
+    pub state: String,
+}
+
 pub enum Table {
     Users,
     Servers,
@@ -207,6 +220,16 @@ impl Db {
                  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
                  created INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS remote_accounts (
+                 server_id INTEGER NOT NULL,
+                 user_id INTEGER NOT NULL,
+                 name TEXT NOT NULL,
+                 reference TEXT NOT NULL DEFAULT '',
+                 sub TEXT NOT NULL DEFAULT '',
+                 used INTEGER NOT NULL DEFAULT 0,
+                 state TEXT NOT NULL DEFAULT '',
+                 PRIMARY KEY (server_id, user_id)
+             );
              INSERT OR IGNORE INTO settings (id, name, address) VALUES (1, 'Leonida Panel', '');",
         )?;
         // Columns added after the first version.
@@ -226,6 +249,7 @@ impl Db {
             ("settings", "counting", "TEXT NOT NULL DEFAULT 'client'"),
             ("users", "key", "TEXT"),
             ("servers", "single", "INTEGER NOT NULL DEFAULT 0"),
+            ("servers", "remote", "TEXT NOT NULL DEFAULT ''"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -348,11 +372,15 @@ impl Db {
             "SELECT s.id, s.name, s.config,
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
-                    s.key_password != '', s.updates, s.api, s.inbound, s.single
+                    s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
+            let remote: String = r.get(13)?;
             Ok(Server {
+                remote: serde_json::from_str::<crate::remote::Conf>(&remote)
+                    .ok()
+                    .map(|c| c.view()),
                 id: r.get(0)?,
                 name: r.get(1)?,
                 config: r.get(2)?,
@@ -371,10 +399,17 @@ impl Db {
         .collect()
     }
 
-    pub fn add_server(&self, name: &str, config: &str, single: bool) -> rusqlite::Result<i64> {
+    pub fn add_server(
+        &self,
+        name: &str,
+        config: &str,
+        single: bool,
+        remote: Option<&crate::remote::Conf>,
+    ) -> rusqlite::Result<i64> {
+        let remote = remote.map(|r| serde_json::to_string(r).unwrap_or_default());
         self.0.execute(
-            "INSERT INTO servers (name, config, created, single) VALUES (?1, ?2, ?3, ?4)",
-            params![name, config, now(), single],
+            "INSERT INTO servers (name, config, created, single, remote) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![name, config, now(), single, remote.unwrap_or_default()],
         )?;
         Ok(self.0.last_insert_rowid())
     }
@@ -426,7 +461,163 @@ impl Db {
     }
 
     pub fn remove_server(&self, id: i64) -> rusqlite::Result<bool> {
+        self.0
+            .execute("DELETE FROM remote_accounts WHERE server_id = ?1", [id])?;
         Ok(self.0.execute("DELETE FROM servers WHERE id = ?1", [id])? > 0)
+    }
+
+    // Other panels
+
+    /// How the panel reaches the other panel a server is, if it is one.
+    pub fn server_remote(&self, id: i64) -> Option<crate::remote::Conf> {
+        let remote: String = self
+            .0
+            .query_row("SELECT remote FROM servers WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()
+            .ok()
+            .flatten()?;
+        serde_json::from_str(&remote).ok()
+    }
+
+    pub fn set_server_remote(&self, id: i64, conf: &crate::remote::Conf) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE servers SET remote = ?2 WHERE id = ?1",
+            params![id, serde_json::to_string(conf).unwrap_or_default()],
+        )?;
+        Ok(())
+    }
+
+    /// Every server that is another panel.
+    pub fn remote_servers(&self) -> rusqlite::Result<Vec<(i64, crate::remote::Conf)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT id, remote FROM servers WHERE remote != ''")?;
+        let rows: Vec<(i64, String)> = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, c)| Some((id, serde_json::from_str(&c).ok()?)))
+            .collect())
+    }
+
+    pub fn remote_ids(&self) -> rusqlite::Result<Vec<i64>> {
+        let mut q = self
+            .0
+            .prepare("SELECT id FROM servers WHERE remote != ''")?;
+        q.query_map([], |r| r.get(0))?.collect()
+    }
+
+    /// The accounts the panel made on another panel.
+    pub fn remote_accounts(&self, server: i64) -> rusqlite::Result<Vec<RemoteAccount>> {
+        let mut q = self.0.prepare(
+            "SELECT user_id, name, reference, sub, used, state FROM remote_accounts
+             WHERE server_id = ?1",
+        )?;
+        q.query_map([server], |r| {
+            Ok(RemoteAccount {
+                user: r.get(0)?,
+                account: crate::remote::Account {
+                    name: r.get(1)?,
+                    reference: r.get(2)?,
+                    sub: r.get(3)?,
+                },
+                used: r.get(4)?,
+                state: r.get(5)?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Who should have an account on another panel, and how.
+    pub fn remote_wants(&self, server: i64) -> rusqlite::Result<Vec<(i64, crate::remote::Want)>> {
+        let left: bool = self.0.query_row(
+            "SELECT data_limit IS NULL OR used < data_limit FROM servers WHERE id = ?1",
+            [server],
+            |r| r.get(0),
+        )?;
+        let mut q = self.0.prepare(
+            "SELECT p.id, p.username, p.enabled, p.expire FROM user_servers u
+             JOIN users p ON p.id = u.user_id WHERE u.server_id = ?1",
+        )?;
+        let rows: Vec<(i64, String, bool, Option<i64>)> = q
+            .query_map([server], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let names: HashMap<i64, String> = self
+            .remote_accounts(server)?
+            .into_iter()
+            .map(|a| (a.user, a.account.name))
+            .collect();
+        let mut out = Vec::new();
+        for (id, username, enabled, expire) in rows {
+            let active = left
+                && enabled
+                && expire.is_none_or(|e| e > now())
+                && self.allowance(id)?.blocked.is_none();
+            out.push((
+                id,
+                crate::remote::Want {
+                    name: names
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_else(|| crate::remote::remote_name(id, &username)),
+                    active,
+                    expire,
+                    note: format!("Leonida Panel: {username}"),
+                },
+            ));
+        }
+        Ok(out)
+    }
+
+    pub fn save_remote_account(
+        &self,
+        server: i64,
+        user: i64,
+        a: &crate::remote::Account,
+        state: &str,
+    ) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT INTO remote_accounts (server_id, user_id, name, reference, sub, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (server_id, user_id) DO UPDATE SET
+                 name = ?3, reference = ?4, sub = ?5, state = ?6",
+            params![server, user, a.name, a.reference, a.sub, state],
+        )?;
+        Ok(())
+    }
+
+    pub fn drop_remote_account(&self, server: i64, user: i64) -> rusqlite::Result<()> {
+        self.0.execute(
+            "DELETE FROM remote_accounts WHERE server_id = ?1 AND user_id = ?2",
+            params![server, user],
+        )?;
+        Ok(())
+    }
+
+    /// Data other panels counted: (user, server, bytes since last time,
+    /// bytes in all there).
+    pub fn add_remote_used(&mut self, used: &[(i64, i64, i64, i64)]) -> rusqlite::Result<()> {
+        let t = self.0.transaction()?;
+        for (user, server, bytes, total) in used {
+            t.execute(
+                "UPDATE users SET used = used + ?2 WHERE id = ?1",
+                params![user, bytes],
+            )?;
+            t.execute(
+                "UPDATE servers SET used = used + ?2 WHERE id = ?1",
+                params![server, bytes],
+            )?;
+            t.execute(
+                "UPDATE remote_accounts SET used = ?3 WHERE server_id = ?1 AND user_id = ?2",
+                params![server, user, total],
+            )?;
+        }
+        t.commit()
     }
 
     // Users
@@ -614,10 +805,14 @@ impl Db {
     /// The servers a user has that still have data left.
     pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<GivenServer>> {
         let mut q = self.0.prepare(
-            "SELECT s.id, s.name, s.config, s.login_username, s.login_password, s.key_password,
-                    s.updates FROM servers s
+            "SELECT s.id, s.name,
+                    CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
+                    s.login_username, s.login_password, s.key_password, s.updates
+             FROM servers s
              JOIN user_servers u ON u.server_id = s.id
+             LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
              WHERE u.user_id = ?1 AND (s.data_limit IS NULL OR s.used < s.data_limit)
+               AND (s.remote = '' OR COALESCE(r.sub, '') != '')
              ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([user], |r| {

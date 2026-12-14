@@ -19,8 +19,54 @@ export interface Server {
   inbound: string;
   /** Only one person may have it, like a WireGuard file with one key. */
   single: boolean;
-  /** How counting on the server went last time. */
+  /** How counting on the server went last time, or for another panel, how keeping its accounts in step went. */
   counting: { ok: true; people: number } | { ok: false; error: string } | null;
+  /** Another panel the server is, like Marzban. Secrets aren't sent back. */
+  remote: RemoteView | null;
+}
+
+/** The panels Leonida Panel can make accounts on. */
+export const PANELS = [
+  { id: "marzban", name: "Marzban" },
+  { id: "pasarguard", name: "PasarGuard" },
+  { id: "marzneshin", name: "Marzneshin" },
+  { id: "3x-ui", name: "3x-ui" },
+  { id: "x-ui", name: "x-ui" },
+  { id: "hiddify", name: "Hiddify" },
+  { id: "s-ui", name: "s-ui" },
+] as const;
+
+export type PanelKind = (typeof PANELS)[number]["id"];
+
+export interface RemoteView {
+  kind: PanelKind;
+  address: string;
+  username: string;
+  has_password: boolean;
+  has_token: boolean;
+  /** Inbounds, groups or services people get, comma separated. Empty for all. */
+  inbounds: string;
+  /** Where subscriptions are, for panels whose API doesn't say. */
+  sub: string;
+  insecure: boolean;
+}
+
+export interface RemoteInput {
+  kind: PanelKind;
+  address: string;
+  username: string;
+  /** Left out to keep the saved one. */
+  password?: string;
+  token?: string;
+  inbounds: string;
+  sub: string;
+  insecure: boolean;
+}
+
+/** What a server is: the other panel's name, or its link's protocol. */
+export function serverKind(s: Server): string {
+  if (s.remote) return PANELS.find((p) => p.id === s.remote?.kind)?.name ?? "Panel";
+  return protocolOf(s.config);
 }
 
 export interface ServerInput {
@@ -35,6 +81,7 @@ export interface ServerInput {
   api: string;
   inbound: string;
   single: boolean;
+  remote?: RemoteInput;
 }
 
 export interface User {
@@ -131,6 +178,7 @@ export const api = {
   saveSettings: (s: PanelSettings) => call<PanelSettings>("PUT", "/settings", s),
   servers: () => call<Server[]>("GET", "/servers"),
   addServer: (name: string, config: string, single = false) => call<{ id: number }>("POST", "/servers", { name, config, single }),
+  addRemote: (name: string, remote: RemoteInput) => call<{ id: number }>("POST", "/servers", { name, remote }),
   updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),

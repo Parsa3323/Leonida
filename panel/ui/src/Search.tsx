@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ClipboardPaste, FileUp, LogOut, Search as SearchIcon, Server as ServerIcon, Settings2, User as UserIcon, UserPlus, Users } from "lucide-react";
-import { daysLeft, formatBytes, protocolOf, type Server, type User } from "./api";
+import { daysLeft, formatBytes, serverKind, type Server, type User } from "./api";
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
@@ -76,8 +76,8 @@ export default function SearchBox({ users, servers, onGo, onClose }: { users: Us
         key: `s-${s.id}`,
         group: "Servers",
         title: s.name,
-        sub: `${protocolOf(s.config)} · ${s.users === 1 ? "1 user" : `${s.users} users`}`,
-        words: protocolOf(s.config),
+        sub: `${serverKind(s)} · ${s.users === 1 ? "1 user" : `${s.users} users`}`,
+        words: serverKind(s),
         icon: <ServerIcon {...ICON} />,
         go: { to: "server", id: s.id },
       });
