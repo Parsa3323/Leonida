@@ -9,7 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.net.TrafficStats
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -19,6 +23,12 @@ import java.util.concurrent.TimeUnit
  */
 class LeonidaVpn : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
+    private var name = ""
+    private var since = 0L
+    private val ticker = Handler(Looper.getMainLooper())
+    private var lastRx = 0L
+    private var lastTx = 0L
+    private var lastAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -27,34 +37,87 @@ class LeonidaVpn : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        showNotification(intent?.getStringExtra("name") ?: "")
+        if (intent?.action == DISCONNECT) {
+            // From the notification: Leonida's Rust side stops xray too.
+            shut()
+            onStopped?.invoke("")
+            return START_NOT_STICKY
+        }
+        name = intent?.getStringExtra("name") ?: ""
+        since = System.currentTimeMillis()
+        lastRx = TrafficStats.getUidRxBytes(Process.myUid())
+        lastTx = TrafficStats.getUidTxBytes(Process.myUid())
+        lastAt = android.os.SystemClock.elapsedRealtime()
+        val notification = live("", "")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(ID, notification)
+        }
+        ticker.removeCallbacksAndMessages(null)
+        ticker.postDelayed(::tick, 1000)
         return START_NOT_STICKY
     }
 
-    private fun showNotification(name: String) {
+    /**
+     * The connection's notification, kept up to date while connected: the
+     * server, how long, and how fast things move each way. Phones that show
+     * live updates in the status bar and on the lock screen show it there.
+     */
+    private fun live(down: String, up: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "While you're connected, with the speed"
+                    setShowBadge(false)
+                }
             )
         }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        val notification = builder
-            .setSmallIcon(R.drawable.ic_vpn)
-            .setContentTitle("Connected")
-            .setContentText(if (name.isEmpty()) "Leonida" else name)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, LeonidaVpn::class.java).setAction(DISCONNECT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        b.setSmallIcon(R.drawable.ic_vpn)
+            .setContentTitle(name.ifEmpty { "Connected" })
+            .setContentText(if (down.isEmpty()) "Connected" else "↓ $down   ↑ $up")
+            .setWhen(since)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
             .setContentIntent(open)
             .setOngoing(true)
-            .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(1, notification)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setRequestPromotedOngoing(true)
+            if (down.isNotEmpty()) b.setShortCriticalText("↓ $down")
         }
+        return b.build()
+    }
+
+    private fun tick() {
+        if (tunnel == null) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val rx = TrafficStats.getUidRxBytes(Process.myUid())
+        val tx = TrafficStats.getUidTxBytes(Process.myUid())
+        val secs = ((now - lastAt) / 1000.0).coerceAtLeast(0.5)
+        val down = speed((rx - lastRx) / secs)
+        val up = speed((tx - lastTx) / secs)
+        lastRx = rx; lastTx = tx; lastAt = now
+        getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
+        ticker.postDelayed(::tick, 1000)
+    }
+
+    private fun speed(bytesPerSec: Double): String = when {
+        bytesPerSec >= 1_000_000 -> String.format("%.1f MB/s", bytesPerSec / 1_000_000)
+        bytesPerSec >= 1_000 -> String.format("%.0f KB/s", bytesPerSec / 1_000)
+        else -> String.format("%.0f B/s", bytesPerSec.coerceAtLeast(0.0))
     }
 
     private fun establish(name: String, mtu: Int, dns: List<String>): Int {
@@ -77,17 +140,22 @@ class LeonidaVpn : VpnService() {
     }
 
     private fun shut() {
+        ticker.removeCallbacksAndMessages(null)
         tunnel?.close()
         tunnel = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
+    // Another VPN took over, or the user turned Leonida's off in Android's
+    // settings.
     override fun onRevoke() {
         shut()
+        onStopped?.invoke("Another VPN took over")
     }
 
     override fun onDestroy() {
+        ticker.removeCallbacksAndMessages(null)
         tunnel?.close()
         tunnel = null
         if (running === this) running = null
@@ -96,6 +164,11 @@ class LeonidaVpn : VpnService() {
 
     companion object {
         private const val CHANNEL = "connection"
+        private const val ID = 1
+        const val DISCONNECT = "com.leonida.app.DISCONNECT"
+
+        /** Told when the VPN ends without Leonida asking: why, or "" for the Disconnect button. */
+        @Volatile var onStopped: ((String) -> Unit)? = null
 
         @Volatile private var running: LeonidaVpn? = null
         @Volatile private var waiting: CompletableFuture<LeonidaVpn>? = null

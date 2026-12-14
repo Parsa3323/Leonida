@@ -103,7 +103,7 @@ npm run android dev                        # run it on a phone plugged in with U
 npm run android build -- --apk --target aarch64
 ```
 
-The phone app is the same interface on three pages, Connection, Profiles and Settings, picked from a bar at the bottom, with V2Ray and WireGuard through Android's own VPN. OpenVPN isn't in it yet.
+The phone app is the same interface on three pages, Connection, Profiles and Settings, picked from a bar at the bottom, with V2Ray and WireGuard through Android's own VPN. While connected, a notification shows the speed each way and has a Disconnect button, and another tells you if the connection ends on its own. A new release shows as a pill at the top right: tap it to download, then again to install. OpenVPN isn't in it yet.
 
 </details>
 
@@ -160,6 +160,8 @@ git push origin v0.2.1
 The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.
 
 Updates are signed. The public key is in `src-tauri/tauri.conf.json`, and the private key and its password are in the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy of that key somewhere safe: without it, installed copies can't be updated.
+
+The Android app is signed with its own key, a keystore with the alias `leonida`. It goes in the Actions secrets `ANDROID_KEYSTORE`, as base64 (`base64 -w0 leonida-android.jks`), and `ANDROID_KEYSTORE_PASSWORD`. Without them a release has no Android app. Phones only accept an update signed with the same key as the copy they have, so keep this one safe too.
 
 </details>
 

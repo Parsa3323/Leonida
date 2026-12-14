@@ -40,7 +40,7 @@ export default function TitleBar({ platform, settingsOpen, onSettings }: Props) 
           </button>
         )}
       </span>
-      {platform !== "android" && <UpdateButton />}
+      <UpdateButton phone={platform === "android"} />
       {platform === "windows" && (
         <div className="win-controls">
           <button aria-label="Minimize" onClick={() => win().minimize()}>

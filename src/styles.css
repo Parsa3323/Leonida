@@ -416,3 +416,12 @@ button.update:active .update-dot { transform: scale(0.92); }
 .pages button:active svg { transform: scale(0.9); }
 .pages svg { transition: transform 150ms var(--ease); }
 .typing .pages { display: none; }
+.update-pill {
+  margin-left: auto; height: 32px; padding: 0 14px 0 10px; border-radius: 16px; display: flex; align-items: center; gap: 6px;
+  background: #fff; color: #000; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
+  animation: pop 300ms var(--ease); transition: transform 160ms var(--ease);
+}
+button.update-pill:active { transform: scale(0.95); }
+.update-pill circle { fill: none; stroke: #000; stroke-width: 2; }
+.update-pill .update-track { opacity: 0.16; }
+.update-pill .update-ring { stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear; }

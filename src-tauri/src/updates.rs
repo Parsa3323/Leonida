@@ -46,6 +46,11 @@ impl Updates {
     }
 }
 
+/// Computers download updates by themselves.
+pub async fn download(_: &AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
 fn emit(app: &AppHandle) {
     let _ = app.emit("update", app.state::<Updates>().view());
 }

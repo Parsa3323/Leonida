@@ -139,6 +139,8 @@ export interface UpdateState {
   /** 0 to 1 over all running downloads, null when there are none. */
   progress: number | null;
   ready: boolean;
+  /** Phones: a newer Leonida, found but not downloaded. */
+  version?: string | null;
 }
 
 export interface Ping {
@@ -172,6 +174,7 @@ export const api = {
   ready: () => invoke<void>("ready"),
   updateState: () => invoke<UpdateState>("update_state"),
   installUpdate: () => invoke<void>("install_update"),
+  downloadUpdate: () => invoke<void>("download_update"),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };

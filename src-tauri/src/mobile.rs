@@ -20,6 +20,9 @@ pub fn init() -> TauriPlugin<Wry> {
             {
                 let handle = api.register_android_plugin("com.leonida.app", "VpnPlugin")?;
                 let _ = VPN.set(handle);
+                let app = app.clone();
+                // Off the main thread, which the Kotlin side answers on.
+                std::thread::spawn(move || watch(app));
             }
             #[cfg(not(target_os = "android"))]
             let _ = api;
@@ -53,6 +56,69 @@ pub fn start(name: &str, mtu: u32, dns: &[String]) -> Result<i32, String> {
             }
             e => e.to_string(),
         })
+}
+
+/// Hear when the VPN ends without Leonida asking: the notification's
+/// Disconnect button, or another VPN taking over.
+fn watch(app: tauri::AppHandle) {
+    #[derive(Serialize)]
+    struct Watch {
+        handler: tauri::ipc::Channel<serde_json::Value>,
+    }
+    #[derive(Deserialize)]
+    struct Stopped {
+        why: String,
+    }
+    let handler = tauri::ipc::Channel::new(move |body| {
+        let why = match body {
+            tauri::ipc::InvokeResponseBody::Json(s) => serde_json::from_str::<Stopped>(&s)
+                .map(|s| s.why)
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        // This runs on Android's main thread, which stopping the VPN waits
+        // on, so the clean-up goes elsewhere.
+        let app = app.clone();
+        std::thread::spawn(move || crate::vpn_ended(&app, &why));
+        Ok(())
+    });
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("watch", Watch { handler });
+    }
+}
+
+/// A notification that opens Leonida.
+pub fn notify(title: &str, body: &str) {
+    #[derive(Serialize)]
+    struct Notify<'a> {
+        title: &'a str,
+        body: &'a str,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("notify", Notify { title, body });
+    }
+}
+
+/// Hand a downloaded APK to Android's installer.
+pub fn install(path: &std::path::Path) -> Result<(), String> {
+    #[derive(Serialize)]
+    struct Install<'a> {
+        path: &'a str,
+    }
+    let vpn = VPN.get().ok_or("This phone can't install updates")?;
+    vpn.run_mobile_plugin::<serde_json::Value>(
+        "install",
+        Install {
+            path: &path.to_string_lossy(),
+        },
+    )
+    .map(|_| ())
+    .map_err(|e| match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+            r.message.unwrap_or_else(|| "The update didn't open".into())
+        }
+        e => e.to_string(),
+    })
 }
 
 /// Close the VPN. Fine if it isn't open.

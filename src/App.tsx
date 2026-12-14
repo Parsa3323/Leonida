@@ -860,7 +860,9 @@ export default function App({ initial }: { initial: Initial | null }) {
             <input
               ref={fileInput}
               type="file"
-              accept=".ovpn,.conf,.txt,.json"
+              // Android's file manager knows files by type, and has none for
+              // .ovpn or .conf, so it would gray them out.
+              accept={platform === "android" ? undefined : ".ovpn,.conf,.txt,.json"}
               multiple
               hidden
               onChange={onFile}

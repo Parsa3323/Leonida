@@ -1,6 +1,17 @@
 package com.leonida.app
 
+import android.Manifest
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import app.tauri.plugin.Channel
+import java.io.File
 import android.content.Intent
 import android.content.Context
 import android.net.VpnService
@@ -22,6 +33,22 @@ class StartArgs {
     var name: String = ""
     var mtu: Int = 1500
     var dns: Array<String> = arrayOf()
+}
+
+@InvokeArg
+class WatchArgs {
+    lateinit var handler: Channel
+}
+
+@InvokeArg
+class NotifyArgs {
+    var title: String = ""
+    var body: String = ""
+}
+
+@InvokeArg
+class InstallArgs {
+    var path: String = ""
 }
 
 @InvokeArg
@@ -52,6 +79,76 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Rust hears here when the VPN ends without it asking. */
+    @Command
+    fun watch(invoke: Invoke) {
+        val handler = invoke.parseArgs(WatchArgs::class.java).handler
+        LeonidaVpn.onStopped = { why -> handler.send(JSObject().put("why", why)) }
+        invoke.resolve()
+    }
+
+    /** A notification that the connection ended, which opens Leonida. */
+    @Command
+    fun notify(invoke: Invoke) {
+        val args = invoke.parseArgs(NotifyArgs::class.java)
+        val manager = activity.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel("alerts", "Disconnects", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "When the connection ends on its own"
+                }
+            )
+        }
+        val open = PendingIntent.getActivity(
+            activity, 2, Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, "alerts") else Notification.Builder(activity)
+        manager.notify(
+            2,
+            b.setSmallIcon(R.drawable.ic_vpn)
+                .setContentTitle(args.title)
+                .setContentText(args.body)
+                .setStyle(Notification.BigTextStyle().bigText(args.body))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+        )
+        invoke.resolve()
+    }
+
+    /**
+     * Hands a downloaded update to Android's installer, which asks first.
+     * Leonida stays open until Android swaps it for the new one.
+     */
+    @Command
+    fun install(invoke: Invoke) {
+        val path = invoke.parseArgs(InstallArgs::class.java).path
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            // Android lets each app install others only once allowed to.
+            activity.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.packageName))
+            )
+            invoke.reject("Allow Leonida to install apps, then tap Install again")
+            return
+        }
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", File(path))
+        activity.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+        invoke.resolve()
+    }
+
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 41)
+        }
+    }
+
     private fun open(invoke: Invoke) {
         val args = invoke.parseArgs(StartArgs::class.java)
         // The service starts on the main thread, so wait for it elsewhere.
@@ -59,6 +156,9 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             try {
                 val fd = LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList())
                 invoke.resolve(JSObject().put("fd", fd))
+                // The speed and disconnects show as notifications, which
+                // Android asks about once.
+                activity.runOnUiThread { askToNotify() }
             } catch (e: Exception) {
                 invoke.reject(e.message ?: "The VPN didn't start")
             }

@@ -701,8 +701,30 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
     })
 }
 
+/// Android's VPN ended without Leonida asking. `why` is empty when it was
+/// the notification's Disconnect button.
+#[cfg(mobile)]
+pub fn vpn_ended(app: &AppHandle, why: &str) {
+    let state = app.state::<AppState>();
+    if matches!(*state.status.lock().unwrap(), Status::Disconnected) {
+        return;
+    }
+    if why.is_empty() {
+        let _ = shutdown(&state);
+        let _ = app.emit("status", Status::Disconnected);
+    } else {
+        dropped(app, why);
+    }
+}
+
 /// The connection ended on its own: clean up what's left of it.
 fn dropped(app: &AppHandle, why: &str) {
+    // On a phone Leonida is usually out of sight, so say so.
+    #[cfg(mobile)]
+    mobile::notify(
+        "Disconnected",
+        &format!("Your connection ended: {why}. Open Leonida to connect again."),
+    );
     let _ = shutdown(&app.state::<AppState>());
     let _ = app.emit("status", Status::Disconnected);
     let _ = app.emit("dropped", why);
@@ -1104,6 +1126,13 @@ fn update_state(updates: State<updates::Updates>) -> updates::View {
     updates.view()
 }
 
+/// Download the update found. Phones wait to be asked; computers download
+/// by themselves.
+#[tauri::command]
+async fn download_update(app: AppHandle) -> Result<(), String> {
+    updates::download(&app).await
+}
+
 /// Install the downloaded Leonida now and come back.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
@@ -1255,8 +1284,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]
-    let builder = builder
-        .plugin(mobile::init());
+    let builder = builder.plugin(mobile::init());
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1358,6 +1386,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             feel,
+            download_update,
             get_state,
             import_text,
             remove_profile,

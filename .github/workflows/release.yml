@@ -94,10 +94,62 @@ jobs:
           tagName: ${{ github.ref_name }}
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
 
+  android:
+    name: Build (android)
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the Android signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No ANDROID_KEYSTORE secret, so this release has no Android app. See the README."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.skip != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.key.outputs.skip != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: steps.key.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - if: steps.key.outputs.skip != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - if: steps.key.outputs.skip != 'true'
+        name: Build the signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEONIDA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          export LEONIDA_KEYSTORE="$RUNNER_TEMP/leonida.jks"
+          echo "$KEYSTORE" | base64 -d > "$LEONIDA_KEYSTORE"
+          npm ci
+          node scripts/fetch-xray-android.mjs
+          node -p 'JSON.stringify({ version: process.env.GITHUB_REF_NAME.slice(1) })' > src-tauri/tauri.release.conf.json
+          npx tauri android build --apk --target aarch64 --target x86_64 --config src-tauri/tauri.release.conf.json
+          version="${GITHUB_REF_NAME#v}"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "Leonida-$version-android.apk"
+          gh release upload "$GITHUB_REF_NAME" "Leonida-$version-android.apk" --clobber
+          rm -f "$LEONIDA_KEYSTORE"
+
   publish:
     name: Publish
     # Only when every system built, so nobody gets half a release.
-    needs: [prepare, build]
+    needs: [prepare, build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

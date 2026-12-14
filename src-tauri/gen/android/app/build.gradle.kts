@@ -25,6 +25,19 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Releases are signed with Leonida's key, so each one installs over the
+    // last. The release workflow sets these; see the README.
+    val keystore = System.getenv("LEONIDA_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) {
+            create("leonida") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("LEONIDA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LEONIDA_KEY_ALIAS") ?: "leonida"
+                keyPassword = System.getenv("LEONIDA_KEY_PASSWORD") ?: System.getenv("LEONIDA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -39,6 +52,7 @@ android {
             }
         }
         getByName("release") {
+            if (keystore != null) signingConfig = signingConfigs.getByName("leonida")
             optimization {
                enable = true
             }
