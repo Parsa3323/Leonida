@@ -471,7 +471,13 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
         &settings.dns
     };
     let mut inbound = json!({ "tag": "tun", "protocol": "tun" });
-    if cfg!(windows) {
+    if cfg!(target_os = "android") {
+        // Android's VPN made the tunnel, routes and all, and its name servers
+        // are answered here. Leonida's own traffic, xray's included, goes
+        // around it.
+        inbound["settings"] = json!({ "mtu": settings.mtu });
+        inbound["sniffing"] = json!({ "enabled": true, "destOverride": ["http", "tls", "quic"] });
+    } else if cfg!(windows) {
         // Names are looked up through the tunnel, and IPv6 is off while it's
         // up, so neither goes around it.
         inbound["settings"] = json!({

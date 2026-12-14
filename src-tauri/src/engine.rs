@@ -7,7 +7,33 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+/// The tunnel Android's VPN made, for the next xray started, or -1.
+#[cfg(target_os = "android")]
+pub static TUN_FD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// Where Android unpacked the app's native libraries. xray is one of them,
+/// as `libxray.so`, since apps may only run programs from there.
+#[cfg(target_os = "android")]
+pub fn native_dir() -> Option<PathBuf> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    let lib = maps
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(5))
+        .find(|p| p.ends_with("/libleonida_lib.so"))?;
+    Some(Path::new(lib).parent()?.to_path_buf())
+}
+
+/// On Android, xray is one of the app's native libraries.
+#[cfg(target_os = "android")]
+pub fn xray_path() -> Result<PathBuf, String> {
+    native_dir()
+        .map(|d| d.join("libxray.so"))
+        .filter(|p| p.exists())
+        .ok_or_else(|| "xray-core is missing from this build of Leonida".into())
+}
+
 /// xray is bundled next to the app executable (Tauri `externalBin`).
+#[cfg(not(target_os = "android"))]
 pub fn xray_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("No executable directory")?;
@@ -23,8 +49,31 @@ pub fn xray_path() -> Result<PathBuf, String> {
     }
 }
 
+/// Where xray's lists of countries and sites are. Android packs them as
+/// libraries too, so they're linked under their own names in the data folder.
+#[cfg(target_os = "android")]
+pub fn lists_dir() -> Option<PathBuf> {
+    let native = native_dir()?;
+    let dir = DATA.get()?.join("lists");
+    std::fs::create_dir_all(&dir).ok()?;
+    for name in ["geoip", "geosite"] {
+        let link = dir.join(format!("{name}.dat"));
+        let target = native.join(format!("lib{name}.so"));
+        if std::fs::read_link(&link).ok().as_deref() != Some(target.as_path()) {
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&target, &link).ok()?;
+        }
+    }
+    Some(dir)
+}
+
+/// The app's data folder, for what xray needs on Android.
+#[cfg(target_os = "android")]
+pub static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// Where xray's lists of countries and sites are: bundled, but not in the same
 /// place on each system.
+#[cfg(not(target_os = "android"))]
 pub fn lists_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
@@ -165,9 +214,28 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = cmd
+    // xray reads the VPN's tunnel from a descriptor it inherits. Android's
+    // own is closed in new programs, so it gets a copy that isn't.
+    #[cfg(target_os = "android")]
+    let tun = match TUN_FD.load(std::sync::atomic::Ordering::SeqCst) {
+        fd if fd >= 0 => {
+            let copy = unsafe { libc::dup(fd) };
+            if copy < 0 {
+                return Err("Couldn't hand the VPN to xray".into());
+            }
+            cmd.env("XRAY_TUN_FD", copy.to_string());
+            Some(copy)
+        }
+        _ => None,
+    };
+    let spawned = cmd
         .spawn()
-        .map_err(|e| format!("Could not start xray: {e}"))?;
+        .map_err(|e| format!("Could not start xray: {e}"));
+    #[cfg(target_os = "android")]
+    if let Some(copy) = tun {
+        unsafe { libc::close(copy) };
+    }
+    let mut child = spawned?;
     child::tie(&child);
     std::thread::sleep(Duration::from_millis(600));
     if let Ok(Some(status)) = child.try_wait() {

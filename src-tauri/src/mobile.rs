@@ -1,0 +1,142 @@
+//! Android's VPN, run by the app's Kotlin side (`VpnPlugin`). It makes the
+//! tunnel and hands its descriptor here, and xray reads and writes it.
+
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
+use tauri::{Manager, Wry};
+
+static VPN: OnceLock<PluginHandle<Wry>> = OnceLock::new();
+
+pub fn init() -> TauriPlugin<Wry> {
+    Builder::new("leonida")
+        .setup(|app, api| {
+            if let Ok(dir) = app.path().app_data_dir() {
+                let _ = std::fs::create_dir_all(&dir);
+                keyring::set_default_credential_builder(Box::new(secrets::Store(dir.clone())));
+                let _ = crate::engine::DATA.set(dir);
+            }
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin("com.leonida.app", "VpnPlugin")?;
+                let _ = VPN.set(handle);
+            }
+            #[cfg(not(target_os = "android"))]
+            let _ = api;
+            Ok(())
+        })
+        .build()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Start<'a> {
+    name: &'a str,
+    mtu: u32,
+    dns: &'a [String],
+}
+
+#[derive(Deserialize)]
+struct Started {
+    fd: i32,
+}
+
+/// Ask Android for the VPN, asking the user first if they haven't allowed
+/// it yet. Blocks. Returns the tunnel's descriptor.
+pub fn start(name: &str, mtu: u32, dns: &[String]) -> Result<i32, String> {
+    let vpn = VPN.get().ok_or("This phone can't make a VPN")?;
+    vpn.run_mobile_plugin::<Started>("start", Start { name, mtu, dns })
+        .map(|s| s.fd)
+        .map_err(|e| match e {
+            tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+                r.message.unwrap_or_else(|| "The VPN didn't start".into())
+            }
+            e => e.to_string(),
+        })
+}
+
+/// Close the VPN. Fine if it isn't open.
+pub fn stop() {
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("stop", ());
+    }
+}
+
+/// Android has no password store that other code can reach, so sign-ins and
+/// OpenVPN logins are kept in a file in the app's own folder, which no other
+/// app can read.
+mod secrets {
+    use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+    use keyring::{Error, Result};
+    use std::any::Any;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    pub struct Store(pub PathBuf);
+
+    struct Secret {
+        file: PathBuf,
+        key: String,
+    }
+
+    fn read(file: &PathBuf) -> BTreeMap<String, String> {
+        std::fs::read(file)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn write(file: &PathBuf, all: &BTreeMap<String, String>) -> Result<()> {
+        let bytes = serde_json::to_vec(all).map_err(|e| Error::PlatformFailure(Box::new(e)))?;
+        let part = file.with_extension("part");
+        std::fs::write(&part, bytes)
+            .and_then(|()| std::fs::rename(&part, file))
+            .map_err(|e| Error::PlatformFailure(Box::new(e)))
+    }
+
+    impl CredentialApi for Secret {
+        fn set_secret(&self, secret: &[u8]) -> Result<()> {
+            let _l = LOCK.lock().unwrap();
+            let mut all = read(&self.file);
+            let text = String::from_utf8(secret.to_vec())
+                .map_err(|e| Error::BadEncoding(e.into_bytes()))?;
+            all.insert(self.key.clone(), text);
+            write(&self.file, &all)
+        }
+
+        fn get_secret(&self) -> Result<Vec<u8>> {
+            let _l = LOCK.lock().unwrap();
+            read(&self.file)
+                .remove(&self.key)
+                .map(String::into_bytes)
+                .ok_or(Error::NoEntry)
+        }
+
+        fn delete_credential(&self) -> Result<()> {
+            let _l = LOCK.lock().unwrap();
+            let mut all = read(&self.file);
+            all.remove(&self.key).ok_or(Error::NoEntry)?;
+            write(&self.file, &all)
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    impl CredentialBuilderApi for Store {
+        fn build(&self, _: Option<&str>, service: &str, user: &str) -> Result<Box<Credential>> {
+            Ok(Box::new(Secret {
+                file: self.0.join("secrets.json"),
+                key: format!("{service}/{user}"),
+            }))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+}

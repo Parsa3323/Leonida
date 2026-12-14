@@ -94,6 +94,20 @@ npm run tauri build    # build installers
 ```
 
 <details>
+<summary>Android</summary>
+
+You also need Java 17, the Android SDK and NDK, and Rust's Android targets (`rustup target add aarch64-linux-android x86_64-linux-android`). Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, then:
+
+```sh
+npm run android dev                        # run it on a phone plugged in with USB debugging on
+npm run android build -- --apk --target aarch64
+```
+
+The phone app is the same interface in one column, with V2Ray and WireGuard through Android's own VPN. OpenVPN isn't in it yet.
+
+</details>
+
+<details>
 <summary>On Debian or Ubuntu, install these first</summary>
 
 ```sh
@@ -125,6 +139,8 @@ src-tauri/src/          Rust backend
   usage.rs              data used on panel servers, for their limits
   wireguard.rs          WireGuard files and links, and the handshake test
   tray.rs, theme.rs     tray and icons
+  mobile.rs             Android's VPN, and saved logins on phones
+src-tauri/gen/android/  the Android app, with its VPN service in Kotlin
 scripts/                download the pinned xray and OpenVPN
 design/                 icon sources
 ```

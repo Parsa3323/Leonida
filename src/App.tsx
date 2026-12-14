@@ -14,6 +14,7 @@ import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
+import { failure, success } from "./haptics";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -290,6 +291,15 @@ export default function App({ initial }: { initial: Initial | null }) {
   }
 
   const connected = status.state === "connected";
+  // Felt on a phone: a connection made, and anything that went wrong.
+  const wasConnected = useRef(connected);
+  useEffect(() => {
+    if (connected && !wasConnected.current) success();
+    wasConnected.current = connected;
+  }, [connected]);
+  useEffect(() => {
+    if (error) failure();
+  }, [error]);
   const current = profiles.find((p) => p.id === (connected ? status.profile_id : selected));
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
@@ -737,7 +747,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               <circle className="node" cx="6" cy="50" r="5" />
             </svg>
             <li>
-              <span>This computer</span>
+              <span>{platform === "android" ? "This phone" : "This computer"}</span>
             </li>
             <li>
               <bdi>{current ? cleanName(current.name).text : "No profile selected"}</bdi>

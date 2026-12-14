@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { flushSync } from "react-dom";
 import App, { type Initial } from "./App";
 import { api } from "./api";
+import { tickOnTaps } from "./haptics";
 import "@fontsource-variable/geist";
 import "./styles.css";
 
@@ -25,4 +26,5 @@ async function boot() {
   await api.ready();
 }
 
+tickOnTaps();
 void boot();

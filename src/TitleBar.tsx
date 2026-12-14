@@ -2,10 +2,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import UpdateButton from "./UpdateButton";
 import { ChevronDown, Minus, Square, X } from "lucide-react";
 
-export type Platform = "macos" | "windows" | "linux";
+export type Platform = "macos" | "windows" | "linux" | "android";
 
 export function detectPlatform(): Platform {
   const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return "android";
   if (/Mac/i.test(ua)) return "macos";
   if (/Windows/i.test(ua)) return "windows";
   return "linux";
@@ -36,7 +37,7 @@ export default function TitleBar({ platform, settingsOpen, onSettings }: Props) 
           <ChevronDown size={16} strokeWidth={1.5} className={`chev ${settingsOpen ? "up" : ""}`} />
         </button>
       </span>
-      <UpdateButton />
+      {platform !== "android" && <UpdateButton />}
       {platform === "windows" && (
         <div className="win-controls">
           <button aria-label="Minimize" onClick={() => win().minimize()}>

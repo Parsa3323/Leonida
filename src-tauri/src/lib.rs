@@ -1,8 +1,18 @@
+#![cfg_attr(
+    mobile,
+    allow(
+        dead_code,
+        clippy::default_constructed_unit_structs,
+        clippy::needless_borrows_for_generic_args
+    )
+)]
 mod apps;
 mod autostart;
 mod child;
 mod credentials;
 mod engine;
+#[cfg(mobile)]
+mod mobile;
 mod openvpn;
 mod panel;
 pub mod profile;
@@ -10,8 +20,16 @@ mod settings;
 pub mod subscription;
 mod sysproxy;
 mod theme;
+#[cfg(desktop)]
+mod tray;
+#[cfg(mobile)]
+#[path = "tray_mobile.rs"]
 mod tray;
 mod tunnel;
+#[cfg(desktop)]
+mod updates;
+#[cfg(mobile)]
+#[path = "updates_mobile.rs"]
 mod updates;
 mod usage;
 mod wireguard;
@@ -571,6 +589,11 @@ fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
                 let _ = sysproxy::disable();
             }
             running.stop();
+            #[cfg(mobile)]
+            {
+                engine::TUN_FD.store(-1, Ordering::SeqCst);
+                mobile::stop();
+            }
         }
         Core::Tunnel => {
             let mut slot = state.helper.lock().unwrap();
@@ -710,6 +733,41 @@ fn start_core(
         xray::count(&mut config, port);
     }
     *state.stats_port.lock().unwrap() = stats.ok();
+    // A phone always passes everything through Android's VPN.
+    #[cfg(mobile)]
+    {
+        xray::tunnel(&mut config, settings, server);
+        let defaults = Settings::default().dns;
+        let dns = if settings.dns.is_empty() {
+            &defaults
+        } else {
+            &settings.dns
+        };
+        let name = state
+            .data
+            .lock()
+            .unwrap()
+            .profiles
+            .iter()
+            .find(|p| server.is_none_or(|s| p.raw.contains(s)))
+            .map(|p| p.name.clone())
+            .unwrap_or_default();
+        let dns: Vec<String> = dns.iter().map(ToString::to_string).collect();
+        let fd = mobile::start(&name, settings.mtu, &dns)?;
+        engine::TUN_FD.store(fd, Ordering::SeqCst);
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let config_path = dir.join("xray.json");
+        std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
+            .map_err(|e| e.to_string())?;
+        let running = engine::start(&config_path, &dir.join("xray.log"), dir)
+            .inspect_err(|_| mobile::stop())?;
+        *state.core.lock().unwrap() = Some(Core::Proxy {
+            running,
+            system_proxy: false,
+        });
+        return Ok((None, true));
+    }
+    #[allow(unreachable_code)]
     if settings.mode != Mode::Proxy {
         xray::tunnel(&mut config, settings, server);
         start_tunnel(app, &config)?;
@@ -1056,7 +1114,8 @@ async fn connect_inner(
         .map_err(|e| e.to_string())??;
 
     let settings = settings_of(app);
-    if settings.mode == Mode::Only
+    if cfg!(desktop)
+        && settings.mode == Mode::Only
         && settings.apps.is_empty()
         && (profile.kind != profile::Kind::Openvpn
             || openvpn::routes(&settings) == openvpn::Routes::Leonida)
@@ -1064,6 +1123,11 @@ async fn connect_inner(
         return Err("Choose at least one app to tunnel in settings".into());
     }
     if profile.kind == profile::Kind::Openvpn {
+        if cfg!(mobile) {
+            return Err(
+                "OpenVPN isn't in Leonida for phones yet. V2Ray and WireGuard servers work".into(),
+            );
+        }
         return connect_openvpn(profile, credentials, save, dir, settings, app).await;
     }
 
@@ -1148,7 +1212,9 @@ pub fn run() {
 
     // Opening Leonida again brings back the running one, and hands it any
     // sign-in link it was opened with. Has to be the first plugin.
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == QUIT) {
                 app.state::<AppState>()
@@ -1159,10 +1225,15 @@ pub fn run() {
                 tray::show(app);
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(mobile)]
+    let builder = builder
+        .plugin(tauri_plugin_haptics::init())
+        .plugin(mobile::init());
+    builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .manage(updates::Updates::default())
         .setup(|app| {

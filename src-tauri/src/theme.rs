@@ -1,3 +1,4 @@
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 //! Keeps Leonida's icons readable in light and dark mode.
 
 use crate::{openvpn, tray};
@@ -39,7 +40,8 @@ pub fn watch(app: &AppHandle) {
                 last = Some(light);
                 tray::sync(&app);
                 // macOS and Linux take the icon from the app bundle.
-                if cfg!(windows) {
+                #[cfg(windows)]
+                {
                     if let Some(w) = app.get_webview_window("main") {
                         let _ = w.set_icon(if light { FOR_LIGHT } else { FOR_DARK });
                     }
@@ -53,6 +55,7 @@ pub fn watch(app: &AppHandle) {
     });
 }
 
+#[cfg(windows)]
 /// The Start menu and desktop show the shortcut's icon, not the window's.
 fn update_shortcuts(app: &AppHandle, light: bool) {
     let Ok(exe) = std::env::current_exe() else {
@@ -76,12 +79,14 @@ fn update_shortcuts(app: &AppHandle, light: bool) {
     }
 }
 
+#[cfg(windows)]
 /// Whether a shortcut file has this text in it, as UTF-16.
 fn mentions(lnk: &[u8], text: &str) -> bool {
     let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     lnk.windows(wide.len()).any(|w| w == wide)
 }
 
+#[cfg(windows)]
 fn set_icon(shortcut: &Path, exe: &Path, icon: &Path) {
     // Only Leonida's own shortcut.
     let script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LEONIDA_LNK); \

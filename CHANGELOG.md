@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Leonida for Android, in the same style, in one column with the slider under your thumb. V2Ray and WireGuard servers, subscriptions and panel sign-in work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
+
 ## 0.4.0
 
 - A panel server can be a subscription link, like the one Marzban makes for each user. Leonida fetches it and shows every server in it, and it's for one person by default.

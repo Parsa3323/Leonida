@@ -1,0 +1,11 @@
+/src/main/**/generated
+/src/main/jniLibs/**/*.so
+/src/main/assets/tauri.conf.json
+/tauri.build.gradle.kts
+/proguard-tauri.pro
+/tauri.properties
+# xray for Android, from scripts/fetch-xray-android.mjs
+/src/main/jniLibs/*/libxray.so
+/src/main/jniLibs/*/libgeoip.so
+/src/main/jniLibs/*/libgeosite.so
+/src/main/jniLibs/*/xray.version

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
+import { press, thud, tick } from "./haptics";
 
 interface Props {
   on: boolean;
@@ -18,6 +19,8 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; from: number } | null>(null);
+  /** Which quarter of the track the knob was last in, to tick as it passes each. */
+  const step = useRef(0);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
 
@@ -43,7 +46,9 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
     if (disabled || pending) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, from: offset };
+    step.current = Math.round((offset / (max() || 1)) * 4);
     setDragging(true);
+    press();
   };
 
   const move = (e: PointerEvent<HTMLButtonElement>) => {
@@ -53,6 +58,13 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
     // Rubber-band past either end, like iOS scroll edges
     const band = (over: number) => Math.sign(over) * Math.min(24, Math.abs(over) * 0.25);
     setOffset(next < 0 ? band(next) : next > m ? m + band(next - m) : next);
+    // A tick at each quarter, and a firmer one where letting go connects.
+    const at = Math.round((Math.min(m, Math.max(0, next)) / (m || 1)) * 4);
+    if (at !== step.current) {
+      step.current = at;
+      if ((on && at === 0) || (!on && at === 4)) thud();
+      else tick();
+    }
   };
 
   const up = () => {
@@ -76,6 +88,7 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
     if (disabled || pending) return;
     if ((e.key === "ArrowRight" && !on) || (e.key === "ArrowLeft" && on) || e.key === "Enter" || e.key === " ") {
       e.preventDefault();
+      thud();
       onChange(!on);
     }
   };
@@ -88,7 +101,7 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
       ref={track}
       className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
     >
-      <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + 48 + PAD}px)))` }} />
+      <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
       <span
         className="slider-label"
         style={

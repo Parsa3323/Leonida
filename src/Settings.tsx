@@ -209,11 +209,12 @@ function TunnelPage({ values, platform, set }: Page) {
   );
 }
 
-function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => void }) {
+function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onReset: () => void }) {
+  const phone = platform === "android";
   return (
     <>
       <Group title="Start">
-        <Switch name="Start with the computer" about="In the tray" value={values.launch} onChange={(launch) => setNow({ launch })} />
+        {!phone && <Switch name="Start with the computer" about="In the tray" value={values.launch} onChange={(launch) => setNow({ launch })} />}
         <Switch
           name="Connect on start"
           about="To the server you used last"
@@ -227,7 +228,8 @@ function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => v
           onChange={(reconnect) => setNow({ reconnect })}
         />
       </Group>
-      <Group title="Window and updates">
+      {!phone && (
+        <Group title="Window and updates">
         <Pick
           name="Closing the window"
           value={values.on_close}
@@ -243,7 +245,8 @@ function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => v
           value={values.auto_update}
           onChange={(auto_update) => setNow({ auto_update })}
         />
-      </Group>
+        </Group>
+      )}
       <Group title="Subscriptions and tests">
         <Pick
           name="Refresh subscriptions"
@@ -287,6 +290,7 @@ function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => v
           ]}
           onChange={(log_level) => set({ log_level })}
         />
+        {!phone && (
         <Pick
           name="OpenVPN log"
           value={values.ovpn_verb}
@@ -297,6 +301,7 @@ function GeneralPage({ values, set, setNow, onReset }: Page & { onReset: () => v
           ]}
           onChange={(ovpn_verb) => set({ ovpn_verb })}
         />
+        )}
         <div className="setting-actions">
           <button className="ghost" onClick={() => void api.openLogs()}>
             Open logs
@@ -635,7 +640,9 @@ interface Props {
 }
 
 export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
-  const [tab, setTab] = useState<Tab>("Tunnel");
+  // A phone sends everything through its VPN, and has no OpenVPN yet.
+  const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Tunnel" && t !== "Proxy" && t !== "OpenVPN") : TABS;
+  const [tab, setTab] = useState<Tab>(tabs[0]);
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
 
@@ -657,7 +664,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const onTabKey = (e: React.KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
-    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
     setTab(next);
     document.getElementById(`tab-${next}`)?.focus();
   };
@@ -671,7 +678,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         </button>
       </header>
       <div className="tabs" role="tablist" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             id={`tab-${t}`}

@@ -377,3 +377,29 @@ button.update:active .update-dot { transform: scale(0.92); }
 .account-card .ghost:hover { background: #38383c; }
 .account-password { display: flex; flex-direction: column; gap: 12px; }
 .account-password label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
+
+/* Phones: one column. The connection on top, the profiles under it, and the
+   slider at the bottom, under the thumb. The title bar is the app's header,
+   and its name still opens the settings. */
+.app.android { --titlebar: calc(48px + env(safe-area-inset-top)); background: var(--bg); }
+.android .titlebar {
+  height: var(--titlebar); padding: env(safe-area-inset-top) 24px 0; background: var(--side); font-size: 15px;
+}
+.android .titlebar-title { font-size: 15px; }
+.android .titlebar-title svg { width: 18px; height: 18px; }
+.android .expand { width: 32px; height: 32px; border-radius: 8px; }
+.android .shell { display: flex; flex-direction: column; }
+.android .control { display: contents; }
+.android .status { order: 1; padding: 8px 24px 0; background: var(--side); }
+.android .route { order: 2; margin: 0; padding: 20px 24px 24px 48px; background: var(--side); border-bottom: 1px solid var(--line); }
+.android .route svg { left: 24px; top: 24px; }
+.android .readout { display: none; }
+.android .panel { order: 3; flex: 1; }
+.android .connect { order: 4; padding: 12px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.android .scroll { scrollbar-gutter: auto; padding-right: 12px; }
+.android ::-webkit-scrollbar { width: 0; }
+.android .item { min-height: 52px; }
+.android .dialog { width: calc(100vw - 32px); max-width: 420px; }
+.android .slider { height: 64px; border-radius: 32px; }
+.android .slider-fill { border-radius: 32px; }
+.android .slider-knob { width: 56px; height: 56px; border-radius: 28px; }
