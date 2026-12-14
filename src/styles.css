@@ -23,6 +23,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Phones flash a box on every tap otherwise */
+* { -webkit-tap-highlight-color: transparent; }
 body { margin: 0; overflow: hidden; }
 p, ul, ol, dl, dd, h1 { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -403,3 +405,5 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .slider { height: 64px; border-radius: 32px; }
 .android .slider-fill { border-radius: 32px; }
 .android .slider-knob { width: 56px; height: 56px; border-radius: 28px; }
+.typing .android .status, .typing .android .route, .typing .android .connect { display: none; }
+.android .backdrop { overflow-y: auto; padding: 16px 0; place-items: safe center; }

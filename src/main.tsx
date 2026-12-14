@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { flushSync } from "react-dom";
 import App, { type Initial } from "./App";
 import { api } from "./api";
-import { tickOnTaps } from "./haptics";
+import { backCloses, dropHovers, tickOnTaps, watchKeyboard } from "./haptics";
 import "@fontsource-variable/geist";
 import "./styles.css";
 
@@ -15,6 +15,7 @@ async function boot() {
     .then(([state, status, settings]) => ({ state, status, settings }))
     .catch(() => null);
   await Promise.race([font, new Promise((r) => setTimeout(r, 500))]);
+  dropHovers();
   const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
   flushSync(() =>
     root.render(
@@ -27,4 +28,6 @@ async function boot() {
 }
 
 tickOnTaps();
+watchKeyboard();
+backCloses();
 void boot();

@@ -47,6 +47,25 @@ use subscription::Subscription;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// Which certificates sites are checked against. The system's own, except
+/// on phones, whose system store the Rust side can't reach: there it's the
+/// same list browsers start from.
+pub fn trusting(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    #[cfg(mobile)]
+    {
+        static ROOTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
+        let roots = ROOTS.get_or_init(|| {
+            webpki_root_certs::TLS_SERVER_ROOT_CERTS
+                .iter()
+                .filter_map(|c| reqwest::Certificate::from_der(c.as_ref()).ok())
+                .collect()
+        });
+        return b.tls_certs_only(roots.clone());
+    }
+    #[allow(unreachable_code)]
+    b
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Status {

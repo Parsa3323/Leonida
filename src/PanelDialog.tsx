@@ -65,6 +65,8 @@ export default function PanelDialog({ ask, busy, error, onCancel, onSubmit, swap
             placeholder="https://vpn.example.com"
             spellCheck={false}
             autoComplete="url"
+            inputMode="url"
+            autoCapitalize="off"
             readOnly={!!ask.id}
             autoFocus={first === "address"}
           />
@@ -78,6 +80,7 @@ export default function PanelDialog({ ask, busy, error, onCancel, onSubmit, swap
             onChange={(e) => setUsername(e.target.value)}
             spellCheck={false}
             autoComplete="username"
+            autoCapitalize="off"
             readOnly={!!ask.id}
             autoFocus={first === "username"}
           />

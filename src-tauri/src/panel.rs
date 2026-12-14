@@ -90,7 +90,7 @@ pub fn address(input: &str) -> Result<String, String> {
 }
 
 fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    crate::trusting(reqwest::Client::builder())
         .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(20))
         .build()

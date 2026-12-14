@@ -2485,6 +2485,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "webpki-root-certs",
  "windows-sys 0.61.2",
  "winreg",
  "x25519-dalek",

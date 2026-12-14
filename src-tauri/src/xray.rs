@@ -475,7 +475,9 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
         // Android's VPN made the tunnel, routes and all, and its name servers
         // are answered here. Leonida's own traffic, xray's included, goes
         // around it.
-        inbound["settings"] = json!({ "mtu": settings.mtu });
+        // A name, so xray doesn't list the phone's interfaces to pick one:
+        // Android doesn't let apps do that.
+        inbound["settings"] = json!({ "name": "tun0", "mtu": settings.mtu });
         inbound["sniffing"] = json!({ "enabled": true, "destOverride": ["http", "tls", "quic"] });
     } else if cfg!(windows) {
         // Names are looked up through the tunnel, and IPv6 is off while it's

@@ -71,7 +71,7 @@ pub fn is_link(config: &str) -> bool {
 }
 
 pub async fn fetch(url: &str, user_agent: &str) -> Result<Fetched, String> {
-    let client = reqwest::Client::builder()
+    let client = crate::trusting(reqwest::Client::builder())
         // Panels key their response format off the client name; v2rayN's
         // is the most widely supported.
         .user_agent(if user_agent.is_empty() {

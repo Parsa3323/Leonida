@@ -16,6 +16,57 @@ export const thud = () => safe(() => impactFeedback("rigid"));
 export const success = () => safe(() => notificationFeedback("success"));
 export const failure = () => safe(() => notificationFeedback("error"));
 
+/**
+ * While the keyboard is up the page is much shorter, so the connection and
+ * the slider make way for what's being typed.
+ */
+export function watchKeyboard() {
+  if (!isPhone) return;
+  const tall = { h: window.innerHeight };
+  const check = () => {
+    tall.h = Math.max(tall.h, window.innerHeight);
+    document.documentElement.classList.toggle("typing", window.innerHeight < tall.h * 0.8);
+  };
+  window.addEventListener("resize", check);
+}
+
+/**
+ * Android's back gesture closes whatever is open on top, a dialog, a menu or
+ * the settings, as Escape does. With nothing open, the app goes to the
+ * background. The app's Kotlin side asks this first.
+ */
+export function backCloses() {
+  if (!isPhone) return;
+  (window as unknown as { leonidaBack: () => boolean }).leonidaBack = () => {
+    if (!document.querySelector(".backdrop, .settings, .menu")) return false;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return true;
+  };
+}
+
+/**
+ * A finger leaves a hover behind on whatever it last touched, so a phone
+ * drops the page's hover looks. Pressed looks stay.
+ */
+export function dropHovers() {
+  if (!isPhone) return;
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (let i = rules.length - 1; i >= 0; i--) {
+      const rule = rules[i];
+      if (!(rule instanceof CSSStyleRule) || !rule.selectorText.includes(":hover")) continue;
+      const kept = rule.selectorText.split(",").filter((s) => !s.includes(":hover"));
+      if (kept.length) rule.selectorText = kept.join(",");
+      else sheet.deleteRule(i);
+    }
+  }
+}
+
 /** Every tap on a button or a row ticks, once, on the way down. */
 export function tickOnTaps() {
   if (!isPhone) return;
