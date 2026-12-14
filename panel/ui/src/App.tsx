@@ -1243,6 +1243,12 @@ function UserDialog({
   );
 }
 
+/** The same choices for a server only one person gets. */
+const ONE_LOGIN_CHOICES = [
+  { ask: false, name: "Saved here", about: "Type their login here. Leonida signs in with it, so they never type it" },
+  { ask: true, name: "They type it", about: "Leonida asks them for it, and the key's password if it has one, the first time they connect. It's kept in their system's password store" },
+];
+
 const LOGIN_CHOICES = [
   { ask: false, name: "The same for everyone", about: "Type it here. Leonida signs in with it, so people never see it" },
   { ask: true, name: "Each person types their own", about: "Leonida asks for it, and the key's password if it has one, the first time they connect. It's kept in their system's password store" },
@@ -1273,7 +1279,7 @@ const inputOf = (s: Server): ServerInput => ({
 /** Whether a server signs in with an OpenVPN login the panel can hold. */
 const hasOpenVpnLogin = (s: Server) => !s.remote && protocolOf(s.config) === "OpenVPN";
 
-function OpenVpnLogin({ server, login, onChange }: { server: Server; login: LoginInput; onChange: (l: LoginInput) => void }) {
+function OpenVpnLogin({ server, single, login, onChange }: { server: Server; single: boolean; login: LoginInput; onChange: (l: LoginInput) => void }) {
   const set = (part: Partial<LoginInput>) => onChange({ ...login, ...part });
   return (
     <>
@@ -1282,7 +1288,7 @@ function OpenVpnLogin({ server, login, onChange }: { server: Server; login: Logi
         <small>Only if the profile needs a username and password</small>
       </span>
       <div className="list choices" role="radiogroup" aria-label="OpenVPN login">
-        {LOGIN_CHOICES.map((c) => (
+        {(single ? ONE_LOGIN_CHOICES : LOGIN_CHOICES).map((c) => (
           <label className={`item choice ${login.ask === c.ask ? "selected" : ""}`} key={String(c.ask)}>
             <input type="radio" name="ask-login" checked={login.ask === c.ask} onChange={() => set({ ask: c.ask })} />
             <span className="choice-text">
@@ -1320,7 +1326,7 @@ function ServerLoginDialog({ server, onClose, onSave }: { server: Server; onClos
   const { busy, error, submit } = useSubmit(() => onSave({ ...inputOf(server), ...loginInput(login) }, server.id));
   return (
     <Dialog title={`${server.name} login`} onClose={onClose} onSubmit={submit} over>
-      <OpenVpnLogin server={server} login={login} onChange={setLogin} />
+      <OpenVpnLogin server={server} single={server.single} login={login} onChange={setLogin} />
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
@@ -1385,7 +1391,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
           <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
         </label>
       )}
-      {openvpn && <OpenVpnLogin server={server} login={login} onChange={setLogin} />}
+      {openvpn && <OpenVpnLogin server={server} single={single} login={login} onChange={setLogin} />}
       {counting === "server" && countable && (
         <>
           <span className="sub-head">
