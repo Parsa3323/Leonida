@@ -466,7 +466,12 @@ button.update-pill:active { transform: scale(0.95); }
 .tabs-thumb { position: absolute; top: 0; left: 0; height: 32px; border-radius: 8px; background: var(--raised); transition: transform 280ms var(--ease), width 280ms var(--ease); }
 .android .tabs button { position: relative; }
 .android .tabs button[aria-selected="true"] { background: none; }
-.android .tabs { touch-action: pan-y; }
+/* Phones: a row wider than the screen scrolls sideways with a swipe; a
+   drag that starts on the open tab moves its highlight instead. */
+.android .tabs { touch-action: pan-x pan-y; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.android .tabs::-webkit-scrollbar { display: none; }
+.android .tabs button { flex: none; }
+.android .tabs button[aria-selected="true"] { touch-action: pan-y; }
 .pages { touch-action: none; }
 
 /* Phones: nothing is wider than the screen, so nothing pans sideways */

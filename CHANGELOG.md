@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- On the phone, swiping up or down on the Settings tabs scrolls the page, swiping sideways scrolls the tabs when they don't fit, and only a sideways drag from the open tab moves its highlight.
+
 ## 0.5.2
 
 - Phone updates install through Android's own installer: after one OK, Leonida closes, Android shows its Updating screen and opens the new version. If Android can't update it, a notification says why in plain words.

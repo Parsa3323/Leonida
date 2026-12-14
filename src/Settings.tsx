@@ -699,11 +699,19 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
    */
   const row = useRef<HTMLDivElement>(null);
   const [dragTab, setDragTab] = useState<Tab | null>(null);
+  // Where a touch on the open tab began, until it's clear whether it drags the pill or scrolls the page.
+  const press = useRef<{ x: number; y: number } | null>(null);
+  // An up or down swipe on the tab row scrolls the page under it, as if it had started there.
+  const swipe = useRef<{ x: number; y: number; dir: "v" | "h" | null } | null>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
   const shown = dragTab ?? tab;
   useEffect(() => {
     const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shown}"]`);
-    if (b) setThumb({ left: b.offsetLeft, width: b.offsetWidth });
+    if (b) {
+      setThumb({ left: b.offsetLeft, width: b.offsetWidth });
+      // Keep the highlighted tab in view when the row is wider than the screen.
+      b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    }
   }, [shown]);
   const tabUnder = (x: number) => {
     const box = row.current!.getBoundingClientRect();
@@ -750,10 +758,34 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         onKeyDown={onTabKey}
         ref={row}
         onTouchStart={(e) => {
-          // A drag that starts on the open tab moves its pill; any other scrolls the row.
-          if ((e.target as HTMLElement).closest("[data-tab]")?.getAttribute("data-tab") === tab) setDragTab(tab);
+          // A sideways drag that starts on the open tab moves its pill. Anything
+          // else scrolls: up and down for the page, sideways for a long row.
+          press.current = null;
+          swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null };
+          if ((e.target as HTMLElement).closest("[data-tab]")?.getAttribute("data-tab") === tab)
+            press.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         }}
         onTouchMove={(e) => {
+          const s = swipe.current;
+          if (s && !dragTab) {
+            const { clientX: x, clientY: y } = e.touches[0];
+            if (!s.dir && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) >= 8) s.dir = Math.abs(y - s.y) > Math.abs(x - s.x) ? "v" : "h";
+            if (s.dir === "v") {
+              scroll.current?.scrollBy(0, s.y - y);
+              s.y = y;
+              press.current = null;
+              return;
+            }
+          }
+          const p = press.current;
+          if (p && !dragTab) {
+            const dx = Math.abs(e.touches[0].clientX - p.x);
+            const dy = Math.abs(e.touches[0].clientY - p.y);
+            if (dx < 8 && dy < 8) return;
+            press.current = null;
+            if (dx > dy) setDragTab(tab);
+            return;
+          }
           if (!dragTab) return;
           const t = tabUnder(e.touches[0].clientX);
           if (t && t !== dragTab) {
@@ -764,8 +796,14 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         onTouchEnd={() => {
           if (dragTab && dragTab !== tab) setTab(dragTab);
           setDragTab(null);
+          press.current = null;
+          swipe.current = null;
         }}
-        onTouchCancel={() => setDragTab(null)}
+        onTouchCancel={() => {
+          setDragTab(null);
+          press.current = null;
+          swipe.current = null;
+        }}
       >
         {phone && thumb && <span className="tabs-thumb" aria-hidden="true" style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }} />}
         {tabs.map((t) => (
