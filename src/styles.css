@@ -382,12 +382,12 @@ button.update:active .update-dot { transform: scale(0.92); }
 
 /* Phones: one page at a time, the connection, the profiles or the
    settings, picked from a bar at the bottom under the thumb. */
-.app.android { --titlebar: calc(40px + env(safe-area-inset-top)); background: var(--bg); }
+.app.android { --titlebar: calc(48px + env(safe-area-inset-top)); background: var(--bg); }
 .android .titlebar {
   height: var(--titlebar); padding: env(safe-area-inset-top) 24px 0; background: var(--bg); font-size: 15px;
 }
-.android .titlebar-title { font-size: 14px; color: var(--text-2); }
-.android .titlebar-title svg { width: 16px; height: 16px; }
+.android .titlebar-title { font-size: 15px; }
+.android .titlebar-title svg { width: 18px; height: 18px; }
 .android .shell { display: flex; flex-direction: column; }
 .android .control { flex: 1; gap: 24px; padding: 24px; background: var(--bg); overflow-y: auto; justify-content: center; }
 .android .readout { flex: none; }
