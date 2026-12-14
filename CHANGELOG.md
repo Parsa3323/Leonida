@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.5.3
 
 - OpenVPN profiles connect on the phone too, through Android's VPN, with the same sign-in and key password prompts as on a computer.
 - A computer finds a phone sharing Leonida on its hotspot even when it has other network adapters, like a cable or a VPN's.
