@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isPhone } from "./haptics";
 
 interface Tip {
   text: string;
@@ -13,6 +14,8 @@ export default function Tooltip() {
   const [tip, setTip] = useState<Tip | null>(null);
 
   useEffect(() => {
+    // A long press counts as hovering on a phone, and the tip would stay.
+    if (isPhone) return;
     let timer: number | undefined;
     let over: Element | null = null;
     const hide = () => {

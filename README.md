@@ -103,7 +103,7 @@ npm run android dev                        # run it on a phone plugged in with U
 npm run android build -- --apk --target aarch64
 ```
 
-The phone app is the same interface in one column, with V2Ray and WireGuard through Android's own VPN. OpenVPN isn't in it yet.
+The phone app is the same interface on three pages, Connection, Profiles and Settings, picked from a bar at the bottom, with V2Ray and WireGuard through Android's own VPN. OpenVPN isn't in it yet.
 
 </details>
 

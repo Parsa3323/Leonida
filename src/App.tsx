@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, LogIn, LogOut, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
@@ -77,6 +77,8 @@ export interface Initial {
 function coverage(s: Values, kind: Profile["kind"], platform: Platform) {
   const n = s.apps.length;
   const apps = n === 1 ? "1 app" : `${n} apps`;
+  // A phone's connection always takes every app.
+  if (platform === "android") return "All apps";
   if (kind === "openvpn" && (s.ovpn_routes || (platform === "macos" && s.mode !== "all"))) return "Set by the profile";
   return { proxy: "Browsers", all: "All apps", only: n ? apps : "No apps", except: n ? `All but ${apps}` : "All apps" }[s.mode];
 }
@@ -369,6 +371,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Phones show one page at a time, picked from the bar at the bottom.
+  const [page, setPage] = useState<"connection" | "profiles">("connection");
   /** Settings changed since connecting. */
   const [stale, setStale] = useState(false);
   useEffect(() => setStale(false), [connected ? status.since : 0]);
@@ -625,7 +629,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page}`}>
       <TitleBar
         platform={platform}
         settingsOpen={settingsOpen}
@@ -962,6 +966,37 @@ export default function App({ initial }: { initial: Initial | null }) {
           </div>
         </main>
       </div>
+      {platform === "android" && (
+        <nav className="pages" role="tablist" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+          {(
+            [
+              ["connection", "Connection", Shield],
+              ["profiles", "Profiles", List],
+              ["settings", "Settings", Settings2],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const on = id === "settings" ? settingsOpen : !settingsOpen && page === id;
+            return (
+              <button
+                key={id}
+                role="tab"
+                data-page={id}
+                aria-selected={on}
+                onClick={() => {
+                  if (id === "settings") setSettingsOpen(true);
+                  else {
+                    setSettingsOpen(false);
+                    setPage(id);
+                  }
+                }}
+              >
+                <Icon size={22} strokeWidth={1.5} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

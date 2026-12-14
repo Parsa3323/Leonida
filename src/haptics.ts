@@ -38,7 +38,12 @@ export function watchKeyboard() {
 export function backCloses() {
   if (!isPhone) return;
   (window as unknown as { leonidaBack: () => boolean }).leonidaBack = () => {
-    if (!document.querySelector(".backdrop, .settings, .menu")) return false;
+    if (!document.querySelector(".backdrop, .settings, .menu")) {
+      // Back from another page goes to the connection page first.
+      const home = document.querySelector<HTMLButtonElement>('.pages [data-page="connection"][aria-selected="false"]');
+      home?.click();
+      return !!home;
+    }
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     return true;
   };

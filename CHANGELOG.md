@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- Leonida for Android, in the same style, in one column with the slider under your thumb. V2Ray and WireGuard servers, subscriptions and panel sign-in work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
+- Leonida for Android, in the same style, with three pages in a bar at the bottom: your connection with the slider under your thumb, your profiles, and the settings. Back closes what is open first. V2Ray and WireGuard servers, subscriptions and panel sign-in work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
 
 ## 0.4.0
 
