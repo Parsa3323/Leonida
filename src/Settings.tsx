@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { tick } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
@@ -691,13 +692,24 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy" && t !== "OpenVPN") : TABS;
   const [tab, setTab] = useState<Tab>(tabs[0]);
-  /** Phones: a tab's page slides in from its side of the tab row. */
-  const lastTab = useRef(tab);
-  const [tabFrom, setTabFrom] = useState<"" | "left" | "right">("");
-  if (lastTab.current !== tab) {
-    setTabFrom(tabs.indexOf(tab) > tabs.indexOf(lastTab.current) ? "right" : "left");
-    lastTab.current = tab;
-  }
+  const phone = platform === "android";
+  /**
+   * Phones: the tab highlight is one pill that slides to the open tab, and
+   * dragging it along the row takes it to another one, opened on release.
+   */
+  const row = useRef<HTMLDivElement>(null);
+  const [dragTab, setDragTab] = useState<Tab | null>(null);
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const shown = dragTab ?? tab;
+  useEffect(() => {
+    const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shown}"]`);
+    if (b) setThumb({ left: b.offsetLeft, width: b.offsetWidth });
+  }, [shown]);
+  const tabUnder = (x: number) => {
+    const box = row.current!.getBoundingClientRect();
+    const b = document.elementFromPoint(x, box.top + box.height / 2)?.closest<HTMLElement>("[data-tab]");
+    return (b?.dataset.tab as Tab | undefined) ?? null;
+  };
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
 
@@ -732,10 +744,34 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           <X size={16} strokeWidth={1.5} />
         </button>
       </header>
-      <div className="tabs" role="tablist" onKeyDown={onTabKey}>
+      <div
+        className={`tabs ${dragTab ? "dragging" : ""}`}
+        role="tablist"
+        onKeyDown={onTabKey}
+        ref={row}
+        onTouchStart={(e) => {
+          // A drag that starts on the open tab moves its pill; any other scrolls the row.
+          if ((e.target as HTMLElement).closest("[data-tab]")?.getAttribute("data-tab") === tab) setDragTab(tab);
+        }}
+        onTouchMove={(e) => {
+          if (!dragTab) return;
+          const t = tabUnder(e.touches[0].clientX);
+          if (t && t !== dragTab) {
+            tick();
+            setDragTab(t);
+          }
+        }}
+        onTouchEnd={() => {
+          if (dragTab && dragTab !== tab) setTab(dragTab);
+          setDragTab(null);
+        }}
+        onTouchCancel={() => setDragTab(null)}
+      >
+        {phone && thumb && <span className="tabs-thumb" aria-hidden="true" style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }} />}
         {tabs.map((t) => (
           <button
             key={t}
+            data-tab={t}
             id={`tab-${t}`}
             role="tab"
             aria-selected={t === tab}
@@ -755,7 +791,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           </button>
         </div>
       )}
-      <div className={`scroll ${tabFrom ? `tab-from-${tabFrom}` : ""}`} id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
+      <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}

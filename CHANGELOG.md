@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab. The Settings tabs slide the same way.
+- On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab. In Settings, the tab highlight slides between Tunnel, General and the rest, and can be dragged along them.
 
 ## 0.5.0
 
