@@ -37,7 +37,19 @@
 
   const ua = navigator.userAgent;
   const os = /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) ? "Linux" : "Windows";
+  // The button downloads this system's installer itself, from the newest
+  // release. The release workflow names them after the version.
+  const v = "0.5.1";
+  const file = {
+    Windows: `Leonida_${v}_x64-setup.exe`,
+    macOS: `Leonida_${v}_universal.dmg`,
+    Linux: `Leonida_${v}_amd64.AppImage`,
+    Android: `Leonida-${v}-android.apk`,
+  }[os];
+  const direct = `https://github.com/Parsa3323/Leonida/releases/download/v${v}/${file}`;
   document.getElementById("download").textContent = `Download for ${os}`;
+  document.getElementById("download").href = direct;
+  document.getElementById("download-top").href = direct;
   document.getElementById("other").textContent =
     os === "Windows" ? "macOS, Linux and Android" : os === "macOS" ? "Windows, Linux and Android" : os === "Linux" ? "Windows, macOS and Android" : "Windows, macOS and Linux";
 
