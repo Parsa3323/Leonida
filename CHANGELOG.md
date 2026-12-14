@@ -2,9 +2,15 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.5.0
 
-- Leonida for Android, in the same style, with three pages in a bar at the bottom: your connection with the slider under your thumb, your profiles, and the settings. Back closes what is open first. While connected, a live notification shows the speed each way and has a Disconnect button, and a notification tells you when the connection ends on its own. New versions show as a pill at the top right, which downloads only when tapped and installs only when tapped again. Releases now include the Android app. On the phone, .ovpn and WireGuard files can be picked in the file manager, and the app icon fits the phone's icon shapes. The Tunnel settings are on the phone too: all apps, only the apps you pick, or all but those, picked from a list of the phone's apps. Errors when a connection can't start or stops now say what happened in plain words, instead of xray's own messages. Under Tunnel, Share over the hotspot lets a computer on the phone's hotspot use Leonida's connection, by setting its proxy to the address shown there. Pull the profile list down to refresh subscriptions and test the servers again, and the page tabs sit in a floating pill. On a computer joined to the phone's hotspot, Leonida finds the phone by itself and offers, at the top of Profiles, to connect through the very connection the phone is using, with the computer's own tunnel modes. Other devices still use it as a proxy. V2Ray and WireGuard servers, subscriptions and panel sign-in work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
+- Leonida for Android, in the same style, on three pages picked from a pill at the bottom: your connection with the slider under your thumb, your profiles, and the settings. V2Ray and WireGuard servers, subscriptions and panel accounts work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
+- While connected on a phone, a live notification shows the speed each way and has a Disconnect button, and another tells you if the connection ends on its own.
+- On the phone, choose which apps go through Leonida: all, only the ones you pick, or all but those.
+- Share a phone's connection over its hotspot. A computer with Leonida finds the phone by itself and connects through it, and other devices use it as a proxy.
+- Pull the profile list down on the phone to refresh subscriptions and test the servers.
+- New versions show as a pill at the top right of the phone app, which downloads and installs only when you tap it.
+- Errors say what happened in plain words, instead of xray's own messages.
 
 ## 0.4.0
 
