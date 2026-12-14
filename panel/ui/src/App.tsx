@@ -673,7 +673,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
                 <ClipboardPaste {...ICON} />
                 <span>
                   Paste
-                  <small>Share links or config text</small>
+                  <small>Share or subscription links, or config text</small>
                 </span>
               </button>
             </div>
@@ -690,7 +690,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
               className="field"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="vmess://, vless://, trojan://, ss://, wireguard:// links, one per line, or an .ovpn or WireGuard file's text"
+              placeholder="vmess://, vless://, trojan://, ss://, wireguard:// or subscription links, one per line, or an .ovpn or WireGuard file's text"
               rows={4}
               autoFocus
               spellCheck={false}
@@ -1123,7 +1123,7 @@ function UserDialog({
           </span>
         ) : (
           <span className="own-box">
-            <textarea className="field mono" rows={4} value={own} autoFocus spellCheck={false} onChange={(e) => setOwn(e.target.value)} placeholder="Paste a link, an OpenVPN profile or a WireGuard file made for this person. Nobody else can be given it" />
+            <textarea className="field mono" rows={4} value={own} autoFocus spellCheck={false} onChange={(e) => setOwn(e.target.value)} placeholder="Paste a link, a subscription link like Marzban's, an OpenVPN profile or a WireGuard file made for this person. Nobody else can be given it" />
             <span className="own-actions">
               <button type="button" className="ghost push" onClick={() => ownFile.current?.click()}>
                 <FileUp {...ICON} /> Choose a file
@@ -1202,7 +1202,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
       </label>
       <label>
-        Link or OpenVPN profile
+        Link, subscription or OpenVPN profile
         <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
       </label>
       {openvpn && (

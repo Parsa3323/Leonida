@@ -179,6 +179,16 @@ fn check_password(p: &str) -> Result<()> {
 
 /// A server is a share link or an OpenVPN profile. Leonida checks the rest
 /// when it imports it.
+/// A subscription link, like the one Marzban makes for each user. Leonida
+/// fetches it itself and shows every server in it.
+fn is_subscription(config: &str) -> bool {
+    let c = config.trim();
+    let lower = c.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && c.len() > "https://x".len()
+        && !c.contains(char::is_whitespace)
+}
+
 fn check_config(config: &str) -> Result<()> {
     let c = config.trim();
     let link = [
@@ -195,10 +205,10 @@ fn check_config(config: &str) -> Result<()> {
     let ovpn = c.lines().any(|l| l.trim_start().starts_with("remote "));
     let lower = c.to_ascii_lowercase();
     let wireguard = lower.contains("[interface]") && lower.contains("[peer]");
-    if c.is_empty() || c.len() > 64 * 1024 || !(link || ovpn || wireguard) {
+    if c.is_empty() || c.len() > 64 * 1024 || !(link || ovpn || wireguard || is_subscription(c)) {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            "Paste one share link (vless://, vmess://, trojan://, ss://, wireguard://), an OpenVPN profile or a WireGuard file",
+            "Paste one share link (vless://, vmess://, trojan://, ss://, wireguard://), a subscription link, an OpenVPN profile or a WireGuard file",
         ));
     }
     Ok(())
@@ -509,7 +519,8 @@ async fn add_server(
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     check_config(&s.config)?;
-    // A WireGuard file carries one person's key, so it's for one person.
+    // A WireGuard file carries one person's key, and a subscription link is
+    // usually made for one user, so both are for one person.
     let lower = s.config.to_ascii_lowercase();
     let wireguard = (lower.contains("[interface]") && lower.contains("[peer]"))
         || lower.trim_start().starts_with("wireguard://")
@@ -517,7 +528,7 @@ async fn add_server(
     let id = app.db.lock().unwrap().add_server(
         s.name.trim(),
         s.config.trim(),
-        s.extra.single || wireguard,
+        s.extra.single || wireguard || is_subscription(&s.config),
     )?;
     Ok(Json(json!({ "id": id })))
 }

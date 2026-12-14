@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- A panel server can be a subscription link, like the one Marzban makes for each user. Leonida fetches it and shows every server in it, and it's for one person by default.
+
 ## 0.3.1
 
 - The panel has a search, opened with Ctrl+K or from the sidebar, that finds users, servers, pages and actions as you type and completes the best match with Tab.

@@ -218,28 +218,48 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
     })
 }
 
-async fn fetch_panel(id: &str, address: &str) -> Result<Latest, String> {
+async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest, String> {
     let token = panel::token(id).ok_or("Sign in to this panel again")?;
     let account = panel::account(address, &token).await.map_err(|e| match e {
         panel::Failed::SignIn(why) => format!("{why}. Sign in to this panel again"),
         panel::Failed::Other(why) => why,
     })?;
+    let user_agent = state.data.lock().unwrap().settings.user_agent.clone();
     let mut next = id_gen("s");
     let mut logins = Vec::new();
-    let profiles: Vec<Profile> = account
-        .servers
-        .into_iter()
-        .filter_map(|s| {
-            let mut p = profile::parse(&s.config, next()).ok()?;
-            p.name = s.name;
-            p.panel_server = s.id;
-            p.panel_updates = s.updates;
-            if let Some(login) = s.login {
-                logins.push((p.raw.clone(), login));
+    let mut profiles: Vec<Profile> = Vec::new();
+    let mut failed = None;
+    for s in account.servers {
+        // A subscription link, like one Marzban makes for each user: every
+        // server in it shows, and counts toward this panel server.
+        if subscription::is_link(&s.config) {
+            match subscription::fetch(s.config.trim(), user_agent.trim()).await {
+                Ok(fetched) => {
+                    for mut p in profile::parse_many(&fetched.body, &mut next).unwrap_or_default() {
+                        p.panel_server = s.id;
+                        p.panel_updates = s.updates;
+                        profiles.push(p);
+                    }
+                }
+                Err(e) => failed = Some(format!("{}: {e}", s.name)),
             }
-            Some(p)
-        })
-        .collect();
+            continue;
+        }
+        let Ok(mut p) = profile::parse(&s.config, next()) else {
+            continue;
+        };
+        p.name = s.name;
+        p.panel_server = s.id;
+        p.panel_updates = s.updates;
+        if let Some(login) = s.login {
+            logins.push((p.raw.clone(), login));
+        }
+        profiles.push(p);
+    }
+    // Keep the last list rather than empty it when a subscription is down.
+    if let (true, Some(why)) = (profiles.is_empty(), failed) {
+        return Err(why);
+    }
     Ok(Latest {
         profiles,
         logins,
@@ -263,7 +283,7 @@ async fn sync_subscription(
     panel_user: Option<String>,
 ) -> Result<Snapshot, String> {
     let fetched = match &panel_user {
-        Some(_) => fetch_panel(&id, &url).await?,
+        Some(_) => fetch_panel(state, &id, &url).await?,
         None => fetch_subscription(state, &url).await?,
     };
     let mut profiles = fetched.profiles;

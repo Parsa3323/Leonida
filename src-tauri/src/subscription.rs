@@ -64,6 +64,12 @@ pub struct Fetched {
     pub title: Option<String>,
 }
 
+/// A subscription's address rather than a server's own link.
+pub fn is_link(config: &str) -> bool {
+    let c = config.trim().to_ascii_lowercase();
+    (c.starts_with("https://") || c.starts_with("http://")) && !c.contains(char::is_whitespace)
+}
+
 pub async fn fetch(url: &str, user_agent: &str) -> Result<Fetched, String> {
     let client = reqwest::Client::builder()
         // Panels key their response format off the client name; v2rayN's
