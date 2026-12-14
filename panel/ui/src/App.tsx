@@ -27,7 +27,6 @@ import {
   type Status,
   type User,
   type UserInput,
-  type OwnLogin,
 } from "./api";
 import DatePicker from "./DatePicker";
 import Setup from "./Setup";
@@ -482,9 +481,9 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
           servers={servers}
           users={users}
           counting={counting}
-          onAddServers={async (found, login) => {
+          onAddServers={async (found) => {
             const ids: number[] = [];
-            for (const s of found) ids.push((await guard(() => api.addServer(s.name, s.config, true, login))).id);
+            for (const s of found) ids.push((await guard(() => api.addServer(s.name, s.config, true))).id);
             await reload();
             return ids;
           }}
@@ -1047,7 +1046,7 @@ function UserDialog({
   users: User[];
   counting: Counting;
   /** Adds servers only this person gets, and gives their ids. */
-  onAddServers: (found: { name: string; config: string }[], login?: OwnLogin) => Promise<number[]>;
+  onAddServers: (found: { name: string; config: string }[]) => Promise<number[]>;
   onClose: () => void;
   onSave: (u: UserInput, id?: number) => Promise<void>;
   onRemove: (u: User) => void;
@@ -1064,18 +1063,14 @@ function UserDialog({
   const holder = (s: Server) => (s.single ? users.find((u) => u.id !== user?.id && u.servers.includes(s.id))?.username : undefined);
   const [own, setOwn] = useState<string | null>(null);
   const [ownError, setOwnError] = useState<string | null>(null);
-  const [ownLogin, setOwnLogin] = useState<OwnLogin>({ username: "", password: "", key: "" });
-  const ownOpenvpn = own !== null && readServers(own).some((s) => protocolOf(s.config) === "OpenVPN");
   const ownFile = useRef<HTMLInputElement>(null);
   const addOwn = async (found: { name: string; config: string }[]) => {
     setOwnError(null);
     if (found.length === 0) return setOwnError("No share link, OpenVPN profile or WireGuard file in that");
     try {
-      const typed = ownLogin.username.trim() || ownLogin.password || ownLogin.key;
-      const ids = await onAddServers(found, typed ? ownLogin : undefined);
+      const ids = await onAddServers(found);
       setChosen((c) => new Set([...c, ...ids]));
       setOwn(null);
-      setOwnLogin({ username: "", password: "", key: "" });
     } catch (e) {
       setOwnError(errorText(e));
     }
@@ -1155,16 +1150,6 @@ function UserDialog({
         ) : (
           <span className="own-box">
             <textarea className="field mono" rows={4} value={own} autoFocus spellCheck={false} onChange={(e) => setOwn(e.target.value)} placeholder="Paste a link, a subscription link like Marzban's, an OpenVPN profile or a WireGuard file made for this person. Nobody else can be given it" />
-            {ownOpenvpn && (
-              <span className="own-login">
-                <span className="pair">
-                  <input className="field" value={ownLogin.username} onChange={(e) => setOwnLogin({ ...ownLogin, username: e.target.value })} placeholder="OpenVPN username" aria-label="OpenVPN username" spellCheck={false} autoComplete="off" />
-                  <input className="field" type="password" value={ownLogin.password} onChange={(e) => setOwnLogin({ ...ownLogin, password: e.target.value })} placeholder="Password" aria-label="OpenVPN password" autoComplete="new-password" />
-                </span>
-                <input className="field" type="password" value={ownLogin.key} onChange={(e) => setOwnLogin({ ...ownLogin, key: e.target.value })} placeholder="Key password, if the key has one" aria-label="Key password" autoComplete="new-password" />
-                <small>Their OpenVPN login, if the profile needs one. Leonida signs in with it, so they never type it</small>
-              </span>
-            )}
             <span className="own-actions">
               <button type="button" className="ghost push" onClick={() => ownFile.current?.click()}>
                 <FileUp {...ICON} /> Choose a file

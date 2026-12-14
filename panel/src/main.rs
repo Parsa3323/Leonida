@@ -601,20 +601,6 @@ async fn add_server(
         s.extra.single || wireguard || is_subscription(&s.config),
         None,
     )?;
-    // A login typed with the profile, like for one person's own server.
-    let x = &s.extra;
-    let openvpn = s
-        .config
-        .lines()
-        .any(|l| l.trim_start().starts_with("remote "));
-    let password = x.login_password.as_deref().unwrap_or("");
-    let key = x.key_password.as_deref().unwrap_or("");
-    if openvpn && !(x.login_username.trim().is_empty() && password.is_empty() && key.is_empty()) {
-        app.db
-            .lock()
-            .unwrap()
-            .set_server_login(id, x.login_username.trim(), password, key)?;
-    }
     Ok(Json(json!({ "id": id })))
 }
 

@@ -468,21 +468,6 @@ impl Db {
         Ok(changed)
     }
 
-    /// Set the OpenVPN login Leonida signs in with on this server.
-    pub fn set_server_login(
-        &self,
-        id: i64,
-        username: &str,
-        password: &str,
-        key: &str,
-    ) -> rusqlite::Result<()> {
-        self.0.execute(
-            "UPDATE servers SET login_username = ?2, login_password = ?3, key_password = ?4 WHERE id = ?1",
-            params![id, username, password, key],
-        )?;
-        Ok(())
-    }
-
     /// Start counting a server's or user's data from nothing again.
     pub fn reset_usage(&self, table: Table, id: i64) -> rusqlite::Result<bool> {
         let sql = match table {
