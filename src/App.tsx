@@ -987,7 +987,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             </div>
           )}
 
-          {profiles.length === 0 && !sheet && (
+          {profiles.length === 0 && !sheet && !Object.values(refreshing).some(Boolean) && (
             <p className="empty">No profiles yet. Add a subscription, a file, or paste a link</p>
           )}
 
@@ -1043,7 +1043,19 @@ export default function App({ initial }: { initial: Initial | null }) {
                     ))}
                   </ul>
                 )}
-                {open && <ul className="list">{items.map(renderItem)}</ul>}
+                {open && items.length > 0 && <ul className="list">{items.map(renderItem)}</ul>}
+                {/* Servers on their way: rows of the same shape, so nothing jumps when they land. */}
+                {open && items.length === 0 && sub && refreshing[sub.id] && (
+                  <ul className="list" aria-busy="true" aria-label="Loading servers">
+                    {[0, 1, 2].map((i) => (
+                      <li className="item skeleton-row" key={i}>
+                        <span className="bone bone-flag" />
+                        <span className="bone bone-name" style={{ width: `${[52, 38, 46][i]}%` }} />
+                        <span className="bone bone-ping" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
             );
           })}

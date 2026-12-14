@@ -9,7 +9,36 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Phones show this until the app's first frame replaces it: the
+           shapes of the Connection page, so it never looks like a bare web page. -->
+      <div class="boot" hidden>
+        <div class="b-head"><i style="width:16px;height:16px;border-radius:8px"></i><i style="width:64px"></i></div>
+        <div class="b-body">
+          <i style="width:110px"></i>
+          <i style="width:200px;height:28px;margin-top:12px"></i>
+          <i style="width:120px;margin-top:32px"></i>
+          <i style="width:150px;margin-top:28px"></i>
+          <div class="b-rows"><i></i><i></i><i></i><i></i></div>
+          <i class="b-slider"></i>
+        </div>
+        <i class="b-pill"></i>
+      </div>
+    </div>
+    <style>
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 calc(12px + env(safe-area-inset-bottom)); }
+      .boot i { display: block; height: 12px; border-radius: 4px; background: linear-gradient(90deg, rgba(237,237,237,.06) 30%, rgba(237,237,237,.14) 50%, rgba(237,237,237,.06) 70%) 100% 0 / 300% 100%; animation: b-shine 1.4s linear infinite; }
+      .b-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 24px; }
+      .b-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 24px; }
+      .b-rows { display: grid; gap: 32px; margin-top: 40px; }
+      .b-rows i { width: 100%; }
+      .boot .b-slider { height: 64px; border-radius: 32px; margin-top: 40px; }
+      .boot .b-pill { height: 70px; border-radius: 34px; margin: 0 16px; }
+      @keyframes b-shine { to { background-position: 0 0; } }
+    </style>
+    <script>
+      if (/Android/.test(navigator.userAgent)) document.querySelector(".boot").hidden = false;
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
