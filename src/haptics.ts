@@ -1,20 +1,20 @@
-import { impactFeedback, notificationFeedback, selectionFeedback } from "@tauri-apps/plugin-haptics";
+import { invoke } from "@tauri-apps/api/core";
 
 /** Only phones have something to feel. */
 export const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-const safe = (f: () => Promise<unknown>) => {
-  if (isPhone) void f().catch(() => {});
+const feel = (kind: string) => {
+  if (isPhone) void invoke("feel", { kind }).catch(() => {});
 };
 
 /** A light tick, for taps and for passing a step. */
-export const tick = () => safe(() => selectionFeedback());
+export const tick = () => feel("tick");
 /** A soft press, for picking something up. */
-export const press = () => safe(() => impactFeedback("soft"));
+export const press = () => feel("press");
 /** A firm click, for committing to something. */
-export const thud = () => safe(() => impactFeedback("rigid"));
-export const success = () => safe(() => notificationFeedback("success"));
-export const failure = () => safe(() => notificationFeedback("error"));
+export const thud = () => feel("thud");
+export const success = () => feel("success");
+export const failure = () => feel("failure");
 
 /**
  * While the keyboard is up the page is much shorter, so the connection and

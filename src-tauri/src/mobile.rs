@@ -62,6 +62,17 @@ pub fn stop() {
     }
 }
 
+/// A haptic the phone plays: tick, press, thud, success or failure.
+pub fn feel(kind: &str) {
+    if let Some(vpn) = VPN.get() {
+        #[derive(serde::Serialize)]
+        struct Feel<'a> {
+            kind: &'a str,
+        }
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("feel", Feel { kind });
+    }
+}
+
 /// Android has no password store that other code can reach, so sign-ins and
 /// OpenVPN logins are kept in a file in the app's own folder, which no other
 /// app can read.

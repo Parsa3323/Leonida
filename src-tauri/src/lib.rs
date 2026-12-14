@@ -541,6 +541,15 @@ fn tunneling(state: &AppState) -> bool {
 /// Measure TCP connect time to every profile's server, all at once. Sends
 /// each result as soon as it's in.
 /// With a subscription, only its profiles.
+/// A haptic on phones. Computers have nothing to feel.
+#[tauri::command]
+fn feel(kind: String) {
+    #[cfg(mobile)]
+    mobile::feel(&kind);
+    #[cfg(not(mobile))]
+    let _ = kind;
+}
+
 #[tauri::command]
 async fn ping_all(
     on_ping: Channel<Ping>,
@@ -1247,7 +1256,6 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]
     let builder = builder
-        .plugin(tauri_plugin_haptics::init())
         .plugin(mobile::init());
     builder
         .plugin(tauri_plugin_deep_link::init())
@@ -1349,6 +1357,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            feel,
             get_state,
             import_text,
             remove_profile,
