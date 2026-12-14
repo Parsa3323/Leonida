@@ -415,3 +415,7 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .icon-menu .field { height: 32px; font-size: 13px; padding: 0 10px; }
 .icon-flags { display: flex; flex-direction: column; }
 .icon-flags span { flex-direction: row; }
+/* A one-person OpenVPN server's login, from a user's server list */
+.pick-list li.has-login { position: relative; }
+.pick-list li.has-login .item { padding-right: 48px; }
+.pick-list .row-login { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }

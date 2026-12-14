@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
 import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
@@ -481,6 +482,10 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
           servers={servers}
           users={users}
           counting={counting}
+          onSaveServer={async (input, id) => {
+            await guard(() => api.updateServer(id, input));
+            await reload();
+          }}
           onAddServers={async (found) => {
             const ids: number[] = [];
             for (const s of found) ids.push((await guard(() => api.addServer(s.name, s.config, true))).id);
@@ -938,20 +943,36 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
 
 // Dialogs
 
-function useEscape(f: () => void) {
+/** Escape calls f. Over another window, it closes only this one. */
+function useEscape(f: () => void, over = false) {
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && f();
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [f]);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (over) e.stopPropagation();
+      f();
+    };
+    document.addEventListener("keydown", key, over);
+    return () => document.removeEventListener("keydown", key, over);
+  }, [f, over]);
 }
 
-function Dialog({ title, onClose, children, onSubmit }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
-  useEscape(onClose);
+function Dialog({ title, onClose, children, onSubmit, over = false }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; over?: boolean }) {
+  useEscape(onClose, over);
   const Box = onSubmit ? "form" : "div";
-  return (
+  const box = (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <Box className="dialog wide" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
+      <Box
+        className="dialog wide"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        // Events from a window over this one reach it through React too, so they stop here.
+        onSubmit={(e: React.FormEvent) => {
+          e.stopPropagation();
+          onSubmit?.(e);
+        }}
+        onMouseDown={over ? (e: React.MouseEvent) => e.stopPropagation() : undefined}
+      >
         <header className="dialog-head">
           <h2><bdi>{title}</bdi></h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
@@ -962,6 +983,8 @@ function Dialog({ title, onClose, children, onSubmit }: { title: string; onClose
       </Box>
     </div>
   );
+  // Over another window it goes outside it, so its form isn't inside the other's.
+  return over ? createPortal(box, document.body) : box;
 }
 
 function Confirm({ title, text, action, danger = true, onCancel, onConfirm }: { title: string; text: string; action: string; danger?: boolean; onCancel: () => void; onConfirm: () => void }) {
@@ -1036,6 +1059,7 @@ function UserDialog({
   users,
   counting,
   onAddServers,
+  onSaveServer,
   onClose,
   onSave,
   onRemove,
@@ -1047,6 +1071,8 @@ function UserDialog({
   counting: Counting;
   /** Adds servers only this person gets, and gives their ids. */
   onAddServers: (found: { name: string; config: string }[]) => Promise<number[]>;
+  /** Saves a server, like its login, without leaving this window. */
+  onSaveServer: (s: ServerInput, id: number) => Promise<void>;
   onClose: () => void;
   onSave: (u: UserInput, id?: number) => Promise<void>;
   onRemove: (u: User) => void;
@@ -1062,6 +1088,7 @@ function UserDialog({
   /** Who else has a one-person server. */
   const holder = (s: Server) => (s.single ? users.find((u) => u.id !== user?.id && u.servers.includes(s.id))?.username : undefined);
   const [own, setOwn] = useState<string | null>(null);
+  const [loginFor, setLoginFor] = useState<Server | null>(null);
   const [ownError, setOwnError] = useState<string | null>(null);
   const ownFile = useRef<HTMLInputElement>(null);
   const addOwn = async (found: { name: string; config: string }[]) => {
@@ -1128,8 +1155,20 @@ function UserDialog({
           {servers.map((s) => {
             const taken = holder(s);
             return (
-              <li key={s.id}>
-                <button type="button" className="item" role="checkbox" aria-checked={chosen.has(s.id)} disabled={!!taken} onClick={() => toggle(s.id)}>
+              <li key={s.id} className={s.single && hasOpenVpnLogin(s) ? "has-login" : undefined}>
+                <button
+                  type="button"
+                  className="item"
+                  role="checkbox"
+                  aria-checked={chosen.has(s.id)}
+                  disabled={!!taken}
+                  onClick={() => toggle(s.id)}
+                  onContextMenu={(e) => {
+                    if (!s.single || !hasOpenVpnLogin(s)) return;
+                    e.preventDefault();
+                    setLoginFor(s);
+                  }}
+                >
                   <span className="tick"><Check size={12} strokeWidth={3} /></span>
                   <span className="item-name">
                     <bdi>{s.name}</bdi>
@@ -1137,6 +1176,11 @@ function UserDialog({
                   </span>
                   <span className="item-meta">{serverKind(s)}</span>
                 </button>
+                {s.single && hasOpenVpnLogin(s) && (
+                  <button type="button" className="icon-btn row-login" aria-label={`${s.name} login`} data-tip="OpenVPN login" onClick={() => setLoginFor(s)}>
+                    <Settings2 {...ICON} />
+                  </button>
+                )}
               </li>
             );
           })}
@@ -1174,6 +1218,16 @@ function UserDialog({
         {ownError && <small className="error">{ownError}</small>}
       </div>
       {error && <p className="error">{error}</p>}
+      {loginFor && (
+        <ServerLoginDialog
+          server={loginFor}
+          onClose={() => setLoginFor(null)}
+          onSave={async (input, id) => {
+            await onSaveServer(input, id);
+            setLoginFor(null);
+          }}
+        />
+      )}
       <div className="import-actions">
         {user && (
           <button type="button" className="ghost text-danger push" onClick={() => onRemove(user)}>
@@ -1194,16 +1248,94 @@ const LOGIN_CHOICES = [
   { ask: true, name: "Each person types their own", about: "Leonida asks for it, and the key's password if it has one, the first time they connect. It's kept in their system's password store" },
 ];
 
+/** An OpenVPN server's login as the owner edits it. Passwords left untouched stay saved. */
+type LoginInput = { ask: boolean; username: string; password?: string; key?: string };
+const loginOf = (s: Server): LoginInput => ({ ask: s.ask_login, username: s.login_username });
+const loginInput = (l: LoginInput | null) =>
+  l
+    ? { login_username: l.username.trim(), login_password: l.password, key_password: l.key, ask_login: l.ask }
+    : { login_username: "", login_password: "", key_password: "", ask_login: false };
+
+/** What a server's whole input is, from what's saved, to change one part of it. */
+const inputOf = (s: Server): ServerInput => ({
+  name: s.name,
+  config: s.config,
+  data_limit: s.data_limit,
+  login_username: s.login_username,
+  updates: s.updates,
+  ask_login: s.ask_login,
+  icon: s.icon,
+  api: s.api,
+  inbound: s.inbound,
+  single: s.single,
+});
+
+/** Whether a server signs in with an OpenVPN login the panel can hold. */
+const hasOpenVpnLogin = (s: Server) => !s.remote && protocolOf(s.config) === "OpenVPN";
+
+function OpenVpnLogin({ server, login, onChange }: { server: Server; login: LoginInput; onChange: (l: LoginInput) => void }) {
+  const set = (part: Partial<LoginInput>) => onChange({ ...login, ...part });
+  return (
+    <>
+      <span className="sub-head">
+        OpenVPN login
+        <small>Only if the profile needs a username and password</small>
+      </span>
+      <div className="list choices" role="radiogroup" aria-label="OpenVPN login">
+        {LOGIN_CHOICES.map((c) => (
+          <label className={`item choice ${login.ask === c.ask ? "selected" : ""}`} key={String(c.ask)}>
+            <input type="radio" name="ask-login" checked={login.ask === c.ask} onChange={() => set({ ask: c.ask })} />
+            <span className="choice-text">
+              {c.name}
+              <small>{c.about}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      {!login.ask && (
+        <div className="pair">
+          <label>
+            Username
+            <input className="field" value={login.username} onChange={(e) => set({ username: e.target.value })} spellCheck={false} autoComplete="off" placeholder="None" />
+          </label>
+          <label>
+            Password
+            <input className="field" type="password" value={login.password ?? ""} onChange={(e) => set({ password: e.target.value })} autoComplete="new-password" placeholder={server.has_login_password ? "Saved. Type to change" : "None"} />
+          </label>
+        </div>
+      )}
+      {!login.ask && (
+        <label>
+          Key password
+          <input className="field" type="password" value={login.key ?? ""} onChange={(e) => set({ key: e.target.value })} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
+        </label>
+      )}
+    </>
+  );
+}
+
+/** Just an OpenVPN server's login, opened from a user's server list. */
+function ServerLoginDialog({ server, onClose, onSave }: { server: Server; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void> }) {
+  const [login, setLogin] = useState<LoginInput>(() => loginOf(server));
+  const { busy, error, submit } = useSubmit(() => onSave({ ...inputOf(server), ...loginInput(login) }, server.id));
+  return (
+    <Dialog title={`${server.name} login`} onClose={onClose} onSubmit={submit} over>
+      <OpenVpnLogin server={server} login={login} onChange={setLogin} />
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy}>Save</button>
+      </div>
+    </Dialog>
+  );
+}
+
 function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: { server: Server; counting: Counting; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
   const [limit, setLimit] = useState(limitToGb(server.data_limit));
-  const [loginUser, setLoginUser] = useState(server.login_username);
-  // Left untouched, the saved passwords stay.
-  const [loginPass, setLoginPass] = useState<string | undefined>(undefined);
-  const [keyPass, setKeyPass] = useState<string | undefined>(undefined);
+  const [login, setLogin] = useState<LoginInput>(() => loginOf(server));
   const [updates, setUpdates] = useState(server.updates);
-  const [askLogin, setAskLogin] = useState(server.ask_login);
   const [icon, setIcon] = useState(server.icon);
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
@@ -1219,11 +1351,8 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         name: name.trim(),
         config: config.trim(),
         data_limit: limitFromGb(limit) ?? null,
-        login_username: openvpn ? loginUser.trim() : "",
-        login_password: openvpn ? loginPass : "",
-        key_password: openvpn ? keyPass : "",
+        ...loginInput(openvpn ? login : null),
         updates,
-        ask_login: openvpn && askLogin,
         icon,
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
@@ -1256,43 +1385,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
           <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
         </label>
       )}
-      {openvpn && (
-        <>
-          <span className="sub-head">
-            OpenVPN login
-            <small>Only if the profile needs a username and password</small>
-          </span>
-          <div className="list choices" role="radiogroup" aria-label="OpenVPN login">
-            {LOGIN_CHOICES.map((c) => (
-              <label className={`item choice ${askLogin === c.ask ? "selected" : ""}`} key={String(c.ask)}>
-                <input type="radio" name="ask-login" checked={askLogin === c.ask} onChange={() => setAskLogin(c.ask)} />
-                <span className="choice-text">
-                  {c.name}
-                  <small>{c.about}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-          {!askLogin && (
-            <div className="pair">
-              <label>
-                Username
-                <input className="field" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} spellCheck={false} autoComplete="off" placeholder="None" />
-              </label>
-              <label>
-                Password
-                <input className="field" type="password" value={loginPass ?? ""} onChange={(e) => setLoginPass(e.target.value)} autoComplete="new-password" placeholder={server.has_login_password ? "Saved. Type to change" : "None"} />
-              </label>
-            </div>
-          )}
-          {!askLogin && (
-            <label>
-              Key password
-              <input className="field" type="password" value={keyPass ?? ""} onChange={(e) => setKeyPass(e.target.value)} autoComplete="new-password" placeholder={server.has_key_password ? "Saved. Type to change" : "Only if the profile's key has one"} />
-            </label>
-          )}
-        </>
-      )}
+      {openvpn && <OpenVpnLogin server={server} login={login} onChange={setLogin} />}
       {counting === "server" && countable && (
         <>
           <span className="sub-head">
