@@ -6,6 +6,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Phone updates install through Android's own installer: after one OK, Leonida closes, Android shows its Updating screen and opens the new version. If Android can't update it, a notification says why in plain words.
 - The phone app can't be pinched or zoomed out anymore, and nothing pans sideways.
+- A calmer phone layout: the connection sits in the middle of its page with the slider right under it, the header is smaller, the tab pill drops its shadow, rows share one rhythm, and Profiles shows Account by name while signing in moves into Add.
 
 ## 0.5.1
 

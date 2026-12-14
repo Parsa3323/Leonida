@@ -888,11 +888,12 @@ export default function App({ initial }: { initial: Initial | null }) {
           <header className="panel-head">
             <h1>Profiles</h1>
             {accounts.length > 0 ? (
-              <button className="icon-btn" aria-label="Panel account" data-tip="Panel account" onClick={() => (setMenuOpen(false), setAccountOpen(true))}>
+              <button className="icon-btn account-btn" aria-label="Panel account" data-tip="Panel account" onClick={() => (setMenuOpen(false), setAccountOpen(true))}>
                 <CircleUserRound size={16} strokeWidth={1.5} />
+                <span className="account-name" aria-hidden="true">Account</span>
               </button>
             ) : (
-              <button className="icon-btn" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
+              <button className="icon-btn sign-in" aria-label="Sign in to a panel" data-tip="Sign in to a panel" onClick={() => openSignIn({ address: "", username: "" })}>
                 <LogIn size={16} strokeWidth={1.5} />
               </button>
             )}

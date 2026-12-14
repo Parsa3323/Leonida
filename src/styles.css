@@ -382,22 +382,29 @@ button.update:active .update-dot { transform: scale(0.92); }
 
 /* Phones: one page at a time, the connection, the profiles or the
    settings, picked from a bar at the bottom under the thumb. */
-.app.android { --titlebar: calc(48px + env(safe-area-inset-top)); background: var(--bg); }
+.app.android { --titlebar: calc(40px + env(safe-area-inset-top)); background: var(--bg); }
 .android .titlebar {
   height: var(--titlebar); padding: env(safe-area-inset-top) 24px 0; background: var(--bg); font-size: 15px;
 }
-.android .titlebar-title { font-size: 15px; }
-.android .titlebar-title svg { width: 18px; height: 18px; }
+.android .titlebar-title { font-size: 14px; color: var(--text-2); }
+.android .titlebar-title svg { width: 16px; height: 16px; }
 .android .shell { display: flex; flex-direction: column; }
-.android .control { flex: 1; gap: 24px; padding: 24px; background: var(--bg); overflow-y: auto; }
+.android .control { flex: 1; gap: 24px; padding: 24px; background: var(--bg); overflow-y: auto; justify-content: center; }
+.android .readout { flex: none; }
 .android .route { margin: 0; }
-.android .connect { margin-top: auto; }
+.android .connect { margin-top: 16px; }
 .android .panel { flex: 1; }
 .android.page-connection .panel, .android.page-profiles .control, .android.page-settings .control { display: none; }
 .android .settings .panel-head .icon-btn { display: none; }
+.android .panel-head .sign-in { display: none; }
+.account-name { display: none; }
+.android .panel-head .account-btn { display: flex; align-items: center; width: auto; padding: 0 12px; gap: 8px; color: var(--text-2); }
+.android .account-name { display: inline; font-size: 14px; }
 .android .scroll { scrollbar-gutter: auto; padding-right: 12px; }
 .android ::-webkit-scrollbar { width: 0; }
 .android .item { min-height: 52px; }
+.android .row { height: 44px; }
+.android .setting { min-height: 52px; }
 .android .dialog { width: calc(100vw - 32px); max-width: 420px; }
 .android .slider { height: 64px; border-radius: 32px; }
 .android .slider-fill { border-radius: 32px; }
@@ -406,8 +413,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .pages {
   position: relative; display: flex; flex: none; padding: 4px;
   margin: 0 16px calc(12px + env(safe-area-inset-bottom));
-  background: var(--raised); border: 1px solid var(--line); border-radius: 34px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  background: var(--side); border: 1px solid var(--line); border-radius: 34px;
 }
 .pages-thumb {
   position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3);
