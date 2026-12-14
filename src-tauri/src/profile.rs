@@ -113,6 +113,13 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
                     .filter(|s| !s.is_empty());
                 (host, port, name.or(fragment))
             }
+            // Another device's proxy, like a phone sharing Leonida.
+            "socks" => {
+                let addr = body.split(['?', '/']).next().unwrap_or(body);
+                let hp = addr.rsplit_once('@').map_or(addr, |(_, hp)| hp);
+                let (h, p) = split_host_port(hp);
+                (h, p, fragment)
+            }
             "vless" | "trojan" | "ss" => {
                 let addr = body.split(['?', '/']).next().unwrap_or(body);
                 let hp = match addr.rsplit_once('@') {

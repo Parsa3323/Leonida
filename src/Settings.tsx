@@ -242,8 +242,8 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
         <>
           <p className="hint">
             {address
-              ? `On the other device, set the proxy to ${address}, port ${values.share_port}. It works as both HTTP and SOCKS`
-              : "Turn on the hotspot, and the address to use shows here"}
+              ? `A computer with Leonida finds this phone by itself, under Profiles. On other devices, set the proxy to ${address}, port ${values.share_port}, as HTTP or SOCKS`
+              : "Turn on the hotspot, and the address to use shows here. A computer with Leonida finds this phone by itself, under Profiles"}
           </p>
           <Num name="Port" about="HTTP and SOCKS" value={values.share_port} min={1024} max={65535} onChange={(share_port) => set({ share_port })} />
           <Text name="Username" value={values.share_user} onChange={(share_user) => set({ share_user })} />

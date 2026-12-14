@@ -209,6 +209,14 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             let (method, password) = l.user.split_once(':').ok_or("Invalid ss credentials")?;
             json!({ "servers": [{ "address": l.host, "port": l.port, "method": method, "password": password }] })
         }
+        "socks" => {
+            let mut server = json!({ "address": l.host, "port": l.port });
+            if let Some((user, pass)) = l.user.split_once(':') {
+                server["users"] =
+                    json!([{ "user": percent_decode(user), "pass": percent_decode(pass) }]);
+            }
+            json!({ "servers": [server] })
+        }
         other => return Err(format!("{other} is not supported yet")),
     };
     let protocol = if l.protocol == "ss" {
@@ -234,7 +242,11 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
         }] });
     }
     // Neither of these can be shared this way.
-    if s.mux && p("flow").is_empty() && out["streamSettings"]["network"] != "xhttp" {
+    if s.mux
+        && p("flow").is_empty()
+        && out["streamSettings"]["network"] != "xhttp"
+        && l.protocol != "socks"
+    {
         out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128) });
     }
     Ok(out)
@@ -322,7 +334,8 @@ fn around(proxy: Value, s: &Settings) -> Value {
     ];
     if s.share {
         // Takes both SOCKS and HTTP.
-        let mut settings = json!({ "udp": s.udp });
+        // A computer tunneling through a phone needs UDP too.
+        let mut settings = json!({ "udp": s.udp || cfg!(target_os = "android") });
         if !s.share_user.is_empty() {
             settings["auth"] = json!("password");
             settings["accounts"] = json!([{ "user": s.share_user, "pass": s.share_password }]);
@@ -555,6 +568,24 @@ mod tests {
 
     fn config(raw: &str) -> Result<Value, String> {
         super::config(raw, &Settings::default())
+    }
+
+    #[test]
+    fn through_a_phone() {
+        let c = super::config(
+            "socks://ali:p%40ss@192.168.43.1:10810#Germany%20via%20Pixel",
+            &Settings::default(),
+        )
+        .unwrap();
+        let out = &c["outbounds"][0];
+        assert_eq!(out["protocol"], "socks");
+        assert_eq!(out["settings"]["servers"][0]["address"], "192.168.43.1");
+        assert_eq!(out["settings"]["servers"][0]["users"][0]["pass"], "p@ss");
+        let p = crate::profile::parse("socks://192.168.43.1:10810#Phone", "p1".into()).unwrap();
+        assert_eq!(
+            (p.host.as_deref(), p.port, p.name.as_str()),
+            (Some("192.168.43.1"), Some(10810), "Phone")
+        );
     }
 
     #[test]

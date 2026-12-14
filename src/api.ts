@@ -177,6 +177,8 @@ export const api = {
   downloadUpdate: () => invoke<void>("download_update"),
   /** Phones: the hotspot's address, when it's on. */
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
+  /** Computers: a phone on this network sharing Leonida's connection. */
+  findPhone: () => invoke<NearbyPhone | null>("find_phone"),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };
@@ -201,4 +203,13 @@ export function dataLeft(s: Subscription) {
 export function daysLeft(s: Subscription, now = Date.now()) {
   if (!s.expire) return null;
   return Math.max(0, Math.ceil((s.expire * 1000 - now) / 86_400_000));
+}
+
+/** Leonida on a phone, sharing its connection over the hotspot. */
+export interface NearbyPhone {
+  address: string;
+  port: number;
+  device: string;
+  server: string;
+  auth: boolean;
 }

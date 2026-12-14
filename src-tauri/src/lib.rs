@@ -13,6 +13,7 @@ mod credentials;
 mod engine;
 #[cfg(mobile)]
 mod mobile;
+mod nearby;
 mod openvpn;
 mod panel;
 pub mod profile;
@@ -1150,6 +1151,20 @@ async fn hotspot_address() -> Option<String> {
     None
 }
 
+/// A phone on this network sharing Leonida's connection, if there is one.
+#[tauri::command]
+async fn find_phone() -> Option<nearby::Phone> {
+    #[cfg(desktop)]
+    return tauri::async_runtime::spawn_blocking(|| {
+        nearby::find(std::time::Duration::from_millis(900))
+    })
+    .await
+    .ok()
+    .flatten();
+    #[cfg(mobile)]
+    None
+}
+
 /// Download the update found. Phones wait to be asked; computers download
 /// by themselves.
 #[tauri::command]
@@ -1390,6 +1405,36 @@ pub fn run() {
             watch_core(app.handle().clone());
             theme::watch(app.handle());
             updates::spawn(app.handle());
+            #[cfg(mobile)]
+            {
+                let handle = app.handle().clone();
+                let device = nearby::device();
+                nearby::answer(move || {
+                    let state = handle.state::<AppState>();
+                    let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone()
+                    else {
+                        return None;
+                    };
+                    let data = state.data.lock().unwrap();
+                    let s = &data.settings;
+                    if !s.share {
+                        return None;
+                    }
+                    let server = data
+                        .profiles
+                        .iter()
+                        .find(|p| p.id == profile_id)
+                        .map(|p| p.name.clone())
+                        .unwrap_or_default();
+                    Some(nearby::Phone {
+                        address: String::new(),
+                        port: s.share_port,
+                        device: device.clone(),
+                        server,
+                        auth: !s.share_user.is_empty(),
+                    })
+                });
+            }
             usage::spawn(app.handle().clone());
             Ok(())
         })
@@ -1411,6 +1456,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             feel,
             hotspot_address,
+            find_phone,
             download_update,
             get_state,
             import_text,

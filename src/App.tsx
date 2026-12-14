@@ -1,3 +1,4 @@
+import { PhoneCard } from "./PhoneCard";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
@@ -5,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
-import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, Profile, Settings as Values, Status, Subscription } from "./api";
+import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
@@ -417,6 +418,40 @@ export default function App({ initial }: { initial: Initial | null }) {
       setInput("");
       setSheet(null);
       void pingAll();
+    });
+
+  /** Leonida on a phone whose hotspot this computer is on. */
+  const [phone, setPhone] = useState<NearbyPhone | null>(null);
+  const onPhone = profiles.find((p) => p.protocol === "socks" && p.id === (connected ? status.profile_id : null));
+  useEffect(() => {
+    if (platform === "android" || onPhone) return;
+    let gone = false;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.findPhone().then((p) => !gone && setPhone((old) => (JSON.stringify(old) === JSON.stringify(p) ? old : p)), () => {});
+    };
+    look();
+    const t = window.setInterval(look, 5000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [!!onPhone]);
+  const usePhone = (user: string, pass: string) =>
+    run(async () => {
+      if (!phone) return;
+      const same = (p: Profile) => p.protocol === "socks" && p.host === phone.address && p.port === phone.port;
+      let profile = profiles.find(same);
+      if (!profile || user) {
+        if (profile) await api.removeProfile(profile.id);
+        const login = user ? `${encodeURIComponent(user)}:${encodeURIComponent(pass)}@` : "";
+        const link = `socks://${login}${phone.address}:${phone.port}#${encodeURIComponent(`${phone.server} via ${phone.device}`)}`;
+        const [added] = await api.importText(link);
+        setProfiles((list) => [...list.filter((p) => !same(p)), added]);
+        profile = added;
+      }
+      setSelected(profile.id);
+      await connectTo(profile.id);
     });
 
   const addSub = () =>
@@ -883,6 +918,7 @@ export default function App({ initial }: { initial: Initial | null }) {
 
           <div className="scroll" tabIndex={-1} ref={listScroll}>
           {platform === "android" && <PullIndicator {...pulled} />}
+          {phone && !onPhone && <PhoneCard phone={phone} busy={switching !== null} onUse={(u, p) => void usePhone(u, p)} />}
           {sheet && (
             <div className="import" key={sheet}>
               {sheet === "text" ? (
@@ -983,6 +1019,8 @@ export default function App({ initial }: { initial: Initial | null }) {
       </div>
       {platform === "android" && (
         <nav className="pages" role="tablist" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+          {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
+          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(settingsOpen ? 2 : page === "profiles" ? 1 : 0) * 100}%)` }} />
           {(
             [
               ["connection", "Connection", Shield],
@@ -998,6 +1036,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 data-page={id}
                 aria-selected={on}
                 onClick={() => {
+                  if (on) return;
                   if (id === "settings") setSettingsOpen(true);
                   else {
                     setSettingsOpen(false);
