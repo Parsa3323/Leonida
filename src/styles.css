@@ -71,6 +71,7 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .error, .note-warn { font-size: 13px; line-height: 20px; user-select: text; -webkit-user-select: text; }
 .error { color: var(--danger); }
 .note-warn { color: var(--warn); }
+.note-slow { font-size: 13px; line-height: 20px; color: var(--text-3); animation: fade 200ms var(--ease); }
 
 .slider {
   position: relative; height: 56px; border-radius: 28px; overflow: hidden; background: #29292c;

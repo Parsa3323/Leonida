@@ -294,6 +294,14 @@ export default function App({ initial }: { initial: Initial | null }) {
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
   const [switching, setSwitching] = useState<null | "on" | "off">(null);
+  // Connecting longer than this is slow. OpenVPN takes longer than the others.
+  const [slow, setSlow] = useState(false);
+  const [connectingKind, setConnectingKind] = useState<string | null>(null);
+  useEffect(() => {
+    if (switching !== "on") return setSlow(false);
+    const t = window.setTimeout(() => setSlow(true), connectingKind === "openvpn" ? 15000 : 8000);
+    return () => clearTimeout(t);
+  }, [switching, connectingKind]);
   const [login, setLogin] = useState<(LoginRequest & { id: string }) | null>(null);
   const retry = useRef(0);
   const toggle = async (on: boolean) => {
@@ -307,6 +315,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const connectTo = async (id: string, credentials: Credentials | null = null, save = false) => {
     clearTimeout(retry.current);
     setLogin(null);
+    setConnectingKind(profiles.find((p) => p.id === id)?.kind ?? null);
     setSwitching("on");
     let done = false;
     localStorage.setItem("last", id);
@@ -747,6 +756,7 @@ export default function App({ initial }: { initial: Initial | null }) {
 
           <div className="connect">
             {error && <p className="error connect-error">{error}</p>}
+            {slow && switching === "on" && <p className="note-slow">Taking more time than expected</p>}
             <Slider
               on={connected}
               disabled={busy || (!connected && !selected)}
