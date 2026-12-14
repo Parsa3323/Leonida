@@ -36,10 +36,10 @@
   });
 
   const ua = navigator.userAgent;
-  const os = /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "Linux" : "Windows";
+  const os = /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) ? "Linux" : "Windows";
   document.getElementById("download").textContent = `Download for ${os}`;
   document.getElementById("other").textContent =
-    os === "Windows" ? "macOS and Linux" : os === "macOS" ? "Windows and Linux" : "Windows and macOS";
+    os === "Windows" ? "macOS, Linux and Android" : os === "macOS" ? "Windows, Linux and Android" : os === "Linux" ? "Windows, macOS and Android" : "Windows, macOS and Linux";
 
   const seen = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
