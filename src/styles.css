@@ -449,3 +449,11 @@ button.update-pill:active { transform: scale(0.95); }
 .phone-login { flex-basis: 100%; display: flex; gap: 8px; order: 3; }
 .phone-login .field { flex: 1; min-width: 0; }
 .phone-card .primary { order: 2; }
+
+/* Phones: the page that opens slides in from the side of its tab */
+@keyframes from-right { from { opacity: 0; transform: translateX(24px); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
+.android.from-right.page-connection .control, .android.from-right.page-profiles .panel, .android.from-right.page-settings .settings { animation: from-right 260ms var(--ease); }
+.android.from-left.page-connection .control, .android.from-left.page-profiles .panel, .android.from-left.page-settings .settings { animation: from-left 260ms var(--ease); }
+.android .settings .scroll { animation: none; }
+.pages { touch-action: none; }

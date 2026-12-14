@@ -16,7 +16,7 @@ import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { failure, success } from "./haptics";
+import { failure, success, tick } from "./haptics";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -384,8 +384,32 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Phones show one page at a time, picked from the bar at the bottom.
   const [page, setPage] = useState<"connection" | "profiles">("connection");
+  /** Phones: which side the page that just opened slides in from. */
+  const pageIndex = settingsOpen ? 2 : page === "profiles" ? 1 : 0;
+  const lastIndex = useRef(pageIndex);
+  const [slideFrom, setSlideFrom] = useState<"left" | "right">("right");
+  if (lastIndex.current !== pageIndex) {
+    setSlideFrom(pageIndex > lastIndex.current ? "right" : "left");
+    lastIndex.current = pageIndex;
+  }
+  const openPage = (i: number) => {
+    if (i === 2) setSettingsOpen(true);
+    else {
+      setSettingsOpen(false);
+      setPage(i === 1 ? "profiles" : "connection");
+    }
+  };
+  /** Dragging along the tab pill moves between pages under the finger. */
+  const dragTabs = (e: React.TouchEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const i = Math.max(0, Math.min(2, Math.floor(((e.touches[0].clientX - box.left) / box.width) * 3)));
+    if (i !== lastIndex.current) {
+      tick();
+      openPage(i);
+    }
+  };
+  // Phones show one page at a time, picked from the bar at the bottom.
   /** Settings changed since connecting. */
   const [stale, setStale] = useState(false);
   useEffect(() => setStale(false), [connected ? status.since : 0]);
@@ -676,7 +700,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform} page-${settingsOpen ? "settings" : page}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}`}>
       <TitleBar
         platform={platform}
         settingsOpen={settingsOpen}
@@ -1018,9 +1042,9 @@ export default function App({ initial }: { initial: Initial | null }) {
         </main>
       </div>
       {platform === "android" && (
-        <nav className="pages" role="tablist" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+        <nav className="pages" role="tablist" onTouchMove={dragTabs} inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
-          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(settingsOpen ? 2 : page === "profiles" ? 1 : 0) * 100}%)` }} />
+          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${pageIndex * 100}%)` }} />
           {(
             [
               ["connection", "Connection", Shield],

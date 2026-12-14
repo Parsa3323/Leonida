@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab.
+
 ## 0.5.0
 
 - Leonida for Android, in the same style, on three pages picked from a pill at the bottom: your connection with the slider under your thumb, your profiles, and the settings. V2Ray and WireGuard servers, subscriptions and panel accounts work through Android's own VPN, and the slider, taps and connecting can be felt. OpenVPN comes later.
