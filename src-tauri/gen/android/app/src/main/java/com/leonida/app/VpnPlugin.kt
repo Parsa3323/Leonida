@@ -118,6 +118,22 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     } catch (e: Exception) { null }
 
+    /** The phone's own address on its hotspot: a private IPv4 on a hotspot-like interface. */
+    @Command
+    fun hotspot(invoke: Invoke) {
+        val found = try {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") }
+                .sortedBy { n -> if (listOf("ap", "swlan", "softap").any { n.name.startsWith(it) }) 0 else 1 }
+                .flatMap { n -> n.inetAddresses.toList().map { n.name to it } }
+                .firstOrNull { (name, a) ->
+                    a is java.net.Inet4Address && a.isSiteLocalAddress &&
+                        (listOf("ap", "swlan", "softap").any { name.startsWith(it) } || a.hostAddress?.endsWith(".1") == true)
+                }?.second?.hostAddress
+        } catch (e: Exception) { null }
+        invoke.resolve(JSObject().put("address", found))
+    }
+
     /** Rust hears here when the VPN ends without it asking. */
     @Command
     fun watch(invoke: Invoke) {

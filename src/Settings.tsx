@@ -212,7 +212,46 @@ function TunnelPage({ values: saved, platform, set }: Page) {
           onChange={(mtu) => set({ mtu })}
         />
       </Group>
+      {phone && <HotspotGroup values={saved} set={set} />}
     </>
+  );
+}
+
+/**
+ * Android doesn't send a hotspot's traffic through a VPN app, so the phone
+ * shares its connection as a proxy instead, which the computer points at.
+ */
+function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
+  const [address, setAddress] = useState<string | null>(null);
+  useEffect(() => {
+    if (!values.share) return;
+    const look = () => api.hotspotAddress().then(setAddress, () => setAddress(null));
+    look();
+    const t = window.setInterval(look, 3000);
+    return () => clearInterval(t);
+  }, [values.share]);
+  return (
+    <Group title="Hotspot">
+      <Switch
+        name="Share over the hotspot"
+        about="Devices on your hotspot can use Leonida's connection"
+        value={values.share}
+        onChange={(share) => set({ share })}
+      />
+      {values.share && (
+        <>
+          <p className="hint">
+            {address
+              ? `On the other device, set the proxy to ${address}, port ${values.share_port}. It works as both HTTP and SOCKS`
+              : "Turn on the hotspot, and the address to use shows here"}
+          </p>
+          <Num name="Port" about="HTTP and SOCKS" value={values.share_port} min={1024} max={65535} onChange={(share_port) => set({ share_port })} />
+          <Text name="Username" value={values.share_user} onChange={(share_user) => set({ share_user })} />
+          <Text name="Password" value={values.share_password} secret onChange={(share_password) => set({ share_password })} />
+          {!values.share_user && <p className="hint">Without a username, anyone on your hotspot can use it</p>}
+        </>
+      )}
+    </Group>
   );
 }
 

@@ -175,6 +175,8 @@ export const api = {
   updateState: () => invoke<UpdateState>("update_state"),
   installUpdate: () => invoke<void>("install_update"),
   downloadUpdate: () => invoke<void>("download_update"),
+  /** Phones: the hotspot's address, when it's on. */
+  hotspotAddress: () => invoke<string | null>("hotspot_address"),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };

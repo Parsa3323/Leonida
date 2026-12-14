@@ -117,6 +117,18 @@ pub fn apps() -> Vec<crate::settings::App> {
         .unwrap_or_default()
 }
 
+/// The phone's address on its hotspot, if it's on.
+pub fn hotspot() -> Option<String> {
+    #[derive(Deserialize)]
+    struct Hotspot {
+        address: Option<String>,
+    }
+    VPN.get()?
+        .run_mobile_plugin::<Hotspot>("hotspot", ())
+        .ok()?
+        .address
+}
+
 /// A notification that opens Leonida.
 pub fn notify(title: &str, body: &str) {
     #[derive(Serialize)]

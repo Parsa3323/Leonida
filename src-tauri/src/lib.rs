@@ -1137,6 +1137,19 @@ fn update_state(updates: State<updates::Updates>) -> updates::View {
     updates.view()
 }
 
+/// The phone's address on its own hotspot, for devices that share its
+/// connection. Computers have none.
+#[tauri::command]
+async fn hotspot_address() -> Option<String> {
+    #[cfg(mobile)]
+    return tauri::async_runtime::spawn_blocking(mobile::hotspot)
+        .await
+        .ok()
+        .flatten();
+    #[cfg(not(mobile))]
+    None
+}
+
 /// Download the update found. Phones wait to be asked; computers download
 /// by themselves.
 #[tauri::command]
@@ -1397,6 +1410,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             feel,
+            hotspot_address,
             download_update,
             get_state,
             import_text,
