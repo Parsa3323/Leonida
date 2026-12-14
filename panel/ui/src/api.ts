@@ -1,3 +1,13 @@
+/** The panel's version, and a newer one it can update to. */
+export interface UpdateInfo {
+  version: string;
+  supported: boolean;
+  latest: string | null;
+  available: boolean;
+  busy: boolean;
+  error: string | null;
+}
+
 export interface Server {
   id: number;
   name: string;
@@ -175,6 +185,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   status: () => call<Status>("GET", "/status"),
+  update: () => call<UpdateInfo>("GET", "/update"),
+  installUpdate: () => call<{ version: string }>("POST", "/update"),
   checkCode: (code: string) => call("POST", "/setup/code", { code }),
   setup: (s: { code: string; username: string; password: string; name: string; address: string }) => call("POST", "/setup", s),
   login: (username: string, password: string) => call("POST", "/login", { username, password }),

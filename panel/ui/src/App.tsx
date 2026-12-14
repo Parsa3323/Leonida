@@ -31,6 +31,7 @@ import {
 } from "./api";
 import DatePicker from "./DatePicker";
 import Setup from "./Setup";
+import UpdateButton from "./Update";
 import { IconPicker, ServerIcon as IconOf } from "./ServerIcon";
 
 function Mark({ size = 16 }: { size?: number }) {
@@ -212,6 +213,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         <div className="brand">
           <Mark />
           <bdi>{settings?.name ?? "Leonida Panel"}</bdi>
+          <UpdateButton />
         </div>
         <button className="search-open" onClick={() => setSearching(true)} aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}>
           <SearchIcon {...ICON} />

@@ -2,7 +2,9 @@
 # Point your domain at this server, set it below, then: docker compose up -d
 services:
   panel:
-    build: .
+    # Updates itself from the panel's own page. To build from this folder
+    # instead, replace this line with: build: .
+    image: ghcr.io/parsa3323/leonida-panel:latest
     restart: unless-stopped
     environment:
       PANEL_TRUST_PROXY: "1"

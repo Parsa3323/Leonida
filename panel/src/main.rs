@@ -12,6 +12,7 @@
 mod counting;
 mod db;
 mod remote;
+mod update;
 mod xray;
 
 use axum::{
@@ -1086,8 +1087,36 @@ async fn ui(uri: Uri) -> Response {
         .into_response()
 }
 
+/// The panel's version, and whether a newer one can be installed.
+async fn get_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    let s = update::state();
+    Ok(Json(json!({
+        "version": update::VERSION,
+        "supported": update::supported(),
+        "latest": s.latest,
+        "available": s.latest.as_deref().is_some_and(|l| update::newer(l, update::VERSION)),
+        "busy": s.busy,
+        "error": s.error,
+    })))
+}
+
+/// Fetches the newest panel and restarts into it.
+async fn install_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    let version = update::install()
+        .await
+        .map_err(|e| fail(StatusCode::BAD_GATEWAY, &e))?;
+    update::restart();
+    Ok(Json(json!({ "version": version })))
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", update::VERSION);
+        return;
+    }
     // For reaching other panels. ring rather than aws-lc-rs, which needs
     // CMake and NASM to build on Windows.
     #[allow(deprecated)]
@@ -1098,6 +1127,8 @@ async fn main() {
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
     std::fs::create_dir_all(&data).expect("can't make the data folder");
+    // A newer panel kept from an update runs instead of this one.
+    update::hand_over(std::path::Path::new(&data));
     let db =
         Db::open(&std::path::Path::new(&data).join("panel.db")).expect("can't open the database");
 
@@ -1126,6 +1157,7 @@ async fn main() {
     });
     tokio::spawn(counting::run(app.clone()));
     tokio::spawn(remote::run(app.clone()));
+    tokio::spawn(update::run());
 
     let api = Router::new()
         .route("/status", get(status))
@@ -1135,6 +1167,7 @@ async fn main() {
         .route("/logout", post(logout))
         .route("/password", post(change_password))
         .route("/settings", get(get_settings).put(put_settings))
+        .route("/update", get(get_update).post(install_update))
         .route("/servers", get(list_servers).post(add_server))
         .route("/servers/{id}", put(update_server).delete(remove_server))
         .route("/users", get(list_users).post(add_user))

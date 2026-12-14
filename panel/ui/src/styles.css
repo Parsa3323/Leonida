@@ -420,3 +420,20 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 /* Every row leaves the button's room, so the kinds line up. */
 .pick-list.with-login .item { padding-right: 48px; }
 .pick-list .row-login { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; }
+
+/* A newer panel, the same as Leonida's update button */
+.update { flex: none; width: 24px; height: 24px; margin-left: 4px; display: grid; place-items: center; color: #000; }
+.update-dot {
+  width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: #fff;
+  transition: transform 160ms var(--ease), background-color 160ms var(--ease); animation: pop 300ms var(--ease);
+}
+button.update:hover .update-dot { background: #e4e4e7; }
+button.update:active .update-dot { transform: scale(0.92); }
+button.update.failed .update-dot { background: var(--danger); }
+.update svg { display: block; }
+.update circle { fill: none; stroke: #000; stroke-width: 2; }
+.update .update-track { opacity: 0.16; }
+.update .update-ring { stroke-linecap: round; }
+.update .update-spin { animation: spin 900ms linear infinite; }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
