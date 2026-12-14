@@ -1499,6 +1499,11 @@ pub fn run() {
                     else {
                         return None;
                     };
+                    // Only xray shares the connection. OpenVPN on a phone has
+                    // nothing listening for the computer.
+                    if !matches!(*state.core.lock().unwrap(), Some(Core::Proxy { .. })) {
+                        return None;
+                    }
                     let data = state.data.lock().unwrap();
                     let s = &data.settings;
                     if !s.share {

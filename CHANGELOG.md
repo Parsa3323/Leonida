@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- A computer finds a phone sharing Leonida on its hotspot even when it has other network adapters, like a cable or a VPN's.
 - On the phone, swiping up or down on the Settings tabs scrolls the page, swiping sideways scrolls the tabs when they don't fit, and only a sideways drag from the open tab moves its highlight.
 - On the phone, Profiles and Settings run on under the tab pill and fade out behind it.
 

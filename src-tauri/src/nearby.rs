@@ -29,23 +29,51 @@ pub struct Phone {
 }
 
 /// Ask the network for a phone, waiting at most `wait`.
+///
+/// The question goes out on every network the computer is on, to each one's
+/// own broadcast address. A plain 255.255.255.255 leaves through one adapter
+/// only, which often isn't the hotspot: a cable that's plugged in, or a VPN's.
 #[cfg(desktop)]
 pub fn find(wait: Duration) -> Option<Phone> {
-    let sock = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    sock.set_broadcast(true).ok()?;
-    sock.send_to(ASK, ("255.255.255.255", PORT)).ok()?;
+    let mut socks = Vec::new();
+    for iface in if_addrs::get_if_addrs().unwrap_or_default() {
+        let if_addrs::IfAddr::V4(v4) = iface.addr else {
+            continue;
+        };
+        // Loopback, and the address Windows makes up when nothing answers.
+        if v4.ip.is_loopback() || v4.ip.is_link_local() {
+            continue;
+        }
+        let Ok(sock) = UdpSocket::bind((v4.ip, 0)) else {
+            continue;
+        };
+        let _ = sock.set_broadcast(true);
+        let _ = sock.set_nonblocking(true);
+        if let Some(b) = v4.broadcast {
+            let _ = sock.send_to(ASK, (b, PORT));
+        }
+        let _ = sock.send_to(ASK, ("255.255.255.255", PORT));
+        socks.push(sock);
+    }
+    if socks.is_empty() {
+        let sock = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+        sock.set_broadcast(true).ok()?;
+        sock.set_nonblocking(true).ok()?;
+        sock.send_to(ASK, ("255.255.255.255", PORT)).ok()?;
+        socks.push(sock);
+    }
     let end = Instant::now() + wait;
     let mut buf = [0u8; 1024];
-    while let Some(left) = end
-        .checked_duration_since(Instant::now())
-        .filter(|d| !d.is_zero())
-    {
-        sock.set_read_timeout(Some(left)).ok()?;
-        let (n, from) = sock.recv_from(&mut buf).ok()?;
-        if let Ok(mut phone) = serde_json::from_slice::<Phone>(&buf[..n]) {
-            phone.address = from.ip().to_string();
-            return Some(phone);
+    while Instant::now() < end {
+        for sock in &socks {
+            if let Ok((n, from)) = sock.recv_from(&mut buf)
+                && let Ok(mut phone) = serde_json::from_slice::<Phone>(&buf[..n])
+            {
+                phone.address = from.ip().to_string();
+                return Some(phone);
+            }
         }
+        std::thread::sleep(Duration::from_millis(20));
     }
     None
 }
