@@ -22,7 +22,7 @@ import {
   Wifi,
   Zap,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // Flags as files, the same set Leonida draws.
 const FLAGS = import.meta.glob<string>("../node_modules/flag-icons/flags/4x3/??.svg", {
@@ -86,59 +86,77 @@ export function ServerIcon({ icon }: { icon: string }) {
   return <Icon className="server-icon" size={16} strokeWidth={1.5} aria-hidden />;
 }
 
-/** Choose a symbol or a country's flag, or leave it to the name. */
+/** Choose a symbol or a country's flag, or leave it to the name, from a small menu. */
 export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
   const flags = useMemo(() => {
     const q = find.trim().toLowerCase();
     if (!q) return [];
-    return CODES.filter((c) => c === q || countryName(c).toLowerCase().includes(q)).slice(0, 16);
+    return CODES.filter((c) => c === q || countryName(c).toLowerCase().includes(q)).slice(0, 8);
   }, [find]);
   const current = value.startsWith("flag:") ? value.slice(5) : null;
   const label = !value ? "Automatic" : current ? countryName(current) : (SYMBOLS.find(([id]) => id === value)?.[2] ?? value);
-  if (!open) {
-    return (
-      <div className="label">
-        Icon
-        <button type="button" className="field icon-pick" onClick={() => setOpen(true)} aria-expanded={false}>
-          <span className="item-icon">{value ? <ServerIcon icon={value} /> : <Globe className="server-icon" size={16} strokeWidth={1.5} aria-hidden />}</span>
-          <span className="icon-pick-name">{label}</span>
-          <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
-        </button>
-      </div>
-    );
-  }
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    // Escape closes the menu, not the window it sits in.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+
+  const pick = (icon: string) => {
+    onChange(icon);
+    setFind("");
+    setOpen(false);
+  };
+
   return (
     <div className="label">
       Icon
-      <small>What Leonida shows beside it. Automatic uses the flag its name suggests</small>
-      <div className="icon-grid" role="radiogroup" aria-label="Icon">
-        <button type="button" role="radio" aria-checked={value === ""} className={`auto ${value === "" ? "on" : ""}`} onClick={() => (onChange(""), setOpen(false))}>
-          Automatic
+      <div className="menu-wrap" ref={ref}>
+        <button type="button" className="field icon-pick" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true">
+          <span className="item-icon">{value ? <ServerIcon icon={value} /> : <Globe className="server-icon" size={16} strokeWidth={1.5} aria-hidden />}</span>
+          <span className="icon-pick-name">{label}</span>
+          <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} aria-hidden />
         </button>
-        {current && (
-          <button type="button" role="radio" aria-checked className="on" title={countryName(current)} onClick={() => setOpen(false)}>
-            <ServerIcon icon={value} />
-          </button>
-        )}
-        {SYMBOLS.map(([id, Icon, name]) => (
-          <button type="button" key={id} role="radio" aria-checked={value === id} aria-label={name} title={name} className={value === id ? "on" : ""} onClick={() => (onChange(id), setOpen(false))}>
-            <Icon size={16} strokeWidth={1.5} aria-hidden />
-          </button>
-        ))}
-      </div>
-      <input className="field" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a country's flag" spellCheck={false} autoComplete="off" />
-      {flags.length > 0 && (
-        <div className="icon-grid flags">
-          {flags.map((c) => (
-            <button type="button" key={c} role="radio" aria-checked={value === `flag:${c}`} className={value === `flag:${c}` ? "on" : ""} onClick={() => (onChange(`flag:${c}`), setFind(""), setOpen(false))}>
-              <img className="server-icon flag" src={flagUrl(c)} alt="" draggable={false} />
-              <span>{countryName(c)}</span>
+        {open && (
+          <div className="menu icon-menu" role="radiogroup" aria-label="Icon">
+            <button type="button" role="radio" aria-checked={value === ""} className={`auto ${value === "" ? "on" : ""}`} onClick={() => pick("")}>
+              Automatic, from the name
             </button>
-          ))}
-        </div>
-      )}
+            <div className="icon-grid">
+              {SYMBOLS.map(([id, Icon, name]) => (
+                <button type="button" key={id} role="radio" aria-checked={value === id} aria-label={name} title={name} className={value === id ? "on" : ""} onClick={() => pick(id)}>
+                  <Icon size={16} strokeWidth={1.5} aria-hidden />
+                </button>
+              ))}
+            </div>
+            <input className="field" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a country's flag" spellCheck={false} autoComplete="off" />
+            {flags.length > 0 && (
+              <div className="icon-flags">
+                {flags.map((c) => (
+                  <button type="button" key={c} role="radio" aria-checked={value === `flag:${c}`} className={value === `flag:${c}` ? "on" : ""} onClick={() => pick(`flag:${c}`)}>
+                    <img className="server-icon flag" src={flagUrl(c)} alt="" draggable={false} />
+                    <span>{countryName(c)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

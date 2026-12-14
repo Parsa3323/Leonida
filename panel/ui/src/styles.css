@@ -399,12 +399,18 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .server-icon { flex: none; color: var(--text-2); }
 .server-icon.flag { width: 20px; height: 15px; border-radius: 3px; display: block; }
 .item-icon { flex: none; width: 20px; display: grid; place-items: center; }
-.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.icon-grid button { height: 32px; min-width: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; background: #2e2e32; color: var(--text-2); font-size: 13px; transition: background-color 120ms, color 120ms; }
-.icon-grid button:hover { background: #38383c; color: var(--text); }
-.icon-grid button.on { background: var(--text); color: #1c1c1e; }
-.icon-grid button.on .server-icon { color: #1c1c1e; }
-.icon-grid button.auto { padding: 0 12px; }
 .icon-pick { display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); cursor: pointer; }
 .icon-pick .icon-pick-name { flex: 1; }
 .icon-pick > svg { color: var(--text-3); }
+.icon-pick { width: 100%; }
+.icon-menu { left: 0; right: auto; width: 336px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.icon-menu .icon-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; }
+.icon-menu button { width: auto; padding: 0; border-radius: 6px; color: var(--text-2); font-size: 13px; align-items: center; }
+.icon-menu .icon-grid button { height: 32px; justify-content: center; }
+.icon-menu svg { margin: 0; }
+.icon-menu button.auto, .icon-flags button { height: 32px; padding: 0 8px; gap: 8px; }
+.icon-menu button.on { background: var(--text); color: #1c1c1e; }
+.icon-menu button.on svg { color: #1c1c1e; }
+.icon-menu .field { height: 32px; font-size: 13px; padding: 0 10px; }
+.icon-flags { display: flex; flex-direction: column; }
+.icon-flags span { flex-direction: row; }
