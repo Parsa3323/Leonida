@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -173,8 +174,9 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * Hands a downloaded update to Android's installer, which asks first.
-     * Leonida stays open until Android swaps it for the new one.
+     * Hands a downloaded update to Android's package installer. Android
+     * asks once, then closes Leonida, shows its own Updating screen and
+     * opens the new version.
      */
     @Command
     fun install(invoke: Invoke) {
@@ -187,13 +189,38 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("Allow Leonida to install apps, then tap Install again")
             return
         }
-        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", File(path))
-        activity.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        )
-        invoke.resolve()
+        Thread {
+            try {
+                val installer = activity.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                params.setAppPackageName(activity.packageName)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+                }
+                val file = File(path)
+                val id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    file.inputStream().use { input ->
+                        session.openWrite("leonida.apk", 0, file.length()).use { out ->
+                            input.copyTo(out)
+                            session.fsync(out)
+                        }
+                    }
+                    val done = PendingIntent.getBroadcast(
+                        activity, id,
+                        Intent(activity, UpdateReceiver::class.java),
+                        PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    )
+                    session.commit(done.intentSender)
+                }
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject("Android couldn't start the update. Try again")
+            }
+        }.start()
     }
 
     private fun askToNotify() {

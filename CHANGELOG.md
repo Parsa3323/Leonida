@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Phone updates install through Android's own installer: after one OK, Leonida closes, Android shows its Updating screen and opens the new version. If Android can't update it, a notification says why in plain words.
+
 ## 0.5.1
 
 - On the phone, slide a finger along the tab pill to move between pages, and each page slides in from the side of its tab. In Settings, the tab highlight slides between Tunnel, General and the rest, and can be dragged along them.

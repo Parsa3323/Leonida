@@ -57,6 +57,8 @@
                 android:value="vpn" />
         </service>
 
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
