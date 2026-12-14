@@ -408,13 +408,13 @@ cd Leonida/panel
 nano docker-compose.yml     # put your domain where vpn.example.com is
 docker compose up -d
 docker compose logs panel   # shows the setup code</code></pre>
+        <p>Compose runs the ready-made image, <code>ghcr.io/parsa3323/leonida-panel</code>, for x64 and ARM servers. To build it from the folder yourself instead, put <code>build: .</code> in place of its <code>image:</code> line. A panel you build says it's <code>dev</code> and doesn't update itself.</p>
         <p>Open your domain in a browser. Setup asks one thing at a time: the setup code from the log, a name for the panel, the address people reach it at, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
         <figure class="shot">
           <img src="../img/panel-setup.png" width="1200" height="720" alt="The first step of setting up Leonida Panel, asking for the setup code" loading="lazy">
         </figure>
         <h3>Without Compose</h3>
-        <pre><code>docker build -t leonida-panel .
-docker run -d --name panel -p 8080:8080 -v panel:/data leonida-panel
+        <pre><code>docker run -d --name panel --restart unless-stopped -p 8080:8080 -v panel:/data ghcr.io/parsa3323/leonida-panel
 docker logs panel</code></pre>
         <p>This serves the panel on port 8080 without HTTPS. It's fine for trying it out on your own network. For anything else, put it behind HTTPS as below.</p>
         <h3>Without Docker</h3>
@@ -545,7 +545,8 @@ docker logs panel</code></pre>
         <ul class="list">
           <li><b>Back up</b> the data folder, or the <code>panel</code> volume with Docker. It holds everything.</li>
           <li><b>Forgot your password?</b> Run <code>docker compose exec panel leonida-panel reset-owner</code>, then restart the panel with <code>docker compose restart panel</code>. The log shows a new setup code. Your servers and users stay.</li>
-          <li><b>Update</b> with <code>git pull</code>, then <code>docker compose up -d --build</code>.</li>
+          <li><b>Update</b> from the panel itself. When there's a newer one, a round button with an arrow shows after the panel's name, at the top of the sidebar. Click it: the panel fetches the new version from its image on GitHub, checks it, and restarts into it within a few seconds, then the page loads again. Users, servers and settings stay. It looks once every six hours.</li>
+          <li>The new version is kept in the data folder, so it's still used after the container restarts. Pulling the newest image, with <code>docker compose pull</code> and <code>docker compose up -d</code>, does the same, and a panel you built yourself updates with <code>git pull</code> and <code>docker compose up -d --build</code>.</li>
           <li>After ten wrong passwords from one address in fifteen minutes, the panel stops answering that address for a while.</li>
         </ul>
       </section>
