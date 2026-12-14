@@ -2,16 +2,35 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <style>html{background:#0e0e0f}</style>
     <title>Leonida</title>
     <script src="./mock.js"></script>
-    <script type="module" crossorigin src="./assets/index-w1wCCOdx.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-XXxjHyr0.css">
+    <script type="module" crossorigin src="./assets/index-D_lpFHhe.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DvABbqrC.css">
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Phones show this until the app's first frame replaces it: the
+           shapes of the Connection page, so it never looks like a bare web page. -->
+      <div class="boot" hidden>
+        <div class="b-head"><i style="width:16px;height:16px;border-radius:8px"></i><i style="width:64px"></i></div>
+        <div class="b-body">
+          <i style="width:110px"></i>
+          <i style="width:200px;height:28px;margin-top:12px"></i>
+          <i style="width:120px;margin-top:32px"></i>
+          <i style="width:150px;margin-top:28px"></i>
+          <div class="b-rows"><i></i><i></i><i></i><i></i></div>
+          <i class="b-slider"></i>
+        </div>
+        <i class="b-pill"></i>
+      </div>
+    </div>
+    <style>.boot{padding:env(safe-area-inset-top) 0 calc(12px + env(safe-area-inset-bottom));flex-direction:column;display:flex;position:fixed;inset:0}.boot i{background:linear-gradient(90deg,#ededed0f 30%,#ededed24 50%,#ededed0f 70%) 100% 0/300% 100%;border-radius:4px;height:12px;animation:1.4s linear infinite b-shine;display:block}.b-head{align-items:center;gap:8px;height:40px;padding:0 24px;display:flex}.b-body{flex-direction:column;flex:1;justify-content:center;padding:24px;display:flex}.b-rows{gap:32px;margin-top:40px;display:grid}.b-rows i{width:100%}.boot .b-slider{border-radius:32px;height:64px;margin-top:40px}.boot .b-pill{border-radius:34px;height:70px;margin:0 16px}@keyframes b-shine{to{background-position:0 0}}</style>
+    <script>
+      if (/Android/.test(navigator.userAgent)) document.querySelector(".boot").hidden = false;
+    </script>
   </body>
 </html>
