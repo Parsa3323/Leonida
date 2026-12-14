@@ -415,3 +415,5 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .icon-menu .field { height: 32px; font-size: 13px; padding: 0 10px; }
 .icon-flags { display: flex; flex-direction: column; }
 .icon-flags span { flex-direction: row; }
+.own-login { display: flex; flex-direction: column; gap: 8px; }
+.own-login small { font-size: 12px; line-height: 16px; color: var(--text-3); }

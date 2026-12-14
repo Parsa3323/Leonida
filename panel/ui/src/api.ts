@@ -1,3 +1,10 @@
+/** An OpenVPN login typed with a server made for one person. */
+export interface OwnLogin {
+  username: string;
+  password: string;
+  key: string;
+}
+
 export interface Server {
   id: number;
   name: string;
@@ -183,7 +190,13 @@ export const api = {
   settings: () => call<PanelSettings>("GET", "/settings"),
   saveSettings: (s: PanelSettings) => call<PanelSettings>("PUT", "/settings", s),
   servers: () => call<Server[]>("GET", "/servers"),
-  addServer: (name: string, config: string, single = false) => call<{ id: number }>("POST", "/servers", { name, config, single }),
+  addServer: (name: string, config: string, single = false, login?: OwnLogin) =>
+    call<{ id: number }>("POST", "/servers", {
+      name,
+      config,
+      single,
+      ...(login ? { login_username: login.username.trim(), login_password: login.password, key_password: login.key } : {}),
+    }),
   addRemote: (name: string, remote: RemoteInput) => call<{ id: number }>("POST", "/servers", { name, remote }),
   updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
