@@ -1391,7 +1391,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
           <textarea className="field mono" rows={8} value={config} spellCheck={false} onChange={(e) => setConfig(e.target.value)} />
         </label>
       )}
-      {openvpn && <OpenVpnLogin server={server} single={single} login={login} onChange={setLogin} />}
+      {openvpn && <OpenVpnLogin server={server} single={false} login={login} onChange={setLogin} />}
       {counting === "server" && countable && (
         <>
           <span className="sub-head">
