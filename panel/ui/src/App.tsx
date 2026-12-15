@@ -918,6 +918,7 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
   const [host, setHost] = useState("");
   const [editing, setEditing] = useState<OwnInbound | "new" | null>(null);
   const [core, setCore] = useState(false);
+  const [logs, setLogs] = useState(false);
   const [removing, setRemoving] = useState<{ id: number; name: string } | null>(null);
   const [savedHost, setSavedHost] = useState(false);
   const load = useCallback(async () => {
@@ -949,6 +950,7 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
     <>
       <header className="panel-head">
         <h1>Xray</h1>
+        <button className="ghost" onClick={() => setLogs(true)}>Logs</button>
         <button className="ghost" onClick={() => setCore(true)}>Core settings</button>
         <button className="primary" disabled={!info?.host} onClick={() => setEditing("new")}>
           <Plus {...ICON} /> Add inbound
@@ -1019,6 +1021,7 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
         />
       )}
       {core && <CoreDialog guard={guard} onClose={() => setCore(false)} onSaved={() => void load()} />}
+      {logs && <LogsDialog guard={guard} onClose={() => setLogs(false)} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.name}?`}
@@ -1279,6 +1282,46 @@ function InboundDialog({ info, inbound, onClose, onSave }: { info: OwnInfo; inbo
       <div className="import-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy || !portOk}>{busy ? "Checking" : inbound ? "Save" : "Add"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** What xray wrote, newest at the bottom, read again every few seconds. */
+function LogsDialog({ guard, onClose }: { guard: Guard; onClose: () => void }) {
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const box = useRef<HTMLPreElement>(null);
+  const atEnd = useRef(true);
+  useEffect(() => {
+    const read = () => guard(() => api.xrayLogs()).then((r) => (setLines(r.lines), setError(null)), (e) => setError(errorText(e)));
+    void read();
+    const t = setInterval(read, 3000);
+    return () => clearInterval(t);
+  }, [guard]);
+  useEffect(() => {
+    if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [lines, filter]);
+  const shown = (lines ?? []).filter((l) => !filter.trim() || l.toLowerCase().includes(filter.trim().toLowerCase()));
+  return (
+    <Dialog title="xray logs" onClose={onClose} size="xl">
+      <p className="dialog-text">The last 500 lines xray wrote, newest at the bottom. For more, like every connection, set the log level to info or debug and add an access log in Core settings</p>
+      <input className="field" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" spellCheck={false} aria-label="Filter" />
+      <pre
+        className="logs mono"
+        ref={box}
+        tabIndex={0}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+      >
+        {lines === null ? "Loading" : shown.length ? shown.join("\n") : filter ? "No lines match" : "Nothing yet"}
+      </pre>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
       </div>
     </Dialog>
   );
@@ -2025,6 +2068,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
 
 /** What each panel needs, in the words its own pages use. */
 const PANEL_HELP: Record<PanelKind, { address: string; list: string; login: "password" | "either" | "token" | "link"; sub: boolean }> = {
+  leonida: { address: "https://de1.example.com:8080", list: "Servers", login: "token", sub: true },
   marzban: { address: "https://panel.example.com:8000", list: "Inbounds", login: "password", sub: false },
   pasarguard: { address: "https://panel.example.com:8000", list: "Groups", login: "password", sub: false },
   marzneshin: { address: "https://panel.example.com:8000", list: "Services", login: "password", sub: false },
@@ -2082,8 +2126,9 @@ function RemoteFields({ value, saved, onChange }: { value: RemoteInput; saved?: 
       )}
       {(help.login === "token" || help.login === "either") && (
         <label>
-          API token{help.login === "either" ? ", instead of the password" : ""}
-          <input className="field" type="password" value={value.token ?? ""} onChange={(e) => set({ token: e.target.value })} autoComplete="off" spellCheck={false} placeholder={saved?.has_token ? "Saved. Type to change" : help.login === "token" ? "From Admins, then API tokens" : "Optional"} />
+          {value.kind === "leonida" ? "API key" : "API token"}{help.login === "either" ? ", instead of the password" : ""}
+          <input className="field" type="password" value={value.token ?? ""} onChange={(e) => set({ token: e.target.value })} autoComplete="off" spellCheck={false} placeholder={saved?.has_token ? "Saved. Type to change" : value.kind === "leonida" ? "lp_..." : help.login === "token" ? "From Admins, then API tokens" : "Optional"} />
+          {value.kind === "leonida" && <small>Make one on that panel, in Settings under API keys, that can also change things</small>}
         </label>
       )}
       <div className={help.list && help.sub ? "pair" : ""}>
@@ -2096,7 +2141,7 @@ function RemoteFields({ value, saved, onChange }: { value: RemoteInput; saved?: 
         {help.sub && (
           <label>
             Subscription address
-            <input className="field" value={value.sub} onChange={(e) => set({ sub: e.target.value })} spellCheck={false} autoComplete="off" placeholder="Read from the panel" />
+            <input className="field" value={value.sub} onChange={(e) => set({ sub: e.target.value })} spellCheck={false} autoComplete="off" placeholder={value.kind === "leonida" ? "The address above" : "Read from the panel"} />
           </label>
         )}
       </div>
@@ -2112,7 +2157,7 @@ function RemoteFields({ value, saved, onChange }: { value: RemoteInput; saved?: 
 }
 
 function RemoteDialog({ onClose, onSave }: { onClose: () => void; onSave: (name: string, r: RemoteInput) => Promise<void> }) {
-  const [remote, setRemote] = useState<RemoteInput>({ kind: "marzban", address: "", username: "", inbounds: "", sub: "", insecure: false });
+  const [remote, setRemote] = useState<RemoteInput>({ kind: "leonida", address: "", username: "", inbounds: "", sub: "", insecure: false });
   const [name, setName] = useState("");
   const kindName = PANELS.find((p) => p.id === remote.kind)?.name ?? "Panel";
   const fallback = (() => {

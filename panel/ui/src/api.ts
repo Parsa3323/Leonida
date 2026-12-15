@@ -132,6 +132,7 @@ export interface ApiKey {
 
 /** The panels Leonida Panel can make accounts on. */
 export const PANELS = [
+  { id: "leonida", name: "Leonida Panel" },
   { id: "marzban", name: "Marzban" },
   { id: "pasarguard", name: "PasarGuard" },
   { id: "marzneshin", name: "Marzneshin" },
@@ -303,6 +304,7 @@ export const api = {
   addInbound: (i: InboundInput) => call<{ id: number }>("POST", "/own/inbounds", i),
   updateInbound: (id: number, i: InboundInput) => call("PUT", `/own/inbounds/${id}`, i),
   core: () => call<{ core: string; default: string }>("GET", "/own/core"),
+  xrayLogs: () => call<{ lines: string[] }>("GET", "/own/logs"),
   setCore: (core: string) => call<{ core: string }>("PUT", "/own/core", { core }),
   removeInbound: (id: number) => call("DELETE", `/own/inbounds/${id}`),
   keys: () => call<ApiKey[]>("GET", "/keys"),

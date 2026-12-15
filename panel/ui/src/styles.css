@@ -483,3 +483,5 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .inbound-row .item { flex: 1; min-width: 0; }
 .item-meta.wide { width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-head .ghost + .primary { margin-left: 8px; }
+.dialog .logs { margin: 0; height: 380px; overflow: auto; padding: 12px; border-radius: 10px; background: #19191b; color: var(--text-2); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.panel-head .ghost + .ghost { margin-left: 8px; }

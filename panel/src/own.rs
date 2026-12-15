@@ -1439,6 +1439,17 @@ pub async fn remove(
     Ok(Json(json!({})))
 }
 
+/// The end of xray's log, newest last, for the Logs window.
+pub async fn logs(_: Owner) -> Result<Json<Value>> {
+    let text = tokio::fs::read(data_dir().join("xray.log"))
+        .await
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let tail = &lines[lines.len().saturating_sub(500)..];
+    Ok(Json(json!({ "lines": tail })))
+}
+
 /// The core settings: everything in xray's config but the panel's
 /// inbounds and API, as the owner wrote it or the panel's own.
 pub async fn get_core(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {

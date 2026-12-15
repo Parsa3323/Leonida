@@ -1,5 +1,5 @@
-//! Servers that are other panels: Marzban, PasarGuard, Marzneshin, 3x-ui,
-//! x-ui, Hiddify and s-ui. For each person given one, the panel makes an
+//! Servers that are other panels: another Leonida Panel, Marzban,
+//! PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify and s-ui. For each person given one, the panel makes an
 //! account there, keeps it in step with theirs here, reads the data it used,
 //! and hands Leonida that account's subscription.
 
@@ -11,7 +11,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 /// The kinds of panel, as (id, name people know it by).
-pub const KINDS: [(&str, &str); 7] = [
+pub const KINDS: [(&str, &str); 8] = [
+    ("leonida", "Leonida Panel"),
     ("marzban", "Marzban"),
     ("pasarguard", "PasarGuard"),
     ("marzneshin", "Marzneshin"),
@@ -273,6 +274,9 @@ pub struct Remote {
     old: bool,
     /// Where subscriptions are, for panels whose API doesn't say.
     sub_base: String,
+    /// Another Leonida Panel's users, read once when signing in, so each
+    /// round costs it a few requests and not one for each person.
+    users: Vec<Value>,
 }
 
 impl Remote {
@@ -362,6 +366,7 @@ impl Remote {
             plan: Value::Null,
             old: false,
             sub_base: String::new(),
+            users: Vec::new(),
         };
         let wanted = chosen(&conf.inbounds);
         match conf.kind.as_str() {
@@ -393,6 +398,22 @@ impl Remote {
                 r.sign_in_hiddify(conf)?;
                 r.get("/me/").await?;
                 r.sub_base = r.hiddify_sub(conf).await?;
+            }
+            "leonida" => {
+                if !conf.token.starts_with("lp_") {
+                    return Err("Make an API key that can change things on that panel, in its Settings, and paste it here".into());
+                }
+                r.base = format!("{address}/api");
+                r.headers
+                    .push(("Authorization", format!("Bearer {}", conf.token)));
+                r.leonida_plan(&wanted).await?;
+                r.users = r
+                    .get("/users")
+                    .await?
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                r.sub_base = conf.sub.trim().trim_end_matches('/').to_string();
             }
             "s-ui" => {
                 if conf.token.is_empty() {
@@ -680,6 +701,70 @@ impl Remote {
         Ok(sub)
     }
 
+    /// Another Leonida Panel's servers people get there.
+    async fn leonida_plan(&mut self, wanted: &[String]) -> Result<(), String> {
+        let v = self.get("/servers").await?;
+        let ids: Vec<Value> = v
+            .as_array()
+            .into_iter()
+            .flatten()
+            // Its own connected panels would be a panel inside a panel.
+            .filter(|s| s.get("remote").is_none_or(Value::is_null))
+            .filter(|s| {
+                is_chosen(
+                    wanted,
+                    &[
+                        s.get("id").map(text).unwrap_or_default(),
+                        s.get("name").map(text).unwrap_or_default(),
+                    ],
+                )
+            })
+            .filter_map(|s| s.get("id").cloned())
+            .collect();
+        if ids.is_empty() {
+            return Err(if wanted.is_empty() {
+                "Add a server on that panel first, like an inbound on its Xray page".into()
+            } else {
+                "None of those servers are on that panel".into()
+            });
+        }
+        self.plan = json!(ids);
+        Ok(())
+    }
+
+    fn leonida_user(&self, name: &str) -> Option<&Value> {
+        self.users
+            .iter()
+            .find(|u| u["username"].as_str() == Some(name))
+    }
+
+    fn leonida_body(&self, w: &Want) -> Value {
+        json!({
+            "username": w.name,
+            "note": w.note,
+            "enabled": w.active,
+            "expire": w.expire,
+            "servers": self.plan,
+            "data_limit": null,
+        })
+    }
+
+    /// A person's subscription on another Leonida Panel, at the address
+    /// this panel reaches it by, or the one the owner wrote.
+    async fn leonida_sub(&self, id: &str, address: &str) -> Result<String, String> {
+        let v = self.get(&format!("/users/{id}/sub")).await?;
+        let path = text(&v["path"]);
+        if path.is_empty() {
+            return Err("That panel didn't give a subscription link".into());
+        }
+        Ok(if self.sub_base.is_empty() {
+            format!("{}{path}", address.trim().trim_end_matches('/'))
+        } else {
+            let token = path.rsplit('/').next().unwrap_or_default();
+            format!("{}/{token}", self.sub_base)
+        })
+    }
+
     async fn sui_plan(&mut self, wanted: &[String]) -> Result<(), String> {
         let v = self.get("/inbounds").await?;
         let known = [
@@ -871,6 +956,39 @@ impl Remote {
                     name,
                 })
             }
+            "leonida" => {
+                let id = match self.leonida_user(&name) {
+                    Some(u) => {
+                        let id = text(&u["id"]);
+                        self.call(
+                            Method::PUT,
+                            &format!("/users/{id}"),
+                            Body::Json(self.leonida_body(w)),
+                        )
+                        .await
+                        .map_err(|f| f.message)?;
+                        id
+                    }
+                    None => {
+                        let mut body = self.leonida_body(w);
+                        // No one signs in with it: Leonida gets the subscription.
+                        body["password"] = json!(random(24));
+                        let v = self
+                            .call(Method::POST, "/users", Body::Json(body))
+                            .await
+                            .map_err(|f| f.message)?;
+                        text(&v["id"])
+                    }
+                };
+                if id.is_empty() {
+                    return Err("That panel didn't say which account it made".into());
+                }
+                Ok(Account {
+                    sub: self.leonida_sub(&id, address).await?,
+                    reference: id,
+                    name,
+                })
+            }
             "s-ui" => {
                 let id = match self.sui_find(&name).await? {
                     Some(c) => text(&c["id"]),
@@ -1040,6 +1158,18 @@ impl Remote {
                 )
                 .await
                 .map(|_| ()),
+            "leonida" => {
+                if !self.users.iter().any(|u| text(&u["id"]) == a.reference) {
+                    return Err("Gone from that panel".into());
+                }
+                self.call(
+                    Method::PUT,
+                    &format!("/users/{}", a.reference),
+                    Body::Json(self.leonida_body(w)),
+                )
+                .await
+                .map(|_| ())
+            }
             "s-ui" => match self.sui_get(&a.reference).await {
                 Ok(Some(mut c)) => {
                     c["enable"] = json!(w.active);
@@ -1088,6 +1218,17 @@ impl Remote {
                 self.call(
                     Method::DELETE,
                     &format!("/user/{}/", a.reference),
+                    Body::None,
+                )
+                .await
+            }
+            "leonida" => {
+                if !self.users.iter().any(|u| text(&u["id"]) == a.reference) {
+                    return Ok(());
+                }
+                self.call(
+                    Method::DELETE,
+                    &format!("/users/{}", a.reference),
                     Body::None,
                 )
                 .await
@@ -1145,6 +1286,13 @@ impl Remote {
                 .call(Method::GET, &format!("/user/{}/", a.reference), Body::None)
                 .await
                 .map(|v| v["current_usage_GB"].as_f64().map(|g| g * GB)),
+            "leonida" => match self.users.iter().find(|u| text(&u["id"]) == a.reference) {
+                Some(u) => Ok(u["used"].as_f64()),
+                None => Err(Fail {
+                    status: 404,
+                    message: "Gone".into(),
+                }),
+            },
             "s-ui" => match self.sui_get(&a.reference).await {
                 Ok(Some(c)) => Ok(Some(
                     c["up"].as_f64().unwrap_or(0.0) + c["down"].as_f64().unwrap_or(0.0),

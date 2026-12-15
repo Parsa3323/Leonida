@@ -856,6 +856,17 @@ impl Db {
     }
 
     /// The servers a user has that still have data left.
+    /// Whether a server is another panel.
+    pub fn is_remote(&self, server: i64) -> bool {
+        self.0
+            .query_row(
+                "SELECT remote != '' FROM servers WHERE id = ?1",
+                [server],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
+    }
+
     pub fn servers_of(&self, user: i64) -> rusqlite::Result<Vec<GivenServer>> {
         let mut q = self.0.prepare(
             "SELECT s.id, s.name,

@@ -984,6 +984,59 @@ fn sub_link(app: &App, id: i64, renew: bool) -> Result<Json<Value>> {
     ))
 }
 
+/// The share links in other panels' subscriptions, read at once, so a
+/// person's link carries those servers too. One that doesn't answer in a few
+/// seconds is left out this time.
+async fn remote_links(subs: Vec<String>) -> Vec<String> {
+    use base64::Engine;
+    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+    let urls: Vec<String> = subs
+        .into_iter()
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .collect();
+    if urls.is_empty() {
+        return Vec::new();
+    }
+    let Ok(http) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        // Panels give plain share links to apps like this one.
+        .user_agent("v2rayN/7.0")
+        .build()
+    else {
+        return Vec::new();
+    };
+    let mut set = tokio::task::JoinSet::new();
+    for (i, url) in urls.into_iter().enumerate() {
+        let http = http.clone();
+        set.spawn(async move {
+            let text = match http.get(&url).send().await {
+                Ok(r) if r.status().is_success() => r.text().await.unwrap_or_default(),
+                _ => String::new(),
+            };
+            (i, text)
+        });
+    }
+    let mut got = set.join_all().await;
+    got.sort_by_key(|(i, _)| *i);
+    let mut out = Vec::new();
+    for (_, text) in got {
+        let compact: String = text.split_whitespace().collect();
+        let decoded = [STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD]
+            .iter()
+            .find_map(|e| e.decode(&compact).ok())
+            .and_then(|b| String::from_utf8(b).ok())
+            .unwrap_or(text);
+        out.extend(
+            decoded
+                .lines()
+                .map(str::trim)
+                .filter(|l| is_share_link(l))
+                .map(str::to_string),
+        );
+    }
+    out
+}
+
 /// The share links a subscription can carry. OpenVPN profiles, WireGuard
 /// files and other subscriptions only work in Leonida.
 fn is_share_link(config: &str) -> bool {
@@ -1011,30 +1064,39 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
     if token.len() != 36 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
         return gone();
     }
-    let db = app.db.lock().unwrap();
-    let Some(id) = db.sub_user(&token) else {
-        return gone();
-    };
-    let settings = db.settings();
-    let (Ok(allowance), Ok(counted)) = (db.allowance(id), db.counted_ids()) else {
-        return gone();
-    };
-    let active = db.active_user(id);
-    let key = db.user_key(id).unwrap_or_default();
     let mut links = Vec::new();
-    if active.is_some() && allowance.blocked.is_none() {
-        for s in db.servers_of(id).unwrap_or_default() {
-            if !is_share_link(&s.config) {
-                continue;
+    // Other panels' servers: the person's own subscription there.
+    let mut theirs = Vec::new();
+    let (settings, allowance, active) = {
+        let db = app.db.lock().unwrap();
+        let Some(id) = db.sub_user(&token) else {
+            return gone();
+        };
+        let (Ok(allowance), Ok(counted)) = (db.allowance(id), db.counted_ids()) else {
+            return gone();
+        };
+        let active = db.active_user(id);
+        let key = db.user_key(id).unwrap_or_default();
+        if active.is_some() && allowance.blocked.is_none() {
+            for s in db.servers_of(id).unwrap_or_default() {
+                if db.is_remote(s.id) {
+                    theirs.push(s.config);
+                    continue;
+                }
+                if !is_share_link(&s.config) {
+                    continue;
+                }
+                let config = if counted.contains(&s.id) {
+                    xray::with_key(&s.config, &key).unwrap_or(s.config)
+                } else {
+                    s.config
+                };
+                links.push(config.trim().to_string());
             }
-            let config = if counted.contains(&s.id) {
-                xray::with_key(&s.config, &key).unwrap_or(s.config)
-            } else {
-                s.config
-            };
-            links.push(config.trim().to_string());
         }
-    }
+        (db.settings(), allowance, active)
+    };
+    links.extend(remote_links(theirs).await);
     let expire = active.and_then(|(_, e)| e).unwrap_or(0);
     let info = format!(
         "upload=0; download={}; total={}; expire={}",
@@ -1426,7 +1488,8 @@ async fn main() {
         .route("/own/host", put(own::set_host))
         .route("/own/inbounds", post(own::add))
         .route("/own/inbounds/{id}", put(own::update).delete(own::remove))
-        .route("/own/core", get(own::get_core).put(own::set_core));
+        .route("/own/core", get(own::get_core).put(own::set_core))
+        .route("/own/logs", get(own::logs));
 
     let router = Router::new()
         .nest("/api", api)

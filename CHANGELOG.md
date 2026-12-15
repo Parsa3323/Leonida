@@ -6,6 +6,9 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Leonida Panel runs servers itself, like Marzban or Hiddify. Its new Xray page makes any inbound: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality. Start from one of 13 presets or set each part yourself, change an inbound later, and add any other xray setting as JSON. The panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.
 - Host settings put another address, port, SNI or Host in an inbound's links, for a CDN in front, like Marzban's hosts.
+- A Leonida Panel on each VPN server can be added to your main panel as a server, with an API key. Everyone you give it gets an account there made for them, kept on or off with theirs, and their data is added up on the main panel.
+- A user's subscription link carries the servers from their accounts on other panels too, so other V2Ray apps get everything from one link.
+- The Xray page shows xray's logs, with a filter.
 - Core settings hold the rest of xray's config, like outbounds, routing and DNS, and xray checks them before they're saved.
 - Leonida connects to Hysteria 2 and mKCP servers, and trusts a self-signed certificate by its fingerprint when a link has one. Links that asked to skip the certificate check no longer stop xray from starting.
 - Each user has a subscription link for other V2Ray apps, like v2rayNG or Hiddify, in the share window. Apps show their data and end date from it, and **New link** replaces one that was shared too far.
