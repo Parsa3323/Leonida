@@ -150,6 +150,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Gradle's downloads kept between runs, so Maven Central's rate
+          # limit (429 Too Many Requests) rarely gets a say.
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle*
+            src-tauri/gen/android/**/gradle-wrapper.properties
       - if: steps.key.outputs.skip != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -176,7 +182,14 @@ jobs:
           node scripts/fetch-xray-android.mjs
           bash scripts/build-openvpn-android.sh
           node -p 'JSON.stringify({ version: process.env.GITHUB_REF_NAME.slice(1) })' > src-tauri/tauri.release.conf.json
-          npx tauri android build --apk --target aarch64 --target x86_64 --config src-tauri/tauri.release.conf.json
+          # A download server that's busy for a moment fails the build, so
+          # try again after a pause before giving up.
+          for try in 1 2 3; do
+            npx tauri android build --apk --target aarch64 --target x86_64 --config src-tauri/tauri.release.conf.json && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::The Android build failed, trying again"
+            sleep 60
+          done
           version="${GITHUB_REF_NAME#v}"
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "Leonida-$version-android.apk"
           gh release upload "$GITHUB_REF_NAME" "Leonida-$version-android.apk" --clobber
