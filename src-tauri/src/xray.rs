@@ -18,7 +18,10 @@ struct Link {
 fn parse_link(raw: &str) -> Result<Link, String> {
     let raw = raw.trim();
     let (scheme, rest) = raw.split_once("://").ok_or("Not a share link")?;
-    let scheme = scheme.to_ascii_lowercase();
+    let mut scheme = scheme.to_ascii_lowercase();
+    if scheme == "hy2" {
+        scheme = "hysteria2".into();
+    }
     if scheme == "vmess" {
         let body = rest.split('#').next().unwrap_or(rest);
         let j: Value = decode_b64(body)
@@ -44,16 +47,34 @@ fn parse_link(raw: &str) -> Result<Link, String> {
             ("fp", "fp"),
             ("type", "headerType"),
             ("scy", "encryption"),
+            ("pcs", "pcs"),
         ] {
             let v = s(from);
             if !v.is_empty() {
                 params.insert(to.into(), v);
             }
         }
-        if params.get("type").map(String::as_str) == Some("grpc")
-            && let Some(p) = params.get("path").cloned()
-        {
-            params.insert("serviceName".into(), p);
+        // vmess links keep each transport's own setting in path and type.
+        match params.get("type").map(String::as_str) {
+            Some("grpc") => {
+                if let Some(p) = params.get("path").cloned() {
+                    params.insert("serviceName".into(), p);
+                }
+                if let Some(t) = params.get("headerType").cloned() {
+                    params.insert("mode".into(), t);
+                }
+            }
+            Some("kcp") => {
+                if let Some(p) = params.remove("path") {
+                    params.insert("seed".into(), p);
+                }
+            }
+            Some("xhttp") => {
+                if let Some(t) = params.get("headerType").cloned() {
+                    params.insert("mode".into(), t);
+                }
+            }
+            _ => {}
         }
         return Ok(Link {
             protocol: scheme,
@@ -140,8 +161,13 @@ fn stream_settings(l: &Link) -> Value {
             if let Some(a) = &alpn {
                 t["alpn"] = json!(a);
             }
-            if p("allowInsecure").or(p("insecure")) == Some("1") {
-                t["allowInsecure"] = json!(true);
+            // xray no longer skips checking a certificate, so a self-signed
+            // one is trusted by its SHA-256 when the link has it.
+            if let Some(pin) = p("pcs").or(p("pinSHA256")) {
+                t["pinnedPeerCertSha256"] = json!(pin);
+            }
+            if let Some(name) = p("vcn") {
+                t["verifyPeerCertByName"] = json!(name);
             }
             s["tlsSettings"] = t;
         }
@@ -182,6 +208,14 @@ fn stream_settings(l: &Link) -> Value {
                 "host": p("host").map(|h| h.split(',').collect::<Vec<_>>()).unwrap_or_default(),
             })
         }
+        "kcp" | "mkcp" => {
+            s["network"] = json!("kcp");
+            let mut k = json!({ "header": { "type": p("headerType").unwrap_or("none") } });
+            if let Some(seed) = p("seed") {
+                k["seed"] = json!(seed);
+            }
+            s["kcpSettings"] = k;
+        }
         "tcp" if p("headerType") == Some("http") => {
             s["tcpSettings"] = json!({ "header": {
                 "type": "http",
@@ -217,6 +251,7 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             }
             json!({ "servers": [server] })
         }
+        "hysteria2" => return Ok(hysteria(l)),
         other => return Err(format!("{other} is not supported yet")),
     };
     let protocol = if l.protocol == "ss" {
@@ -250,6 +285,39 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
         out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128) });
     }
     Ok(out)
+}
+
+/// A Hysteria 2 server, over QUIC.
+fn hysteria(l: &Link) -> Value {
+    let p = |k: &str| {
+        l.params
+            .get(k)
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+    };
+    let alpn: Vec<&str> = p("alpn").map_or(vec!["h3"], |a| a.split(',').collect());
+    let mut tls = json!({ "serverName": p("sni").unwrap_or(&l.host), "alpn": alpn });
+    if let Some(pin) = p("pinSHA256").or(p("pcs")) {
+        tls["pinnedPeerCertSha256"] = json!(pin);
+    }
+    let mut stream = json!({
+        "network": "hysteria",
+        "security": "tls",
+        "tlsSettings": tls,
+        "hysteriaSettings": { "version": 2, "auth": l.user },
+    });
+    if p("obfs") == Some("salamander")
+        && let Some(password) = p("obfs-password")
+    {
+        stream["finalmask"] =
+            json!({ "udp": [{ "type": "salamander", "settings": { "password": password } }] });
+    }
+    json!({
+        "tag": "proxy",
+        "protocol": "hysteria",
+        "settings": { "version": 2, "address": l.host, "port": l.port },
+        "streamSettings": stream,
+    })
 }
 
 /// Sorts sites and addresses into what a rule takes.
@@ -864,5 +932,29 @@ mod tests {
         let s = &config(&b).unwrap()["outbounds"][0]["settings"]["servers"][0];
         assert_eq!(s["address"], "5.6.7.8");
         assert_eq!(s["port"], 443);
+    }
+
+    #[test]
+    fn hysteria2() {
+        let c = config("hy2://secret@1.2.3.4:443/?sni=vpn.example.com&pinSHA256=ab12&obfs=salamander&obfs-password=pw#h").unwrap();
+        let o = &c["outbounds"][0];
+        assert_eq!(o["protocol"], "hysteria");
+        assert_eq!(o["settings"]["address"], "1.2.3.4");
+        let s = &o["streamSettings"];
+        assert_eq!(s["hysteriaSettings"]["auth"], "secret");
+        assert_eq!(s["tlsSettings"]["pinnedPeerCertSha256"], "ab12");
+        assert_eq!(s["finalmask"]["udp"][0]["settings"]["password"], "pw");
+    }
+
+    #[test]
+    fn mkcp_and_pinned_certificates() {
+        let c = config("vless://u@h:1?type=kcp&headerType=wechat-video&seed=s").unwrap();
+        let s = &c["outbounds"][0]["streamSettings"];
+        assert_eq!(s["kcpSettings"]["header"]["type"], "wechat-video");
+        assert_eq!(s["kcpSettings"]["seed"], "s");
+        let c = config("trojan://p@h:1?security=tls&sni=a.b&pcs=cd34&allowInsecure=1").unwrap();
+        let t = &c["outbounds"][0]["streamSettings"]["tlsSettings"];
+        assert_eq!(t["pinnedPeerCertSha256"], "cd34");
+        assert!(t.get("allowInsecure").is_none());
     }
 }

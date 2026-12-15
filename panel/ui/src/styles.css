@@ -467,3 +467,19 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .sub-link { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
 .sub-link .sub-head { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .sub-link .sub-head small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+/* The inbound and core settings windows */
+.dialog.xl { width: 640px; }
+.dialog .more { display: flex; flex-direction: column; gap: 16px; }
+.dialog .more > summary { cursor: pointer; font-size: 14px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 8px; }
+.dialog .more > summary::before { content: "›"; display: inline-block; width: 12px; color: var(--text-3); transition: transform 160ms var(--ease); }
+.dialog .more[open] > summary::before { transform: rotate(90deg); }
+.dialog .more[open] { gap: 16px; }
+.dialog .more > * + * { margin-top: 12px; }
+.dialog .label > small { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.field.mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.dialog .field.code { resize: vertical; font-size: 12px; line-height: 18px; min-height: 360px; }
+.inbound-row { display: flex; align-items: center; gap: 4px; }
+.inbound-row .item { flex: 1; min-width: 0; }
+.item-meta.wide { width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-head .ghost + .primary { margin-left: 8px; }

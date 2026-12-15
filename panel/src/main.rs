@@ -727,7 +727,7 @@ async fn update_server(
                 "Write the API address as host:port, like 127.0.0.1:10085",
             ));
         }
-        if xray::keyed_protocol(&s.config).is_none() {
+        if own.is_none() && !xray::countable_anywhere(&s.config) {
             return Err(fail(
                 StatusCode::BAD_REQUEST,
                 "Only VLESS, VMess and Trojan servers can be counted on the server",
@@ -1425,7 +1425,8 @@ async fn main() {
         .route("/own", get(own::get))
         .route("/own/host", put(own::set_host))
         .route("/own/inbounds", post(own::add))
-        .route("/own/inbounds/{id}", axum::routing::delete(own::remove));
+        .route("/own/inbounds/{id}", put(own::update).delete(own::remove))
+        .route("/own/core", get(own::get_core).put(own::set_core));
 
     let router = Router::new()
         .nest("/api", api)

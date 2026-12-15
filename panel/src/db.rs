@@ -292,6 +292,8 @@ impl Db {
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
+            ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
+            ("settings", "own_core", "TEXT NOT NULL DEFAULT ''"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -1082,17 +1084,9 @@ impl Db {
 pub struct OwnInbound {
     pub id: i64,
     pub server_id: i64,
-    /// "vless-reality", "vless-ws", "vmess-ws" or "trojan-reality".
-    pub kind: String,
     pub port: u16,
-    /// The site a Reality inbound looks like, such as www.microsoft.com.
-    pub sni: String,
-    #[serde(skip)]
-    pub private_key: String,
-    pub public_key: String,
-    pub short_id: String,
-    /// The WebSocket path, starting with "/".
-    pub path: String,
+    /// Everything about it: protocol, transport, security and their settings.
+    pub spec: crate::own::Spec,
 }
 
 /// A key for the panel's API, without the key itself, which isn't kept.
@@ -1112,20 +1106,27 @@ impl Db {
 
     pub fn own_inbounds(&self) -> rusqlite::Result<Vec<OwnInbound>> {
         let mut q = self.0.prepare(
-            "SELECT id, server_id, kind, port, sni, private_key, public_key, short_id, path
+            "SELECT id, server_id, kind, port, sni, private_key, public_key, short_id, path, spec
              FROM own_inbounds ORDER BY port",
         )?;
         q.query_map([], |r| {
+            let spec: String = r.get(9)?;
+            let spec = serde_json::from_str(&spec).unwrap_or_else(|_| {
+                // Made before inbounds had every setting.
+                crate::own::Spec::from_kind(
+                    &r.get::<_, String>(2).unwrap_or_default(),
+                    r.get::<_, String>(4).unwrap_or_default(),
+                    r.get::<_, String>(5).unwrap_or_default(),
+                    r.get::<_, String>(6).unwrap_or_default(),
+                    r.get::<_, String>(7).unwrap_or_default(),
+                    r.get::<_, String>(8).unwrap_or_default(),
+                )
+            });
             Ok(OwnInbound {
                 id: r.get(0)?,
                 server_id: r.get(1)?,
-                kind: r.get(2)?,
                 port: r.get(3)?,
-                sni: r.get(4)?,
-                private_key: r.get(5)?,
-                public_key: r.get(6)?,
-                short_id: r.get(7)?,
-                path: r.get(8)?,
+                spec,
             })
         })?
         .collect()
@@ -1136,7 +1137,8 @@ impl Db {
         &mut self,
         name: &str,
         api: &str,
-        i: &OwnInbound,
+        port: u16,
+        spec: &crate::own::Spec,
     ) -> rusqlite::Result<i64> {
         let t = self.0.transaction()?;
         t.execute(
@@ -1145,9 +1147,15 @@ impl Db {
         )?;
         let server = t.last_insert_rowid();
         t.execute(
-            "INSERT INTO own_inbounds (server_id, kind, port, sni, private_key, public_key, short_id, path, created)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![server, i.kind, i.port, i.sni, i.private_key, i.public_key, i.short_id, i.path, now()],
+            "INSERT INTO own_inbounds (server_id, kind, port, spec, created)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                server,
+                spec.protocol,
+                port,
+                serde_json::to_string(spec).unwrap_or_default(),
+                now()
+            ],
         )?;
         let id = t.last_insert_rowid();
         t.execute(
@@ -1156,6 +1164,44 @@ impl Db {
         )?;
         t.commit()?;
         Ok(server)
+    }
+
+    /// Changes an inbound's port and settings, and its server's name.
+    pub fn update_own_inbound(
+        &self,
+        id: i64,
+        name: &str,
+        port: u16,
+        spec: &crate::own::Spec,
+    ) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE own_inbounds SET kind = ?2, port = ?3, spec = ?4 WHERE id = ?1",
+            params![
+                id,
+                spec.protocol,
+                port,
+                serde_json::to_string(spec).unwrap_or_default()
+            ],
+        )?;
+        self.0.execute(
+            "UPDATE servers SET name = ?2 WHERE id = (SELECT server_id FROM own_inbounds WHERE id = ?1)",
+            params![id, name],
+        )?;
+        Ok(())
+    }
+
+    /// The xray settings around the inbounds, as the owner wrote them, or
+    /// empty for the panel's own.
+    pub fn own_core(&self) -> String {
+        self.0
+            .query_row("SELECT own_core FROM settings", [], |r| r.get(0))
+            .unwrap_or_default()
+    }
+
+    pub fn set_own_core(&self, core: &str) -> rusqlite::Result<()> {
+        self.0
+            .execute("UPDATE settings SET own_core = ?1", params![core])?;
+        Ok(())
     }
 
     /// A server's link and where its xray listens, kept in step with its inbound.

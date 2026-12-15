@@ -92,7 +92,10 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
     }
 
     if let Some((scheme, rest)) = input.split_once("://") {
-        let scheme = scheme.to_ascii_lowercase();
+        let mut scheme = scheme.to_ascii_lowercase();
+        if scheme == "hy2" {
+            scheme = "hysteria2".into();
+        }
         let (body, fragment) = match rest.split_once('#') {
             Some((b, f)) => (b, Some(percent_decode(f)).filter(|f| !f.is_empty())),
             None => (rest, None),
@@ -120,7 +123,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
                 let (h, p) = split_host_port(hp);
                 (h, p, fragment)
             }
-            "vless" | "trojan" | "ss" => {
+            "vless" | "trojan" | "ss" | "hysteria2" => {
                 let addr = body.split(['?', '/']).next().unwrap_or(body);
                 let hp = match addr.rsplit_once('@') {
                     Some((_, hp)) => hp.to_string(),

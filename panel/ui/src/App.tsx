@@ -23,6 +23,9 @@ import {
   SignedOut,
   type PanelSettings,
   type ApiKey,
+  type InboundInput,
+  type InboundSpec,
+  type OwnInbound,
   type OwnInfo,
   type RemoteInput,
   type Server,
@@ -840,19 +843,81 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
 }
 
 /** What each kind of inbound is for, in a line. */
-const KIND_ABOUT: Record<string, string> = {
-  "vless-reality": "The best choice for most people. Looks like a visit to a big website, needs no domain or certificate",
-  "trojan-reality": "Like VLESS with Reality, for apps that prefer Trojan",
-  "vless-ws": "For putting a CDN like Cloudflare in front. Unencrypted on its own, so use it behind one",
-  "vmess-ws": "For older apps, and behind a CDN. Unencrypted on its own, so use it behind one",
+/** How protocols, transports and the rest are written for people. */
+const NAMES: Record<string, string> = {
+  vless: "VLESS", vmess: "VMess", trojan: "Trojan", shadowsocks: "Shadowsocks", hysteria2: "Hysteria 2",
+  raw: "Raw TCP", ws: "WebSocket", grpc: "gRPC", httpupgrade: "HTTPUpgrade", xhttp: "XHTTP", kcp: "mKCP",
+  none: "None", tls: "TLS", reality: "Reality",
 };
+const nameOf = (id: string) => NAMES[id] ?? id;
+
+/** One line saying what an inbound is, like "VLESS · XHTTP · Reality". */
+function summary(s: InboundSpec) {
+  if (s.protocol === "shadowsocks") return `Shadowsocks · ${s.method}`;
+  if (s.protocol === "hysteria2") return s.obfs_password ? "Hysteria 2 · Salamander" : "Hysteria 2";
+  return [nameOf(s.protocol), nameOf(s.transport), s.security === "none" ? "" : nameOf(s.security), s.flow ? "Vision" : ""].filter(Boolean).join(" · ");
+}
+
+const BLANK: InboundSpec = {
+  protocol: "vless", transport: "raw", security: "reality", flow: "", method: "", server_key: "", header: "none",
+  path: "", host: "", service_name: "", multi_mode: false, xhttp_mode: "auto", seed: "", sni: "", alpn: "",
+  fingerprint: "chrome", cert: "", key: "", cert_file: "", key_file: "", pin: false, target: "", server_names: "",
+  private_key: "", public_key: "", short_ids: "", spider_x: "", obfs_password: "", masquerade: "", sniffing: true,
+  proxy_protocol: false, link_address: "", link_port: null, link_sni: "", link_host: "", extra: "",
+};
+
+/** Common setups, to start from: each fills in the form, and anything in it can still change. */
+const PRESETS: { name: string; about: string; spec: Partial<InboundSpec> }[] = [
+  { name: "VLESS Reality Vision", about: "The best choice for most people. Looks like a visit to a big website, and needs no domain or certificate", spec: { protocol: "vless", transport: "raw", security: "reality", flow: "xtls-rprx-vision" } },
+  { name: "VLESS XHTTP Reality", about: "Like Reality Vision, split over HTTP requests, which some networks block less", spec: { protocol: "vless", transport: "xhttp", security: "reality" } },
+  { name: "VLESS gRPC Reality", about: "Reality over gRPC, for networks that throttle long connections", spec: { protocol: "vless", transport: "grpc", security: "reality" } },
+  { name: "Trojan Reality", about: "Reality for apps that prefer Trojan", spec: { protocol: "trojan", transport: "raw", security: "reality" } },
+  { name: "VLESS WebSocket TLS", about: "Behind a CDN like Cloudflare, or with your own domain's certificate", spec: { protocol: "vless", transport: "ws", security: "tls" } },
+  { name: "VLESS XHTTP TLS", about: "The newest way through a CDN", spec: { protocol: "vless", transport: "xhttp", security: "tls" } },
+  { name: "Trojan WebSocket TLS", about: "Trojan through a CDN or with a certificate", spec: { protocol: "trojan", transport: "ws", security: "tls" } },
+  { name: "VMess WebSocket", about: "For older apps, and behind a CDN that adds HTTPS", spec: { protocol: "vmess", transport: "ws", security: "none" } },
+  { name: "VLESS HTTPUpgrade", about: "Lighter than WebSocket, behind a CDN that adds HTTPS", spec: { protocol: "vless", transport: "httpupgrade", security: "none" } },
+  { name: "VMess TCP HTTP", about: "Looks like plain web requests to a firewall that only glances", spec: { protocol: "vmess", transport: "raw", security: "none", header: "http" } },
+  { name: "VLESS mKCP", about: "Over UDP, for lossy networks, disguised as a video call", spec: { protocol: "vless", transport: "kcp", security: "none", header: "wechat-video" } },
+  { name: "Shadowsocks 2022", about: "Simple and fast, in nearly every app", spec: { protocol: "shadowsocks", method: "2022-blake3-aes-128-gcm" } },
+  { name: "Hysteria 2", about: "Over QUIC, fast on bad networks. Needs UDP open", spec: { protocol: "hysteria2" } },
+];
+
+/** A row of choices, one of them picked. */
+function Chips({ label, value, options, onChange, names = nameOf }: { label: string; value: string; options: string[]; onChange: (v: string) => void; names?: (v: string) => string }) {
+  return (
+    <div className="label">
+      {label}
+      <div className="kinds" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button type="button" key={o} role="radio" aria-checked={value === o} className={value === o ? "on" : ""} onClick={() => onChange(o)}>
+            {names(o)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Switch({ id, label, hint, on, onChange }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="switch-row">
+      <span id={id}>
+        {label}
+        <small>{hint}</small>
+      </span>
+      <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={id} onClick={() => onChange(!on)} />
+    </div>
+  );
+}
 
 /** The panel's own xray: where people reach it, and its inbounds. */
 function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void> }) {
   const [info, setInfo] = useState<OwnInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [host, setHost] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<OwnInbound | "new" | null>(null);
+  const [core, setCore] = useState(false);
   const [removing, setRemoving] = useState<{ id: number; name: string } | null>(null);
   const [savedHost, setSavedHost] = useState(false);
   const load = useCallback(async () => {
@@ -878,14 +943,14 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
     await load();
     await reload();
   });
-  const kindName = (id: string) => info?.kinds.find((k) => k.id === id)?.name ?? id;
   const x = info?.xray;
 
   return (
     <>
       <header className="panel-head">
         <h1>Xray</h1>
-        <button className="primary" disabled={!info?.host} onClick={() => setAdding(true)}>
+        <button className="ghost" onClick={() => setCore(true)}>Core settings</button>
+        <button className="primary" disabled={!info?.host} onClick={() => setEditing("new")}>
           <Plus {...ICON} /> Add inbound
         </button>
       </header>
@@ -925,33 +990,35 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
           ) : (
             <ul className="list">
               {info?.inbounds.map((i) => (
-                <li key={i.id}>
-                  <div className="item static">
-                    <span className="item-name"><bdi>{i.name ?? kindName(i.kind)}</bdi></span>
-                    <span className="item-meta">{kindName(i.kind)}</span>
+                <li key={i.id} className="inbound-row">
+                  <button className="item" onClick={() => setEditing(i)}>
+                    <span className="item-name"><bdi>{i.name ?? summary(i.spec)}</bdi></span>
+                    <span className="item-meta wide">{summary(i.spec)}</span>
                     <span className="item-end mono">{i.port}</span>
-                    <button className="icon-btn" aria-label={`Remove ${i.name ?? kindName(i.kind)}`} title="Remove" onClick={() => setRemoving({ id: i.id, name: i.name ?? kindName(i.kind) })}>
-                      <Trash2 {...ICON} />
-                    </button>
-                  </div>
+                  </button>
+                  <button className="icon-btn" aria-label={`Remove ${i.name ?? summary(i.spec)}`} title="Remove" onClick={() => setRemoving({ id: i.id, name: i.name ?? summary(i.spec) })}>
+                    <Trash2 {...ICON} />
+                  </button>
                 </li>
               ))}
             </ul>
           )}
         </div>
       </div>
-      {adding && info && (
-        <AddInboundDialog
+      {editing && info && (
+        <InboundDialog
           info={info}
-          onClose={() => setAdding(false)}
-          onAdd={async (input) => {
-            await guard(() => api.addInbound(input));
-            setAdding(false);
+          inbound={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSave={async (input) => {
+            await guard(() => (editing === "new" ? api.addInbound(input) : api.updateInbound(editing.id, input)));
+            setEditing(null);
             await load();
             await reload();
           }}
         />
       )}
+      {core && <CoreDialog guard={guard} onClose={() => setCore(false)} onSaved={() => void load()} />}
       {removing && (
         <Confirm
           title={`Remove ${removing.name}?`}
@@ -971,54 +1038,278 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
   );
 }
 
-function AddInboundDialog({ info, onClose, onAdd }: { info: OwnInfo; onClose: () => void; onAdd: (i: { name: string; kind: string; port: number; sni: string }) => Promise<void> }) {
-  const [kind, setKind] = useState(info.kinds[0]?.id ?? "vless-reality");
+/** Makes or changes an inbound: a preset to start from, then every setting. */
+function InboundDialog({ info, inbound, onClose, onSave }: { info: OwnInfo; inbound: OwnInbound | null; onClose: () => void; onSave: (i: InboundInput) => Promise<void> }) {
+  const o = info.options;
   const used = new Set(info.inbounds.map((i) => i.port));
   const [port, setPort] = useState(() => {
+    if (inbound) return String(inbound.port);
     let p = 20000;
     while (used.has(p)) p++;
     return String(p);
   });
-  const [name, setName] = useState("");
-  const [sni, setSni] = useState("");
+  const [name, setName] = useState(inbound?.name ?? "");
+  const [s, setS] = useState<InboundSpec>(() => (inbound ? { ...BLANK, ...inbound.spec } : { ...BLANK, ...PRESETS[0].spec }));
+  const [preset, setPreset] = useState<string | null>(inbound ? null : PRESETS[0].name);
+  const set = (patch: Partial<InboundSpec>) => (setS((v) => ({ ...v, ...patch })), setPreset(null));
   const n = Number(port);
   const portOk = Number.isInteger(n) && n > 0 && n < 65536;
-  const { busy, error, submit } = useSubmit(() => onAdd({ name, kind, port: n, sni }));
+  const { busy, error, submit } = useSubmit(() => onSave({ name, port: n, spec: s }));
+  const ss = s.protocol === "shadowsocks";
+  const hy = s.protocol === "hysteria2";
+  const security = ss ? "none" : hy ? "tls" : s.security;
+  const securities = o.securities.filter((x) => x !== "reality" || (["vless", "trojan"].includes(s.protocol) && ["raw", "xhttp", "grpc"].includes(s.transport)));
+  const vision = s.protocol === "vless" && s.transport === "raw" && security !== "none";
+  const httpPath = !ss && !hy && ["ws", "httpupgrade", "xhttp"].includes(s.transport);
+  const placeholderName = preset ?? summary(s);
+
   return (
-    <Dialog title="Add inbound" onClose={onClose} onSubmit={submit}>
-      <div className="list choices" role="radiogroup" aria-label="Kind">
-        {info.kinds.map((k) => (
-          <label className={`item choice ${kind === k.id ? "selected" : ""}`} key={k.id}>
-            <input type="radio" name="kind" checked={kind === k.id} onChange={() => setKind(k.id)} />
-            <span className="choice-text">
-              {k.name}
-              <small>{KIND_ABOUT[k.id]}</small>
-            </span>
-          </label>
-        ))}
-      </div>
+    <Dialog title={inbound ? `Edit ${inbound.name ?? summary(inbound.spec)}` : "Add inbound"} onClose={onClose} onSubmit={submit} size="xl">
+      {!inbound && (
+        <div className="label">
+          Start from
+          <div className="kinds" role="radiogroup" aria-label="Start from">
+            {PRESETS.map((p) => (
+              <button type="button" key={p.name} role="radio" aria-checked={preset === p.name} className={preset === p.name ? "on" : ""} title={p.about}
+                onClick={() => (setS({ ...BLANK, ...p.spec }), setPreset(p.name))}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <small>{PRESETS.find((p) => p.name === preset)?.about ?? "Your own mix. Everything below can change"}</small>
+        </div>
+      )}
       <div className="pair">
         <label>
           Name
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${info.kinds.find((k) => k.id === kind)?.name ?? ""} ${port}`} />
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${placeholderName} ${port}`} />
         </label>
         <label>
           Port
           <input className="field mono" value={port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />
         </label>
       </div>
-      {kind.endsWith("-reality") && (
+      <Chips label="Protocol" value={s.protocol} options={o.protocols} onChange={(v) => set({ protocol: v, flow: "", security: v === "vmess" && s.security === "reality" ? "none" : s.security })} />
+      {!ss && !hy && (
+        <Chips label="Transport" value={s.transport} options={o.transports} onChange={(v) => set({ transport: v, flow: "", header: v === "kcp" ? "none" : s.header === "http" ? "http" : "none", security: s.security === "reality" && !["raw", "xhttp", "grpc"].includes(v) ? "none" : s.security })} />
+      )}
+      {!ss && !hy && <Chips label="Security" value={s.security} options={securities} onChange={(v) => set({ security: v, flow: v === "none" ? "" : s.flow })} />}
+
+      {ss && (
+        <>
+          <Chips label="Method" value={s.method || o.ss_methods[0]} options={o.ss_methods} onChange={(v) => set({ method: v })} names={(v) => v} />
+          <small className="limit-note">2022 methods are the strongest. Each person gets a key of their own either way</small>
+        </>
+      )}
+      {vision && (
+        <Switch id="ib-vision" label="Vision" hint="xtls-rprx-vision: faster, and harder to tell from real HTTPS. Apps must support it" on={s.flow === "xtls-rprx-vision"} onChange={(v) => set({ flow: v ? "xtls-rprx-vision" : "" })} />
+      )}
+      {!ss && !hy && s.transport === "raw" && (
+        <Chips label="Header" value={s.header || "none"} options={["none", "http"]} onChange={(v) => set({ header: v })} names={(v) => (v === "http" ? "HTTP" : "None")} />
+      )}
+      {(httpPath || (s.transport === "raw" && s.header === "http" && !ss && !hy)) && (
+        <div className="pair">
+          <label>
+            Path
+            <input className="field mono" value={s.path} onChange={(e) => set({ path: e.target.value })} placeholder="Made for you" spellCheck={false} />
+          </label>
+          <label>
+            Host
+            <input className="field" value={s.host} onChange={(e) => set({ host: e.target.value })} placeholder="Any" spellCheck={false} />
+          </label>
+        </div>
+      )}
+      {!ss && !hy && s.transport === "xhttp" && <Chips label="XHTTP mode" value={s.xhttp_mode || "auto"} options={o.xhttp_modes} onChange={(v) => set({ xhttp_mode: v })} names={(v) => v} />}
+      {!ss && !hy && s.transport === "grpc" && (
+        <>
+          <label>
+            Service name
+            <input className="field mono" value={s.service_name} onChange={(e) => set({ service_name: e.target.value })} placeholder="Made for you" spellCheck={false} />
+          </label>
+          <Switch id="ib-multi" label="Multi mode" hint="Several streams in one connection. Faster, but some apps don't support it" on={s.multi_mode} onChange={(v) => set({ multi_mode: v })} />
+        </>
+      )}
+      {!ss && !hy && s.transport === "kcp" && (
+        <>
+          <Chips label="Looks like" value={s.header || "none"} options={o.kcp_headers} onChange={(v) => set({ header: v })} names={(v) => ({ none: "Nothing", srtp: "Video call (SRTP)", utp: "BitTorrent (uTP)", "wechat-video": "WeChat video", dtls: "DTLS", wireguard: "WireGuard", dns: "DNS" })[v] ?? v} />
+          <label>
+            Seed
+            <input className="field mono" value={s.seed} onChange={(e) => set({ seed: e.target.value })} placeholder="None" spellCheck={false} />
+            <small>A password that hides mKCP's packets. Optional</small>
+          </label>
+        </>
+      )}
+
+      {security === "reality" && (
+        <>
+          <span className="sub-head">Reality<small>Visitors who aren't your users see the site it looks like. Keys and short IDs are made for you</small></span>
+          <div className="pair">
+            <label>
+              Looks like
+              <input className="field" value={s.sni} onChange={(e) => set({ sni: e.target.value })} placeholder="www.microsoft.com" spellCheck={false} />
+            </label>
+            <label>
+              Target
+              <input className="field" value={s.target} onChange={(e) => set({ target: e.target.value })} placeholder={`${s.sni || "www.microsoft.com"}:443`} spellCheck={false} />
+            </label>
+          </div>
+          <div className="pair">
+            <label>
+              Server names
+              <input className="field" value={s.server_names} onChange={(e) => set({ server_names: e.target.value })} placeholder={s.sni || "www.microsoft.com"} spellCheck={false} />
+            </label>
+            <label>
+              Short IDs
+              <input className="field mono" value={s.short_ids} onChange={(e) => set({ short_ids: e.target.value })} placeholder="Made for you" spellCheck={false} />
+            </label>
+          </div>
+          <label>
+            Private key
+            <input className="field mono" value={s.private_key} onChange={(e) => set({ private_key: e.target.value })} placeholder={inbound?.has_private_key ? "Kept. Paste another to change it" : "Made for you"} spellCheck={false} autoComplete="off" />
+            {s.public_key && !s.private_key && <small>Public key: <span className="mono">{s.public_key}</span></small>}
+          </label>
+          <label>
+            Spider path
+            <input className="field mono" value={s.spider_x} onChange={(e) => set({ spider_x: e.target.value })} placeholder="None" spellCheck={false} />
+          </label>
+        </>
+      )}
+      {security === "tls" && (
+        <>
+          <span className="sub-head">TLS<small>Paste your domain's certificate, or give its files on this machine. Leave both empty for one the panel makes, which apps trust by its fingerprint</small></span>
+          <div className="pair">
+            <label>
+              Server name
+              <input className="field" value={s.sni} onChange={(e) => set({ sni: e.target.value })} placeholder="vpn.example.com" spellCheck={false} />
+            </label>
+            <label>
+              ALPN
+              <input className="field mono" value={s.alpn} onChange={(e) => set({ alpn: e.target.value })} placeholder={hy ? "h3" : "Any"} spellCheck={false} />
+            </label>
+          </div>
+          <div className="pair">
+            <label>
+              Certificate
+              <textarea className="field mono" rows={3} value={s.cert} onChange={(e) => set({ cert: e.target.value, pin: false })} placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} />
+            </label>
+            <label>
+              Key
+              <textarea className="field mono" rows={3} value={s.key} onChange={(e) => set({ key: e.target.value })} placeholder={inbound?.has_key ? "Kept. Paste another to change it" : "-----BEGIN PRIVATE KEY-----"} spellCheck={false} />
+            </label>
+          </div>
+          <div className="pair">
+            <label>
+              Certificate file
+              <input className="field mono" value={s.cert_file} onChange={(e) => set({ cert_file: e.target.value })} placeholder="/data/certs/fullchain.pem" spellCheck={false} />
+            </label>
+            <label>
+              Key file
+              <input className="field mono" value={s.key_file} onChange={(e) => set({ key_file: e.target.value })} placeholder="/data/certs/privkey.pem" spellCheck={false} />
+            </label>
+          </div>
+          <Switch id="ib-pin" label="Trust by fingerprint" hint="For a self-signed certificate: links carry its SHA-256, so apps accept it without a certificate authority" on={s.pin} onChange={(v) => set({ pin: v })} />
+        </>
+      )}
+      {(security === "tls" || security === "reality") && (
+        <Chips label="Sounds like" value={s.fingerprint || "chrome"} options={o.fingerprints} onChange={(v) => set({ fingerprint: v })} names={(v) => ({ ios: "iOS", qq: "QQ", "360": "360" })[v] ?? v[0].toUpperCase() + v.slice(1)} />
+      )}
+      {hy && (
+        <>
+          <span className="sub-head">Hysteria 2<small>Runs over UDP, so the port must be open for UDP</small></span>
+          <div className="pair">
+            <label>
+              Obfuscation password
+              <input className="field mono" value={s.obfs_password} onChange={(e) => set({ obfs_password: e.target.value })} placeholder="None" spellCheck={false} />
+              <small>Salamander: hides that it's QUIC. Every app must know it</small>
+            </label>
+            <label>
+              Masquerade
+              <input className="field" value={s.masquerade} onChange={(e) => set({ masquerade: e.target.value })} placeholder="https://www.bing.com" spellCheck={false} />
+              <small>A site shown to anyone who isn't your user</small>
+            </label>
+          </div>
+        </>
+      )}
+
+      <details className="more">
+        <summary>Host settings</summary>
+        <p className="dialog-text">What goes in people's links instead of this machine's, like Marzban's hosts: a CDN's address, another port, or another SNI or Host</p>
+        <div className="pair">
+          <label>
+            Address
+            <input className="field" value={s.link_address} onChange={(e) => set({ link_address: e.target.value })} placeholder="The server address" spellCheck={false} />
+          </label>
+          <label>
+            Port
+            <input className="field mono" value={s.link_port ?? ""} inputMode="numeric" onChange={(e) => set({ link_port: e.target.value ? Number(e.target.value.replace(/\D/g, "")) || null : null })} placeholder={port} />
+          </label>
+        </div>
+        <div className="pair">
+          <label>
+            SNI
+            <input className="field" value={s.link_sni} onChange={(e) => set({ link_sni: e.target.value })} placeholder="The inbound's own" spellCheck={false} />
+          </label>
+          <label>
+            Host
+            <input className="field" value={s.link_host} onChange={(e) => set({ link_host: e.target.value })} placeholder="The inbound's own" spellCheck={false} />
+          </label>
+        </div>
+      </details>
+      <details className="more">
+        <summary>Advanced</summary>
+        <Switch id="ib-sniff" label="Sniffing" hint="Reads the site each connection is for, so routing rules by domain work" on={s.sniffing} onChange={(v) => set({ sniffing: v })} />
+        {!ss && !hy && ["raw", "ws", "httpupgrade"].includes(s.transport) && (
+          <Switch id="ib-proxy" label="Proxy protocol" hint="Behind HAProxy or nginx that sends it, to see people's real addresses" on={s.proxy_protocol} onChange={(v) => set({ proxy_protocol: v })} />
+        )}
         <label>
-          Looks like
-          <input className="field" value={sni} onChange={(e) => setSni(e.target.value)} placeholder="www.microsoft.com" spellCheck={false} />
-          <small className="limit-note">A big website that supports TLS 1.3. Visitors who aren't your users see that site</small>
+          Extra JSON
+          <textarea className="field mono" rows={5} value={s.extra} onChange={(e) => set({ extra: e.target.value })} placeholder={'{ "streamSettings": { "sockopt": { "tcpFastOpen": true } } }'} spellCheck={false} />
+          <small>Merged over the inbound the panel writes, for any xray setting not above. Its tag and port stay the panel's</small>
+        </label>
+      </details>
+      {inbound && (
+        <label>
+          Link
+          <code className="link">{inbound.link}</code>
+          <small>Each person's link has their own key in place of the zeros</small>
         </label>
       )}
-      <small className="limit-note">The port must be open on this machine's firewall. With Docker, use one the panel's container publishes: 20000 to 20099 in the docs' setup</small>
+      <small className="limit-note">The port must be open on this machine's firewall{s.transport === "kcp" || hy ? ", for UDP" : ""}. With Docker, use one the panel's container publishes: 20000 to 20099 in the docs' setup</small>
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy || !portOk}>{busy ? "Adding" : "Add"}</button>
+        <button className="primary" disabled={busy || !portOk}>{busy ? "Checking" : inbound ? "Save" : "Add"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** xray's config around the inbounds: outbounds, routing, DNS and the rest, like Marzban's core settings. */
+function CoreDialog({ guard, onClose, onSaved }: { guard: Guard; onClose: () => void; onSaved: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [fallback, setFallback] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    guard(() => api.core()).then((c) => (setText(c.core), setFallback(c.default)), () => {});
+  }, [guard]);
+  const { busy, error, submit } = useSubmit(async () => {
+    const r = await guard(() => api.setCore(text ?? ""));
+    setText(r.core);
+    setSaved(true);
+    onSaved();
+  });
+  return (
+    <Dialog title="Core settings" onClose={onClose} onSubmit={submit} size="xl">
+      <p className="dialog-text">
+        xray's config around your inbounds: outbounds like WARP, routing rules, DNS and logs. The panel adds the inbounds, its API and counting. Inbounds written here run too, but no one gets keys on them. xray checks it before it's saved
+      </p>
+      <textarea className="field mono code" rows={20} value={text ?? "Loading"} onChange={(e) => (setText(e.target.value), setSaved(false))} spellCheck={false} disabled={text === null} />
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost push" onClick={() => (setText(fallback), setSaved(false))}>Start over</button>
+        {saved && <span className="saved"><Check size={14} strokeWidth={2} /> Saved, xray restarts</span>}
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
+        <button className="primary" disabled={busy || text === null}>{busy ? "Checking" : "Save"}</button>
       </div>
     </Dialog>
   );
@@ -1235,13 +1526,13 @@ function useEscape(f: () => void, over = false) {
   }, [f, over]);
 }
 
-function Dialog({ title, onClose, children, onSubmit, over = false }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; over?: boolean }) {
+function Dialog({ title, onClose, children, onSubmit, over = false, size }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; over?: boolean; size?: "xl" }) {
   useEscape(onClose, over);
   const Box = onSubmit ? "form" : "div";
   const box = (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <Box
-        className="dialog wide"
+        className={`dialog wide ${size ?? ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -43,25 +43,81 @@ export interface Server {
   own: number | null;
 }
 
-/** An inbound on the panel's own xray. */
+/** Everything about an inbound on the panel's own xray. Fields that don't
+ * apply to its protocol, transport or security are ignored. */
+export interface InboundSpec {
+  protocol: string;
+  transport: string;
+  security: string;
+  flow: string;
+  method: string;
+  server_key: string;
+  header: string;
+  path: string;
+  host: string;
+  service_name: string;
+  multi_mode: boolean;
+  xhttp_mode: string;
+  seed: string;
+  sni: string;
+  alpn: string;
+  fingerprint: string;
+  cert: string;
+  /** Left empty to keep the saved one. */
+  key: string;
+  cert_file: string;
+  key_file: string;
+  pin: boolean;
+  target: string;
+  server_names: string;
+  /** Left empty to keep the saved one, or to make one. */
+  private_key: string;
+  public_key: string;
+  short_ids: string;
+  spider_x: string;
+  obfs_password: string;
+  masquerade: string;
+  sniffing: boolean;
+  proxy_protocol: boolean;
+  link_address: string;
+  link_port: number | null;
+  link_sni: string;
+  link_host: string;
+  extra: string;
+}
+
 export interface OwnInbound {
   id: number;
   server_id: number;
-  kind: string;
   port: number;
-  sni: string;
-  public_key: string;
-  short_id: string;
-  path: string;
   name: string | null;
+  spec: InboundSpec;
+  has_private_key: boolean;
+  has_key: boolean;
+  /** Its share link, with a placeholder where each person's key goes. */
+  link: string;
 }
 
 export interface OwnInfo {
   /** The address people reach the panel's xray at. */
   host: string;
   xray: { version: string | null; running: boolean; error: string | null };
-  kinds: { id: string; name: string }[];
+  options: {
+    protocols: string[];
+    transports: string[];
+    securities: string[];
+    ss_methods: string[];
+    kcp_headers: string[];
+    xhttp_modes: string[];
+    fingerprints: string[];
+  };
   inbounds: OwnInbound[];
+}
+
+export interface InboundInput {
+  name: string;
+  port: number;
+  spec: InboundSpec;
 }
 
 export interface ApiKey {
@@ -244,7 +300,10 @@ export const api = {
   renewSub: (id: number) => call<{ path: string; url: string }>("POST", `/users/${id}/sub/renew`),
   own: () => call<OwnInfo>("GET", "/own"),
   setOwnHost: (host: string) => call<{ host: string }>("PUT", "/own/host", { host }),
-  addInbound: (i: { name: string; kind: string; port: number; sni: string }) => call<{ id: number }>("POST", "/own/inbounds", i),
+  addInbound: (i: InboundInput) => call<{ id: number }>("POST", "/own/inbounds", i),
+  updateInbound: (id: number, i: InboundInput) => call("PUT", `/own/inbounds/${id}`, i),
+  core: () => call<{ core: string; default: string }>("GET", "/own/core"),
+  setCore: (core: string) => call<{ core: string }>("PUT", "/own/core", { core }),
   removeInbound: (id: number) => call("DELETE", `/own/inbounds/${id}`),
   keys: () => call<ApiKey[]>("GET", "/keys"),
   addKey: (name: string, can_write: boolean) => call<{ id: number; key: string }>("POST", "/keys", { name, can_write }),

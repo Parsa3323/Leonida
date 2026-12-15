@@ -11,6 +11,8 @@ use serde_json::Value;
 use std::time::Duration;
 
 /// The protocols whose links can carry a key of each person's own.
+/// Shadowsocks and Hysteria 2 only on the panel's own xray, whose inbounds
+/// are made for it; see `countable_anywhere`.
 pub fn keyed_protocol(config: &str) -> Option<&'static str> {
     let c = config.trim();
     let scheme = c.split_once("://")?.0.to_ascii_lowercase();
@@ -18,8 +20,47 @@ pub fn keyed_protocol(config: &str) -> Option<&'static str> {
         "vless" => Some("vless"),
         "vmess" => Some("vmess"),
         "trojan" => Some("trojan"),
+        "ss" => Some("shadowsocks"),
+        "hysteria2" | "hy2" => Some("hysteria"),
         _ => None,
     }
+}
+
+/// Links any xray server can count with a key per person.
+pub fn countable_anywhere(config: &str) -> bool {
+    matches!(keyed_protocol(config), Some("vless" | "vmess" | "trojan"))
+}
+
+/// A person's Shadowsocks password, made from their key. Shadowsocks 2022
+/// wants a key of a set length in base64; the others take any text.
+pub fn ss_password(method: &str, key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let m = method.to_ascii_lowercase();
+    if m.starts_with("2022-") {
+        let hash = Sha256::digest(key.as_bytes());
+        let len = if m.contains("128") { 16 } else { 32 };
+        STANDARD.encode(&hash[..len])
+    } else {
+        key.to_string()
+    }
+}
+
+/// A Shadowsocks link's method and password, from `method:password` in
+/// base64 or as it is.
+fn ss_userinfo(info: &str) -> Option<(String, String)> {
+    let info = percent_decode(info);
+    let plain = if info.contains(':') {
+        info
+    } else {
+        let t = info.trim_end_matches('=');
+        let raw = URL_SAFE_NO_PAD
+            .decode(t)
+            .or_else(|_| STANDARD_NO_PAD.decode(t))
+            .ok()?;
+        String::from_utf8(raw).ok()?
+    };
+    let (m, p) = plain.split_once(':')?;
+    Some((m.to_string(), p.to_string()))
 }
 
 /// The parts of a link after `scheme://`, split at the key: (key, the rest).
@@ -44,6 +85,18 @@ pub fn with_key(config: &str, key: &str) -> Option<String> {
     let c = config.trim();
     let (scheme, rest) = c.split_once("://")?;
     match keyed_protocol(c)? {
+        "shadowsocks" => {
+            let (info, after) = split_key(rest)?;
+            let (method, password) = ss_userinfo(info)?;
+            let mine = ss_password(&method, key);
+            // Shadowsocks 2022 with many people: the server's key, then theirs.
+            let password = match password.split_once(':') {
+                Some((server, _)) if method.starts_with("2022-") => format!("{server}:{mine}"),
+                _ => mine,
+            };
+            let info = URL_SAFE_NO_PAD.encode(format!("{method}:{password}"));
+            Some(format!("{scheme}://{info}{after}"))
+        }
         "vmess" if !rest.contains('@') => {
             let (b64, name) = match rest.split_once('#') {
                 Some((b, n)) => (b, Some(n)),
@@ -66,7 +119,8 @@ pub fn with_key(config: &str, key: &str) -> Option<String> {
     }
 }
 
-/// The port and, for VLESS, the flow a link connects with.
+/// The port and, for VLESS, the flow a link connects with. For Shadowsocks,
+/// its method in place of the flow.
 pub fn link_port_flow(config: &str) -> Option<(u16, String)> {
     let c = config.trim();
     let (_, rest) = c.split_once("://")?;
@@ -79,9 +133,12 @@ pub fn link_port_flow(config: &str) -> Option<(u16, String)> {
         };
         return Some((port, String::new()));
     }
-    let (_, after) = split_key(rest)?;
+    let (info, after) = split_key(rest)?;
     let host_port = after[1..].split(['?', '#', '/']).next()?;
     let port = host_port.rsplit_once(':')?.1.parse().ok()?;
+    if keyed_protocol(c)? == "shadowsocks" {
+        return Some((port, ss_userinfo(info)?.0));
+    }
     let flow = after
         .split_once('?')
         .map(|(_, q)| q.split('#').next().unwrap_or(""))
@@ -381,6 +438,27 @@ impl Api {
                 bytes_field(&mut account, 1, p.key.as_bytes());
                 "xray.proxy.vmess.Account"
             }
+            // `flow` holds the method here.
+            "shadowsocks" if flow.starts_with("2022-") => {
+                bytes_field(&mut account, 1, ss_password(flow, &p.key).as_bytes());
+                "xray.proxy.shadowsocks_2022.Account"
+            }
+            "shadowsocks" => {
+                bytes_field(&mut account, 1, ss_password(flow, &p.key).as_bytes());
+                let cipher = match flow.to_ascii_lowercase().as_str() {
+                    "aes-128-gcm" => 5,
+                    "aes-256-gcm" => 6,
+                    "xchacha20-poly1305" | "xchacha20-ietf-poly1305" => 8,
+                    _ => 7,
+                };
+                varint(&mut account, 2 << 3);
+                varint(&mut account, cipher);
+                "xray.proxy.shadowsocks.Account"
+            }
+            "hysteria" => {
+                bytes_field(&mut account, 1, p.key.as_bytes());
+                "xray.proxy.hysteria.account.Account"
+            }
             _ => {
                 bytes_field(&mut account, 1, p.key.as_bytes());
                 "xray.proxy.trojan.Account"
@@ -507,7 +585,34 @@ mod tests {
         assert_eq!(back["id"], KEY);
         assert_eq!(back["ps"], "M");
         assert_eq!(link_port_flow(&m).unwrap().0, 8080);
-        assert!(with_key("ss://YWVzOnBhc3M@example.com:1#S", KEY).is_none());
+        assert!(with_key("socks://YWVzOnBhc3M@example.com:1#S", KEY).is_none());
+        let s = with_key("ss://YWVzLTEyOC1nY206cGFzcw@example.com:1#S", KEY).unwrap();
+        assert_eq!(link_port_flow(&s).unwrap(), (1, "aes-128-gcm".to_string()));
+        assert!(s.starts_with(&format!(
+            "ss://{}@",
+            URL_SAFE_NO_PAD.encode(format!("aes-128-gcm:{KEY}"))
+        )));
+        let s22 = format!(
+            "ss://{}@h:2#S",
+            URL_SAFE_NO_PAD.encode("2022-blake3-aes-128-gcm:SERVER:x")
+        );
+        let (_, pw) =
+            ss_userinfo(with_key(&s22, KEY).unwrap()[5..].split('@').next().unwrap()).unwrap();
+        assert_eq!(
+            pw,
+            format!("SERVER:{}", ss_password("2022-blake3-aes-128-gcm", KEY))
+        );
+        assert_eq!(
+            STANDARD
+                .decode(ss_password("2022-blake3-aes-256-gcm", KEY))
+                .unwrap()
+                .len(),
+            32
+        );
+        assert_eq!(
+            with_key("hysteria2://x@h:443?sni=a#H", KEY).unwrap(),
+            format!("hysteria2://{KEY}@h:443?sni=a#H")
+        );
     }
 
     #[test]

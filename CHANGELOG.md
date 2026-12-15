@@ -4,7 +4,10 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- Leonida Panel runs servers itself, like Marzban or Hiddify. Make VLESS or Trojan with Reality, or VLESS or VMess over WebSocket, on its new Xray page: the panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.
+- Leonida Panel runs servers itself, like Marzban or Hiddify. Its new Xray page makes any inbound: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality. Start from one of 13 presets or set each part yourself, change an inbound later, and add any other xray setting as JSON. The panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.
+- Host settings put another address, port, SNI or Host in an inbound's links, for a CDN in front, like Marzban's hosts.
+- Core settings hold the rest of xray's config, like outbounds, routing and DNS, and xray checks them before they're saved.
+- Leonida connects to Hysteria 2 and mKCP servers, and trusts a self-signed certificate by its fingerprint when a link has one. Links that asked to skip the certificate check no longer stop xray from starting.
 - Each user has a subscription link for other V2Ray apps, like v2rayNG or Hiddify, in the share window. Apps show their data and end date from it, and **New link** replaces one that was shared too far.
 - The panel has an API for scripts and bots. Make keys in Settings that can only read or also change users and servers. Each key may make 300 requests a minute, and none can change your password, the settings or other keys.
 - The app waits for its font before it shows anything, so it no longer flashes in a plain one while it opens.
