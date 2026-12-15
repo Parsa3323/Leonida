@@ -143,7 +143,7 @@ src-tauri/src/          Rust backend
   tray.rs, theme.rs     tray and icons
   mobile.rs             Android's VPN, and saved logins on phones
 src-tauri/gen/android/  the Android app, with its VPN service in Kotlin
-scripts/                download the pinned xray and OpenVPN, and build the newest OpenVPN for Android and macOS
+scripts/                download the pinned xray and OpenVPN, build OpenVPN for Android, and the newest OpenVPN for macOS
 design/                 icon sources
 ```
 
