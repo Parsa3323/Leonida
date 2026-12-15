@@ -71,6 +71,9 @@
         <li><a href="#panel-use">Servers and users</a></li>
         <li><a href="#panel-counting">Counting on servers</a></li>
         <li><a href="#panel-others">Marzban and other panels</a></li>
+        <li><a href="#panel-xray">Servers it runs itself</a></li>
+        <li><a href="#panel-sub">Subscription links</a></li>
+        <li><a href="#panel-api">The API</a></li>
         <li><a href="#panel-care">Looking after it</a></li>
         <li class="toc-group">More</li>
         <li><a href="#problems">When something goes wrong</a></li>
@@ -539,6 +542,8 @@ docker logs panel</code></pre>
             <tr><td><code>PANEL_PORT</code></td><td>The port it listens on. <code>8080</code> if not set</td></tr>
             <tr><td><code>PANEL_DATA</code></td><td>The folder for its data. <code>./data</code>, or <code>/data</code> in Docker</td></tr>
             <tr><td><code>PANEL_TRUST_PROXY</code></td><td>Set to <code>1</code> behind a reverse proxy, so it sees each visitor's real address and knows the page is on HTTPS. Leave it out otherwise</td></tr>
+            <tr><td><code>PANEL_XRAY</code></td><td>The xray program for <a href="#panel-xray">servers it runs itself</a>. Found in the data folder's <code>xray</code> folder or on <code>PATH</code> if not set. The Docker image has it</td></tr>
+            <tr><td><code>PANEL_XRAY_API</code></td><td>Where that xray's API listens. <code>127.0.0.1:10185</code> if not set</td></tr>
           </tbody>
         </table>
       </section>
@@ -563,7 +568,7 @@ docker logs panel</code></pre>
           <div><dt>Updates over this VPN</dt><dd>Leonida downloads its updates only while the VPN is off. Turn on <b>Updates over this VPN</b> in a server's window to let it download while connected through that server. It still installs once the VPN is off, or when the person clicks the update button.</dd></div>
           <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
           <div><dt>Search</dt><dd>Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac), or click <b>Search</b> under the panel's name, to find any user, server, page or action by typing a few letters of it. Users are also found by their note and their servers' names, and servers by their protocol. The best match is shown first, and its name is filled in faintly as you type: <kbd>Tab</kbd> completes it, the arrow keys move and <kbd>Enter</kbd> opens it.</dd></div>
-          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit, who counts data and your own password.</dd></div>
+          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit, who counts data, your own password and <a href="#panel-api">API keys</a>.</dd></div>
         </dl>
         <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
         <figure class="shot">
@@ -652,6 +657,87 @@ docker logs panel</code></pre>
           <img src="../img/panel-other.png" width="1200" height="720" alt="Connect another panel, with Marzban chosen and its address and admin login" loading="lazy">
           <figcaption>Connecting a Marzban panel</figcaption>
         </figure>
+      </section>
+
+      <section id="panel-xray">
+        <h2>Servers it runs itself</h2>
+        <p>Like Marzban or Hiddify, the panel can run the servers too, on the machine it's on. You make inbounds on its <b>Xray</b> page, and it writes xray's config, starts xray, and keeps it running. Each inbound is also a server on the Servers page: give it to people there, and each of them gets a key of their own on it. Their data is counted by xray, whichever way <a href="#panel-counting">Who counts data</a> is set, and their key is taken off when an account is turned off, ends, is removed or reaches a limit.</p>
+        <ol class="steps">
+          <li>Open the <b>Xray</b> page and type the <b>Address</b> people's apps connect to, a domain pointed at this machine or its public IP address. It goes into every inbound's link.</li>
+          <li>Click <b>Add inbound</b>, pick a kind and a port, and click <b>Add</b>. xray starts within a few seconds, and the page says it's running.</li>
+          <li>Give the new server to people in their window, like any server.</li>
+        </ol>
+        <dl class="rows">
+          <div><dt>VLESS with Reality</dt><dd>The best choice for most people. To anyone watching it looks like a visit to the site in <b>Looks like</b>, <code>www.microsoft.com</code> unless you choose another, and it needs no domain or certificate. Pick a big site that supports TLS 1.3.</dd></div>
+          <div><dt>Trojan with Reality</dt><dd>The same, for apps that prefer Trojan.</dd></div>
+          <div><dt>VLESS over WebSocket</dt><dd>For putting a CDN such as Cloudflare in front of the server. On its own it isn't encrypted, so use it only behind one that adds HTTPS.</dd></div>
+          <div><dt>VMess over WebSocket</dt><dd>For older apps, and behind a CDN, like VLESS over WebSocket.</dd></div>
+        </dl>
+        <p>Reality keys and WebSocket paths are made for you. Renaming the server renames it in every link, and changing the address changes every link the next time people's apps refresh. Removing an inbound on the Xray page, or its server on the Servers page, takes it away from everyone who had it. Changing who has a server never restarts xray: people are added and removed through its API.</p>
+        <p><b>Ports.</b> The port must be open on the machine's firewall. With the Docker setup, the panel's container publishes ports 20000 to 20099, TCP and UDP, so pick one of those (the panel suggests 20000 and up). For other ports, add them under <code>ports:</code> in <code>docker-compose.yml</code> and run <code>docker compose up -d</code>. The panel runs as an ordinary user in its container, so ports below 1024, like 443, don't work there.</p>
+        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks: xray blocks private addresses. xray's log is in the data folder, at <code>xray/xray.log</code>, and if it won't start, the Xray page says why.</p>
+        <figure class="shot">
+          <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Xray page with xray running, its address, and three inbounds" loading="lazy">
+          <figcaption>The Xray page, with three inbounds</figcaption>
+        </figure>
+      </section>
+
+      <section id="panel-sub">
+        <h2>Subscription links</h2>
+        <p>People who use another V2Ray app, like v2rayNG, Hiddify, Streisand or NekoBox, can have a subscription link instead of signing in. The share window, from the share icon next to a user, shows it under <b>Subscription link</b>. It looks like <code>https://panel.example.com/sub/&hellip;</code>.</p>
+        <ul class="list">
+          <li>It carries the person's servers that are share links (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard links), with their own key on servers the panel counts. OpenVPN profiles, WireGuard files and other panels' servers only work in Leonida.</li>
+          <li>Apps show the data used, the limit and the end date from it, and refresh it every 12 hours.</li>
+          <li>When an account is turned off, ends or reaches a limit, the link gives an empty list, so the servers leave the app at its next refresh. Keys the panel took off stop working at once.</li>
+          <li>Anyone with the link gets the servers. If it's shared too far, <b>New link</b> makes another, and the old one stops working.</li>
+        </ul>
+        <p>Links start with the address in Settings, so set it to the panel's HTTPS address.</p>
+      </section>
+
+      <section id="panel-api">
+        <h2>The API</h2>
+        <p>Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for example. They use an API key instead of your password.</p>
+        <ol class="steps">
+          <li>In <b>Settings</b>, under <b>API keys</b>, type a name for the key, turn on <b>Can change things</b> if it should add, change or remove users and servers, and click <b>Make key</b>.</li>
+          <li>Copy the key, which starts with <code>lp_</code>. It's shown only now: the panel keeps a hash of it.</li>
+          <li>Send it with each request as <code>Authorization: Bearer lp_&hellip;</code>.</li>
+        </ol>
+        <pre><code>curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users
+
+curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"username":"sara","password":"a-long-password","enabled":true,"expire":null,"servers":[1,2],"data_limit":50000000000}' \
+  https://panel.example.com/api/users
+
+curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</code></pre>
+        <table>
+          <thead><tr><th>Request</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /api/users</code></td><td>Every user, with their servers, data used and end date</td></tr>
+            <tr><td><code>POST /api/users</code></td><td>Makes a user. <code>expire</code> is a Unix time in seconds or <code>null</code>, <code>data_limit</code> is bytes or <code>null</code>, <code>servers</code> are server ids. Answers with its <code>id</code></td></tr>
+            <tr><td><code>PUT /api/users/{id}</code></td><td>Changes a user. Leave <code>password</code> out to keep theirs</td></tr>
+            <tr><td><code>DELETE /api/users/{id}</code></td><td>Removes a user</td></tr>
+            <tr><td><code>POST /api/users/{id}/reset</code></td><td>Counts their data from nothing again</td></tr>
+            <tr><td><code>GET /api/users/{id}/sub</code></td><td>Their <a href="#panel-sub">subscription link</a>, as <code>url</code></td></tr>
+            <tr><td><code>POST /api/users/{id}/sub/renew</code></td><td>A new subscription link. The old one stops working</td></tr>
+            <tr><td><code>GET /api/servers</code></td><td>Every server</td></tr>
+            <tr><td><code>POST /api/servers</code></td><td>Adds a server from <code>name</code> and <code>config</code>, a share link or profile</td></tr>
+            <tr><td><code>PUT /api/servers/{id}</code>, <code>DELETE</code></td><td>Changes or removes a server</td></tr>
+            <tr><td><code>POST /api/servers/{id}/reset</code></td><td>Counts its data from nothing again</td></tr>
+            <tr><td><code>GET /api/own</code></td><td>The Xray page: xray's state, the address and the inbounds</td></tr>
+            <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>kind</code> (<code>vless-reality</code>, <code>trojan-reality</code>, <code>vless-ws</code> or <code>vmess-ws</code>), <code>port</code>, and optionally <code>name</code> and <code>sni</code></td></tr>
+            <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
+            <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
+          </tbody>
+        </table>
+        <p>Answers are JSON. A request that fails answers with an <code>error</code> to show people.</p>
+        <h3>Keeping it safe</h3>
+        <ul class="list">
+          <li>A key that can't change things can only make <code>GET</code> requests, and gets <code>403</code> for anything else.</li>
+          <li>No key can change your password, the panel's settings or the keys themselves, or update the panel: those need you signed in on the page.</li>
+          <li>Each key may make 300 requests a minute. After that it gets <code>429</code> until the minute is up.</li>
+          <li>A wrong key gets <code>401</code>. Settings shows when each key was last used and its last four characters. Remove one there, and anything using it stops at once.</li>
+          <li>Send keys only over HTTPS, and give each script its own, so you can remove one without the others.</li>
+        </ul>
       </section>
 
       <section id="panel-care">
