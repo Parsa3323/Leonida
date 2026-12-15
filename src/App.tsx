@@ -412,7 +412,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Phones: which side the page that just opened slides in from. */
   const pageIndex = settingsOpen ? 2 : page === "profiles" ? 1 : 0;
   const lastIndex = useRef(pageIndex);
-  const [slideFrom, setSlideFrom] = useState<"left" | "right">("right");
+  // Nothing slides in when Leonida opens, only when the page changes.
+  const [slideFrom, setSlideFrom] = useState<"left" | "right" | "none">("none");
   if (lastIndex.current !== pageIndex) {
     setSlideFrom(pageIndex > lastIndex.current ? "right" : "left");
     lastIndex.current = pageIndex;
