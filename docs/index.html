@@ -595,7 +595,7 @@ docker logs panel</code></pre>
         </dl>
         <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
         <figure class="shot">
-          <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its login, data limit and the switch for updates over this VPN" loading="lazy">
+          <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its profile and how people sign in" loading="lazy">
           <figcaption>An OpenVPN server with its login and updates over it allowed</figcaption>
         </figure>
         <figure class="shot">
@@ -609,7 +609,7 @@ docker logs panel</code></pre>
         <h3>Sharing an account</h3>
         <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
         <figure class="shot">
-          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window with a QR code, the sign-in link and the account's details" loading="lazy">
+          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window with a QR code, the sign-in link, the account's details and a subscription link for other V2Ray apps" loading="lazy">
           <figcaption>The link opens Leonida with the panel and username filled in</figcaption>
         </figure>
         <p>Changes reach people the next time Leonida refreshes: when it opens, when they press refresh, or as often as they set in <a href="#s-general">General</a>. A new password, turning an account off and removing it all sign that person out.</p>
@@ -640,7 +640,7 @@ docker logs panel</code></pre>
           <figcaption>Who counts data, in Settings</figcaption>
         </figure>
         <figure class="shot">
-          <img src="../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with its xray API address and the note that one person is let in" loading="lazy">
+          <img src="../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with the xray API address and inbound tag the panel counts data with" loading="lazy">
           <figcaption>A server counting its own data</figcaption>
         </figure>
       </section>
