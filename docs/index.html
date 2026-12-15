@@ -258,7 +258,7 @@
 
       <section id="updates">
         <h2>Updates</h2>
-        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. A panel can allow downloads over some of its servers. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
+        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. Connecting stops a download, and it starts again once the VPN is off. Only a server from a panel that allows it, with <b>Updates over this VPN</b>, lets it download while connected. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
       </section>
 
@@ -346,6 +346,7 @@
       <section id="a-updates">
         <h2>Updates on Android</h2>
         <p>Leonida checks for a new version when it opens and every 6 hours. A pill at the top right says <b>Update to</b> the new version. Nothing downloads until you tap it: the pill then shows the download, and says <b>Install</b> when it's ready.</p>
+        <p>The download runs in a notification of its own, so it carries on after you close Leonida. Tap the pill, or <b>Pause</b> in the notification, to pause it. It stays paused, also after Leonida or the phone restarts, until you tap <b>Resume</b> in either place, and goes on from where it stopped. A download that fails goes on from there too when you tap <b>Try again</b>.</p>
         <p>Tap <b>Install</b> and confirm once. Android closes Leonida, shows its Updating screen and opens the new version. The first time, Android asks to let Leonida install apps: allow it and tap Install again. If Android can't update it, a notification says why.</p>
       </section>
 
