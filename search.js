@@ -1,9 +1,8 @@
-// One search for the whole site, like the panel's: the home page, every part
-// of the docs, the changelog and the links, from either page.
+// One search for the whole site, ranked like the panel's: the home page, every
+// part of the docs, the changelog and the links, from the search box on either page.
 (() => {
   const root = document.currentScript.dataset.root || "./";
   const onDocs = document.body.classList.contains("docs-page");
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   const svg = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -112,147 +111,68 @@
       // Offline or opened from a file: this page alone is still searched.
     }
     all = [...fixed, ...here, ...there];
-    draw();
+    boxes.forEach((b) => b.draw());
   };
 
-  // How well `query` matches `t`: higher is better, 0 is no match.
+  // How well `q` matches `t`: higher is better, 0 is no match.
   const score = (q, t) => {
     t = t.toLowerCase();
-    if (!t) return 0;
+    if (!t || !q) return 0;
     if (t === q) return 100;
     if (t.startsWith(q)) return 80 - Math.min(t.length - q.length, 30) / 10;
-    if (t.split(/[\s\-_.@/]+/).some((w) => w.startsWith(q))) return 60;
+    if (t.split(/[\s\-_.@/()]+/).some((w) => w.startsWith(q))) return 60;
     if (t.includes(q)) return 40;
     return 0;
   };
+  // A word, also found as its plural or without one: "server" finds "servers".
+  const forms = (w) => [w, w.endsWith("s") && w.length > 3 ? w.slice(0, -1) : `${w}s`];
+  const has = (body, w) => forms(w).some((f) => body.includes(f));
+  // Letters in order, like "hystra" for Hysteria, for slips while typing.
+  const loose = (q, t) => {
+    if (q.length < 4) return false;
+    let i = 0;
+    for (const ch of t.toLowerCase()) if (ch === q[i]) i++;
+    return i === q.length;
+  };
   const rank = (r, q, words) => {
     const named = Math.max(score(q, r.title), score(q, r.words ?? "") * 0.6, score(q, r.place ?? "") * 0.3);
-    if (named) return named + (r.group === "Docs" && r.place === "Docs" ? 2 : 0);
-    // Every word somewhere in the text.
-    const body = `${r.title} ${r.text ?? ""}`.toLowerCase();
-    if (!words.length || !words.every((w) => body.includes(w))) return 0;
-    return 12 + words.filter((w) => r.title.toLowerCase().includes(w)).length * 4 + (body.includes(q) ? 6 : 0) - (r.place === "Docs" ? 1 : 0) - (r.group === "Changelog" ? 3 : 0);
+    if (named) return named + (r.place === "Docs" ? 2 : 0);
+    // Every word somewhere in its name or text.
+    const body = `${r.title} ${r.words ?? ""} ${r.text ?? ""}`.toLowerCase();
+    if (words.length && words.every((w) => has(body, w))) {
+      const inTitle = words.filter((w) => has(r.title.toLowerCase(), w)).length;
+      return 12 + inTitle * 4 + (body.includes(q) ? 6 : 0) - (r.place === "Docs" ? 1 : 0) - (r.group === "Changelog" ? 3 : 0);
+    }
+    return loose(q.replace(/\s+/g, ""), r.title) ? 8 : 0;
   };
 
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const bold = (s, words) => {
     let out = esc(s);
-    for (const w of words) out = out.replace(new RegExp(`(${esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"), "<b>$1</b>");
+    const any = words.filter((w) => w.length > 1).map((w) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (any.length) out = out.replace(new RegExp(`(${any.join("|")})`, "gi"), "<b>$1</b>");
     return out;
   };
 
-  // The window, made once.
-  const box = document.createElement("div");
-  box.className = "palette-backdrop";
-  box.hidden = true;
-  box.innerHTML = `
-    <div class="palette" role="dialog" aria-modal="true" aria-label="Search">
-      <div class="palette-input">
-        ${ICON.search}
-        <span class="palette-field">
-          <span class="palette-ghost" aria-hidden="true"><span></span></span>
-          <input type="text" placeholder="Search the site and the docs" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palette-results">
-        </span>
-        <kbd class="key palette-tab" hidden>Tab</kbd>
-      </div>
-      <ul class="palette-results" id="palette-results" role="listbox"></ul>
-      <footer class="palette-foot">
-        <span><kbd class="key">↑</kbd><kbd class="key">↓</kbd> Move</span>
-        <span><kbd class="key">Enter</kbd> Open</span>
-        <span><kbd class="key">Tab</kbd> Complete</span>
-        <span><kbd class="key">Esc</kbd> Close</span>
-      </footer>
-    </div>`;
-  document.body.append(box);
-  const input = box.querySelector("input");
-  const list = box.querySelector(".palette-results");
-  const ghost = box.querySelector(".palette-ghost");
-  const tab = box.querySelector(".palette-tab");
-
-  let shown = [];
-  let at = 0;
-  let rest = "";
-
-  const draw = () => {
-    const q = input.value.trim().toLowerCase();
+  const find = (value) => {
+    const q = value.trim().toLowerCase();
     const words = q.split(/\s+/).filter(Boolean);
-    const pool = all ?? fixed;
-    shown = !q
-      ? pool.filter((r) => r.group === "Go to" || r.group === "Links")
-      : pool
-          .map((r) => ({ r, s: rank(r, q, words) }))
-          .filter((x) => x.s > 0)
-          .sort((a, b) => b.s - a.s)
-          .slice(0, 12)
-          .map((x) => x.r);
+    if (!q) return { q, words, shown: [] };
+    let shown = (all ?? fixed)
+      .map((r) => ({ r, s: rank(r, q, words) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 12)
+      .map((x) => x.r);
     // After the best match, results stay together in their groups.
-    if (q && shown.length > 2) {
+    if (shown.length > 2) {
       const order = [...new Set(shown.slice(1).map((r) => r.group))];
       shown = [shown[0], ...order.flatMap((g) => shown.slice(1).filter((r) => r.group === g))];
     }
-    at = Math.min(at, Math.max(shown.length - 1, 0));
-
-    const best = shown[0];
-    rest = input.value && best && best.title.toLowerCase().startsWith(input.value.toLowerCase()) ? best.title.slice(input.value.length) : "";
-    ghost.firstChild.textContent = input.value;
-    ghost.lastChild !== ghost.firstChild && ghost.lastChild.remove();
-    ghost.append(rest);
-    tab.hidden = !rest;
-
-    let html = "";
-    let group = "";
-    shown.forEach((r, i) => {
-      const g = q ? (i === 0 ? "Best match" : r.group) : r.group;
-      if (g !== group) {
-        html += `${group ? "</ul></li>" : ""}<li role="presentation"><span class="palette-group">${g}</span><ul role="presentation">`;
-        group = g;
-      }
-      // Where in its text it matched, when the name alone doesn't say.
-      let snip = "";
-      if (q && r.text && !words.every((w) => r.title.toLowerCase().includes(w))) {
-        const lower = r.text.toLowerCase();
-        const hit = words.map((w) => lower.indexOf(w)).filter((n) => n >= 0).sort((a, b) => a - b)[0] ?? 0;
-        const from = Math.max(0, hit - 40);
-        snip = `<span class="palette-snip">${bold((from ? "…" : "") + r.text.slice(from, from + 140), words)}…</span>`;
-      }
-      const place = r.place && r.place !== r.title ? `<small>${esc(r.place)}</small>` : "";
-      html += `<li role="presentation"><a class="palette-item" href="${esc(r.url)}" role="option" id="palette-${i}" data-i="${i}" aria-selected="${i === at}" tabindex="-1">
-        ${r.icon}<span class="palette-name"><span>${bold(r.title, q ? words : [])}</span>${place}${snip}</span>${ICON.enter}</a></li>`;
-    });
-    if (group) html += "</ul></li>";
-    if (!shown.length) html = `<li class="palette-none">${all ? `Nothing matches “${esc(input.value.trim())}”` : "Loading the docs…"}</li>`;
-    list.innerHTML = html;
-    input.setAttribute("aria-activedescendant", shown.length ? `palette-${at}` : "");
+    return { q, words, shown };
   };
 
-  const select = (i) => {
-    at = i;
-    list.querySelectorAll(".palette-item").forEach((a) => a.setAttribute("aria-selected", String(+a.dataset.i === at)));
-    list.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
-    input.setAttribute("aria-activedescendant", `palette-${at}`);
-  };
-
-  let before = null;
-  const open = () => {
-    if (!box.hidden) return;
-    before = document.activeElement;
-    box.hidden = false;
-    document.documentElement.classList.add("palette-open");
-    input.value = "";
-    at = 0;
-    draw();
-    input.focus();
-    load();
-  };
-  const close = () => {
-    if (box.hidden) return;
-    box.hidden = true;
-    document.documentElement.classList.remove("palette-open");
-    before?.focus?.();
-  };
   const go = (r) => {
-    if (!r) return;
-    close();
     const url = new URL(r.url, location.href);
     if (url.origin !== location.origin) { location.href = url.href; return; }
     if (url.pathname === location.pathname && url.hash) {
@@ -262,50 +182,123 @@
     } else location.href = url.href;
   };
 
-  input.addEventListener("input", () => { at = 0; draw(); });
-  input.addEventListener("keydown", (e) => {
-    const n = shown.length;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (n) select((at + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      go(shown[at]);
-    } else if ((e.key === "Tab" || (e.key === "ArrowRight" && input.selectionStart === input.value.length)) && rest) {
-      e.preventDefault();
-      input.value = shown[0].title;
-      draw();
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-    } else if (e.key === "Escape") {
+  // Each search box on the page: an input with the list under it.
+  const boxes = [...document.querySelectorAll(".search")].map((wrap, n) => {
+    const input = wrap.querySelector("input");
+    const results = wrap.querySelector(".results");
+    const toc = wrap.closest(".toc");
+    // The rest of the best match's name, shown faintly after what's typed.
+    const ghost = document.createElement("span");
+    ghost.className = "search-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.innerHTML = "<span></span>";
+    input.after(ghost);
+    let shown = [];
+    let at = 0;
+    let rest = "";
+
+    const draw = () => {
+      if (document.activeElement !== input && !wrap.contains(document.activeElement)) return;
+      const found = find(input.value);
+      shown = found.shown;
+      at = Math.min(at, Math.max(shown.length - 1, 0));
+      const best = shown[0];
+      rest = input.value && best && best.title.toLowerCase().startsWith(input.value.toLowerCase()) ? best.title.slice(input.value.length) : "";
+      ghost.firstChild.textContent = input.value;
+      while (ghost.childNodes.length > 1) ghost.lastChild.remove();
+      ghost.append(rest);
+      wrap.classList.toggle("completing", !!rest);
+      if (!found.q) { close(false); return; }
+
+      let html = "";
+      let group = "";
+      shown.forEach((r, i) => {
+        const g = i === 0 ? "Best match" : r.group;
+        if (g !== group) { html += `<li class="r-group" role="presentation">${g}</li>`; group = g; }
+        // Where in its text it matched, when the name alone doesn't say.
+        let snip = "";
+        const title = r.title.toLowerCase();
+        if (r.text && !found.words.every((w) => has(title, w))) {
+          const lower = r.text.toLowerCase();
+          const hit = found.words.map((w) => lower.indexOf(w)).filter((x) => x >= 0).sort((a, b) => a - b)[0] ?? 0;
+          const from = Math.max(0, hit - 40);
+          snip = `<span class="r-text">${bold((from ? "…" : "") + r.text.slice(from, from + 140), found.words)}…</span>`;
+        }
+        const place = r.place && r.place !== r.title ? `<span class="r-place">${esc(r.place)}</span>` : "";
+        html += `<li role="option" id="r${n}-${i}" aria-selected="${i === at}"><a href="${esc(r.url)}" data-i="${i}" tabindex="-1">${r.icon}<span class="r-body"><span class="r-title">${bold(r.title, found.words)}</span>${place}${snip}</span></a></li>`;
+      });
+      if (!shown.length) html = `<li class="r-none">${all ? `Nothing matches “${esc(input.value.trim())}”` : "Loading…"}</li>`;
+      else html += `<li class="r-keys" role="presentation"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Open</span>${rest ? "<span><kbd>Tab</kbd> Complete</span>" : ""}<span><kbd>Esc</kbd> Close</span></li>`;
+      results.innerHTML = html;
+      results.hidden = false;
+      results.scrollTop = 0;
+      input.setAttribute("aria-expanded", "true");
+      input.setAttribute("aria-activedescendant", shown.length ? `r${n}-${at}` : "");
+    };
+
+    const pick = (i) => {
+      if (!shown.length) return;
+      at = (i + shown.length) % shown.length;
+      results.querySelectorAll("[role=option]").forEach((li, k) => li.setAttribute("aria-selected", String(k === at)));
+      results.querySelector(`#r${n}-${at}`)?.scrollIntoView({ block: "nearest" });
+      input.setAttribute("aria-activedescendant", `r${n}-${at}`);
+    };
+
+    const close = (leave = true) => {
+      results.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      if (leave) {
+        wrap.classList.remove("open");
+        toc?.classList.remove("searching");
+      }
+    };
+
+    input.addEventListener("input", () => { at = 0; draw(); });
+    input.addEventListener("focus", () => {
+      wrap.classList.add("open");
+      toc?.classList.add("searching");
+      toc?.classList.remove("open");
+      load();
+      if (input.value) draw();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); pick(at + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); pick(at - 1); }
+      else if (e.key === "Enter" && shown[at]) { e.preventDefault(); const r = shown[at]; close(); input.blur(); go(r); }
+      else if ((e.key === "Tab" || (e.key === "ArrowRight" && input.selectionStart === input.value.length)) && rest) {
+        e.preventDefault();
+        input.value = shown[0].title;
+        at = 0;
+        draw();
+      } else if (e.key === "Escape") { input.value = ""; draw(); close(); input.blur(); }
+    });
+    results.addEventListener("mousemove", (e) => {
+      const a = e.target.closest("a[data-i]");
+      if (a && +a.dataset.i !== at) pick(+a.dataset.i);
+    });
+    results.addEventListener("click", (e) => {
+      const a = e.target.closest("a[data-i]");
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       close();
-    }
+      input.blur();
+      go(shown[+a.dataset.i]);
+    });
+    // The list keeps focus inside while it's used, and closes when you leave.
+    results.addEventListener("mousedown", (e) => e.preventDefault());
+    input.addEventListener("blur", () => setTimeout(() => { if (!wrap.contains(document.activeElement)) close(); }, 0));
+    return { draw, input };
   });
-  list.addEventListener("mousemove", (e) => {
-    const a = e.target.closest(".palette-item");
-    if (a && +a.dataset.i !== at) select(+a.dataset.i);
-  });
-  list.addEventListener("click", (e) => {
-    const a = e.target.closest(".palette-item");
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    go(shown[+a.dataset.i]);
-  });
-  box.addEventListener("mousedown", (e) => { if (e.target === box) close(); });
 
-  document.querySelectorAll(".search-open").forEach((b) => {
-    b.querySelector(".key")?.replaceChildren(isMac ? "⌘K" : "Ctrl K");
-    b.addEventListener("click", open);
-  });
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-    if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) {
+    if (((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) {
+      // The box people can see: the sidebar's in the docs, the bar's at home.
+      const b = boxes.find((x) => x.input.offsetParent !== null) ?? boxes[0];
+      if (!b) return;
       e.preventDefault();
-      box.hidden ? open() : close();
-    } else if (e.key === "/" && !typing && box.hidden) {
-      e.preventDefault();
-      open();
+      b.input.focus();
+      b.input.select();
     }
   });
 })();

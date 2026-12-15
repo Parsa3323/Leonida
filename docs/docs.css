@@ -134,6 +134,27 @@
   .shot img { border-radius: 10px; }
 }
 
+/* Search, at the top of the contents */
+.toc .search { margin-bottom: 16px; }
+.toc ol.results { display: block; }
+.toc ol.results[hidden] { display: none; }
+.toc.searching { overflow: visible; }
+@media (max-width: 900px) {
+  /* On phones the search sits beside the contents bar, and takes it over while used. */
+  .toc { display: flex; gap: 8px; }
+  .toc-toggle { flex: 1; min-width: 0; }
+  .toc .search { order: 2; flex: none; width: 40px; margin: 0; transition: width 200ms var(--ease); }
+  .toc .search input { height: 40px; padding: 0; background-position: 50% 50%; color: transparent; }
+  .toc .search input::placeholder { color: transparent; }
+  .toc .search kbd, .toc:not(.searching) .search-ghost { display: none; }
+  .toc.searching .search { flex: 1; width: auto; }
+  .toc.searching .search input { padding: 0 12px 0 36px; background-position: 12px 50%; color: var(--text); font-size: 16px; }
+  .toc.searching .search input::placeholder { color: var(--text-3); }
+  .toc.searching .search-ghost { left: 36px; height: 40px; line-height: 40px; font-size: 16px; }
+  .toc.searching .toc-toggle { display: none; }
+  .toc ol.results { position: absolute; left: 0; right: 0; top: 48px; width: auto; font-size: 14px; }
+}
+
 /* Headings sit below the bars when linked to. */
 .doc h3, .doc dt, .doc p > b { scroll-margin-top: 96px; }
 @media (max-width: 900px) {

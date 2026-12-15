@@ -4,14 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Leonida, a VPN client for V2Ray, OpenVPN and WireGuard</title>
-  <meta name="description" content="A desktop VPN client for V2Ray, OpenVPN and WireGuard on Windows, macOS and Linux. Paste a link, pick a server, slide to connect.">
-  <meta property="og:title" content="Leonida">
-  <meta property="og:description" content="A desktop VPN client for V2Ray, OpenVPN and WireGuard. Paste a link, pick a server, slide to connect.">
-  <meta property="og:image" content="img/connected.png">
+  <title>Leonida VPN: a free client for V2Ray, OpenVPN and WireGuard</title>
+  <meta name="description" content="Leonida is a free VPN client for V2Ray, OpenVPN and WireGuard on Windows, macOS, Linux and Android. Paste a link, pick a server, slide to connect. Leonida Panel shares servers with people.">
+  <link rel="canonical" href="https://parsa3323.github.io/Leonida/">
+  <meta name="theme-color" content="#0e0e0f">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Leonida">
+  <meta property="og:url" content="https://parsa3323.github.io/Leonida/">
+  <meta property="og:title" content="Leonida VPN">
+  <meta property="og:description" content="A free VPN client for V2Ray, OpenVPN and WireGuard on Windows, macOS, Linux and Android. Paste a link, pick a server, slide to connect.">
+  <meta property="og:image" content="https://parsa3323.github.io/Leonida/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Leonida connected through a server in Frankfurt, next to its name">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Leonida VPN">
+  <meta name="twitter:description" content="A free VPN client for V2Ray, OpenVPN and WireGuard on Windows, macOS, Linux and Android. Paste a link, pick a server, slide to connect.">
+  <meta name="twitter:image" content="https://parsa3323.github.io/Leonida/img/og.png">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://parsa3323.github.io/Leonida/#site", "name": "Leonida", "alternateName": ["Leonida VPN", "Leonida VPN client"], "url": "https://parsa3323.github.io/Leonida/"}, {"@type": "SoftwareApplication", "name": "Leonida", "alternateName": "Leonida VPN", "description": "A free VPN client for V2Ray (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2), OpenVPN and WireGuard, with Leonida Panel to share servers with people.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Windows, macOS, Linux, Android", "softwareVersion": "0.5.4", "url": "https://parsa3323.github.io/Leonida/", "downloadUrl": "https://github.com/Parsa3323/Leonida/releases/latest", "screenshot": "https://parsa3323.github.io/Leonida/img/og.png", "image": "https://parsa3323.github.io/Leonida/img/og.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": ["https://github.com/Parsa3323/Leonida"]}]}</script>
   <link rel="icon" href="img/icon.svg">
   <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="nav">
@@ -24,7 +38,11 @@
       <a class="docs-link" href="docs/">Docs</a>
       <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
     </nav>
-    <button class="search-open" type="button" aria-label="Search" aria-keyshortcuts="Control+K Meta+K /"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search</span><kbd class="key">Ctrl K</kbd></button>
+    <div class="search" role="search">
+      <input id="search" type="search" placeholder="Search" aria-label="Search Leonida's site and docs" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
+      <kbd aria-hidden="true">/</kbd>
+      <ol id="results" class="results" role="listbox" aria-label="Results" hidden></ol>
+    </div>
     <a class="button small" id="download-top" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
   </header>
 
@@ -205,6 +223,6 @@
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
   <script src="site.js?v=3"></script>
-  <script src="search.js?v=1" data-root="./"></script>
+  <script src="search.js?v=2" data-root="./"></script>
 </body>
 </html>
