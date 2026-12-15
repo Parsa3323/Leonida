@@ -258,6 +258,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const fromTray = useRef((_what: string) => {});
   fromTray.current = (what) => {
     if (what === "connect") {
+      if (connection.current.state === "connected") return;
       const id = localStorage.getItem("last") ?? selected;
       if (!id) return void api.showWindow();
       // A login or an error needs the window.
@@ -267,11 +268,28 @@ export default function App({ initial }: { initial: Initial | null }) {
     } else if (what === "test") void pingAll();
     else if (what === "refresh") void Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id))).then(() => pingAll(true));
     else if (what === "settings") setSettingsOpen(true);
+    else if (what === "disconnect" && connection.current.state === "connected") void toggle(false);
   };
   useEffect(() => {
     const stop = listen<string>("tray", (e) => fromTray.current(e.payload));
     return () => void stop.then((f) => f());
   }, []);
+  // Phones: holding Leonida's icon offers Connect, Disconnect and Test
+  // servers, which open Leonida with the shortcut to act on.
+  useEffect(() => {
+    if (platform !== "android") return;
+    const take = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.takeShortcut().then((what) => what && fromTray.current(what), () => {});
+    };
+    // After the first load, which may connect by itself.
+    const first = window.setTimeout(take, 1200);
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener("visibilitychange", take);
+    };
+  }, [platform]);
 
   // The tunnel can end on its own.
   useEffect(() => {

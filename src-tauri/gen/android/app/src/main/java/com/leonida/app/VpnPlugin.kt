@@ -104,6 +104,14 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** The shortcut Leonida was opened with, once. */
+    @Command
+    fun shortcut(invoke: Invoke) {
+        val what = MainActivity.shortcut
+        MainActivity.shortcut = null
+        invoke.resolve(JSObject().put("what", what ?: ""))
+    }
+
     /** The apps that can use the internet, with small icons, for the tunnel's app picker. */
     @Command
     fun apps(invoke: Invoke) {

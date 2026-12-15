@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">"Leonida"</string>
     <string name="main_activity_title">"Leonida"</string>
+    <string name="shortcut_connect">Connect</string>
+    <string name="shortcut_disconnect">Disconnect</string>
+    <string name="shortcut_test">Test servers</string>
 </resources>

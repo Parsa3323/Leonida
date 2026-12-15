@@ -11,6 +11,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    if (savedInstanceState == null) takeShortcut(intent)
     // The page draws under the status and navigation bars and keeps clear of
     // them itself. The keyboard is different: the page shrinks above it, so
     // a dialog being typed into moves up instead of being covered.
@@ -35,8 +36,25 @@ class MainActivity : TauriActivity() {
     })
   }
 
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    takeShortcut(intent)
+  }
+
+  // A shortcut from holding Leonida's icon, for the page to act on.
+  private fun takeShortcut(intent: android.content.Intent?) {
+    shortcut = when (intent?.action) {
+      "com.leonida.app.CONNECT" -> "connect"
+      "com.leonida.app.DISCONNECT_SHORTCUT" -> "disconnect"
+      "com.leonida.app.TEST" -> "test"
+      else -> return
+    }
+  }
+
   companion object {
     @Volatile var ready = false
+    /** The shortcut Leonida was opened with, until the page takes it. */
+    @Volatile var shortcut: String? = null
   }
 
   // Back closes what's open in the page first. With nothing open, Leonida

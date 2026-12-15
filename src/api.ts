@@ -188,6 +188,8 @@ export const api = {
   showWindow: () => invoke<void>("show_window"),
   /** Phones: the hotspot's address, when it's on. */
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
+  /** Phones: the shortcut Leonida was opened with from its icon, once. */
+  takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),
   getPairing: () => invoke<PairingView>("get_pairing"),

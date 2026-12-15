@@ -185,6 +185,18 @@ pub fn apps() -> Vec<crate::settings::App> {
         .unwrap_or_default()
 }
 
+/// The shortcut Leonida was opened with from its icon, once.
+pub fn shortcut() -> Option<String> {
+    #[derive(Deserialize)]
+    struct Shortcut {
+        what: String,
+    }
+    VPN.get()
+        .and_then(|vpn| vpn.run_mobile_plugin::<Shortcut>("shortcut", ()).ok())
+        .map(|s| s.what)
+        .filter(|w| !w.is_empty())
+}
+
 /// The page has drawn its first frame: let the splash screen go.
 pub fn ready() {
     // Off the calling thread, which may be the one Android answers on.

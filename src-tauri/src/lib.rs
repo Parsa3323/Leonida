@@ -1275,6 +1275,18 @@ async fn hotspot_address() -> Option<String> {
     None
 }
 
+/// Phones: the shortcut Leonida was opened with from its icon, once.
+#[tauri::command]
+async fn take_shortcut() -> Option<String> {
+    #[cfg(mobile)]
+    return tauri::async_runtime::spawn_blocking(mobile::shortcut)
+        .await
+        .ok()
+        .flatten();
+    #[cfg(not(mobile))]
+    None
+}
+
 /// A phone on this network sharing Leonida's connection, if there is one.
 #[tauri::command]
 async fn find_phone() -> Option<nearby::Phone> {
@@ -1855,6 +1867,7 @@ pub fn run() {
             through_device,
             feel,
             hotspot_address,
+            take_shortcut,
             find_phone,
             download_update,
             pause_update,
@@ -1888,6 +1901,24 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 tray::show(app);
+            }
+            // On a phone, swiping Leonida away from recent apps closes its
+            // only window. The VPN's notification keeps the app running, so
+            // keep going, and open the page again when Leonida is opened.
+            #[cfg(target_os = "android")]
+            match &event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                    if let Some(config) = app.config().app.windows.first() {
+                        let built = tauri::WebviewWindowBuilder::from_config(app, config)
+                            .map(|b| b.activity_id(*activity_id))
+                            .and_then(|b| b.build());
+                        if let Err(e) = built {
+                            eprintln!("Couldn't open Leonida again: {e}");
+                        }
+                    }
+                }
+                _ => {}
             }
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {

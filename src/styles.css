@@ -529,8 +529,19 @@ button.update-pill:active { transform: scale(0.95); }
 .android .pages { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; }
 .app.android::after {
   content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none;
-  height: calc(112px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, transparent, var(--bg) 70%);
+  height: calc(160px + env(safe-area-inset-bottom));
+  /* Eased, in many steps, so it fades smoothly instead of in visible bands */
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--bg) 0%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 9%, transparent) 10%,
+    color-mix(in srgb, var(--bg) 22%, transparent) 20%,
+    color-mix(in srgb, var(--bg) 38%, transparent) 30%,
+    color-mix(in srgb, var(--bg) 55%, transparent) 40%,
+    color-mix(in srgb, var(--bg) 70%, transparent) 50%,
+    color-mix(in srgb, var(--bg) 82%, transparent) 60%,
+    color-mix(in srgb, var(--bg) 91%, transparent) 70%,
+    color-mix(in srgb, var(--bg) 97%, transparent) 80%,
+    var(--bg) 88%);
 }
 .app.android.typing::after { display: none; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
