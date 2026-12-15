@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { brief } from "./brief";
 import { Check, KeyRound, LogIn, LogOut, RefreshCw, X } from "lucide-react";
 import { daysLeft, dataLeft, formatBytes, type Subscription } from "./api";
 import { hostOf, timeAgo } from "./names";
@@ -136,7 +137,7 @@ function PasswordForm({ onCancel, onSave }: { onCancel: () => void; onSave: (cur
       setDone(true);
       setTimeout(onCancel, 1200);
     } catch (err) {
-      setError(String(err));
+      setError(brief(err));
     } finally {
       setBusy(false);
     }

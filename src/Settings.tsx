@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { brief } from "./brief";
 import { tick } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
@@ -733,7 +734,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const change = (nextConnect: boolean) => (part: Partial<Values>) => {
     setError(null);
     onChange(part, nextConnect).catch((e) => {
-      setError(String(e));
+      setError(brief(e));
       scroll.current?.scrollTo(0, 0);
     });
   };

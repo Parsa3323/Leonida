@@ -1258,6 +1258,12 @@ async fn download_update(app: AppHandle) -> Result<(), String> {
     updates::download(&app).await
 }
 
+/// Bring the window back, like when something from the tray needs it.
+#[tauri::command]
+fn show_window(app: AppHandle) {
+    tray::show(&app);
+}
+
 /// Phones: pause the update's download until it's tapped again.
 #[tauri::command]
 async fn pause_update(app: AppHandle) -> Result<(), String> {
@@ -1567,6 +1573,7 @@ pub fn run() {
             find_phone,
             download_update,
             pause_update,
+            show_window,
             get_state,
             import_text,
             remove_profile,

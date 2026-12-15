@@ -52,7 +52,7 @@ Get the latest version from [Releases](https://github.com/Parsa3323/Leonida/rele
 |:--|:--|:--|
 | Windows | `_x64-setup.exe` | Installs OpenVPN too, if you don't have it |
 | macOS | `.dmg` | Intel and Apple silicon. OpenVPN comes from Homebrew on first use |
-| Linux | `.deb`, `.rpm`, `.AppImage` | The `.deb` installs OpenVPN. For the others, install it yourself |
+| Linux | `.deb`, `.rpm`, `.AppImage` | The `.deb` and `.rpm` install OpenVPN. The AppImage installs it the first time you use it |
 
 The installers aren't signed by Microsoft or Apple yet, so your system may warn you the first time.
 

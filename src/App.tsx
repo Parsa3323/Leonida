@@ -1,4 +1,5 @@
 import { PhoneCard } from "./PhoneCard";
+import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
@@ -151,7 +152,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         if (run === pingRun.current) setPings((all) => ({ ...all, [p.id]: p.ms }));
       });
     } catch (e) {
-      setError(String(e));
+      setError(brief(e));
     } finally {
       if (run === pingRun.current) setPinging(false);
     }
@@ -175,7 +176,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     try {
       await api.pingAll((p) => setPings((all) => ({ ...all, [p.id]: p.ms })), id);
     } catch (e) {
-      setError(String(e));
+      setError(brief(e));
     } finally {
       setPingingSubs((s) => ({ ...s, [id]: false }));
     }
@@ -197,7 +198,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       // A panel account that was signed out, turned off or changed asks again.
       if (sub?.panel && String(e).includes("Sign in to this panel again")) {
         setSignIn({ address: sub.url, username: sub.panel, id, reason: String(e).replace(/\. Sign in to this panel again$/, "") });
-      } else setError(String(e));
+      } else setError(brief(e));
     } finally {
       await shown;
       setRefreshing((r) => ({ ...r, [id]: false }));
@@ -237,7 +238,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
         await pingAll(true);
       } catch (e) {
-        setError(String(e));
+        setError(brief(e));
       }
     })();
   }, []);
@@ -253,17 +254,36 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (!pinging) localStorage.setItem("pings", JSON.stringify(pings));
   }, [pings, pinging]);
 
+  // The tray's menu: it does what the same buttons here do.
+  const fromTray = useRef((_what: string) => {});
+  fromTray.current = (what) => {
+    if (what === "connect") {
+      const id = localStorage.getItem("last") ?? selected;
+      if (!id) return void api.showWindow();
+      // A login or an error needs the window.
+      void connectTo(id).then((ok) => {
+        if (!ok) void api.showWindow();
+      });
+    } else if (what === "test") void pingAll();
+    else if (what === "refresh") void Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id))).then(() => pingAll(true));
+    else if (what === "settings") setSettingsOpen(true);
+  };
+  useEffect(() => {
+    const stop = listen<string>("tray", (e) => fromTray.current(e.payload));
+    return () => void stop.then((f) => f());
+  }, []);
+
   // The tunnel can end on its own.
   useEffect(() => {
     const stop = listen<Status>("status", (e) => setStatus(e.payload));
     const lost = listen("openvpn-dropped", () => setLost(localStorage.getItem("last")));
     // A panel's data limit was reached: it already disconnected, if in use.
     const limit = listen<{ id: string; why: string }>("panel-limit", (e) => {
-      setError(e.payload.why);
+      setError(brief(e.payload.why));
       void refreshSub(e.payload.id);
     });
     const drop = listen<string>("dropped", (e) => {
-      setError(e.payload);
+      setError(brief(e.payload));
       reconnectLater.current(0);
     });
     return () => {
@@ -299,7 +319,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(brief(e));
     } finally {
       setBusy(false);
     }
@@ -328,6 +348,10 @@ export default function App({ initial }: { initial: Initial | null }) {
     return () => clearTimeout(t);
   }, [switching, connectingKind]);
   const [login, setLogin] = useState<(LoginRequest & { id: string }) | null>(null);
+  // A connect from the tray that asks for a login brings the window back for it.
+  useEffect(() => {
+    if (login && platform !== "android") void api.showWindow();
+  }, [!!login]);
   const retry = useRef(0);
   const toggle = async (on: boolean) => {
     clearTimeout(retry.current);
@@ -573,7 +597,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         void pingSub(id, snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id));
       }
     } catch (e) {
-      setSignInError(String(e));
+      setSignInError(brief(e));
     } finally {
       setSigningIn(false);
     }

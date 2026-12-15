@@ -3,7 +3,7 @@
 
 use crate::{AppState, Status, theme};
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry, include_image};
 
@@ -14,12 +14,40 @@ const ON_DARK: Image<'_> = include_image!("icons/tray-on-dark.png");
 const OFF_DARK: Image<'_> = include_image!("icons/tray-off-dark.png");
 const ID: &str = "main";
 
-struct DisconnectItem(MenuItem<Wry>);
+/// The items that follow the connection.
+struct Items {
+    status: MenuItem<Wry>,
+    connect: MenuItem<Wry>,
+    disconnect: MenuItem<Wry>,
+}
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open Leonida", true, None::<&str>)?;
-    let off = MenuItem::with_id(app, "disconnect", "Disconnect", false, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let item = |id: &str, text: &str, on: bool| MenuItem::with_id(app, id, text, on, None::<&str>);
+    let status = item("status", "Not connected", false)?;
+    let connect = item("connect", "Connect", true)?;
+    let disconnect = item("disconnect", "Disconnect", false)?;
+    let test = item("test", "Test servers", true)?;
+    let refresh = item("refresh", "Update subscriptions", true)?;
+    let open = item("open", "Open Leonida", true)?;
+    let settings = item("settings", "Settings", true)?;
+    let quit = item("quit", "Quit", true)?;
+    let line = || PredefinedMenuItem::separator(app);
+    let menu = Menu::with_items(
+        app,
+        &[
+            &status,
+            &connect,
+            &disconnect,
+            &line()?,
+            &test,
+            &refresh,
+            &line()?,
+            &open,
+            &settings,
+            &line()?,
+            &quit,
+        ],
+    )?;
     TrayIconBuilder::with_id(ID)
         .icon(if theme::is_light(app) {
             OFF_LIGHT
@@ -27,7 +55,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             OFF_DARK
         })
         .tooltip("Leonida")
-        .menu(&Menu::with_items(app, &[&open, &off, &quit])?)
+        .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => show(app),
@@ -38,6 +66,21 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                         let _ = app.emit("status", status);
                     }
                 });
+            }
+            // The page does these, as if clicked there. Connecting to the
+            // last server opens the window only if it needs a login.
+            "connect" => {
+                let _ = app.emit("tray", "connect");
+            }
+            "test" => {
+                let _ = app.emit("tray", "test");
+            }
+            "refresh" => {
+                let _ = app.emit("tray", "refresh");
+            }
+            "settings" => {
+                show(app);
+                let _ = app.emit("tray", "settings");
             }
             "quit" => app.exit(0),
             _ => {}
@@ -53,7 +96,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
-    app.manage(DisconnectItem(off));
+    app.manage(Items {
+        status,
+        connect,
+        disconnect,
+    });
     Ok(())
 }
 
@@ -75,10 +122,19 @@ pub fn sync(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(ID) else {
         return;
     };
-    let on = !matches!(
-        *app.state::<AppState>().status.lock().unwrap(),
-        Status::Disconnected
-    );
+    let state = app.state::<AppState>();
+    let connected = match &*state.status.lock().unwrap() {
+        Status::Connected { profile_id, .. } => Some(profile_id.clone()),
+        Status::Disconnected => None,
+    };
+    let on = connected.is_some();
+    let name = connected.and_then(|id| {
+        let d = state.data.lock().unwrap();
+        d.profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+    });
     let _ = tray.set_icon(Some(match (on, theme::is_light(app)) {
         (true, true) => ON_LIGHT,
         (true, false) => ON_DARK,
@@ -86,8 +142,14 @@ pub fn sync(app: &AppHandle) {
         (false, false) => OFF_DARK,
     }));
     let _ = tray.set_tooltip(Some(if on { "Leonida: connected" } else { "Leonida" }));
-    if let Some(item) = app.try_state::<DisconnectItem>() {
-        let _ = item.0.set_enabled(on);
+    if let Some(items) = app.try_state::<Items>() {
+        let _ = items.status.set_text(match (&name, on) {
+            (Some(n), _) if !n.is_empty() => format!("Connected to {n}"),
+            (_, true) => "Connected".into(),
+            _ => "Not connected".into(),
+        });
+        let _ = items.connect.set_enabled(!on);
+        let _ = items.disconnect.set_enabled(on);
     }
 }
 

@@ -6,6 +6,9 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - On the phone, the update downloads in a notification of its own and carries on after Leonida closes. Tap the pill or the notification to pause it for as long as you like, also across restarts, and it goes on from where it stopped.
 - Connecting stops an update that's downloading on a computer, so updates never go through a VPN unless its panel allows it, and it starts again once the VPN is off.
+- Errors are one short line, like "Couldn't connect", and a failed update says nothing.
+- The tray's right-click menu shows what you're connected to and can connect to your last server, test the servers, update subscriptions and open Settings.
+- On Linux, Leonida installs OpenVPN itself when it's missing, and the .rpm brings it along like the .deb.
 - On the phone, letting go of the connect slider past 70% finishes the slide by itself.
 - Pulling the server list down to refresh follows the finger smoothly and springs back.
 - The phone's notifications show Leonida's helmet, and the connection's time sits in the text, apart from the server's name.

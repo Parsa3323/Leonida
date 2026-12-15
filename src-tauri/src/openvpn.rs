@@ -57,12 +57,10 @@ fn find_binary() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .find(|p| p.exists())
         .ok_or_else(|| {
-            if cfg!(windows) {
-                "OpenVPN isn't installed. Get it from openvpn.net/community-downloads, then try again".into()
-            } else if cfg!(target_os = "macos") {
-                "OpenVPN isn't installed. Run `brew install openvpn`, then try again".into()
+            if cfg!(target_os = "macos") {
+                "OpenVPN isn't installed. Install it with Homebrew: brew install openvpn".into()
             } else {
-                "OpenVPN isn't installed. Install the `openvpn` package, then try again".into()
+                "OpenVPN isn't installed".into()
             }
         })
 }
@@ -180,8 +178,9 @@ fn apply_staged(data: &Path) {
     }
 }
 
-/// Find OpenVPN, installing it first where we can: the bundled installer on
-/// Windows, Homebrew on macOS. Linux packages depend on it instead.
+/// Find OpenVPN, installing it first where it's missing: the bundled
+/// installer on Windows, Homebrew on macOS, and the package manager on
+/// Linux, each behind the system's own password prompt.
 fn ensure_installed() -> Result<PathBuf, String> {
     let missing = match find_binary() {
         Ok(bin) => return Ok(bin),
@@ -201,13 +200,53 @@ fn ensure_installed() -> Result<PathBuf, String> {
             .output()
             .map_err(|e| e.to_string())?;
         if !out.status.success() {
-            return Err(format!(
-                "Couldn't install OpenVPN: {}",
+            eprintln!(
+                "brew install openvpn: {}",
                 String::from_utf8_lossy(&out.stderr).trim()
-            ));
+            );
+            return Err("Couldn't install OpenVPN".into());
         }
+    } else {
+        install_linux(missing)?;
     }
     find_binary()
+}
+
+/// Install the distribution's `openvpn` package, for the AppImage and for
+/// packages that only recommend it.
+fn install_linux(missing: String) -> Result<(), String> {
+    const MANAGERS: [(&str, &[&str]); 4] = [
+        ("/usr/bin/apt-get", &["install", "-y", "openvpn"]),
+        ("/usr/bin/dnf", &["install", "-y", "openvpn"]),
+        (
+            "/usr/bin/zypper",
+            &["--non-interactive", "install", "openvpn"],
+        ),
+        (
+            "/usr/bin/pacman",
+            &["-S", "--noconfirm", "--needed", "openvpn"],
+        ),
+    ];
+    let Some((manager, args)) = MANAGERS.iter().find(|(m, _)| Path::new(m).exists()) else {
+        return Err(missing);
+    };
+    let out = cmd("pkexec")
+        .arg(manager)
+        .args(*args)
+        .output()
+        .map_err(|_| missing)?;
+    match out.status.code() {
+        Some(0) => Ok(()),
+        // The password prompt was closed.
+        Some(126 | 127) => Err("OpenVPN needs to be installed first".into()),
+        _ => {
+            eprintln!(
+                "{manager} install openvpn: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+            Err("Couldn't install OpenVPN".into())
+        }
+    }
 }
 
 /// What a profile asks for before it can connect.
