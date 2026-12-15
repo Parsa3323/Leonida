@@ -116,8 +116,8 @@
             <tr><td>Windows 10 and 11</td><td><code>_x64-setup.exe</code></td><td>Installed with Leonida if it's missing</td></tr>
             <tr><td>macOS, Intel and Apple silicon</td><td><code>.dmg</code></td><td>Installed from Homebrew the first time you use it</td></tr>
             <tr><td>Debian and Ubuntu</td><td><code>.deb</code></td><td>Installed as a dependency</td></tr>
-            <tr><td>Fedora and openSUSE</td><td><code>.rpm</code></td><td>Install it yourself, for example <code>sudo dnf install openvpn</code></td></tr>
-            <tr><td>Any Linux</td><td><code>.AppImage</code></td><td>Install it yourself</td></tr>
+            <tr><td>Fedora and openSUSE</td><td><code>.rpm</code></td><td>Installed as a dependency</td></tr>
+            <tr><td>Any Linux</td><td><code>.AppImage</code></td><td>Installed the first time you use it, after your password</td></tr>
           </tbody>
         </table>
         <p>V2Ray needs nothing else: Leonida carries its own copy of <a href="https://github.com/XTLS/Xray-core">xray-core</a>.</p>
@@ -251,7 +251,7 @@
 
       <section id="tray">
         <h2>Tray and notifications</h2>
-        <p>Closing the window keeps Leonida running in the tray, or the menu bar on a Mac. The helmet icon turns green while you're connected. Click it to open the window, or right-click it to quit.</p>
+        <p>Closing the window keeps Leonida running in the tray, or the menu bar on a Mac. The helmet icon turns green while you're connected. Click it to open the window. Right-click it to see what you're connected to, connect to your last server or disconnect, test the servers, update subscriptions, or open Settings.</p>
         <p>The first time the window closes after you start the computer, a notification says Leonida is still running. It shows once per start, not every time.</p>
         <p>To make closing the window quit Leonida instead, change <b>Closing the window</b> in <a href="#s-general">General</a>.</p>
       </section>
@@ -809,7 +809,7 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
           <div><dt>Connected, but some sites never load</dt><dd>Lower <b>Largest packet</b> in the Tunnel tab to 1400. If it's only some sites, try turning on QUIC under Blocked.</dd></div>
           <div><dt>Connected, but nothing loads</dt><dd>Try another server first. With V2Ray, try <b>Split the first packets</b> or a different <b>Look like</b>.</dd></div>
           <div><dt>OpenVPN keeps dropping</dt><dd>Turn off <b>Fast driver</b>, or set <b>Protocol</b> to Only TCP.</dd></div>
-          <div><dt>OpenVPN says it isn't installed</dt><dd>On macOS, run <code>brew install openvpn</code>. On Linux, install the <code>openvpn</code> package.</dd></div>
+          <div><dt>OpenVPN says it isn't installed</dt><dd>Leonida installs it the first time you connect to an OpenVPN profile, after your password. A Mac needs <a href="https://brew.sh">Homebrew</a> for that. Without it, install Homebrew, then connect again.</dd></div>
           <div><dt>The admin prompt keeps coming back</dt><dd>It's asked once each time Leonida opens, for every choice but Browsers. Choosing Browsers avoids it.</dd></div>
           <div><dt>The internet is gone after disconnecting</dt><dd>Leonida removes its routes and turns off its proxy when it disconnects. If it was closed abruptly, open Leonida again: it turns off a proxy left behind. Restarting the computer clears anything else.</dd></div>
         </dl>
