@@ -8,11 +8,14 @@ const LENGTH = 2 * Math.PI * R;
 
 /**
  * Nothing at all, until there's an update: a small ring while anything
- * downloads, then a button once a new Leonida is ready to install.
+ * downloads, then a button once a new Leonida is ready to install, and a
+ * spinning ring from the click until Leonida restarts into it.
  */
 export default function UpdateButton({ phone = false }: { phone?: boolean }) {
   const [state, setState] = useState<UpdateState>({ progress: null, ready: false });
   const [error, setError] = useState(false);
+  /** Installing, until Leonida restarts into the new one or it fails. */
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const stop = listen<UpdateState>("update", (e) => setState(e.payload));
@@ -20,8 +23,17 @@ export default function UpdateButton({ phone = false }: { phone?: boolean }) {
     return () => void stop.then((f) => f());
   }, []);
 
-  if (phone) return <Pill state={state} error={error} setError={setError} />;
+  if (phone) return <Pill state={state} error={error} setError={setError} installing={installing} setInstalling={setInstalling} />;
 
+  if (installing) {
+    return (
+      <span className="update" role="progressbar" aria-label="Installing the update. Leonida restarts by itself" data-tip="Installing" data-tip-below="">
+        <span className="update-dot">
+          <Spinner />
+        </span>
+      </span>
+    );
+  }
   if (state.progress !== null) {
     return (
       <span
@@ -53,7 +65,14 @@ export default function UpdateButton({ phone = false }: { phone?: boolean }) {
         data-tip="Ready to update"
         data-tip-below=""
         aria-label="Ready to update. Restarts Leonida"
-        onClick={() => api.installUpdate().catch(() => {})}
+        onClick={() => {
+          setInstalling(true);
+          // Leonida restarts into the new one. If it doesn't, the button comes back.
+          api.installUpdate().then(
+            () => setTimeout(() => setInstalling(false), 15000),
+            () => setInstalling(false),
+          );
+        }}
       >
         <span className="update-dot">
           <ArrowDownToLine size={14} strokeWidth={2} />
@@ -69,11 +88,19 @@ export default function UpdateButton({ phone = false }: { phone?: boolean }) {
  * new Leonida by itself, but downloads it only when tapped, and installs it
  * only when tapped again.
  */
-function Pill({ state, error, setError }: { state: UpdateState; error: boolean; setError: (e: boolean) => void }) {
+function Pill({ state, error, setError, installing, setInstalling }: { state: UpdateState; error: boolean; setError: (e: boolean) => void; installing: boolean; setInstalling: (i: boolean) => void }) {
   const run = (f: () => Promise<void>) => {
     setError(false);
     f().catch(() => setError(true));
   };
+  if (installing) {
+    return (
+      <span className="update-pill" role="progressbar" aria-label="Installing the update">
+        <Spinner />
+        Installing
+      </span>
+    );
+  }
   if (state.progress !== null) {
     const pct = Math.round(state.progress * 100);
     return (
@@ -88,7 +115,19 @@ function Pill({ state, error, setError }: { state: UpdateState; error: boolean; 
   }
   if (state.ready) {
     return (
-      <button className="update-pill" onClick={() => run(api.installUpdate)}>
+      <button
+        className="update-pill"
+        onClick={() => {
+          setError(false);
+          setInstalling(true);
+          // On a phone Android's installer takes over; on a computer Leonida
+          // restarts. If neither happens, the button comes back.
+          api.installUpdate().then(
+            () => setTimeout(() => setInstalling(false), 15000),
+            () => (setInstalling(false), setError(true)),
+          );
+        }}
+      >
         <ArrowDownToLine size={16} strokeWidth={2} />
         {error ? "Try again" : "Install"}
       </button>
@@ -103,4 +142,14 @@ function Pill({ state, error, setError }: { state: UpdateState; error: boolean; 
     );
   }
   return null;
+}
+
+/** A ring that turns while something has no progress to show. */
+function Spinner() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="spin">
+      <circle cx="8" cy="8" r={R} className="update-track" />
+      <circle cx="8" cy="8" r={R} className="update-ring" strokeDasharray={LENGTH} strokeDashoffset={LENGTH * 0.7} />
+    </svg>
+  );
 }
