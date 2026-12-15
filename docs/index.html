@@ -663,7 +663,7 @@ docker logs panel</code></pre>
         <h2>Servers it runs itself</h2>
         <p>Like Marzban or Hiddify, the panel can run the servers too, on the machine it's on. You make inbounds on its <b>Xray</b> page, and it writes xray's config, starts xray, and keeps it running. Each inbound is also a server on the Servers page: give it to people there, and each of them gets a key of their own on it. Their data is counted by xray, whichever way <a href="#panel-counting">Who counts data</a> is set, and their key is taken off when an account is turned off, ends, is removed or reaches a limit.</p>
         <ol class="steps">
-          <li>Open the <b>Xray</b> page and type the <b>Address</b> people's apps connect to, a domain pointed at this machine or its public IP address. It goes into every inbound's link.</li>
+          <li>Open the <b>Xray</b> page and type the <b>Server address</b> people's apps connect to, a domain pointed at this machine or its public IP address. It goes into every inbound's link.</li>
           <li>Click <b>Add inbound</b>, pick a kind and a port, and click <b>Add</b>. xray starts within a few seconds, and the page says it's running.</li>
           <li>Give the new server to people in their window, like any server.</li>
         </ol>
