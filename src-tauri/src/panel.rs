@@ -20,6 +20,10 @@ impl From<Failed> for String {
     }
 }
 
+fn allowed() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
 pub struct Server {
     /// Left out by panels without data limits.
@@ -33,6 +37,10 @@ pub struct Server {
     /// Leonida may download updates while connected through it.
     #[serde(default)]
     pub updates: bool,
+    /// The connection may be shared with paired devices and the network.
+    /// Panels from before this setting allow it.
+    #[serde(default = "allowed")]
+    pub share: bool,
     /// What to show beside it: "flag:de" or a symbol's name.
     #[serde(default)]
     pub icon: Option<String>,

@@ -10,7 +10,7 @@ use std::net::UdpSocket;
 #[cfg(desktop)]
 use std::time::{Duration, Instant};
 
-const PORT: u16 = 10811;
+pub const PORT: u16 = 10811;
 const ASK: &[u8] = b"leonida? 1";
 
 /// A phone sharing its connection, as the computer sees it.
@@ -78,22 +78,34 @@ pub fn find(wait: Duration) -> Option<Phone> {
     None
 }
 
-/// Answer computers that ask, for as long as Leonida runs. `now` says what
-/// to answer, or None while there's nothing to share.
-#[cfg(mobile)]
-pub fn answer(now: impl Fn() -> Option<Phone> + Send + 'static) {
+/// Answer devices that ask, for as long as Leonida runs. `phone` says what
+/// to answer a computer on a phone's hotspot, or None while there's nothing
+/// to share. `paired` answers Leonida on a device asking for its paired
+/// devices, by the asker's id. Starts once; later calls do nothing.
+pub fn answer(
+    phone: impl Fn() -> Option<Phone> + Send + 'static,
+    paired: impl Fn(&str) -> Option<crate::pairing::Nearby> + Send + 'static,
+) {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     std::thread::spawn(move || {
         let Ok(sock) = UdpSocket::bind(("0.0.0.0", PORT)) else {
+            STARTED.store(false, std::sync::atomic::Ordering::SeqCst);
             return;
         };
-        let mut buf = [0u8; 64];
+        let _ = sock.set_broadcast(true);
+        let mut buf = [0u8; 128];
         while let Ok((n, from)) = sock.recv_from(&mut buf) {
-            if &buf[..n] != ASK {
-                continue;
-            }
-            if let Some(phone) = now()
-                && let Ok(body) = serde_json::to_vec(&phone)
-            {
+            let body = if &buf[..n] == ASK {
+                phone().and_then(|p| serde_json::to_vec(&p).ok())
+            } else if let Some(asker) = crate::pairing::asked(&buf[..n]) {
+                paired(asker).and_then(|d| serde_json::to_vec(&d).ok())
+            } else {
+                None
+            };
+            if let Some(body) = body {
                 let _ = sock.send_to(&body, from);
             }
         }

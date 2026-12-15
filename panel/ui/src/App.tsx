@@ -1813,13 +1813,14 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [address, setAddress] = useState(settings.address);
   const [limit, setLimit] = useState(limitToGb(settings.data_limit));
   const [counting, setCounting] = useState<Counting>(settings.counting);
+  const [sharing, setSharing] = useState(settings.sharing ?? true);
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting;
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true);
   const save = useSubmit(async () => {
-    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting })));
+    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing })));
     setSaved(true);
   });
   const change = useSubmit(async () => {
@@ -1881,6 +1882,13 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             ) : (
               <small className="limit-note">Set the xray API address in each server's window. Servers without one, and WireGuard, OpenVPN and Shadowsocks servers, are still counted by Leonida</small>
             )}
+          </div>
+          <div className="setting">
+            <span className="setting-text" id="sharing-head">
+              Sharing
+              <small>People may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it</small>
+            </span>
+            <button type="button" className="switch" role="switch" aria-checked={sharing} aria-labelledby="sharing-head" onClick={() => (setSharing((v) => !v), setSaved(false))} />
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>

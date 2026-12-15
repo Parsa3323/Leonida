@@ -4,6 +4,7 @@ import { tick } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
+import { DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
 
 const MODES: { mode: TunnelMode; name: string; about: string }[] = [
@@ -13,7 +14,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
+const TABS = ["Tunnel", "General", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -837,6 +838,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
+        {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
         {tab === "V2Ray" && <V2RayPage {...page} />}

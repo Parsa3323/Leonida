@@ -1,4 +1,4 @@
-import { PhoneCard } from "./PhoneCard";
+import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
-import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
+import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
@@ -511,6 +511,34 @@ export default function App({ initial }: { initial: Initial | null }) {
       await connectTo(profile.id);
     });
 
+  /** Paired devices on this network sharing their connection. */
+  const [devices, setDevices] = useState<NearbyDevice[]>([]);
+  const through = profiles.find((p) => p.paired_device && p.id === (connected ? status.profile_id : null))?.paired_device;
+  useEffect(() => {
+    let gone = false;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.findDevices().then((found) => {
+        if (gone) return;
+        const sharing = found.filter((d) => d.paired && d.port && d.server);
+        setDevices((old) => (JSON.stringify(old) === JSON.stringify(sharing) ? old : sharing));
+      }, () => {});
+    };
+    look();
+    const t = window.setInterval(look, 5000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, []);
+  const useDevice = (d: NearbyDevice) =>
+    run(async () => {
+      const added = await api.throughDevice(d);
+      setProfiles((list) => (list.some((p) => p.id === added.id) ? list.map((p) => (p.id === added.id ? added : p)) : [...list, added]));
+      setSelected(added.id);
+      await connectTo(added.id);
+    });
+
   const addSub = () =>
     run(async () => {
       apply(await api.addSubscription(input));
@@ -978,6 +1006,9 @@ export default function App({ initial }: { initial: Initial | null }) {
           <div className="scroll" tabIndex={-1} ref={listScroll}>
           {platform === "android" && <PullIndicator {...pulled} />}
           {phone && !onPhone && <PhoneCard phone={phone} busy={switching !== null} onUse={(u, p) => void usePhone(u, p)} />}
+          {devices.filter((d) => d.id !== through).map((d) => (
+            <DeviceCard key={d.id} device={d} busy={switching !== null} onUse={() => void useDevice(d)} />
+          ))}
           {sheet && (
             <div className="import" key={sheet}>
               {sheet === "text" ? (

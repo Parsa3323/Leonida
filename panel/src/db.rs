@@ -128,6 +128,14 @@ pub struct Settings {
     /// The address people reach the panel's own xray at: a domain or an IP.
     #[serde(default)]
     pub own_host: String,
+    /// Leonida may share a connection to this panel's servers with the
+    /// person's paired devices and the network.
+    #[serde(default = "yes")]
+    pub sharing: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn client() -> String {
@@ -308,6 +316,7 @@ impl Db {
             ("servers", "single", "INTEGER NOT NULL DEFAULT 0"),
             ("servers", "remote", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "ask_login", "INTEGER NOT NULL DEFAULT 0"),
+            ("settings", "sharing", "INTEGER NOT NULL DEFAULT 1"),
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
@@ -368,7 +377,7 @@ impl Db {
         self.0
             .query_row(
                 "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
-                        counting, own_host FROM settings",
+                        counting, own_host, sharing FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -378,6 +387,7 @@ impl Db {
                         used: r.get(3)?,
                         counting: r.get(4)?,
                         own_host: r.get(5)?,
+                        sharing: r.get(6)?,
                     })
                 },
             )
@@ -388,13 +398,14 @@ impl Db {
                 used: 0,
                 counting: client(),
                 own_host: String::new(),
+                sharing: true,
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5",
-            params![s.name, s.address, s.data_limit, s.counting, s.own_host],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6",
+            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing],
         )?;
         Ok(())
     }

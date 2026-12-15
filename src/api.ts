@@ -12,6 +12,8 @@ export interface Profile {
   subscription_id: string | null;
   /** The icon a panel's owner chose: "flag:de" or a symbol's name. */
   panel_icon?: string;
+  /** Goes through this paired device's connection. */
+  paired_device?: string;
 }
 
 export interface Subscription {
@@ -72,6 +74,8 @@ export interface Settings {
   share_port: number;
   share_user: string;
   share_password: string;
+  /** Paired devices may use the connection. */
+  share_paired: boolean;
 
   lan_direct: boolean;
   country: string;
@@ -186,6 +190,18 @@ export const api = {
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),
+  getPairing: () => invoke<PairingView>("get_pairing"),
+  /** Shows a code for another device to type. */
+  openPairing: () => invoke<string>("open_pairing"),
+  pairingStatus: () => invoke<{ code: string | null; paired: string | null }>("pairing_status"),
+  closePairing: () => invoke<void>("close_pairing"),
+  pairDevice: (address: string, port: number, code: string) => invoke<PairingView>("pair_device", { address, port, code }),
+  forgetDevice: (id: string) => invoke<PairingView>("forget_device", { id }),
+  renameDevice: (name: string) => invoke<PairingView>("rename_device", { name }),
+  /** Leonida on other devices on this network: paired ones, and ones showing a code. */
+  findDevices: () => invoke<NearbyDevice[]>("find_devices"),
+  /** A profile through a paired device's connection, to connect to. */
+  throughDevice: (d: NearbyDevice) => invoke<Profile>("through_device", { id: d.id, address: d.address, port: d.port, server: d.server ?? "" }),
   disconnect: () => invoke<Status>("disconnect"),
   status: () => invoke<Status>("status"),
 };
@@ -213,6 +229,25 @@ export function daysLeft(s: Subscription, now = Date.now()) {
 }
 
 /** Leonida on a phone, sharing its connection over the hotspot. */
+export interface PairingView {
+  /** This device's name. */
+  name: string;
+  devices: { id: string; name: string; added: number }[];
+}
+
+export interface NearbyDevice {
+  id: string;
+  name: string;
+  address: string;
+  /** The server it's connected to, while it shares. */
+  server: string | null;
+  /** Where its connection is shared, while it shares. */
+  port: number | null;
+  /** It's showing a code, and pairing on this port. */
+  pairing: number | null;
+  paired: boolean;
+}
+
 export interface NearbyPhone {
   address: string;
   port: number;

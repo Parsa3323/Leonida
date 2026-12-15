@@ -14,6 +14,7 @@ mod engine;
 #[cfg(mobile)]
 mod mobile;
 mod nearby;
+mod pairing;
 mod openvpn;
 mod panel;
 pub mod profile;
@@ -90,6 +91,9 @@ struct Saved {
     subscriptions: Vec<Subscription>,
     #[serde(default)]
     settings: Settings,
+    /// This device and the devices paired with it.
+    #[serde(default)]
+    pairing: pairing::Pairing,
 }
 
 /// The xray behind a connection.
@@ -127,6 +131,11 @@ struct AppState {
     /// Bytes used on each panel account's servers that the panel hasn't
     /// heard of yet, by account and server.
     pending: Mutex<std::collections::HashMap<(String, i64), u64>>,
+    /// The port paired devices reach this one's connection at, while they can.
+    sharing: Mutex<Option<u16>>,
+    /// xray for paired devices while OpenVPN sets the routes itself.
+    #[cfg(desktop)]
+    share_core: Mutex<Option<engine::Running>>,
 }
 
 impl AppState {
@@ -276,6 +285,8 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
                     for mut p in profile::parse_many(&fetched.body, &mut next).unwrap_or_default() {
                         p.panel_server = s.id;
                         p.panel_updates = s.updates;
+        p.panel_no_share = !s.share;
+                        p.panel_no_share = !s.share;
                         p.panel_icon = s.icon.clone();
                         profiles.push(p);
                     }
@@ -867,6 +878,11 @@ fn shutdown(state: &AppState) -> Result<(), String> {
     if let Some(s) = session {
         s.stop();
     }
+    *state.sharing.lock().unwrap() = None;
+    #[cfg(desktop)]
+    if let Some(core) = state.share_core.lock().unwrap().take() {
+        core.stop();
+    }
     *state.status.lock().unwrap() = Status::Disconnected;
     stopped
 }
@@ -1086,6 +1102,27 @@ async fn connect_openvpn(
             *slot = Some(session);
         }
         let mut tunnel = false;
+        let mut settings = settings;
+        let shared = share_with(&state, profile.panel_no_share, &mut settings);
+        if routes != openvpn::Routes::Leonida
+            && let Some(share) = settings.paired.clone()
+        {
+            // No xray of its own, so paired devices get one that sends
+            // their traffic out the way OpenVPN set.
+            let config = serde_json::json!({
+                "log": { "loglevel": "warning" },
+                "inbounds": [pairing::inbound(&share)],
+                "outbounds": [{ "protocol": "freedom" }],
+            });
+            let path = dir.join("paired.json");
+            let started = std::fs::write(&path, config.to_string())
+                .map_err(|e| e.to_string())
+                .and_then(|()| engine::start(&path, &dir.join("paired.log"), &dir));
+            match started {
+                Ok(core) => *state.share_core.lock().unwrap() = Some(core),
+                Err(e) => eprintln!("Couldn't share with paired devices: {e}"),
+            }
+        }
         if routes == openvpn::Routes::Leonida {
             let started = openvpn::tunnel(&profile.raw, &dir).and_then(|vpn| {
                 let mut settings = settings;
@@ -1109,6 +1146,7 @@ async fn connect_openvpn(
             let _ = shutdown(&state);
             return Err("OpenVPN stopped right after connecting".into());
         }
+        *state.sharing.lock().unwrap() = shared;
         let status = Status::Connected {
             profile_id: id,
             since: now_ms(),
@@ -1251,6 +1289,239 @@ async fn find_phone() -> Option<nearby::Phone> {
     None
 }
 
+/// Answers devices on the network that ask: computers on a phone's hotspot,
+/// and paired devices looking for each other.
+fn answer_devices(app: &AppHandle) {
+    let phone = app.clone();
+    #[cfg(mobile)]
+    let device = nearby::device();
+    let paired = app.clone();
+    nearby::answer(
+        move || {
+            #[cfg(desktop)]
+            {
+                let _ = &phone;
+                None
+            }
+            #[cfg(mobile)]
+            {
+                let state = phone.state::<AppState>();
+                let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone()
+                else {
+                    return None;
+                };
+                // Only xray shares the connection. OpenVPN on a phone has
+                // nothing listening for the computer.
+                if !matches!(*state.core.lock().unwrap(), Some(Core::Proxy { .. })) {
+                    return None;
+                }
+                let data = state.data.lock().unwrap();
+                let s = &data.settings;
+                let profile = data.profiles.iter().find(|p| p.id == profile_id)?;
+                if !s.share || profile.panel_no_share {
+                    return None;
+                }
+                Some(nearby::Phone {
+                    address: String::new(),
+                    port: s.share_port,
+                    device: device.clone(),
+                    server: profile.name.clone(),
+                    auth: !s.share_user.is_empty(),
+                })
+            }
+        },
+        move |asker| {
+            let state = paired.state::<AppState>();
+            let pairing = pairing::open_port();
+            let data = state.data.lock().unwrap();
+            if pairing.is_none() && data.pairing.device(asker).is_none() {
+                return None;
+            }
+            let port = *state.sharing.lock().unwrap();
+            let server = match (&*state.status.lock().unwrap(), port) {
+                (Status::Connected { profile_id, .. }, Some(_)) => data
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == *profile_id)
+                    .map(|p| p.name.clone()),
+                _ => None,
+            };
+            Some(pairing::Nearby {
+                id: data.pairing.id.clone(),
+                name: data.pairing.name.clone(),
+                address: String::new(),
+                port: port.filter(|_| server.is_some()),
+                server,
+                pairing,
+                paired: false,
+            })
+        },
+    );
+}
+
+#[derive(Clone, Serialize)]
+struct PairedDevice {
+    id: String,
+    name: String,
+    added: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct PairingView {
+    /// This device's name.
+    name: String,
+    devices: Vec<PairedDevice>,
+}
+
+fn pairing_view(state: &AppState) -> PairingView {
+    let data = state.data.lock().unwrap();
+    PairingView {
+        name: data.pairing.name.clone(),
+        devices: data
+            .pairing
+            .devices
+            .iter()
+            .map(|d| PairedDevice { id: d.id.clone(), name: d.name.clone(), added: d.added })
+            .collect(),
+    }
+}
+
+#[tauri::command]
+fn get_pairing(state: State<AppState>) -> PairingView {
+    pairing_view(&state)
+}
+
+/// Shows a code for another device to type, and waits for it.
+#[tauri::command]
+fn open_pairing(app: AppHandle) -> Result<String, String> {
+    answer_devices(&app);
+    let me = app.clone();
+    let done = app.clone();
+    pairing::open(
+        move || {
+            let data = me.state::<AppState>().data.lock().unwrap().pairing.clone();
+            (data.id, data.name, data.key)
+        },
+        move |device| {
+            let state = done.state::<AppState>();
+            state.data.lock().unwrap().pairing.add(device);
+            state.save();
+            let _ = done.emit("paired", pairing_view(&state));
+        },
+    )
+}
+
+#[derive(Serialize)]
+struct PairingStatus {
+    /// The code to show, while pairing is open.
+    code: Option<String>,
+    /// The device that paired.
+    paired: Option<String>,
+}
+
+#[tauri::command]
+fn pairing_status() -> PairingStatus {
+    let (code, paired) = pairing::status();
+    PairingStatus { code, paired: paired.map(|d| d.name) }
+}
+
+#[tauri::command]
+fn close_pairing() {
+    pairing::close();
+}
+
+/// Pairs with a device showing a code.
+#[tauri::command]
+async fn pair_device(address: String, port: u16, code: String, app: AppHandle) -> Result<PairingView, String> {
+    let ip: std::net::IpAddr = address.parse().map_err(|_| "That device's address is wrong")?;
+    let me = app.state::<AppState>().data.lock().unwrap().pairing.clone();
+    let device = tauri::async_runtime::spawn_blocking(move || {
+        pairing::pair(ip, port, &code, &me.id, &me.name, &me.key)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let state = app.state::<AppState>();
+    state.data.lock().unwrap().pairing.add(device);
+    state.save();
+    answer_devices(&app);
+    Ok(pairing_view(&state))
+}
+
+#[tauri::command]
+fn forget_device(id: String, state: State<AppState>) -> PairingView {
+    state.data.lock().unwrap().pairing.devices.retain(|d| d.id != id);
+    state.save();
+    pairing_view(&state)
+}
+
+#[tauri::command]
+fn rename_device(name: String, state: State<AppState>) -> Result<PairingView, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 48 {
+        return Err("Give this device a name of up to 48 characters".into());
+    }
+    state.data.lock().unwrap().pairing.name = name.to_string();
+    state.save();
+    Ok(pairing_view(&state))
+}
+
+/// Leonida on other devices on this network: paired ones, and ones showing
+/// a code.
+#[tauri::command]
+async fn find_devices(app: AppHandle) -> Vec<pairing::Nearby> {
+    let state = app.state::<AppState>();
+    let (me, paired) = {
+        let data = state.data.lock().unwrap();
+        let ids: Vec<String> = data.pairing.devices.iter().map(|d| d.id.clone()).collect();
+        (data.pairing.id.clone(), ids)
+    };
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        pairing::find(&me, std::time::Duration::from_millis(900))
+    })
+    .await
+    .unwrap_or_default();
+    found
+        .into_iter()
+        .map(|mut d| {
+            d.paired = paired.contains(&d.id);
+            d
+        })
+        .filter(|d| d.paired || d.pairing.is_some())
+        .collect()
+}
+
+/// A profile that goes through a paired device's connection, made or kept
+/// up to date, for the page to connect to.
+#[tauri::command]
+fn through_device(
+    id: String,
+    address: String,
+    port: u16,
+    server: String,
+    state: State<AppState>,
+) -> Result<Profile, String> {
+    let profile = {
+        let mut data = state.data.lock().unwrap();
+        let device = data
+            .pairing
+            .device(&id)
+            .cloned()
+            .ok_or("This device isn't paired anymore")?;
+        let link = pairing::link(&device, &address, port, &format!("{server} via {}", device.name));
+        // One profile for each paired device, where it is now.
+        let old = data.profiles.iter().position(|p| p.paired_device.as_deref() == Some(id.as_str()));
+        let mut p = profile::parse(&link, old.map_or_else(|| id_gen("p")(), |i| data.profiles[i].id.clone()))?;
+        p.paired_device = Some(id);
+        match old {
+            Some(i) => data.profiles[i] = p.clone(),
+            None => data.profiles.push(p.clone()),
+        }
+        p
+    };
+    state.save();
+    Ok(profile)
+}
+
 /// Download the update found. Phones wait to be asked; computers download
 /// by themselves.
 #[tauri::command]
@@ -1333,6 +1604,7 @@ async fn connect_inner(
     {
         settings.dns = wireguard::dns_v4(&wg);
     }
+    let shared = share_with(&state, profile.panel_no_share, &mut settings);
     let config = xray::config(&profile.raw, &settings)?;
     let mut server = None;
     if settings.mode != Mode::Proxy {
@@ -1361,6 +1633,7 @@ async fn connect_inner(
     })
     .await
     .map_err(|e| e.to_string())??;
+    *state.sharing.lock().unwrap() = shared;
     let status = Status::Connected {
         profile_id: id,
         since: now_ms(),
@@ -1369,6 +1642,35 @@ async fn connect_inner(
     };
     *state.status.lock().unwrap() = status.clone();
     Ok(status)
+}
+
+/// Lets paired devices use this connection, if there are any and the
+/// connection may be shared, giving the port they reach it at.
+fn share_with(state: &AppState, no_share: bool, settings: &mut Settings) -> Option<u16> {
+    if no_share {
+        // A panel that doesn't allow sharing: the network's proxy neither.
+        settings.share = false;
+        return None;
+    }
+    if !settings.share_paired {
+        return None;
+    }
+    let share = state.data.lock().unwrap().pairing.share(0)?;
+    let port = free_share_port()?;
+    settings.paired = Some(pairing::Share { port, ..share });
+    Some(port)
+}
+
+/// The usual port for paired devices, or another when a program has it.
+fn free_share_port() -> Option<u16> {
+    use std::net::{TcpListener, UdpSocket};
+    let free = |p: u16| {
+        let tcp = TcpListener::bind(("0.0.0.0", p)).ok()?;
+        let port = tcp.local_addr().ok()?.port();
+        UdpSocket::bind(("0.0.0.0", port)).ok()?;
+        Some(port)
+    };
+    free(pairing::SHARE_PORT).or_else(|| (0..5).find_map(|_| free(0)))
 }
 
 /// Whether the system has a way out to the internet at all: a route that
@@ -1488,6 +1790,9 @@ pub fn run() {
                     *state.data.lock().unwrap() = saved;
                 }
                 *state.path.lock().unwrap() = Some(path);
+                if state.data.lock().unwrap().pairing.ensure() {
+                    state.save();
+                }
                 let http = state.data.lock().unwrap().settings.http_port;
                 std::thread::spawn(move || sysproxy::clean_up(http));
                 std::thread::spawn(move || openvpn::install_on_start(&dir));
@@ -1514,40 +1819,11 @@ pub fn run() {
             watch_core(app.handle().clone());
             theme::watch(app.handle());
             updates::spawn(app.handle());
-            #[cfg(mobile)]
-            {
-                let handle = app.handle().clone();
-                let device = nearby::device();
-                nearby::answer(move || {
-                    let state = handle.state::<AppState>();
-                    let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone()
-                    else {
-                        return None;
-                    };
-                    // Only xray shares the connection. OpenVPN on a phone has
-                    // nothing listening for the computer.
-                    if !matches!(*state.core.lock().unwrap(), Some(Core::Proxy { .. })) {
-                        return None;
-                    }
-                    let data = state.data.lock().unwrap();
-                    let s = &data.settings;
-                    if !s.share {
-                        return None;
-                    }
-                    let server = data
-                        .profiles
-                        .iter()
-                        .find(|p| p.id == profile_id)
-                        .map(|p| p.name.clone())
-                        .unwrap_or_default();
-                    Some(nearby::Phone {
-                        address: String::new(),
-                        port: s.share_port,
-                        device: device.clone(),
-                        server,
-                        auth: !s.share_user.is_empty(),
-                    })
-                });
+            // Phones answer computers on their hotspot from the start;
+            // computers only once they have paired devices, so a firewall
+            // doesn't ask about Leonida for nothing.
+            if cfg!(mobile) || !state.data.lock().unwrap().pairing.devices.is_empty() {
+                answer_devices(app.handle());
             }
             usage::spawn(app.handle().clone());
             Ok(())
@@ -1568,6 +1844,15 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            get_pairing,
+            open_pairing,
+            pairing_status,
+            close_pairing,
+            pair_device,
+            forget_device,
+            rename_device,
+            find_devices,
+            through_device,
             feel,
             hotspot_address,
             find_phone,

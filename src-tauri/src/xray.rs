@@ -413,6 +413,9 @@ fn around(proxy: Value, s: &Settings) -> Value {
                 "protocol": "mixed", "settings": settings, "sniffing": sniffing }),
         );
     }
+    if let Some(share) = &s.paired {
+        inbounds.push(crate::pairing::inbound(share));
+    }
     json!({
         "log": { "loglevel": s.log_level },
         "inbounds": inbounds,

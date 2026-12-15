@@ -427,6 +427,7 @@ fn clean_settings(
         .to_string(),
         // Set on the Xray page, not here.
         own_host: String::new(),
+        sharing: true,
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -585,7 +586,9 @@ async fn put_settings(
     Json(s): Json<Settings>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
+    let sharing = s.sharing;
     let mut s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
+    s.sharing = sharing;
     let db = app.db.lock().unwrap();
     s.own_host = db.settings().own_host;
     db.set_settings(&s)?;
@@ -1241,6 +1244,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     let (id, username, expire) = client(&app, &headers)?;
     let db = app.db.lock().unwrap();
     let allowance = db.allowance(id)?;
+    let share = db.settings().sharing;
     // Servers that count give each person a key of their own.
     let counted = db.counted_ids()?;
     let key = if counted.is_empty() {
@@ -1263,7 +1267,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                 } else {
                     s.config
                 };
-                let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates });
+                let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates, "share": share });
                 if !s.icon.is_empty() {
                     v["icon"] = json!(s.icon);
                 }

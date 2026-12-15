@@ -278,6 +278,8 @@ export interface PanelSettings {
   used?: number;
   /** Who counts data: Leonida, or each server's xray. */
   counting: Counting;
+  /** Leonida may share a connection with the person's paired devices and the network. */
+  sharing?: boolean;
 }
 
 export type Counting = "client" | "server";

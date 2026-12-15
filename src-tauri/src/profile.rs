@@ -37,6 +37,12 @@ pub struct Profile {
     /// The icon the panel's owner chose: "flag:de" or a symbol's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_icon: Option<String>,
+    /// The panel doesn't let paired devices or the network share it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub panel_no_share: bool,
+    /// Goes through this paired device's connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired_device: Option<String>,
 }
 
 /// Decode base64 in any of the common alphabets, padded or not.
@@ -87,6 +93,8 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: crate::wireguard::to_link(&wg),
             panel_server: None,
             panel_updates: false,
+        panel_no_share: false,
+        paired_device: None,
             panel_icon: None,
         });
     }
@@ -153,6 +161,8 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: input.to_string(),
             panel_server: None,
             panel_updates: false,
+        panel_no_share: false,
+        paired_device: None,
             panel_icon: None,
         });
     }
@@ -185,6 +195,8 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         raw: input.to_string(),
         panel_server: None,
         panel_updates: false,
+        panel_no_share: false,
+        paired_device: None,
         panel_icon: None,
     })
 }

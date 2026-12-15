@@ -78,6 +78,11 @@ pub struct Settings {
     pub share_port: u16,
     pub share_user: String,
     pub share_password: String,
+    /// Paired devices may use the connection.
+    pub share_paired: bool,
+    /// Filled in at each connect: the paired devices to take, if any.
+    #[serde(skip)]
+    pub paired: Option<crate::pairing::Share>,
 
     // Sites
     /// Local network addresses skip the tunnel.
@@ -178,6 +183,8 @@ impl Default for Settings {
             share_port: 10810,
             share_user: String::new(),
             share_password: String::new(),
+            share_paired: true,
+            paired: None,
             lan_direct: true,
             country: String::new(),
             block_ads: false,
