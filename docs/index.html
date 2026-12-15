@@ -90,6 +90,7 @@
         <li><a href="#panel-counting">Counting on servers</a></li>
         <li><a href="#panel-others">Marzban and other panels</a></li>
         <li><a href="#panel-xray">Servers it runs itself</a></li>
+        <li><a href="#panel-vpn">WireGuard and OpenVPN servers</a></li>
         <li><a href="#panel-sub">Subscription links</a></li>
         <li><a href="#panel-api">The API</a></li>
         <li><a href="#panel-care">Looking after it</a></li>
@@ -574,7 +575,7 @@ docker compose logs panel   # shows the setup code</code></pre>
         <h3>Without Compose</h3>
         <pre><code>docker run -d --name panel --restart unless-stopped -p 8080:8080 -v panel:/data ghcr.io/parsa3323/leonida-panel
 docker logs panel</code></pre>
-        <p>This serves the panel on port 8080 without HTTPS. It's fine for trying it out on your own network. For anything else, put it behind HTTPS as below.</p>
+        <p>This serves the panel on port 8080 without HTTPS. It's fine for trying it out on your own network. For anything else, put it behind HTTPS as below. For the <a href="#panel-vpn">WireGuard and OpenVPN servers</a>, add <code>--cap-add NET_ADMIN --device /dev/net/tun --sysctl net.ipv4.ip_forward=1</code>.</p>
         <h3>Without Docker</h3>
         <p>Build the page with <code>npm ci</code> and <code>npm run build</code> in <code>panel/ui</code>, then the server with <code>cargo build --release</code> in <code>panel</code>. The one file it makes, <code>target/release/leonida-panel</code>, has the page inside it.</p>
         <table>
@@ -584,6 +585,7 @@ docker logs panel</code></pre>
             <tr><td><code>PANEL_DATA</code></td><td>The folder for its data. <code>./data</code>, or <code>/data</code> in Docker</td></tr>
             <tr><td><code>PANEL_TRUST_PROXY</code></td><td>Set to <code>1</code> behind a reverse proxy, so it sees each visitor's real address and knows the page is on HTTPS. Leave it out otherwise</td></tr>
             <tr><td><code>PANEL_XRAY</code></td><td>The xray program for <a href="#panel-xray">servers it runs itself</a>. Found in the data folder's <code>xray</code> folder or on <code>PATH</code> if not set. The Docker image has it</td></tr>
+            <tr><td><code>PANEL_NET_TOOLS</code></td><td>Where the <a href="#panel-vpn">WireGuard and OpenVPN servers</a> find <code>ip</code>, <code>wg</code>, <code>openvpn</code> and the rest, <code>/usr/libexec/leonida</code> if not set, then <code>PATH</code>. The Docker image has them</td></tr>
             <tr><td><code>PANEL_XRAY_API</code></td><td>Where that xray's API listens. <code>127.0.0.1:10185</code> if not set</td></tr>
           </tbody>
         </table>
@@ -730,6 +732,35 @@ docker logs panel</code></pre>
         </figure>
       </section>
 
+      <section id="panel-vpn">
+        <h2>WireGuard and OpenVPN servers</h2>
+        <p>Next to xray, the panel can run WireGuard and OpenVPN servers on its machine, from its <b>WireGuard &amp; OpenVPN</b> page. Like an inbound, each one is also a server on the Servers page. Give it to people there, and each of them gets a WireGuard key or an OpenVPN login of their own. The panel counts their data itself, and takes them off the moment their account is turned off, ends, is removed or reaches a limit.</p>
+        <p>These servers change the machine's network, so the panel's container needs the right to. Without it, nothing else changes: xray and everything else work as before. To allow it, remove the <code>#</code> from these lines under the panel in <code>docker-compose.yml</code>, then run <code>docker compose up -d</code>:</p>
+        <pre><code>    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1</code></pre>
+        <p>The page shows whether each of these is allowed. They run only on Linux.</p>
+        <ol class="steps">
+          <li>Open the <b>WireGuard &amp; OpenVPN</b> page and save the <b>Server address</b>, the same one the Xray page uses.</li>
+          <li>Click <b>Add server</b>, pick <b>WireGuard</b> or <b>OpenVPN</b>, choose a port, change any setting and click <b>Add</b>. The panel makes its keys and certificates and starts it within a few seconds.</li>
+          <li>Give the new server to people in their window, like any server.</li>
+        </ol>
+        <dl class="rows">
+          <div><dt>WireGuard</dt><dd>Fast, and built into Linux. Each person gets their own key pair, and a preshared key on top unless you turn it off. Leonida gets it as a <code>wireguard://</code> link, and so does a subscription link, so other V2Ray apps can use it too. If the machine's kernel has no WireGuard, the panel runs wireguard-go instead. WireGuard is easy for firewalls to spot, so use it where it isn't blocked.</dd></div>
+          <div><dt>OpenVPN</dt><dd>Works nearly everywhere, over UDP or TCP. Everyone gets the same profile, and signs in with their panel username and a password the panel made for them, which Leonida fills in by itself. The panel checks each sign-in through OpenVPN's management socket, so a login stops working the moment its account does. OpenVPN needs Leonida: subscription links leave it out.</dd></div>
+          <div><dt>Network</dt><dd>The addresses people get, like <code>10.66.1.0/24</code>, picked for you when left empty. The server takes the first one, and a /24 fits 253 people. Name servers, whether all traffic goes through it or only some networks, and whether people can reach each other's devices.</dd></div>
+          <div><dt>Encryption</dt><dd>For OpenVPN: the data ciphers it offers, in your order, the message check, tls-crypt (which hides the handshake from scanners), tls-auth or neither, and the lowest TLS version.</dd></div>
+          <div><dt>People</dt><dd>For OpenVPN: whether one person may connect from several devices at once, and the most people at once.</dd></div>
+          <div><dt>Connection</dt><dd>MTU, keepalive and, for OpenVPN, mssfix.</dd></div>
+          <div><dt>Host settings</dt><dd>An address and port for people's configs instead of the machine's own, like a port forward's.</dd></div>
+          <div><dt>Advanced</dt><dd>For OpenVPN: more lines for the server's config and for everyone's profile. Options that would run programs, or that the panel sets itself, aren't allowed.</dd></div>
+        </dl>
+        <p>Click a server to change it: people keep their keys and logins, and their apps get the change at their next refresh. Removing it here, or its server on the Servers page, takes it away from everyone. The port must be open on the machine's firewall, for UDP or for TCP with OpenVPN over TCP: with Docker, pick one of the published ports, 20000 to 20099. An OpenVPN server's log is a click away on the page.</p>
+      </section>
+
       <section id="panel-sub">
         <h2>Subscription links</h2>
         <p>People who use another V2Ray app, like v2rayNG, Hiddify, Streisand or NekoBox, can have a subscription link instead of signing in. The share window, from the share icon next to a user, shows it under <b>Subscription link</b>. It looks like <code>https://panel.example.com/sub/&hellip;</code>.</p>
@@ -777,6 +808,10 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
             <tr><td><code>GET /api/own/core</code>, <code>PUT /api/own/core</code></td><td>The core settings, as <code>core</code>, a JSON text</td></tr>
             <tr><td><code>GET /api/own/logs</code></td><td>The last 500 lines of xray's log, as <code>lines</code></td></tr>
             <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
+            <tr><td><code>GET /api/tunnels</code></td><td>The WireGuard &amp; OpenVPN page: what the machine allows, and the servers</td></tr>
+            <tr><td><code>POST /api/tunnels</code></td><td>Adds a server from <code>kind</code> (<code>wireguard</code> or <code>openvpn</code>), <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/tunnels</code> shows them</td></tr>
+            <tr><td><code>PUT /api/tunnels/{id}</code>, <code>DELETE</code></td><td>Changes or removes one, and its server</td></tr>
+            <tr><td><code>GET /api/tunnels/{id}/logs</code></td><td>The last 500 lines of an OpenVPN server's log, as <code>lines</code></td></tr>
             <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
           </tbody>
         </table>
