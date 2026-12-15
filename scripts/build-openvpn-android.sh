@@ -2,7 +2,8 @@
 # Builds OpenVPN for Android into the Android project's native libraries, as
 # libovpnexec.so (the program) and libopenvpn.so (OpenVPN itself), from
 # ics-openvpn's sources: OpenVPN 2 with the Android support Leonida's Kotlin
-# side talks to. Needs git, cmake, ninja and the NDK (NDK_HOME).
+# side talks to. Needs git, the NDK (NDK_HOME) and CMake with Ninja, which
+# it takes from the Android SDK (ANDROID_HOME) when that has them.
 #
 #   bash scripts/build-openvpn-android.sh
 set -euo pipefail
@@ -15,6 +16,13 @@ libs="$root/src-tauri/gen/android/app/src/main/jniLibs"
 work="${TMPDIR:-/tmp}/leonida-openvpn"
 ndk="${NDK_HOME:?Set NDK_HOME to the Android NDK}"
 strip="$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)/llvm-strip"
+
+# The SDK's own CMake 3, which comes with Ninja. A system CMake 4 refuses
+# some of the older CMake files in these sources.
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [ -n "$sdk" ] && sdk_cmake="$(ls -d "$sdk"/cmake/3.*/bin 2>/dev/null | sort -V | tail -1)" && [ -n "$sdk_cmake" ]; then
+  export PATH="$sdk_cmake:$PATH"
+fi
 
 done_already=true
 for abi in $ABIS; do
@@ -39,6 +47,7 @@ for abi in $ABIS; do
   cmake -S "$work/src/main/src/main/cpp" -B "$build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$out/"
   cmake --build "$build" --target openvpn libovpnexec.so
   mkdir -p "$libs/$abi"
