@@ -41,8 +41,17 @@ jobs:
               --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id"); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$old"
           done
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
-            -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F generate_release_notes=true --jq .id)
+          # The release text is this version's part of CHANGELOG.md.
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md \
+            | sed -e '/./,$!d' > notes.md
+          if [ -s notes.md ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
+              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F body=@notes.md --jq .id)
+          else
+            echo "::warning::CHANGELOG.md has no ${GITHUB_REF_NAME#v} section, so the release text is GitHub's list of changes"
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
+              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F generate_release_notes=true --jq .id)
+          fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
