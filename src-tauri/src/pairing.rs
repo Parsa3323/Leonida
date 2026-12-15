@@ -643,9 +643,7 @@ mod tests {
                 "outbounds": [{ "protocol": "freedom" }],
             });
             std::fs::write(format!("{dir}/server.json"), server.to_string()).unwrap();
-            let mut s = crate::settings::Settings::default();
-            s.socks_port = 10898;
-            s.http_port = 10897;
+            let s = crate::settings::Settings { socks_port: 10898, http_port: 10897, ..Default::default() };
             let l = link(&device, &there.address, SHARE_PORT, "Frankfurt via Laptop");
             let client = crate::xray::config(&l, &s).unwrap();
             std::fs::write(format!("{dir}/client.json"), client.to_string()).unwrap();
