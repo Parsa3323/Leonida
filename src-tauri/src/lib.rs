@@ -1258,6 +1258,12 @@ async fn download_update(app: AppHandle) -> Result<(), String> {
     updates::download(&app).await
 }
 
+/// Phones: pause the update's download until it's tapped again.
+#[tauri::command]
+async fn pause_update(app: AppHandle) -> Result<(), String> {
+    updates::pause(&app).await
+}
+
 /// Install the downloaded Leonida now and come back.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
@@ -1560,6 +1566,7 @@ pub fn run() {
             hotspot_address,
             find_phone,
             download_update,
+            pause_update,
             get_state,
             import_text,
             remove_profile,

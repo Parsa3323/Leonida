@@ -54,7 +54,7 @@ class UpdateReceiver : BroadcastReceiver() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, "alerts") else Notification.Builder(context)
         manager.notify(
             3,
-            b.setSmallIcon(R.drawable.ic_vpn)
+            b.setSmallIcon(R.drawable.ic_leonida)
                 .setContentTitle("Leonida didn't update")
                 .setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))

@@ -83,12 +83,11 @@ class LeonidaVpn : VpnService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        b.setSmallIcon(R.drawable.ic_vpn)
+        b.setSmallIcon(R.drawable.ic_leonida)
             .setContentTitle(name.ifEmpty { "Connected" })
-            .setContentText(if (down.isEmpty()) "Connected" else "↓ $down   ↑ $up")
-            .setWhen(since)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
+            // The time connected leads the text, apart from the name, with the speeds after it.
+            .setContentText(if (down.isEmpty()) "Connected  ·  ${elapsed()}" else "${elapsed()}    ↓ $down    ↑ $up")
+            .setShowWhen(false)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -99,6 +98,15 @@ class LeonidaVpn : VpnService() {
             if (down.isNotEmpty()) b.setShortCriticalText("↓ $down")
         }
         return b.build()
+    }
+
+    /** How long it's been connected, like 4:05 or 1:02:09. */
+    private fun elapsed(): String {
+        val t = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
+        val h = t / 3600
+        val m = t / 60 % 60
+        val sec = t % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 
     private fun tick() {

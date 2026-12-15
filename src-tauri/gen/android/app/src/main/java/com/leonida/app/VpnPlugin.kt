@@ -56,6 +56,12 @@ class NotifyArgs {
 }
 
 @InvokeArg
+class UpdateArgs {
+    var url: String = ""
+    var version: String = ""
+}
+
+@InvokeArg
 class InstallArgs {
     var path: String = ""
 }
@@ -180,7 +186,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, "alerts") else Notification.Builder(activity)
         manager.notify(
             2,
-            b.setSmallIcon(R.drawable.ic_vpn)
+            b.setSmallIcon(R.drawable.ic_leonida)
                 .setContentTitle(args.title)
                 .setContentText(args.body)
                 .setStyle(Notification.BigTextStyle().bigText(args.body))
@@ -188,6 +194,49 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                 .setAutoCancel(true)
                 .build()
         )
+        invoke.resolve()
+    }
+
+    /** Start downloading an update, in its own notification. */
+    @Command
+    fun updateStart(invoke: Invoke) {
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        askToNotify()
+        UpdateDownload.start(activity, args.version, args.url)
+        invoke.resolve()
+    }
+
+    /** Pause the update's download, for as long as it takes to resume it. */
+    @Command
+    fun updatePause(invoke: Invoke) {
+        UpdateDownload.send(activity, UpdateDownload.PAUSE)
+        invoke.resolve()
+    }
+
+    @Command
+    fun updateResume(invoke: Invoke) {
+        askToNotify()
+        UpdateDownload.resume(activity)
+        invoke.resolve()
+    }
+
+    /** Where the update's download is, also one started before Leonida last closed. */
+    @Command
+    fun updateStatus(invoke: Invoke) {
+        UpdateDownload.settle(activity)
+        val st = UpdateDownload.state(activity)
+        val out = JSObject()
+        out.put("version", st.version)
+        out.put("state", st.state)
+        out.put("progress", UpdateDownload.progress(activity).toDouble())
+        out.put("path", if (st.state == UpdateDownload.DONE) UpdateDownload.file(activity, st.version).absolutePath else "")
+        invoke.resolve(out)
+    }
+
+    /** Forget the download, like once it's installed or out of date. */
+    @Command
+    fun updateClear(invoke: Invoke) {
+        UpdateDownload.clear(activity)
         invoke.resolve()
     }
 

@@ -436,13 +436,26 @@ button.update:active .update-dot { transform: scale(0.92); }
   animation: pop 300ms var(--ease); transition: transform 160ms var(--ease);
 }
 button.update-pill:active { transform: scale(0.95); }
+/* A pause sign inside the download's ring. */
+.update-pause { position: relative; display: grid; place-items: center; }
+.update-pause > svg:last-child { position: absolute; }
 .update-pill circle { fill: none; stroke: #000; stroke-width: 2; }
 .update-pill .update-track { opacity: 0.16; }
 .update-pill .update-ring { stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear; }
 
 /* Pull to refresh, on the profile list */
-.pull { display: grid; place-items: center; overflow: hidden; margin-right: 12px; transition: height 200ms var(--ease), opacity 200ms var(--ease); }
+/* Pull to refresh: the list moves on the GPU while pulled, and springs back. */
+.pull { display: none; }
+.scroll.pull-on { position: relative; overscroll-behavior-y: contain; }
+.pull-on > * { transform: translate3d(0, var(--pull, 0px), 0); }
+.pulling > * { will-change: transform; }
+.pull-on > .pull {
+  display: grid; place-items: center; position: absolute; top: 0; left: 0; right: 12px; height: 36px;
+  transform: translate3d(0, calc((var(--pull, 0px) - 36px) / 2), 0); opacity: var(--pull-ready, 0); pointer-events: none;
+}
+.pull-settling > * { transition: transform 380ms var(--ease), opacity 200ms var(--ease); }
 .pull-dot { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--text-2); }
+.pull-turn { transform: rotate(calc(var(--pull-ready, 0) * 270deg)); }
 
 /* A phone on this network sharing Leonida */
 .phone-card {

@@ -2,6 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- On the phone, the update downloads in a notification of its own and carries on after Leonida closes. Tap the pill or the notification to pause it for as long as you like, also across restarts, and it goes on from where it stopped.
+- Connecting stops an update that's downloading on a computer, so updates never go through a VPN unless its panel allows it, and it starts again once the VPN is off.
+- Pulling the server list down to refresh follows the finger smoothly and springs back.
+- The phone's notifications show Leonida's helmet, and the connection's time sits in the text, apart from the server's name.
+
 ## 0.5.4
 
 - Leonida Panel runs servers itself, like Marzban or Hiddify. Its new Xray page makes any inbound: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality. Start from one of 13 presets or set each part yourself, change an inbound later, and add any other xray setting as JSON. The panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.

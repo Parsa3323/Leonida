@@ -141,6 +141,10 @@ export interface UpdateState {
   ready: boolean;
   /** Phones: a newer Leonida, found but not downloaded. */
   version?: string | null;
+  /** Phones: the download waits until it's tapped again. */
+  paused?: boolean;
+  /** Phones: the download stopped on an error, and goes on from there when tapped. */
+  failed?: boolean;
 }
 
 export interface Ping {
@@ -175,6 +179,7 @@ export const api = {
   updateState: () => invoke<UpdateState>("update_state"),
   installUpdate: () => invoke<void>("install_update"),
   downloadUpdate: () => invoke<void>("download_update"),
+  pauseUpdate: () => invoke<void>("pause_update"),
   /** Phones: the hotspot's address, when it's on. */
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
   /** Computers: a phone on this network sharing Leonida's connection. */

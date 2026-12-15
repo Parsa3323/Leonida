@@ -219,6 +219,45 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
+/// Where an update's download is, kept by Android across restarts.
+#[derive(Deserialize)]
+pub struct UpdateStatus {
+    pub version: String,
+    /// downloading, paused, done or failed; empty when there's none.
+    pub state: String,
+    /// 0 to 1, or below 0 while the size isn't known yet.
+    pub progress: f32,
+    pub path: String,
+}
+
+/// Start downloading an update in its own notification, which goes on after
+/// Leonida closes.
+pub fn update_start(url: &str, version: &str) -> Result<(), String> {
+    #[derive(Serialize)]
+    struct Start<'a> {
+        url: &'a str,
+        version: &'a str,
+    }
+    let vpn = VPN.get().ok_or("This phone can't download updates")?;
+    vpn.run_mobile_plugin::<serde_json::Value>("updateStart", Start { url, version })
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Pause, resume or forget the update's download.
+pub fn update_do(what: &str) -> Result<(), String> {
+    let vpn = VPN.get().ok_or("This phone can't download updates")?;
+    vpn.run_mobile_plugin::<serde_json::Value>(what, ())
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+pub fn update_status() -> Option<UpdateStatus> {
+    VPN.get()?
+        .run_mobile_plugin::<UpdateStatus>("updateStatus", ())
+        .ok()
+}
+
 /// Hand a downloaded APK to Android's installer.
 pub fn install(path: &std::path::Path) -> Result<(), String> {
     #[derive(Serialize)]

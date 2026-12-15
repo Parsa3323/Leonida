@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, Pause, Play } from "lucide-react";
 import { api, type UpdateState } from "./api";
 
 const R = 6;
@@ -103,14 +103,30 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
   }
   if (state.progress !== null) {
     const pct = Math.round(state.progress * 100);
+    const ring = (
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r={R} className="update-track" />
+        <circle cx="8" cy="8" r={R} className="update-ring" strokeDasharray={LENGTH} strokeDashoffset={LENGTH * (1 - state.progress)} />
+      </svg>
+    );
+    // Stopped: it waits, also after Leonida closes, until tapped.
+    if (state.paused) {
+      return (
+        <button className="update-pill" aria-label={`${state.failed ? "Try the download again" : "Resume the download"}, ${pct}% done`} onClick={() => run(api.downloadUpdate)}>
+          <Play size={14} strokeWidth={2} />
+          {state.failed || error ? "Try again" : "Resume"} {pct}%
+        </button>
+      );
+    }
+    // Downloading in its own notification: a tap pauses it.
     return (
-      <span className="update-pill" role="progressbar" aria-label="Downloading the update" aria-valuenow={pct}>
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r={R} className="update-track" />
-          <circle cx="8" cy="8" r={R} className="update-ring" strokeDasharray={LENGTH} strokeDashoffset={LENGTH * (1 - state.progress)} />
-        </svg>
+      <button className="update-pill" aria-label={`Downloading the update, ${pct}%. Tap to pause`} onClick={() => run(api.pauseUpdate)}>
+        <span className="update-pause">
+          {ring}
+          <Pause size={8} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+        </span>
         {pct}%
-      </span>
+      </button>
     );
   }
   if (state.ready) {
