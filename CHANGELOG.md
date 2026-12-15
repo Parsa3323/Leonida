@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Phone updates open in Android's normal install screen, so they install on the first tap, also after Play Protect asks.
+
 ## 0.6.0
 
 - Pair your phones and computers with a six-digit code in Settings, under Devices. On the same network, a paired device that's connected shows in Profiles with its server, and Connect through it uses its VPN, encrypted with a key only the two share, even while your own VPN is on. Works with V2Ray, WireGuard and, on computers, OpenVPN. A Leonida Panel can turn sharing off in its Settings.

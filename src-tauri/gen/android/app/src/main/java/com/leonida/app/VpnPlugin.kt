@@ -239,9 +239,8 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * Hands a downloaded update to Android's package installer. Android
-     * asks once, then closes Leonida, shows its own Updating screen and
-     * opens the new version.
+     * Opens a downloaded update in Android's own install screen, which
+     * asks, installs it and offers to open the new version.
      */
     @Command
     fun install(invoke: Invoke) {
@@ -254,14 +253,21 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("Allow Leonida to install apps, then tap Install again")
             return
         }
-        Thread {
-            try {
-                UpdateReceiver.install(activity, path)
-                invoke.resolve()
-            } catch (e: Exception) {
-                invoke.reject("Android couldn't start the update. Try again")
-            }
-        }.start()
+        try {
+            // Android's own install screen, the same as opening the APK
+            // from Downloads.
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                activity, activity.packageName + ".fileprovider", java.io.File(path)
+            )
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("Android couldn't start the update. Try again")
+        }
     }
 
     private fun askToNotify() {
