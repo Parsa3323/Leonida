@@ -207,13 +207,8 @@ h2 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01
   /* Phones keep only Docs from the menu. */
   .nav nav a:not(.docs-link) { display: none; }
   .nav .button { margin-left: 0; }
-  /* On phones the bar's box is an icon that opens across the bar. */
-  .nav .search { width: 36px; margin-left: auto; }
-  .nav .search input { padding: 0; background-position: 50% 50%; color: transparent; }
-  .nav .search input::placeholder, .nav .search kbd, .nav .search:not(.open) .search-ghost { color: transparent; display: none; }
-  .nav .search.open { position: absolute; left: 16px; right: 16px; top: 12px; width: auto; z-index: 3; }
-  .nav .search.open input { padding: 0 12px 0 34px; background-position: 11px 50%; color: var(--text); font-size: 16px; }
-  .nav .search.open .search-ghost { display: block; font-size: 16px; }
+  /* Phones search from the docs only: the home bar has no room for it. */
+  .nav .search { display: none; }
   .nav .results { left: 0; right: 0; width: auto; }
   .r-keys { display: none; }
   main { padding: 0 16px; }
