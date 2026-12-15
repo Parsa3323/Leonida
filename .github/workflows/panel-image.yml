@@ -2,9 +2,10 @@ name: Panel image
 
 # Publishes Leonida Panel as a Docker image on GitHub's registry, for x64 and
 # ARM, with each Leonida release, or by hand from the Actions tab. The panel has builds of its own,
-# apart from the app's versions: 0.<commits to panel/>.<this workflow's run>,
-# like 0.142.7, which only ever grow. Panels made from these images find newer
-# ones there and update themselves. Nothing goes on the releases page.
+# apart from the app's versions: 0.<commits to panel/>.0, like 0.142.0, so a
+# new build only comes out when the panel itself changed. When that version is
+# already published, nothing is built. Panels made from these images find
+# newer ones there and update themselves. Nothing goes on the releases page.
 
 on:
   push:
@@ -18,8 +19,41 @@ permissions:
 concurrency: panel-image
 
 jobs:
+  version:
+    name: Work out the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      image: ${{ steps.v.outputs.image }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Skip it when the panel hasn't changed
+        id: v
+        run: |
+          v="0.$(git rev-list --count HEAD -- panel).0"
+          image="${GITHUB_REPOSITORY_OWNER,,}/leonida-panel"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "ghcr.io/$image:$v" > /dev/null 2>&1; then
+            echo "Build $v is already published"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Build $v"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build for ${{ matrix.arch }}
+    needs: version
+    if: needs.version.outputs.new == 'true'
     strategy:
       matrix:
         include:
@@ -28,19 +62,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    outputs:
-      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Work out the build and image name
-        id: v
-        run: |
-          v="0.$(git rev-list --count HEAD -- panel).$GITHUB_RUN_NUMBER"
-          echo "Build $v"
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "image=${GITHUB_REPOSITORY_OWNER,,}/leonida-panel" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -54,9 +77,9 @@ jobs:
           context: panel
           platforms: linux/${{ matrix.arch }}
           build-args: |
-            PANEL_VERSION=${{ steps.v.outputs.version }}
-            PANEL_IMAGE=${{ steps.v.outputs.image }}
-          outputs: type=image,name=ghcr.io/${{ steps.v.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+            PANEL_VERSION=${{ needs.version.outputs.version }}
+            PANEL_IMAGE=${{ needs.version.outputs.image }}
+          outputs: type=image,name=ghcr.io/${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: false
       - name: Keep the digest
         env:
@@ -70,7 +93,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -86,7 +109,7 @@ jobs:
           password: ${{ github.token }}
       - name: Tag both as one image
         env:
-          v: ${{ needs.build.outputs.version }}
+          v: ${{ needs.version.outputs.version }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/leonida-panel"
           docker buildx imagetools create -t "$image:$v" -t "$image:latest" \

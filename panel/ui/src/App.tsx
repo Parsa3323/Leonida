@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Smile, Users, X } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -578,6 +578,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
   const sel = useSelection(servers.map((s) => s.id));
   const [ask, setAsk] = useState<Ask | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; server: Server } | null>(null);
+  const [iconFor, setIconFor] = useState<Server | null>(null);
   const picked = servers.filter((s) => sel.picked.has(s.id));
   const losing = picked.reduce((n, s) => n + s.users, 0);
 
@@ -801,8 +802,20 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
           items={[
             { label: "Select", icon: <SquareCheck {...ICON} />, run: () => sel.start(menu.server.id) },
             { label: "Edit", icon: <Pencil {...ICON} />, run: () => setEditing(menu.server) },
+            { label: "Change icon", icon: <Smile {...ICON} />, run: () => setIconFor(menu.server) },
             { label: "Remove", icon: <Trash2 {...ICON} />, danger: true, run: () => setRemoving(menu.server) },
           ]}
+        />
+      )}
+      {iconFor && (
+        <ServerIconDialog
+          server={iconFor}
+          onClose={() => setIconFor(null)}
+          onSave={async (input, id) => {
+            await guard(() => api.updateServer(id, input));
+            await reload();
+            setIconFor(null);
+          }}
         />
       )}
       {ask && (
@@ -1334,6 +1347,22 @@ function ServerLoginDialog({ server, onClose, onSave }: { server: Server; onClos
       <div className="import-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy}>Save</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Only a server's icon, from its row's menu. */
+function ServerIconDialog({ server, onClose, onSave }: { server: Server; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void> }) {
+  const [icon, setIcon] = useState(server.icon);
+  const { busy, error, submit } = useSubmit(() => onSave({ ...inputOf(server), icon }, server.id));
+  return (
+    <Dialog title={`${server.name} icon`} onClose={onClose} onSubmit={submit}>
+      <IconPicker value={icon} onChange={setIcon} />
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || icon === server.icon}>Save</button>
       </div>
     </Dialog>
   );
