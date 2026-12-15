@@ -71,6 +71,7 @@
 .note p { margin-top: 4px; }
 
 .shot img { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgba(0, 0, 0, 0.5); }
+.shot.phone { max-width: 320px; }
 .shot figcaption { margin-top: 12px; color: var(--text-3); font-size: 14px; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -9,7 +9,7 @@
   <link rel="icon" href="../img/icon.svg">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="docs.css?v=15">
+  <link rel="stylesheet" href="docs.css?v=16">
 </head>
 <body class="docs-page">
   <header class="nav">
@@ -264,6 +264,10 @@
           <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription and test the servers again. <b>Test</b> and <b>Add</b> sit at the top.</dd></div>
           <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row.</dd></div>
         </dl>
+        <figure class="shot">
+          <img src="../img/android.png" width="1800" height="1236" alt="Leonida on a phone: Connection while connected to Frankfurt, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
+          <figcaption>Connection, Profiles and Settings, with the tab pill at the bottom.</figcaption>
+        </figure>
       </section>
 
       <section id="a-connect">
@@ -299,12 +303,20 @@
       <section id="a-hotspot">
         <h2>Share over the hotspot</h2>
         <p>Android never sends a hotspot's traffic through a VPN app, so Leonida shares its connection another way. Turn on <b>Share over the hotspot</b> in Settings, under Tunnel, then connect and turn on the phone's hotspot. Set a username and password there if others can join your hotspot.</p>
+        <figure class="shot phone">
+          <img src="../img/android-share.png" width="768" height="1648" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
+          <figcaption>Share over the hotspot, with the address other devices use.</figcaption>
+        </figure>
         <h3>A computer with Leonida</h3>
         <ol class="steps">
           <li>Join the phone's hotspot from the computer and open Leonida.</li>
           <li>The phone appears at the top of <b>Profiles</b> with the server it's connected to.</li>
           <li>Press <b>Connect through it</b>. If the phone has a username, Leonida asks for it.</li>
         </ol>
+        <figure class="shot">
+          <img src="../img/hotspot.png" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S23 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
+          <figcaption>Leonida on the computer, having found the phone on its hotspot.</figcaption>
+        </figure>
         <p>The computer then uses the phone's own connection, not a copy of its server, and every choice in <a href="#tunnel">What goes through the tunnel</a> works as with any other server.</p>
         <h3>Any other device</h3>
         <p>Set the device's proxy to the address and port Leonida shows under the switch. It answers both HTTP and SOCKS. On Windows, that's Settings, Network &amp; internet, Proxy, Manual proxy setup. Browsers and most apps follow it.</p>
