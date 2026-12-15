@@ -14,7 +14,10 @@ async function boot() {
   const initial: Initial | null = await Promise.all([api.getState(), api.status(), api.getSettings()])
     .then(([state, status, settings]) => ({ state, status, settings }))
     .catch(() => null);
-  await Promise.race([font, new Promise((r) => setTimeout(r, 500))]);
+  // A slow phone can take over a second for the font when it starts cold.
+  // Drawing before it lands shows the plain system font for a moment, so it
+  // waits longer; the splash screen or the hidden window covers the wait.
+  await Promise.race([font, new Promise((r) => setTimeout(r, 3000))]);
   dropHovers();
   const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
   flushSync(() =>
