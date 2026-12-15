@@ -61,6 +61,7 @@
         <li><a href="#connect">Connect</a></li>
         <li><a href="#openvpn-login">OpenVPN sign-in</a></li>
         <li><a href="#tunnel">What goes through the tunnel</a></li>
+        <li><a href="#devices">Paired devices</a></li>
         <li><a href="#tray">Tray and notifications</a></li>
         <li><a href="#updates">Updates</a></li>
         <li class="toc-group">Android</li>
@@ -248,6 +249,24 @@
           <strong>On a Mac</strong>
           <p>OpenVPN profiles decide what they carry unless you choose All apps.</p>
         </aside>
+      </section>
+
+      <section id="devices">
+        <h2>Paired devices</h2>
+        <p>Pair your computers and phones once, and on the same network each one can connect through another's VPN, without a server of its own and without starting a second copy of the VPN. It works while their own VPN is on too.</p>
+        <ol class="steps">
+          <li>On both devices, open <b>Settings</b>, then <b>Devices</b>, and press <b>Pair a device</b>. Each shows a six-digit code.</li>
+          <li>On one of them, pick the other from the devices showing a code, and type the code it shows.</li>
+          <li>Both now list each other under <b>Paired devices</b>.</li>
+        </ol>
+        <p>When a paired device on the same network is connected, it shows at the top of <b>Profiles</b> with the server it's using. Press <b>Connect through it</b>. The connection between the two is encrypted with a key only they have, made when you typed the code, so no one else on the network can use it. <b>Forget</b> takes a device off for good.</p>
+        <ul>
+          <li>Sharing works for V2Ray, WireGuard and, on computers, OpenVPN. A phone connected with OpenVPN can't share.</li>
+          <li>Turn off <b>Share with paired devices</b> to keep your connection to yourself, and change the name your other devices see under <b>Name</b>.</li>
+          <li>The first time a computer pairs, Windows may ask to let Leonida on the network. Allow it on private networks.</li>
+          <li>Some public and office Wi-Fi keeps devices from seeing each other. Pairing and sharing don't work there.</li>
+          <li>A <a href="#panel">Leonida Panel</a> can turn sharing off for its servers in its Settings, under <b>Sharing</b>.</li>
+        </ul>
       </section>
 
       <section id="tray">
