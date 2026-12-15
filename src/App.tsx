@@ -852,6 +852,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             {slow && switching === "on" && <p className="note-slow">Taking more time than expected</p>}
             <Slider
               on={connected}
+              threshold={platform === "android" ? 0.7 : undefined}
               disabled={busy || (!connected && !selected)}
               pending={switching}
               label={

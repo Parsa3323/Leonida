@@ -9,13 +9,15 @@ interface Props {
   pending?: "on" | "off" | null;
   label: string;
   onChange: (on: boolean) => void;
+  /** How far along letting go still toggles: phones finish the slide from 70%. */
+  threshold?: number;
 }
 
 const PAD = 4;
 const THRESHOLD = 0.85;
 
 /** Slide-to-connect control. Drag the knob to the far end to toggle. */
-export default function Slider({ on, disabled, pending, label, onChange }: Props) {
+export default function Slider({ on, disabled, pending, label, onChange, threshold = THRESHOLD }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; from: number } | null>(null);
@@ -95,10 +97,11 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
     setDragging(false);
     const m = max();
     const progress = m ? offset / m : 0;
-    if (!on && progress >= THRESHOLD) {
+    // Past the threshold, the knob glides the rest of the way by itself.
+    if (!on && progress >= threshold) {
       setOffset(m);
       onChange(true);
-    } else if (on && progress <= 1 - THRESHOLD) {
+    } else if (on && progress <= 1 - threshold) {
       setOffset(0);
       onChange(false);
     } else {
