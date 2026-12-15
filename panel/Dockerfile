@@ -21,14 +21,33 @@ COPY src ./src
 COPY --from=ui /ui/dist ./ui/dist
 RUN cargo build --release --locked
 
+# xray, for the servers the panel runs itself (the Xray page). Checked against
+# the digest published with it.
+FROM alpine:3 AS xray
+ARG TARGETARCH
+ARG XRAY_VERSION=v26.11.9
+RUN apk add --no-cache curl unzip \
+ && case "$TARGETARCH" in \
+      arm64) asset=Xray-linux-arm64-v8a.zip ;; \
+      *) asset=Xray-linux-64.zip ;; \
+    esac \
+ && base="https://github.com/XTLS/Xray-core/releases/download/$XRAY_VERSION/$asset" \
+ && curl -fsSL -o /xray.zip "$base" \
+ && want=$(curl -fsSL "$base.dgst" | sed -n 's/^SHA2-256= *//p') \
+ && echo "$want  /xray.zip" | sha256sum -c - \
+ && unzip -o /xray.zip xray -d /out \
+ && chmod 755 /out/xray
+
 FROM alpine:3
 ARG PANEL_VERSION=dev
 LABEL org.opencontainers.image.version=${PANEL_VERSION} \
       org.opencontainers.image.title="Leonida Panel"
 RUN adduser -D -H -u 10001 panel && mkdir /data && chown panel /data
 COPY --from=server /panel/target/release/leonida-panel /usr/local/bin/leonida-panel
+COPY --from=xray /out/xray /usr/local/bin/xray
 USER panel
 ENV PANEL_DATA=/data PANEL_PORT=8080
 VOLUME /data
+# 8080 for the panel, and from 20000 for servers made on its Xray page.
 EXPOSE 8080
 ENTRYPOINT ["leonida-panel"]

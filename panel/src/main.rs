@@ -5,12 +5,17 @@
 //! - `PANEL_PORT`, where to listen (8080)
 //! - `PANEL_DATA`, the folder for the database (`./data`)
 //! - `PANEL_TRUST_PROXY=1`, behind a reverse proxy such as Caddy
+//! - `PANEL_XRAY` and `PANEL_XRAY_API`, for the panel's own xray (see own.rs)
+//!
+//! Everything the owner's page does is also an API: send an API key made in
+//! Settings as `Authorization: Bearer <key>` instead of signing in.
 //!
 //! `leonida-panel reset-owner` forgets the owner's account, so a new one can
 //! be made with a fresh setup code.
 
 mod counting;
 mod db;
+mod own;
 mod remote;
 mod update;
 mod xray;
@@ -54,6 +59,11 @@ struct App {
     remote_wake: tokio::sync::Notify,
     /// How each server that is another panel went, last time.
     remote: Mutex<HashMap<i64, counting::Status>>,
+    /// The panel's own xray.
+    own: own::OwnState,
+    /// Requests made with each API key this minute, to keep a runaway script
+    /// from swamping the panel.
+    key_hits: Mutex<HashMap<i64, (u32, Instant)>>,
 }
 
 impl App {
@@ -277,6 +287,53 @@ fn owner(app: &App, jar: &CookieJar) -> Result<()> {
     }
 }
 
+/// Requests an API key may make in a minute.
+const KEY_PER_MINUTE: u32 = 300;
+
+/// The owner, signed in on the page or asking with an API key. A key that
+/// may only read can only make GET requests.
+struct Owner;
+
+impl axum::extract::FromRequestParts<Shared> for Owner {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut http::request::Parts, app: &Shared) -> Result<Self> {
+        let given = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::trim);
+        let Some(key) = given else {
+            owner(app, &CookieJar::from_headers(&parts.headers))?;
+            return Ok(Owner);
+        };
+        let (id, can_write) = app
+            .db
+            .lock()
+            .unwrap()
+            .api_key(&hash_token(key))
+            .ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "That API key isn't valid"))?;
+        if parts.method != http::Method::GET && !can_write {
+            return Err(fail(StatusCode::FORBIDDEN, "This API key may only read"));
+        }
+        let mut hits = app.key_hits.lock().unwrap();
+        let (n, since) = hits.entry(id).or_insert((0, Instant::now()));
+        if since.elapsed() > Duration::from_secs(60) {
+            *n = 0;
+            *since = Instant::now();
+        }
+        *n += 1;
+        if *n > KEY_PER_MINUTE {
+            return Err(fail(
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many requests with this key. Wait a minute",
+            ));
+        }
+        Ok(Owner)
+    }
+}
+
 fn session_cookie(token: String, secure: bool) -> Cookie<'static> {
     let mut c = Cookie::new(COOKIE, token);
     c.set_http_only(true);
@@ -365,6 +422,8 @@ fn clean_settings(
             "client"
         }
         .to_string(),
+        // Set on the Xray page, not here.
+        own_host: String::new(),
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -513,8 +572,7 @@ async fn change_password(
     ))
 }
 
-async fn get_settings(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Settings>> {
-    owner(&app, &jar)?;
+async fn get_settings(State(app): State<Shared>, _: Owner) -> Result<Json<Settings>> {
     Ok(Json(app.db.lock().unwrap().settings()))
 }
 
@@ -524,8 +582,9 @@ async fn put_settings(
     Json(s): Json<Settings>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
-    let s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
+    let mut s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
     let db = app.db.lock().unwrap();
+    s.own_host = db.settings().own_host;
     db.set_settings(&s)?;
     app.changed();
     Ok(Json(db.settings()))
@@ -543,8 +602,7 @@ struct ServerInput {
     extra: ServerExtra,
 }
 
-async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
+async fn list_servers(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {
     let servers = app.db.lock().unwrap().servers()?;
     let mut status = app.counting.lock().unwrap().clone();
     status.extend(app.remote.lock().unwrap().clone());
@@ -566,10 +624,9 @@ async fn list_servers(State(app): State<Shared>, jar: CookieJar) -> Result<Json<
 
 async fn add_server(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Json(s): Json<ServerInput>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
@@ -607,17 +664,29 @@ async fn add_server(
 
 async fn update_server(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Path(id): Path<i64>,
-    Json(s): Json<ServerInput>,
+    Json(mut s): Json<ServerInput>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     let old = app.db.lock().unwrap().server_remote(id);
     if let Some(old) = old {
         return update_remote(&app, id, s, old).await;
+    }
+    // The panel's own xray runs it: its link and API are the panel's to set.
+    let own = app
+        .db
+        .lock()
+        .unwrap()
+        .servers()?
+        .into_iter()
+        .find(|v| v.id == id && v.own.is_some());
+    if let Some(v) = &own {
+        s.config = v.config.clone();
+        s.extra.api = v.api.clone();
+        s.extra.inbound = v.inbound.clone();
     }
     check_config(&s.config)?;
     let mut x = s.extra;
@@ -673,6 +742,10 @@ async fn update_server(
     {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
+    if own.is_some() {
+        // Its new name goes into its link.
+        own::sync_links(&app)?;
+    }
     app.changed();
     Ok(Json(json!({})))
 }
@@ -720,10 +793,9 @@ async fn update_remote(
 
 async fn remove_server(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     let (gone, other) = {
         let db = app.db.lock().unwrap();
         let gone = db.servers()?.into_iter().find(|s| s.id == id);
@@ -738,6 +810,9 @@ async fn remove_server(
     if let Some((conf, accounts)) = other {
         tokio::spawn(remote::forget(conf, accounts));
     }
+    if gone.as_ref().is_some_and(|s| s.own.is_some()) {
+        app.own.wake.notify_one();
+    }
     // Take the people the panel added off its xray.
     if let Some(s) = gone.filter(|s| !s.api.is_empty()) {
         tokio::spawn(counting::forget(s.api, s.config, s.inbound, s.id));
@@ -748,10 +823,9 @@ async fn remove_server(
 /// Count a user's or server's data from nothing again.
 async fn reset_usage(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Path((kind, id)): Path<(String, i64)>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     let table = match kind.as_str() {
         "users" => Table::Users,
         "servers" => Table::Servers,
@@ -764,8 +838,7 @@ async fn reset_usage(
     Ok(Json(json!({})))
 }
 
-async fn list_users(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
+async fn list_users(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {
     Ok(Json(json!(app.db.lock().unwrap().users()?)))
 }
 
@@ -814,32 +887,186 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
 
 async fn add_user(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Json(u): Json<UserInput>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     save_user(&app, None, u).await
 }
 
 async fn update_user(
     State(app): State<Shared>,
-    jar: CookieJar,
+    _: Owner,
     Path(id): Path<i64>,
     Json(u): Json<UserInput>,
 ) -> Result<Json<Value>> {
-    owner(&app, &jar)?;
     save_user(&app, Some(id), u).await
 }
 
 async fn remove_user(
     State(app): State<Shared>,
+    _: Owner,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>> {
+    app.db.lock().unwrap().remove_user(id)?;
+    app.changed();
+    Ok(Json(json!({})))
+}
+
+// API keys, made and taken away only by the owner signed in on the page
+
+async fn list_keys(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    Ok(Json(json!(app.db.lock().unwrap().api_keys()?)))
+}
+
+#[derive(Deserialize)]
+struct KeyInput {
+    name: String,
+    #[serde(default)]
+    can_write: bool,
+}
+
+/// Makes a key. It's shown this once: only its hash is kept.
+async fn add_key(
+    State(app): State<Shared>,
+    jar: CookieJar,
+    Json(k): Json<KeyInput>,
+) -> Result<Json<Value>> {
+    owner(&app, &jar)?;
+    if !valid_name(&k.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the key a name"));
+    }
+    let key = format!("lp_{}", random_hex(32));
+    let id = app.db.lock().unwrap().add_api_key(
+        k.name.trim(),
+        &hash_token(&key),
+        &key[key.len() - 4..],
+        k.can_write,
+    )?;
+    Ok(Json(json!({ "id": id, "key": key })))
+}
+
+async fn remove_key(
+    State(app): State<Shared>,
     jar: CookieJar,
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
     owner(&app, &jar)?;
-    app.db.lock().unwrap().remove_user(id)?;
-    app.changed();
+    app.db.lock().unwrap().remove_api_key(id)?;
+    app.key_hits.lock().unwrap().remove(&id);
     Ok(Json(json!({})))
+}
+
+// Subscription links, for V2Ray apps other than Leonida
+
+/// Where a user's subscription link is, made the first time.
+async fn user_sub(State(app): State<Shared>, _: Owner, Path(id): Path<i64>) -> Result<Json<Value>> {
+    sub_link(&app, id, false)
+}
+
+/// A new subscription link for a user. The old one stops working.
+async fn renew_sub(
+    State(app): State<Shared>,
+    _: Owner,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>> {
+    sub_link(&app, id, true)
+}
+
+fn sub_link(app: &App, id: i64, renew: bool) -> Result<Json<Value>> {
+    let db = app.db.lock().unwrap();
+    let token = db
+        .user_sub(id, renew)?
+        .ok_or_else(|| fail(StatusCode::NOT_FOUND, "That user is gone"))?;
+    let address = db.settings().address;
+    Ok(Json(
+        json!({ "path": format!("/sub/{token}"), "url": format!("{address}/sub/{token}") }),
+    ))
+}
+
+/// The share links a subscription can carry. OpenVPN profiles, WireGuard
+/// files and other subscriptions only work in Leonida.
+fn is_share_link(config: &str) -> bool {
+    let c = config.trim().to_ascii_lowercase();
+    [
+        "vless://",
+        "vmess://",
+        "trojan://",
+        "ss://",
+        "hysteria2://",
+        "hy2://",
+        "tuic://",
+        "wireguard://",
+    ]
+    .iter()
+    .any(|p| c.starts_with(p))
+        && !c.contains(char::is_whitespace)
+}
+
+/// A user's servers as a subscription, like Marzban's: base64 of one share
+/// link a line, with their data and end date in the headers V2Ray apps read.
+async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> Response {
+    use base64::Engine;
+    let gone = || (StatusCode::NOT_FOUND, "Not found").into_response();
+    if token.len() != 36 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
+        return gone();
+    }
+    let db = app.db.lock().unwrap();
+    let Some(id) = db.sub_user(&token) else {
+        return gone();
+    };
+    let settings = db.settings();
+    let (Ok(allowance), Ok(counted)) = (db.allowance(id), db.counted_ids()) else {
+        return gone();
+    };
+    let active = db.active_user(id);
+    let key = db.user_key(id).unwrap_or_default();
+    let mut links = Vec::new();
+    if active.is_some() && allowance.blocked.is_none() {
+        for s in db.servers_of(id).unwrap_or_default() {
+            if !is_share_link(&s.config) {
+                continue;
+            }
+            let config = if counted.contains(&s.id) {
+                xray::with_key(&s.config, &key).unwrap_or(s.config)
+            } else {
+                s.config
+            };
+            links.push(config.trim().to_string());
+        }
+    }
+    let expire = active.and_then(|(_, e)| e).unwrap_or(0);
+    let info = format!(
+        "upload=0; download={}; total={}; expire={}",
+        allowance.used,
+        allowance.limit.unwrap_or(0),
+        expire
+    );
+    let title = format!(
+        "base64:{}",
+        base64::engine::general_purpose::STANDARD.encode(settings.name.as_bytes())
+    );
+    let body = base64::engine::general_purpose::STANDARD.encode(links.join("\n"));
+    let mut r = body.into_response();
+    let h = r.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        http::HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-store"),
+    );
+    for (name, value) in [
+        ("subscription-userinfo", info),
+        ("profile-title", title),
+        ("profile-update-interval", "12".to_string()),
+    ] {
+        if let Ok(v) = http::HeaderValue::from_str(&value) {
+            h.insert(name, v);
+        }
+    }
+    r
 }
 
 // Users, signing in from Leonida
@@ -1162,10 +1389,13 @@ async fn main() {
         counting: Mutex::new(HashMap::new()),
         remote_wake: tokio::sync::Notify::new(),
         remote: Mutex::new(HashMap::new()),
+        own: own::OwnState::default(),
+        key_hits: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
     tokio::spawn(remote::run(app.clone()));
     tokio::spawn(update::run());
+    tokio::spawn(own::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))
@@ -1187,9 +1417,21 @@ async fn main() {
         .route("/client/password", post(client_password))
         .route("/client/usage", post(client_usage))
         .route("/{kind}/{id}/reset", post(reset_usage))
-        .route("/client/logout", post(client_logout));
+        .route("/client/logout", post(client_logout))
+        .route("/users/{id}/sub", get(user_sub))
+        .route("/users/{id}/sub/renew", post(renew_sub))
+        .route("/keys", get(list_keys).post(add_key))
+        .route("/keys/{id}", axum::routing::delete(remove_key))
+        .route("/own", get(own::get))
+        .route("/own/host", put(own::set_host))
+        .route("/own/inbounds", post(own::add))
+        .route("/own/inbounds/{id}", axum::routing::delete(own::remove));
 
-    let router = Router::new().nest("/api", api).fallback(ui).with_state(app);
+    let router = Router::new()
+        .nest("/api", api)
+        .route("/sub/{token}", get(subscription))
+        .fallback(ui)
+        .with_state(app);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr)

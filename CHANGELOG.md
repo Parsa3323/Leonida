@@ -2,6 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Leonida Panel runs servers itself, like Marzban or Hiddify. Make VLESS or Trojan with Reality, or VLESS or VMess over WebSocket, on its new Xray page: the panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.
+- Each user has a subscription link for other V2Ray apps, like v2rayNG or Hiddify, in the share window. Apps show their data and end date from it, and **New link** replaces one that was shared too far.
+- The panel has an API for scripts and bots. Make keys in Settings that can only read or also change users and servers. Each key may make 300 requests a minute, and none can change your password, the settings or other keys.
+- The app waits for its font before it shows anything, so it no longer flashes in a plain one while it opens.
+
 ## 0.5.3
 
 - Connecting without internet fails at once and says so, instead of waiting.

@@ -70,7 +70,7 @@ async fn sync(app: &App) {
                 continue;
             }
         };
-        if counting {
+        if counting || on_it().any(|s| s.own) {
             match api.take_usage(PREFIX).await {
                 Ok(list) => {
                     for (email, bytes) in list {

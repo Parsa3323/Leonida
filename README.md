@@ -71,6 +71,8 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 
 Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it as a server with **Add → Another panel**. Everyone you give it gets an account of their own there, made through that panel's API: it's turned off and ends with their account here, its data counts toward their limit, and Leonida gets its subscription. Each server can also have an icon, a symbol or a country's flag, that Leonida shows beside it. The panel comes as a ready-made Docker image and updates itself with one click from its own page.
 
+The panel can also run the servers itself, like Marzban or Hiddify: make VLESS or Trojan with Reality, or VLESS or VMess over WebSocket, on its Xray page, and everyone you give one gets a key of their own, counted and cut off with their account. Each user has a subscription link for other V2Ray apps, and scripts and bots can manage the panel through its API with keys that can only read or also change things.
+
 <img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 
 Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://parsa3323.github.io/Leonida/docs/#panel).

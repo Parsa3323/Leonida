@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ClipboardPaste, FileUp, LogOut, Search as SearchIcon, Server as ServerIcon, Settings2, User as UserIcon, UserPlus, Users } from "lucide-react";
+import { ArrowRight, ClipboardPaste, FileUp, LogOut, Search as SearchIcon, Server as ServerIcon, Settings2, User as UserIcon, UserPlus, Users, Network } from "lucide-react";
 import { daysLeft, formatBytes, serverKind, type Server, type User } from "./api";
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** What a chosen result asks the panel to do. */
 export type Go =
-  | { to: "page"; page: "users" | "servers" | "settings" }
+  | { to: "page"; page: "users" | "servers" | "xray" | "settings" }
   | { to: "user"; id: number }
   | { to: "server"; id: number }
   | { to: "new-user" }
@@ -51,6 +51,7 @@ export default function SearchBox({ users, servers, onGo, onClose }: { users: Us
     const out: Result[] = [
       { key: "p-users", group: "Go to", title: "Users", icon: <Users {...ICON} />, go: { to: "page", page: "users" } },
       { key: "p-servers", group: "Go to", title: "Servers", icon: <ServerIcon {...ICON} />, go: { to: "page", page: "servers" } },
+      { key: "p-xray", group: "Go to", title: "Xray", words: "inbound reality vless vmess trojan own", icon: <Network {...ICON} />, go: { to: "page", page: "xray" } },
       { key: "p-settings", group: "Go to", title: "Settings", words: "name address limit counting password", icon: <Settings2 {...ICON} />, go: { to: "page", page: "settings" } },
       { key: "a-user", group: "Actions", title: "Add user", words: "new account person", icon: <UserPlus {...ICON} />, go: { to: "new-user" } },
       { key: "a-paste", group: "Actions", title: "Paste servers", words: "add links vless vmess trojan wireguard ovpn", icon: <ClipboardPaste {...ICON} />, go: { to: "paste-servers" } },

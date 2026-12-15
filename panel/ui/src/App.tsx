@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -22,6 +22,8 @@ import {
   signInLink,
   SignedOut,
   type PanelSettings,
+  type ApiKey,
+  type OwnInfo,
   type RemoteInput,
   type Server,
   type ServerInput,
@@ -146,7 +148,7 @@ function Login({ name, onDone }: { name: string; onDone: () => void }) {
 
 // The panel
 
-type Page = "users" | "servers" | "settings";
+type Page = "users" | "servers" | "xray" | "settings";
 type Guard = <T>(f: () => Promise<T>) => Promise<T>;
 
 function Panel({ onSignedOut }: { onSignedOut: () => void }) {
@@ -204,6 +206,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const nav: { id: Page; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: "users", label: "Users", icon: <Users {...ICON} />, count: users?.length },
     { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: servers?.length },
+    { id: "xray", label: "Xray", icon: <Network {...ICON} /> },
     { id: "settings", label: "Settings", icon: <Settings2 {...ICON} /> },
   ];
 
@@ -238,6 +241,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
       <main className="panel">
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
+        {page === "xray" && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} onGo={go} onClose={() => setSearching(false)} />}
@@ -391,7 +395,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
     if (want?.to === "new-user") setEditing("new");
     else if (want?.to === "user") setEditing(users.find((u) => u.id === want.id) ?? null);
   }, [want?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [sharing, setSharing] = useState<{ username: string; password?: string } | null>(null);
+  const [sharing, setSharing] = useState<{ username: string; password?: string; userId?: number } | null>(null);
   const [removing, setRemoving] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -468,7 +472,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
                       <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
                       <span className={`item-end ${ex.tone}`}>{ex.text}</span>
                     </button>
-                    <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" disabled={sel.on} onClick={() => setSharing({ username: u.username })}>
+                    <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" disabled={sel.on} onClick={() => setSharing({ username: u.username, userId: u.id })}>
                       <Share2 {...ICON} />
                     </button>
                   </li>
@@ -511,14 +515,14 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
             });
           }}
           onSave={async (input, id) => {
-            await guard(() => (id === undefined ? api.addUser(input) : api.updateUser(id, input)));
+            const made = await guard(() => (id === undefined ? api.addUser(input) : api.updateUser(id, input).then(() => ({ id }))));
             await reload();
             setEditing(null);
-            if (input.password) setSharing({ username: input.username, password: input.password });
+            if (input.password) setSharing({ username: input.username, password: input.password, userId: made.id });
           }}
         />
       )}
-      {sharing && <ShareDialog address={address} {...sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog address={address} {...sharing} guard={guard} onClose={() => setSharing(null)} />}
       {menu && (
         <RowMenu
           at={menu}
@@ -526,7 +530,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
           items={[
             { label: "Select", icon: <SquareCheck {...ICON} />, run: () => sel.start(menu.user.id) },
             { label: "Edit", icon: <Pencil {...ICON} />, run: () => setEditing(menu.user) },
-            { label: "Share sign-in", icon: <Share2 {...ICON} />, run: () => setSharing({ username: menu.user.username }) },
+            { label: "Share sign-in", icon: <Share2 {...ICON} />, run: () => setSharing({ username: menu.user.username, userId: menu.user.id }) },
             menu.user.enabled
               ? { label: "Turn off", icon: <Power {...ICON} />, run: () => askTurn([menu.user], false, async () => (await guard(() => turn(menu.user, false)).catch(() => {}), await reload())) }
               : { label: "Turn on", icon: <Power {...ICON} />, run: () => askTurn([menu.user], true, async () => (await guard(() => turn(menu.user, true)).catch(() => {}), await reload())) },
@@ -835,6 +839,275 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
   );
 }
 
+/** What each kind of inbound is for, in a line. */
+const KIND_ABOUT: Record<string, string> = {
+  "vless-reality": "The best choice for most people. Looks like a visit to a big website, needs no domain or certificate",
+  "trojan-reality": "Like VLESS with Reality, for apps that prefer Trojan",
+  "vless-ws": "For putting a CDN like Cloudflare in front. Unencrypted on its own, so use it behind one",
+  "vmess-ws": "For older apps, and behind a CDN. Unencrypted on its own, so use it behind one",
+};
+
+/** The panel's own xray: where people reach it, and its inbounds. */
+function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void> }) {
+  const [info, setInfo] = useState<OwnInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [host, setHost] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<{ id: number; name: string } | null>(null);
+  const [savedHost, setSavedHost] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const i = await guard(() => api.own());
+      setInfo(i);
+      return i;
+    } catch (e) {
+      setError(errorText(e));
+      return null;
+    }
+  }, [guard]);
+  useEffect(() => {
+    void load().then((i) => i && setHost(i.host));
+    // xray starts a moment after a change, so its state is read again.
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [load]);
+  const saveHost = useSubmit(async () => {
+    const r = await guard(() => api.setOwnHost(host));
+    setHost(r.host);
+    setSavedHost(true);
+    await load();
+    await reload();
+  });
+  const kindName = (id: string) => info?.kinds.find((k) => k.id === id)?.name ?? id;
+  const x = info?.xray;
+
+  return (
+    <>
+      <header className="panel-head">
+        <h1>Xray</h1>
+        <button className="primary" disabled={!info?.host} onClick={() => setAdding(true)}>
+          <Plus {...ICON} /> Add inbound
+        </button>
+      </header>
+      <div className="scroll">
+        <p className="dialog-text about">
+          Run servers on this machine, like Marzban or Hiddify. Each inbound you add is a server on the Servers page: give it to users there, and each of them gets a key of their own, counted here
+        </p>
+        {error && <p className="error about">{error}</p>}
+        <div className="group">
+          <div className="group-head"><h2>This machine</h2></div>
+          <div className="setting">
+            <span className="setting-text">
+              xray
+              <small>{!x ? "Loading" : x.error ? x.error : x.running ? `Running, version ${x.version}` : x.version ? `Version ${x.version}, waiting for an inbound` : "Starts with the first inbound"}</small>
+            </span>
+            <span className={`status-dot ${x?.running ? "on" : x?.error ? "off" : ""}`} aria-hidden="true" />
+          </div>
+          <form className="setting" onSubmit={saveHost.submit}>
+            <span className="setting-text">
+              Address
+              <small>The domain or IP address people's apps connect to. It goes into every inbound's link</small>
+            </span>
+            <span className="inline-save">
+              <input className="field" value={host} placeholder="vpn.example.com" onChange={(e) => (setHost(e.target.value), setSavedHost(false))} spellCheck={false} />
+              <button className="ghost" disabled={!host.trim() || host === info?.host || saveHost.busy}>Save</button>
+            </span>
+            {savedHost && host === info?.host && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
+            {saveHost.error && <span className="error">{saveHost.error}</span>}
+          </form>
+        </div>
+        <div className="group">
+          <div className="group-head"><h2>Inbounds</h2></div>
+          {info && info.inbounds.length === 0 ? (
+            <p className="empty">{info.host ? "No inbounds yet. Add one, then give its server to users" : "Set the address first, then add an inbound"}</p>
+          ) : (
+            <ul className="list">
+              {info?.inbounds.map((i) => (
+                <li key={i.id}>
+                  <div className="item static">
+                    <span className="item-name"><bdi>{i.name ?? kindName(i.kind)}</bdi></span>
+                    <span className="item-meta">{kindName(i.kind)}</span>
+                    <span className="item-end mono">{i.port}</span>
+                    <button className="icon-btn" aria-label={`Remove ${i.name ?? kindName(i.kind)}`} title="Remove" onClick={() => setRemoving({ id: i.id, name: i.name ?? kindName(i.kind) })}>
+                      <Trash2 {...ICON} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      {adding && info && (
+        <AddInboundDialog
+          info={info}
+          onClose={() => setAdding(false)}
+          onAdd={async (input) => {
+            await guard(() => api.addInbound(input));
+            setAdding(false);
+            await load();
+            await reload();
+          }}
+        />
+      )}
+      {removing && (
+        <Confirm
+          title={`Remove ${removing.name}?`}
+          text="Its server goes too, and everyone who has it loses it the next time their app refreshes"
+          action="Remove"
+          onCancel={() => setRemoving(null)}
+          onConfirm={async () => {
+            const r = removing;
+            setRemoving(null);
+            await guard(() => api.removeInbound(r.id)).catch((e) => setError(errorText(e)));
+            await load();
+            await reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AddInboundDialog({ info, onClose, onAdd }: { info: OwnInfo; onClose: () => void; onAdd: (i: { name: string; kind: string; port: number; sni: string }) => Promise<void> }) {
+  const [kind, setKind] = useState(info.kinds[0]?.id ?? "vless-reality");
+  const used = new Set(info.inbounds.map((i) => i.port));
+  const [port, setPort] = useState(() => {
+    let p = 20000;
+    while (used.has(p)) p++;
+    return String(p);
+  });
+  const [name, setName] = useState("");
+  const [sni, setSni] = useState("");
+  const n = Number(port);
+  const portOk = Number.isInteger(n) && n > 0 && n < 65536;
+  const { busy, error, submit } = useSubmit(() => onAdd({ name, kind, port: n, sni }));
+  return (
+    <Dialog title="Add inbound" onClose={onClose} onSubmit={submit}>
+      <div className="list choices" role="radiogroup" aria-label="Kind">
+        {info.kinds.map((k) => (
+          <label className={`item choice ${kind === k.id ? "selected" : ""}`} key={k.id}>
+            <input type="radio" name="kind" checked={kind === k.id} onChange={() => setKind(k.id)} />
+            <span className="choice-text">
+              {k.name}
+              <small>{KIND_ABOUT[k.id]}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="pair">
+        <label>
+          Name
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${info.kinds.find((k) => k.id === kind)?.name ?? ""} ${port}`} />
+        </label>
+        <label>
+          Port
+          <input className="field mono" value={port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />
+        </label>
+      </div>
+      {kind.endsWith("-reality") && (
+        <label>
+          Looks like
+          <input className="field" value={sni} onChange={(e) => setSni(e.target.value)} placeholder="www.microsoft.com" spellCheck={false} />
+          <small className="limit-note">A big website that supports TLS 1.3. Visitors who aren't your users see that site</small>
+        </label>
+      )}
+      <small className="limit-note">The port must be open on this machine's firewall. With Docker, use one the panel's container publishes: 20000 to 20099 in the docs' setup</small>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !portOk}>{busy ? "Adding" : "Add"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Keys for the panel's API. Each is shown once, when it's made. */
+function ApiKeys({ guard }: { guard: Guard }) {
+  const [keys, setKeys] = useState<ApiKey[] | null>(null);
+  const [name, setName] = useState("");
+  const [write, setWrite] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<ApiKey | null>(null);
+  const load = useCallback(() => guard(() => api.keys()).then(setKeys, () => {}), [guard]);
+  useEffect(() => void load(), [load]);
+  const add = useSubmit(async () => {
+    const k = await guard(() => api.addKey(name, write));
+    setMade(k.key);
+    setName("");
+    setWrite(false);
+    await load();
+  });
+  const when = (t: number) => new Date(t * 1000).toLocaleDateString();
+  return (
+    <form className="group" onSubmit={add.submit}>
+      <div className="group-head"><h2>API keys</h2></div>
+      <p className="dialog-text">
+        Scripts and bots manage this panel with a key, sent as <code>Authorization: Bearer</code> and the key. The docs list every request. A key can't change your password, settings or other keys
+      </p>
+      {keys && keys.length > 0 && (
+        <ul className="list">
+          {keys.map((k) => (
+            <li key={k.id}>
+              <div className="item static">
+                <KeyRound {...ICON} />
+                <span className="item-name"><bdi>{k.name}</bdi></span>
+                <span className="item-meta">{k.can_write ? "Reads and changes" : "Reads only"}</span>
+                <span className="item-end">{k.last_used ? `Used ${when(k.last_used)}` : "Never used"} · ends in {k.hint}</span>
+                <button type="button" className="icon-btn" aria-label={`Remove ${k.name}`} title="Remove" onClick={() => setRemoving(k)}>
+                  <Trash2 {...ICON} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {made && (
+        <div className="made-key">
+          <code className="link">{made}</code>
+          <p className="note-warn">Copy it now. The panel keeps only a hash of it, so it can't show it again</p>
+          <div className="import-actions">
+            <button type="button" className="ghost push" onClick={() => setMade(null)}>Done</button>
+            <CopyButton text={made} label="Copy key" />
+          </div>
+        </div>
+      )}
+      <label className="setting">
+        <span className="setting-text">
+          New key
+          <small>A name to know it by, like the bot that uses it</small>
+        </span>
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Telegram bot" />
+      </label>
+      <div className="switch-row">
+        <span id="key-write">
+          Can change things
+          <small>Add, change and remove users and servers. Off, it can only read them</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={write} aria-labelledby="key-write" onClick={() => setWrite((v) => !v)} />
+      </div>
+      <div className="setting-actions">
+        <button className="primary" disabled={!name.trim() || add.busy}>Make key</button>
+        {add.error && <span className="error">{add.error}</span>}
+      </div>
+      {removing && (
+        <Confirm
+          title={`Remove ${removing.name}?`}
+          text="Anything using it stops working at once"
+          action="Remove"
+          onCancel={() => setRemoving(null)}
+          onConfirm={async () => {
+            const k = removing;
+            setRemoving(null);
+            await guard(() => api.removeKey(k.id)).catch(() => {});
+            await load();
+          }}
+        />
+      )}
+    </form>
+  );
+}
+
 const COUNTING: { id: Counting; name: string; about: string }[] = [
   { id: "client", name: "Leonida reports it", about: "Works with every server, with no setup on them" },
   { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each person gets their own key on VLESS, VMess and Trojan servers you run with xray" },
@@ -939,6 +1212,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             {change.error && <span className="error">{change.error}</span>}
           </div>
         </form>
+        <ApiKeys guard={guard} />
       </div>
     </>
   );
@@ -1379,7 +1653,12 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
       </label>
       <IconPicker value={icon} onChange={setIcon} />
-      {remote ? (
+      {server.own !== null ? (
+        <p className="limit-note">
+          Runs on this panel's xray. Its link comes from the Xray page, and each person gets a key of their own.{" "}
+          {status?.ok ? `${status.people === 1 ? "1 person" : `${status.people} people`} let in now` : status && !status.ok ? status.error : ""}
+        </p>
+      ) : remote ? (
         <>
           <RemoteFields value={remote} saved={server.remote} onChange={setRemote} />
           {status?.ok ? (
@@ -1397,7 +1676,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </label>
       )}
       {openvpn && <OpenVpnLogin server={server} single={false} login={login} onChange={setLogin} />}
-      {counting === "server" && countable && (
+      {counting === "server" && countable && server.own === null && (
         <>
           <span className="sub-head">
             Counting on this server
@@ -1425,7 +1704,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
-      {!remote && <div className="switch-row">
+      {!remote && server.own === null && <div className="switch-row">
         <span id="server-single">
           Only for one person
           <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
@@ -1586,7 +1865,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function ShareDialog({ address, username, password, onClose }: { address: string; username: string; password?: string; onClose: () => void }) {
+function ShareDialog({ address, username, password, userId, guard, onClose }: { address: string; username: string; password?: string; userId?: number; guard: Guard; onClose: () => void }) {
   const link = signInLink(address, username);
   const [qr, setQr] = useState("");
   useEffect(() => {
@@ -1616,6 +1895,43 @@ function ShareDialog({ address, username, password, onClose }: { address: string
         <CopyButton text={link} label="Copy link" />
         <CopyButton text={details} label={password ? "Copy all" : "Copy details"} />
       </div>
+      {userId !== undefined && <SubLink userId={userId} address={address} guard={guard} />}
     </Dialog>
+  );
+}
+
+/** A user's subscription link, for V2Ray apps other than Leonida. */
+function SubLink({ userId, address, guard }: { userId: number; address: string; guard: Guard }) {
+  const [path, setPath] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  useEffect(() => {
+    guard(() => api.userSub(userId)).then((s) => setPath(s.path), (e) => setError(errorText(e)));
+  }, [userId, guard]);
+  const url = path ? `${address}${path}` : "";
+  return (
+    <div className="sub-link">
+      <span className="sub-head">
+        Subscription link
+        <small>For other V2Ray apps, like v2rayNG, Hiddify or Streisand. It carries their share-link servers, not OpenVPN or WireGuard files, and shows their data and end date</small>
+      </span>
+      {error ? <p className="error">{error}</p> : <code className="link">{url || "Loading"}</code>}
+      <div className="import-actions">
+        <button
+          type="button"
+          className="ghost push"
+          disabled={!path || renewing}
+          onClick={() => {
+            setRenewing(true);
+            guard(() => api.renewSub(userId))
+              .then((s) => setPath(s.path), (e) => setError(errorText(e)))
+              .finally(() => setRenewing(false));
+          }}
+        >
+          <RefreshCw {...ICON} /> New link
+        </button>
+        {url && <CopyButton text={url} label="Copy subscription link" />}
+      </div>
+    </div>
   );
 }

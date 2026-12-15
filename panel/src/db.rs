@@ -38,6 +38,8 @@ pub struct Server {
     pub single: bool,
     /// Another panel the server is, like Marzban, with no secrets.
     pub remote: Option<crate::remote::View>,
+    /// The panel's own xray runs it: the inbound's id there.
+    pub own: Option<i64>,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -121,6 +123,9 @@ pub struct Settings {
     /// server's xray counts it.
     #[serde(default = "client")]
     pub counting: String,
+    /// The address people reach the panel's own xray at: a domain or an IP.
+    #[serde(default)]
+    pub own_host: String,
 }
 
 fn client() -> String {
@@ -135,6 +140,8 @@ pub struct Counted {
     pub inbound: String,
     /// (user id, key) of each person who may use it now.
     pub people: Vec<(i64, String)>,
+    /// Run by the panel's own xray, which always counts.
+    pub own: bool,
 }
 
 /// A new key for a person, in the form VLESS and VMess take.
@@ -240,6 +247,27 @@ impl Db {
                  state TEXT NOT NULL DEFAULT '',
                  PRIMARY KEY (server_id, user_id)
              );
+             CREATE TABLE IF NOT EXISTS own_inbounds (
+                 id INTEGER PRIMARY KEY,
+                 server_id INTEGER NOT NULL UNIQUE REFERENCES servers(id) ON DELETE CASCADE,
+                 kind TEXT NOT NULL,
+                 port INTEGER NOT NULL UNIQUE,
+                 sni TEXT NOT NULL DEFAULT '',
+                 private_key TEXT NOT NULL DEFAULT '',
+                 public_key TEXT NOT NULL DEFAULT '',
+                 short_id TEXT NOT NULL DEFAULT '',
+                 path TEXT NOT NULL DEFAULT '',
+                 created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS api_keys (
+                 id INTEGER PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 hash TEXT NOT NULL UNIQUE,
+                 hint TEXT NOT NULL,
+                 can_write INTEGER NOT NULL,
+                 created INTEGER NOT NULL,
+                 last_used INTEGER
+             );
              INSERT OR IGNORE INTO settings (id, name, address) VALUES (1, 'Leonida Panel', '');",
         )?;
         // Columns added after the first version.
@@ -262,6 +290,8 @@ impl Db {
             ("servers", "remote", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "ask_login", "INTEGER NOT NULL DEFAULT 0"),
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
+            ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
+            ("users", "sub", "TEXT"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -317,7 +347,7 @@ impl Db {
         self.0
             .query_row(
                 "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
-                        counting FROM settings",
+                        counting, own_host FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -326,6 +356,7 @@ impl Db {
                         data_limit: r.get(2)?,
                         used: r.get(3)?,
                         counting: r.get(4)?,
+                        own_host: r.get(5)?,
                     })
                 },
             )
@@ -335,13 +366,14 @@ impl Db {
                 data_limit: None,
                 used: 0,
                 counting: client(),
+                own_host: String::new(),
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4",
-            params![s.name, s.address, s.data_limit, s.counting],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5",
+            params![s.name, s.address, s.data_limit, s.counting, s.own_host],
         )?;
         Ok(())
     }
@@ -385,7 +417,8 @@ impl Db {
                     (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
-                    s.ask_login, s.icon
+                    s.ask_login, s.icon,
+                    (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id)
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -409,6 +442,7 @@ impl Db {
                 single: r.get(12)?,
                 ask_login: r.get(14)?,
                 icon: r.get(15)?,
+                own: r.get(16)?,
             })
         })?
         .collect()
@@ -916,12 +950,20 @@ impl Db {
     pub fn counted(&self) -> rusqlite::Result<Vec<Counted>> {
         let counting = self.settings().counting == "server";
         let mut q = self.0.prepare(
-            "SELECT id, config, api, inbound, data_limit IS NULL OR used < data_limit
+            "SELECT id, config, api, inbound, data_limit IS NULL OR used < data_limit,
+                    EXISTS (SELECT 1 FROM own_inbounds o WHERE o.server_id = servers.id)
              FROM servers WHERE api != ''",
         )?;
-        let rows: Vec<(i64, String, String, String, bool)> = q
+        let rows: Vec<(i64, String, String, String, bool, bool)> = q
             .query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
             })?
             .collect::<rusqlite::Result<_>>()?;
         let mut q = self.0.prepare(
@@ -930,12 +972,13 @@ impl Db {
                AND (p.expire IS NULL OR p.expire > ?2)",
         )?;
         let mut out = Vec::new();
-        for (id, config, api, inbound, left) in rows {
+        for (id, config, api, inbound, left, own) in rows {
             if crate::xray::keyed_protocol(&config).is_none() {
                 continue;
             }
             let mut people = Vec::new();
-            if counting && left {
+            // The panel's own xray always counts: it has no other way in.
+            if (counting || own) && left {
                 let users: Vec<i64> = q
                     .query_map(params![id, now()], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
@@ -951,6 +994,7 @@ impl Db {
                 api,
                 inbound,
                 people,
+                own,
             });
         }
         Ok(out)
@@ -959,12 +1003,14 @@ impl Db {
     /// Servers whose data their xray counts, so Leonida's reports for them
     /// are left out.
     pub fn counted_ids(&self) -> rusqlite::Result<Vec<i64>> {
-        if self.settings().counting != "server" {
-            return Ok(Vec::new());
-        }
-        let mut q = self
-            .0
-            .prepare("SELECT id, config FROM servers WHERE api != ''")?;
+        let own = if self.settings().counting == "server" {
+            ""
+        } else {
+            " AND id IN (SELECT server_id FROM own_inbounds)"
+        };
+        let mut q = self.0.prepare(&format!(
+            "SELECT id, config FROM servers WHERE api != ''{own}"
+        ))?;
         let rows: Vec<(i64, String)> = q
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
@@ -1028,5 +1074,203 @@ impl Db {
             params![token_hash, now()],
         )?;
         t.commit()
+    }
+}
+
+/// An inbound on the panel's own xray, and the server people get for it.
+#[derive(Serialize, Clone)]
+pub struct OwnInbound {
+    pub id: i64,
+    pub server_id: i64,
+    /// "vless-reality", "vless-ws", "vmess-ws" or "trojan-reality".
+    pub kind: String,
+    pub port: u16,
+    /// The site a Reality inbound looks like, such as www.microsoft.com.
+    pub sni: String,
+    #[serde(skip)]
+    pub private_key: String,
+    pub public_key: String,
+    pub short_id: String,
+    /// The WebSocket path, starting with "/".
+    pub path: String,
+}
+
+/// A key for the panel's API, without the key itself, which isn't kept.
+#[derive(Serialize)]
+pub struct ApiKey {
+    pub id: i64,
+    pub name: String,
+    /// The key's last four characters, to tell keys apart.
+    pub hint: String,
+    pub can_write: bool,
+    pub created: i64,
+    pub last_used: Option<i64>,
+}
+
+impl Db {
+    // The panel's own xray.
+
+    pub fn own_inbounds(&self) -> rusqlite::Result<Vec<OwnInbound>> {
+        let mut q = self.0.prepare(
+            "SELECT id, server_id, kind, port, sni, private_key, public_key, short_id, path
+             FROM own_inbounds ORDER BY port",
+        )?;
+        q.query_map([], |r| {
+            Ok(OwnInbound {
+                id: r.get(0)?,
+                server_id: r.get(1)?,
+                kind: r.get(2)?,
+                port: r.get(3)?,
+                sni: r.get(4)?,
+                private_key: r.get(5)?,
+                public_key: r.get(6)?,
+                short_id: r.get(7)?,
+                path: r.get(8)?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Adds an inbound and its server together.
+    pub fn add_own_inbound(
+        &mut self,
+        name: &str,
+        api: &str,
+        i: &OwnInbound,
+    ) -> rusqlite::Result<i64> {
+        let t = self.0.transaction()?;
+        t.execute(
+            "INSERT INTO servers (name, config, created, api) VALUES (?1, '', ?2, ?3)",
+            params![name, now(), api],
+        )?;
+        let server = t.last_insert_rowid();
+        t.execute(
+            "INSERT INTO own_inbounds (server_id, kind, port, sni, private_key, public_key, short_id, path, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![server, i.kind, i.port, i.sni, i.private_key, i.public_key, i.short_id, i.path, now()],
+        )?;
+        let id = t.last_insert_rowid();
+        t.execute(
+            "UPDATE servers SET inbound = ?2 WHERE id = ?1",
+            params![server, crate::own::tag(id)],
+        )?;
+        t.commit()?;
+        Ok(server)
+    }
+
+    /// A server's link and where its xray listens, kept in step with its inbound.
+    pub fn set_own_server(
+        &self,
+        server: i64,
+        config: &str,
+        api: &str,
+        tag: &str,
+    ) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE servers SET config = ?2, api = ?3, inbound = ?4 WHERE id = ?1",
+            params![server, config, api, tag],
+        )?;
+        Ok(())
+    }
+
+    /// Server names, by id.
+    pub fn server_names(&self) -> rusqlite::Result<HashMap<i64, String>> {
+        let mut q = self.0.prepare("SELECT id, name FROM servers")?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
+    pub fn set_own_host(&self, host: &str) -> rusqlite::Result<()> {
+        self.0
+            .execute("UPDATE settings SET own_host = ?1", params![host])?;
+        Ok(())
+    }
+
+    // Subscription links for other apps.
+
+    /// A user's subscription token, made the first time it's asked for.
+    pub fn user_sub(&self, id: i64, renew: bool) -> rusqlite::Result<Option<String>> {
+        let have: Option<Option<String>> = self
+            .0
+            .query_row("SELECT sub FROM users WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?;
+        let Some(have) = have else {
+            return Ok(None);
+        };
+        if let Some(t) = have.filter(|_| !renew) {
+            return Ok(Some(t));
+        }
+        let mut b = [0u8; 18];
+        getrandom::fill(&mut b).expect("no randomness");
+        let t = hex::encode(b);
+        self.0
+            .execute("UPDATE users SET sub = ?2 WHERE id = ?1", params![id, t])?;
+        Ok(Some(t))
+    }
+
+    /// The user a subscription token belongs to.
+    pub fn sub_user(&self, token: &str) -> Option<i64> {
+        self.0
+            .query_row("SELECT id FROM users WHERE sub = ?1", [token], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    // API keys. Only a hash of each key is kept.
+
+    pub fn api_keys(&self) -> rusqlite::Result<Vec<ApiKey>> {
+        let mut q = self.0.prepare(
+            "SELECT id, name, hint, can_write, created, last_used FROM api_keys ORDER BY created",
+        )?;
+        q.query_map([], |r| {
+            Ok(ApiKey {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                hint: r.get(2)?,
+                can_write: r.get(3)?,
+                created: r.get(4)?,
+                last_used: r.get(5)?,
+            })
+        })?
+        .collect()
+    }
+
+    pub fn add_api_key(
+        &self,
+        name: &str,
+        hash: &str,
+        hint: &str,
+        can_write: bool,
+    ) -> rusqlite::Result<i64> {
+        self.0.execute(
+            "INSERT INTO api_keys (name, hash, hint, can_write, created) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![name, hash, hint, can_write, now()],
+        )?;
+        Ok(self.0.last_insert_rowid())
+    }
+
+    pub fn remove_api_key(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.0.execute("DELETE FROM api_keys WHERE id = ?1", [id])? > 0)
+    }
+
+    /// (id, may write) of the key with this hash, noting that it was used.
+    pub fn api_key(&self, hash: &str) -> Option<(i64, bool)> {
+        let found: Option<(i64, bool)> = self
+            .0
+            .query_row(
+                "SELECT id, can_write FROM api_keys WHERE hash = ?1",
+                [hash],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        if let Some((id, _)) = found {
+            let _ = self.0.execute(
+                "UPDATE api_keys SET last_used = ?2 WHERE id = ?1",
+                params![id, now()],
+            );
+        }
+        found
     }
 }

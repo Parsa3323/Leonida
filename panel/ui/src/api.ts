@@ -39,6 +39,39 @@ export interface Server {
   counting: { ok: true; people: number } | { ok: false; error: string } | null;
   /** Another panel the server is, like Marzban. Secrets aren't sent back. */
   remote: RemoteView | null;
+  /** The panel's own xray runs it: its inbound's id on the Xray page. */
+  own: number | null;
+}
+
+/** An inbound on the panel's own xray. */
+export interface OwnInbound {
+  id: number;
+  server_id: number;
+  kind: string;
+  port: number;
+  sni: string;
+  public_key: string;
+  short_id: string;
+  path: string;
+  name: string | null;
+}
+
+export interface OwnInfo {
+  /** The address people reach the panel's xray at. */
+  host: string;
+  xray: { version: string | null; running: boolean; error: string | null };
+  kinds: { id: string; name: string }[];
+  inbounds: OwnInbound[];
+}
+
+export interface ApiKey {
+  id: number;
+  name: string;
+  /** The key's last four characters. */
+  hint: string;
+  can_write: boolean;
+  created: number;
+  last_used: number | null;
 }
 
 /** The panels Leonida Panel can make accounts on. */
@@ -207,6 +240,15 @@ export const api = {
   addUser: (u: UserInput) => call<{ id: number }>("POST", "/users", u),
   updateUser: (id: number, u: UserInput) => call("PUT", `/users/${id}`, u),
   removeUser: (id: number) => call("DELETE", `/users/${id}`),
+  userSub: (id: number) => call<{ path: string; url: string }>("GET", `/users/${id}/sub`),
+  renewSub: (id: number) => call<{ path: string; url: string }>("POST", `/users/${id}/sub/renew`),
+  own: () => call<OwnInfo>("GET", "/own"),
+  setOwnHost: (host: string) => call<{ host: string }>("PUT", "/own/host", { host }),
+  addInbound: (i: { name: string; kind: string; port: number; sni: string }) => call<{ id: number }>("POST", "/own/inbounds", i),
+  removeInbound: (id: number) => call("DELETE", `/own/inbounds/${id}`),
+  keys: () => call<ApiKey[]>("GET", "/keys"),
+  addKey: (name: string, can_write: boolean) => call<{ id: number; key: string }>("POST", "/keys", { name, can_write }),
+  removeKey: (id: number) => call("DELETE", `/keys/${id}`),
 };
 
 /** The kind of server, read from its link or profile. */

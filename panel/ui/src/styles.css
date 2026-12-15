@@ -447,3 +447,25 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .update .update-spin { animation: spin 900ms linear infinite; }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* The panel's own xray */
+.item.static { cursor: default; }
+.item.static:hover { background: none; }
+.item.static .icon-btn { flex: none; }
+.item.static .item-meta { width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item.static .item-end { min-width: 64px; }
+.status-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--text-3); }
+.status-dot.on { background: var(--accent); }
+.status-dot.off { background: var(--danger); }
+.setting:has(.status-dot) { flex-direction: row; align-items: center; justify-content: space-between; }
+.inline-save { display: flex; gap: 8px; max-width: 400px; }
+.inline-save .field { flex: 1; }
+.setting .saved { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); }
+.group > .dialog-text { padding: 0 12px 12px; }
+.group > .list { padding: 0 0 8px; }
+.group > .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 12px; }
+.group > .switch-row small { display: block; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.made-key { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; max-width: 600px; }
+.sub-link { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+.sub-link .sub-head { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.sub-link .sub-head small { font-size: 12px; line-height: 16px; color: var(--text-3); }

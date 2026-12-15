@@ -11,6 +11,10 @@ services:
     # Lets the panel reach an xray API on this machine, to count data there.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # For servers made on the panel's Xray page: their ports come from here.
+    ports:
+      - "20000-20099:20000-20099/tcp"
+      - "20000-20099:20000-20099/udp"
     volumes:
       - panel:/data
   caddy:
