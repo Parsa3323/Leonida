@@ -51,7 +51,7 @@ Get the latest version from [Releases](https://github.com/Parsa3323/Leonida/rele
 | System | File | Good to know |
 |:--|:--|:--|
 | Windows | `_x64-setup.exe` | Installs OpenVPN too, if you don't have it |
-| macOS | `.dmg` | Intel and Apple silicon. OpenVPN comes from Homebrew on first use |
+| macOS | `.dmg` | Intel and Apple silicon. OpenVPN is built in |
 | Linux | `.deb`, `.rpm`, `.AppImage` | The `.deb` and `.rpm` install OpenVPN. The AppImage installs it the first time you use it |
 
 The installers aren't signed by Microsoft or Apple yet, so your system may warn you the first time.
@@ -143,7 +143,7 @@ src-tauri/src/          Rust backend
   tray.rs, theme.rs     tray and icons
   mobile.rs             Android's VPN, and saved logins on phones
 src-tauri/gen/android/  the Android app, with its VPN service in Kotlin
-scripts/                download the pinned xray and OpenVPN
+scripts/                download the pinned xray and OpenVPN, and build the newest OpenVPN for Android and macOS
 design/                 icon sources
 ```
 

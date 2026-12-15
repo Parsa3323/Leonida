@@ -96,10 +96,22 @@ jobs:
       - run: npm ci
       - run: node scripts/fetch-xray.mjs --target ${{ matrix.xray-target }}
       - run: node scripts/fetch-openvpn.mjs
+      # The newest OpenVPN, built into the Mac app. If it doesn't build, the
+      # app still ships and installs OpenVPN from Homebrew instead.
+      - name: Build OpenVPN for macOS
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/build-openvpn-macos.sh
       - name: Take the version from the tag
         shell: bash
         run: |
-          node -p 'JSON.stringify({ version: process.env.GITHUB_REF_NAME.slice(1), bundle: { createUpdaterArtifacts: true } })' > src-tauri/tauri.release.conf.json
+          node -p '
+            const conf = { version: process.env.GITHUB_REF_NAME.slice(1), bundle: { createUpdaterArtifacts: true } };
+            if (require("fs").existsSync("src-tauri/binaries/openvpn-universal-apple-darwin"))
+              conf.bundle.externalBin = ["binaries/xray", "binaries/openvpn"];
+            JSON.stringify(conf)' > src-tauri/tauri.release.conf.json
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}

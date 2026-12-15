@@ -8,6 +8,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - Connecting stops an update that's downloading on a computer, so updates never go through a VPN unless its panel allows it, and it starts again once the VPN is off.
 - Errors are one short line, like "Couldn't connect", and a failed update says nothing.
 - The tray's right-click menu shows what you're connected to and can connect to your last server, test the servers, update subscriptions and open Settings.
+- The Mac app has OpenVPN built in, the newest version with each release, so Homebrew isn't needed.
 - On Linux, Leonida installs OpenVPN itself when it's missing, and the .rpm brings it along like the .deb.
 - On the phone, letting go of the connect slider past 70% finishes the slide by itself.
 - Pulling the server list down to refresh follows the finger smoothly and springs back.

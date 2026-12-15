@@ -33,6 +33,15 @@ fn cmd(program: &str) -> Command {
 }
 
 fn find_binary() -> Result<PathBuf, String> {
+    // The Mac app carries its own, next to Leonida itself.
+    #[cfg(target_os = "macos")]
+    if let Some(own) = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.join("openvpn")))
+        .filter(|p| p.exists())
+    {
+        return Ok(own);
+    }
     let candidates: &[&str] = if cfg!(windows) {
         &[
             r"C:\Program Files\OpenVPN\bin\openvpn.exe",
