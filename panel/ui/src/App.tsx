@@ -903,23 +903,25 @@ function XrayPage({ guard, reload }: { guard: Guard; reload: () => Promise<void>
             </span>
             <span className={`status-dot ${x?.running ? "on" : x?.error ? "off" : ""}`} aria-hidden="true" />
           </div>
-          <form className="setting" onSubmit={saveHost.submit}>
-            <span className="setting-text">
-              Address
-              <small>The domain or IP address people's apps connect to. It goes into every inbound's link</small>
-            </span>
-            <span className="inline-save">
+          <form onSubmit={saveHost.submit}>
+            <label className="setting">
+              <span className="setting-text">
+                Server address
+                <small>This machine's domain or public IP, which people's V2Ray apps connect to. It goes into every inbound's link</small>
+              </span>
               <input className="field" value={host} placeholder="vpn.example.com" onChange={(e) => (setHost(e.target.value), setSavedHost(false))} spellCheck={false} />
-              <button className="ghost" disabled={!host.trim() || host === info?.host || saveHost.busy}>Save</button>
-            </span>
-            {savedHost && host === info?.host && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
-            {saveHost.error && <span className="error">{saveHost.error}</span>}
+            </label>
+            <div className="setting-actions">
+              <button className="primary" disabled={!host.trim() || host === info?.host || saveHost.busy}>Save</button>
+              {savedHost && host === info?.host && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
+              {saveHost.error && <span className="error">{saveHost.error}</span>}
+            </div>
           </form>
         </div>
         <div className="group">
           <div className="group-head"><h2>Inbounds</h2></div>
           {info && info.inbounds.length === 0 ? (
-            <p className="empty">{info.host ? "No inbounds yet. Add one, then give its server to users" : "Set the address first, then add an inbound"}</p>
+            <p className="empty">{info.host ? "No inbounds yet. Add one, then give its server to users" : "Save the server address first, then add an inbound"}</p>
           ) : (
             <ul className="list">
               {info?.inbounds.map((i) => (
@@ -1066,9 +1068,9 @@ function ApiKeys({ guard }: { guard: Guard }) {
         <div className="made-key">
           <code className="link">{made}</code>
           <p className="note-warn">Copy it now. The panel keeps only a hash of it, so it can't show it again</p>
-          <div className="import-actions">
-            <button type="button" className="ghost push" onClick={() => setMade(null)}>Done</button>
+          <div className="made-actions">
             <CopyButton text={made} label="Copy key" />
+            <button type="button" className="ghost" onClick={() => setMade(null)}>Done</button>
           </div>
         </div>
       )}

@@ -458,12 +458,10 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .status-dot.on { background: var(--accent); }
 .status-dot.off { background: var(--danger); }
 .setting:has(.status-dot) { flex-direction: row; align-items: center; justify-content: space-between; }
-.inline-save { display: flex; gap: 8px; max-width: 400px; }
-.inline-save .field { flex: 1; }
-.setting .saved { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); }
 .group > .dialog-text { padding: 0 12px 12px; }
 .group > .list { padding: 0 0 8px; }
-.group > .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 12px; }
+.group > .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 12px; max-width: 424px; }
+.made-actions { display: flex; gap: 8px; }
 .group > .switch-row small { display: block; font-size: 12px; line-height: 16px; color: var(--text-3); }
 .made-key { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; max-width: 600px; }
 .sub-link { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }

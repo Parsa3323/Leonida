@@ -433,7 +433,7 @@ pub async fn add(
     if app.db.lock().unwrap().settings().own_host.is_empty() {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            "Set the address people reach this server at first",
+            "Save the server address on the Xray page first",
         ));
     }
     let panel_port: u16 = std::env::var("PANEL_PORT")
