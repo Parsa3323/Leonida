@@ -165,7 +165,11 @@ jobs:
           LEONIDA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
-          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          # One NDK, the one Leonida is built and tested with, not whichever
+          # is newest on the runner that day.
+          ndk=29.0.14206865
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+          export NDK_HOME="$ANDROID_HOME/ndk/$ndk"
           export LEONIDA_KEYSTORE="$RUNNER_TEMP/leonida.jks"
           echo "$KEYSTORE" | base64 -d > "$LEONIDA_KEYSTORE"
           npm ci
