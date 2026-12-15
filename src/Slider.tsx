@@ -9,7 +9,7 @@ interface Props {
   pending?: "on" | "off" | null;
   label: string;
   onChange: (on: boolean) => void;
-  /** How far along letting go still toggles: phones finish the slide from 70%. */
+  /** How far along letting go still toggles: phones finish the slide from 65%. */
   threshold?: number;
 }
 

@@ -2,8 +2,9 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.6.1
 
+- On the phone, letting go of the connect slider past 65% finishes the slide, down from 70%.
 - On the phone, the VPN keeps running after you swipe Leonida away from recent apps, and opening Leonida again shows it connected.
 - Hold Leonida's icon on the phone for Connect, Disconnect and Test servers.
 - Phone updates open in Android's normal install screen, so they install on the first tap, also after Play Protect asks.
