@@ -66,6 +66,7 @@
         <li><a href="#s-wireguard">WireGuard</a></li>
         <li class="toc-group">Leonida Panel</li>
         <li><a href="#panel">What it is</a></li>
+        <li><a href="#panel-ways">Two ways to run it</a></li>
         <li><a href="#panel-setup">Set it up</a></li>
         <li><a href="#panel-https">HTTPS</a></li>
         <li><a href="#panel-use">Servers and users</a></li>
@@ -517,6 +518,28 @@
         <p>Nothing is hosted for you. The panel runs on your machine, and its data stays there: one SQLite file with your servers, the accounts, and hashes of their passwords.</p>
       </section>
 
+      <section id="panel-ways">
+        <h2>Two ways to run it</h2>
+        <p>The same panel does two jobs, and you can use either or both. Installing it is the same each time, as in <a href="#panel-setup">Set it up</a>.</p>
+        <dl class="rows">
+          <div><dt>The main panel</dt><dd>The one your users and Leonida sign in to. It keeps everyone's account, data and end date, and the list of servers each person has. You need exactly one. Put it on any server with Docker. If that server is also a VPN server, it can run servers itself on its <a href="#panel-xray">Xray page</a>, and for a single server that's all you need.</dd></div>
+          <div><dt>A panel on each VPN server</dt><dd>For more than one VPN server, install the panel on each of them too and make its inbounds on its Xray page. Then add each one to the main panel as a server. You never make users on these panels: the main panel makes an account on each for every person you give it, keeps it on or off with theirs, and reads the data it used.</dd></div>
+        </dl>
+        <h3>Add a VPN server's panel to the main panel</h3>
+        <ol class="steps">
+          <li>On the VPN server's panel, set the <b>Server address</b> on the Xray page and add the inbounds you want.</li>
+          <li>Still there, open <b>Settings</b>, make an API key under <b>API keys</b> with <b>Can change things</b> on, and copy it. It's shown only once.</li>
+          <li>On the main panel, choose <b>Servers → Add → Another panel</b>, pick <b>Leonida Panel</b>, and type the VPN server's panel address, like <code>https://de1.example.com</code>, and the key.</li>
+          <li>Leave <b>Servers people get</b> empty to give every server on that panel, or type their names with commas, like <code>Frankfurt, Frankfurt Trojan</code>. Click <b>Connect</b>, and name it after the place, like Germany.</li>
+          <li>Give it to people like any server. Within a few seconds each has an account on the VPN server's panel, named like <code>sara_5</code>, with a key of their own on its inbounds.</li>
+        </ol>
+        <p>Leonida shows the VPN server's servers in the person's list, and their <a href="#panel-sub">subscription link</a> from the main panel carries them too, so other V2Ray apps get every server from one link. Data is counted on each VPN server by its xray and added up on the main panel every minute, toward the person's, the server's and the panel's limits. Turn someone off, let their account end or remove them on the main panel, and their account on each VPN server follows. Keep each VPN server's panel behind HTTPS too, since the key travels to it.</p>
+        <figure class="shot">
+          <img src="../img/panel-node.png" width="1200" height="720" alt="Connect another panel on the main panel, with Leonida Panel chosen, an address, an API key and the servers people get" loading="lazy">
+          <figcaption>Adding a VPN server's panel to the main panel</figcaption>
+        </figure>
+      </section>
+
       <section id="panel-setup">
         <h2>Set it up</h2>
         <p>You need a server with <a href="https://docs.docker.com/engine/install/">Docker</a>, like a small VPS, and a domain or subdomain pointed at it if you want HTTPS (you do, see below).</p>
@@ -627,6 +650,7 @@ docker logs panel</code></pre>
         <p>If you already sell or share servers with Marzban or a panel like it, Leonida Panel can run it for you. Add that panel as a server, give it to people like any other, and Leonida Panel makes each of them an account there through the panel's own API. Leonida gets that account's subscription and shows the servers in it, so people never see a link.</p>
         <h3>Panels it works with</h3>
         <dl class="rows">
+          <div><dt>Leonida Panel</dt><dd>An API key from its Settings that can change things. People get the chosen servers there. See <a href="#panel-ways">Two ways to run it</a>.</dd></div>
           <div><dt>Marzban</dt><dd>The admin username and password. People get every protocol that has a chosen inbound.</dd></div>
           <div><dt>PasarGuard</dt><dd>The admin username and password. People join the chosen groups, so make at least one group first.</dd></div>
           <div><dt>Marzneshin</dt><dd>The admin username and password. People get the chosen services, so make at least one service first.</dd></div>
@@ -680,7 +704,8 @@ docker logs panel</code></pre>
         <p>The presets are VLESS Reality Vision, the best choice for most people, VLESS with XHTTP or gRPC and Reality, Trojan Reality, VLESS, VLESS XHTTP and Trojan over WebSocket with TLS, VMess over WebSocket, VLESS over HTTPUpgrade, VMess over TCP with an HTTP header, VLESS over mKCP, Shadowsocks 2022 and Hysteria 2. Click an inbound to change it: people keep their keys, and their apps get the new link at their next refresh. Paths and gRPC service names are made for you when left empty. Renaming the server renames it in every link, and changing the address changes every link. Removing an inbound on the Xray page, or its server on the Servers page, takes it away from everyone who had it. Changing who has a server never restarts xray: people are added and removed through its API.</p>
         <p><b>Core settings.</b> The rest of xray's config, like Marzban's core settings: outbounds such as WARP, routing rules, DNS, logs and policies, as JSON. The panel adds the inbounds, its API and counting around it, and xray checks it before it's saved. <b>Start over</b> brings back the panel's own, which sends everything straight out and blocks private addresses.</p>
         <p><b>Ports.</b> The port must be open on the machine's firewall. With the Docker setup, the panel's container publishes ports 20000 to 20099, TCP and UDP, so pick one of those (the panel suggests 20000 and up). For other ports, add them under <code>ports:</code> in <code>docker-compose.yml</code> and run <code>docker compose up -d</code>. The panel runs as an ordinary user in its container, so ports below 1024, like 443, don't work there.</p>
-        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks while the core settings block private addresses, as the panel's own do. xray's log is in the data folder, at <code>xray/xray.log</code>, and if it won't start, the Xray page says why.</p>
+        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks while the core settings block private addresses, as the panel's own do. If xray won't start, the Xray page says why.</p>
+        <p><b>Logs.</b> The <b>Logs</b> button on the Xray page shows the last 500 lines xray wrote, newest at the bottom, read again every few seconds, with a filter. By default xray writes only warnings and errors. To see every connection, with the person's key name like <code>leonida-s2-u5</code>, set <code>"loglevel": "info"</code> under <code>log</code> in Core settings. The log is also in the data folder, at <code>xray/xray.log</code>, and starts over each time xray restarts.</p>
         <figure class="shot">
           <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Add inbound window with presets, and the protocol, transport and security of VLESS Reality Vision" loading="lazy">
           <figcaption>Adding an inbound, from the VLESS Reality Vision preset</figcaption>
@@ -691,7 +716,7 @@ docker logs panel</code></pre>
         <h2>Subscription links</h2>
         <p>People who use another V2Ray app, like v2rayNG, Hiddify, Streisand or NekoBox, can have a subscription link instead of signing in. The share window, from the share icon next to a user, shows it under <b>Subscription link</b>. It looks like <code>https://panel.example.com/sub/&hellip;</code>.</p>
         <ul class="list">
-          <li>It carries the person's servers that are share links (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard links), with their own key on servers the panel counts. OpenVPN profiles, WireGuard files and other panels' servers only work in Leonida.</li>
+          <li>It carries the person's servers that are share links (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard links), with their own key on servers the panel counts. It also carries the share links from the person's accounts on other panels, Leonida Panels on your VPN servers included, read when the app refreshes. OpenVPN profiles and WireGuard files only work in Leonida.</li>
           <li>Apps show the data used, the limit and the end date from it, and refresh it every 12 hours.</li>
           <li>When an account is turned off, ends or reaches a limit, the link gives an empty list, so the servers leave the app at its next refresh. Keys the panel took off stop working at once.</li>
           <li>Anyone with the link gets the servers. If it's shared too far, <b>New link</b> makes another, and the old one stops working.</li>
@@ -732,6 +757,7 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
             <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/own</code> shows them, such as <code>{"protocol": "vless", "transport": "raw", "security": "reality", "flow": "xtls-rprx-vision"}</code>. Settings left out are made for you</td></tr>
             <tr><td><code>PUT /api/own/inbounds/{id}</code></td><td>Changes an inbound, the same way. Secrets left empty are kept</td></tr>
             <tr><td><code>GET /api/own/core</code>, <code>PUT /api/own/core</code></td><td>The core settings, as <code>core</code>, a JSON text</td></tr>
+            <tr><td><code>GET /api/own/logs</code></td><td>The last 500 lines of xray's log, as <code>lines</code></td></tr>
             <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
             <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
           </tbody>
