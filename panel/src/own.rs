@@ -806,7 +806,13 @@ pub async fn run(app: Shared) {
     stop_left_over(&dir).await;
     let mut child: Option<(tokio::process::Child, String)> = None;
     let mut failed: Option<String> = None;
+    let mut failed_at = std::time::Instant::now();
     loop {
+        // Something it needed may be free now, like a port another
+        // program held, so a config that failed is tried again now and then.
+        if failed.is_some() && failed_at.elapsed() > Duration::from_secs(30) {
+            failed = None;
+        }
         let (inbounds, core) = {
             let db = app.db.lock().unwrap();
             (db.own_inbounds().unwrap_or_default(), db.own_core())
@@ -822,6 +828,7 @@ pub async fn run(app: Shared) {
             s.running = false;
             s.error = Some(format!("xray stopped: {}", tail(&said)));
             failed = Some(text.clone());
+            failed_at = std::time::Instant::now();
             child = None;
         }
         if child.as_ref().map(|(_, t)| t) != want.as_ref() && (want != failed || want.is_none()) {
@@ -855,6 +862,7 @@ pub async fn run(app: Shared) {
                     Err(e) => {
                         app.own.status.lock().unwrap().error = Some(e);
                         failed = Some(text.clone());
+                        failed_at = std::time::Instant::now();
                     }
                 }
             }

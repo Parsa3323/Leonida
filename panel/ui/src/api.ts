@@ -317,7 +317,7 @@ export function protocolOf(config: string): string {
   const c = config.trim();
   const scheme = c.match(/^([a-z0-9]+):\/\//i)?.[1]?.toLowerCase();
   if (scheme === "https" || scheme === "http") return "Subscription";
-  const names: Record<string, string> = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", wg: "WireGuard" };
+  const names: Record<string, string> = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", ss: "Shadowsocks", hysteria2: "Hysteria 2", hy2: "Hysteria 2", tuic: "TUIC", wireguard: "WireGuard", wg: "WireGuard" };
   if (scheme) return names[scheme] ?? scheme;
   if (isWireGuardFile(c)) return "WireGuard";
   return "OpenVPN";
