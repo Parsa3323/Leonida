@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.5.4
 
 - Leonida Panel runs servers itself, like Marzban or Hiddify. Its new Xray page makes any inbound: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality. Start from one of 13 presets or set each part yourself, change an inbound later, and add any other xray setting as JSON. The panel writes xray's config and keeps it running, and everyone you give one gets a key of their own, counted there and taken off when their account stops. The Docker image comes with xray.
 - Host settings put another address, port, SNI or Host in an inbound's links, for a CDN in front, like Marzban's hosts.
