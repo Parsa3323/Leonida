@@ -1317,15 +1317,15 @@ fn answer_devices(app: &AppHandle) {
                 }
                 let data = state.data.lock().unwrap();
                 let s = &data.settings;
-                let profile = data.profiles.iter().find(|p| p.id == profile_id)?;
-                if !s.share || profile.panel_no_share {
+                let profile = data.profiles.iter().find(|p| p.id == profile_id);
+                if !s.share || profile.is_some_and(|p| p.panel_no_share) {
                     return None;
                 }
                 Some(nearby::Phone {
                     address: String::new(),
                     port: s.share_port,
                     device: device.clone(),
-                    server: profile.name.clone(),
+                    server: profile.map(|p| p.name.clone()).unwrap_or_default(),
                     auth: !s.share_user.is_empty(),
                 })
             }

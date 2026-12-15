@@ -583,13 +583,18 @@ async fn get_settings(State(app): State<Shared>, _: Owner) -> Result<Json<Settin
 async fn put_settings(
     State(app): State<Shared>,
     jar: CookieJar,
-    Json(s): Json<Settings>,
+    Json(raw): Json<Value>,
 ) -> Result<Json<Settings>> {
     owner(&app, &jar)?;
-    let sharing = s.sharing;
+    let s: Settings = serde_json::from_value(raw.clone())
+        .map_err(|e| fail(StatusCode::BAD_REQUEST, &e.to_string()))?;
     let mut s = clean_settings(&s.name, &s.address, s.data_limit, &s.counting)?;
-    s.sharing = sharing;
     let db = app.db.lock().unwrap();
+    // Left out by scripts from before this setting: keep what it is.
+    s.sharing = raw
+        .get("sharing")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| db.settings().sharing);
     s.own_host = db.settings().own_host;
     db.set_settings(&s)?;
     app.changed();
