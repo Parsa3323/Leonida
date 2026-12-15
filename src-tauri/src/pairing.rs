@@ -221,6 +221,10 @@ fn networks() -> Vec<(std::net::Ipv4Addr, Option<std::net::Ipv4Addr>)> {
 
 /// Asks every network for Leonida on other devices, for `wait`.
 pub fn find(me: &str, wait: Duration) -> Vec<Nearby> {
+    find_on(me, wait, PORT)
+}
+
+fn find_on(me: &str, wait: Duration, port: u16) -> Vec<Nearby> {
     let mut ask = ASK.to_vec();
     ask.extend_from_slice(me.as_bytes());
     let mut socks = Vec::new();
@@ -231,9 +235,9 @@ pub fn find(me: &str, wait: Duration) -> Vec<Nearby> {
         let _ = sock.set_broadcast(true);
         let _ = sock.set_nonblocking(true);
         if let Some(b) = broadcast {
-            let _ = sock.send_to(&ask, (b, PORT));
+            let _ = sock.send_to(&ask, (b, port));
         }
-        let _ = sock.send_to(&ask, ("255.255.255.255", PORT));
+        let _ = sock.send_to(&ask, ("255.255.255.255", port));
         socks.push(sock);
     }
     let mut found: Vec<Nearby> = Vec::new();
@@ -574,6 +578,79 @@ mod tests {
         p.add(d.clone());
         let i = inbound(&p.share(10813).unwrap());
         assert_eq!(i["settings"]["clients"][0]["password"], d.shared.as_str());
+    }
+
+    /// Two devices on this computer's network: finding, pairing with a
+    /// code, finding again as paired, and the configs for the shared
+    /// connection, written to LEONIDA_E2E for xray to run.
+    #[test]
+    #[ignore]
+    fn end_to_end() {
+        use std::sync::{Arc, Mutex as M};
+        let port = 10899;
+        let mut a = Pairing { name: "Laptop".into(), ..Default::default() };
+        a.ensure();
+        let a = Arc::new(M::new(a));
+        let sock = UdpSocket::bind(("0.0.0.0", port)).unwrap();
+        let answers = a.clone();
+        std::thread::spawn(move || {
+            crate::nearby::serve(&sock, || None, |asker| {
+                let a = answers.lock().unwrap();
+                let pairing = open_port();
+                if pairing.is_none() && a.device(asker).is_none() {
+                    return None;
+                }
+                Some(Nearby {
+                    id: a.id.clone(), name: a.name.clone(), address: String::new(),
+                    server: Some("Frankfurt".into()), port: Some(SHARE_PORT), pairing, paired: false,
+                })
+            })
+        });
+        let me = a.clone();
+        let done = a.clone();
+        let code = open(
+            move || { let a = me.lock().unwrap(); (a.id.clone(), a.name.clone(), a.key.clone()) },
+            move |d| done.lock().unwrap().add(d),
+        ).unwrap();
+        let mut b = Pairing { name: "Phone".into(), ..Default::default() };
+        b.ensure();
+
+        let found = find_on(&b.id, Duration::from_millis(900), port);
+        println!("found {found:?}");
+        let there = found.iter().find(|d| d.name == "Laptop").expect("didn't find the other device");
+        assert!(there.pairing.is_some());
+        let ip: IpAddr = there.address.parse().unwrap();
+        assert!(pair(ip, there.pairing.unwrap(), "000000", &b.id, &b.name, &b.key).is_err() || code == "000000");
+        let device = pair(ip, there.pairing.unwrap(), &code, &b.id, &b.name, &b.key).unwrap();
+        b.add(device.clone());
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(status().1.map(|d| d.name), Some("Phone".into()));
+        assert_eq!(a.lock().unwrap().devices.len(), 1);
+        close();
+
+        // Paired now, it answers with pairing closed.
+        let found = find_on(&b.id, Duration::from_millis(900), port);
+        let there = found.iter().find(|d| d.name == "Laptop").expect("paired device didn't answer");
+        assert_eq!(there.pairing, None);
+        // A stranger gets nothing.
+        assert!(find_on("someone", Duration::from_millis(900), port).iter().all(|d| d.name != "Laptop"));
+
+        if let Ok(dir) = std::env::var("LEONIDA_E2E") {
+            let share = a.lock().unwrap().share(SHARE_PORT).unwrap();
+            let server = serde_json::json!({
+                "log": { "loglevel": "info" },
+                "inbounds": [inbound(&share)],
+                "outbounds": [{ "protocol": "freedom" }],
+            });
+            std::fs::write(format!("{dir}/server.json"), server.to_string()).unwrap();
+            let mut s = crate::settings::Settings::default();
+            s.socks_port = 10898;
+            s.http_port = 10897;
+            let l = link(&device, &there.address, SHARE_PORT, "Frankfurt via Laptop");
+            let client = crate::xray::config(&l, &s).unwrap();
+            std::fs::write(format!("{dir}/client.json"), client.to_string()).unwrap();
+            println!("address {}", there.address);
+        }
     }
 
     #[test]

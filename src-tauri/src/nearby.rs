@@ -95,21 +95,30 @@ pub fn answer(
             STARTED.store(false, std::sync::atomic::Ordering::SeqCst);
             return;
         };
-        let _ = sock.set_broadcast(true);
-        let mut buf = [0u8; 128];
-        while let Ok((n, from)) = sock.recv_from(&mut buf) {
-            let body = if &buf[..n] == ASK {
-                phone().and_then(|p| serde_json::to_vec(&p).ok())
-            } else if let Some(asker) = crate::pairing::asked(&buf[..n]) {
-                paired(asker).and_then(|d| serde_json::to_vec(&d).ok())
-            } else {
-                None
-            };
-            if let Some(body) = body {
-                let _ = sock.send_to(&body, from);
-            }
-        }
+        serve(&sock, phone, paired);
     });
+}
+
+/// Answers questions on `sock` until it fails.
+pub fn serve(
+    sock: &UdpSocket,
+    phone: impl Fn() -> Option<Phone>,
+    paired: impl Fn(&str) -> Option<crate::pairing::Nearby>,
+) {
+    let _ = sock.set_broadcast(true);
+    let mut buf = [0u8; 128];
+    while let Ok((n, from)) = sock.recv_from(&mut buf) {
+        let body = if &buf[..n] == ASK {
+            phone().and_then(|p| serde_json::to_vec(&p).ok())
+        } else if let Some(asker) = crate::pairing::asked(&buf[..n]) {
+            paired(asker).and_then(|d| serde_json::to_vec(&d).ok())
+        } else {
+            None
+        };
+        if let Some(body) = body {
+            let _ = sock.send_to(&body, from);
+        }
+    }
 }
 
 /// The phone's model name.
