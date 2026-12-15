@@ -664,21 +664,26 @@ docker logs panel</code></pre>
         <p>Like Marzban or Hiddify, the panel can run the servers too, on the machine it's on. You make inbounds on its <b>Xray</b> page, and it writes xray's config, starts xray, and keeps it running. Each inbound is also a server on the Servers page: give it to people there, and each of them gets a key of their own on it. Their data is counted by xray, whichever way <a href="#panel-counting">Who counts data</a> is set, and their key is taken off when an account is turned off, ends, is removed or reaches a limit.</p>
         <ol class="steps">
           <li>Open the <b>Xray</b> page and type the <b>Server address</b> people's apps connect to, a domain pointed at this machine or its public IP address. It goes into every inbound's link.</li>
-          <li>Click <b>Add inbound</b>, pick a kind and a port, and click <b>Add</b>. xray starts within a few seconds, and the page says it's running.</li>
+          <li>Click <b>Add inbound</b>, start from a preset, change anything you like, and click <b>Add</b>. xray checks the inbound first, starts within a few seconds, and the page says it's running.</li>
           <li>Give the new server to people in their window, like any server.</li>
         </ol>
+        <p>An inbound can be any mix today's xray has. The window shows only the settings that fit what you picked, and checks the rest is possible: Reality, for example, works only with VLESS and Trojan, over raw TCP, XHTTP or gRPC.</p>
         <dl class="rows">
-          <div><dt>VLESS with Reality</dt><dd>The best choice for most people. To anyone watching it looks like a visit to the site in <b>Looks like</b>, <code>www.microsoft.com</code> unless you choose another, and it needs no domain or certificate. Pick a big site that supports TLS 1.3.</dd></div>
-          <div><dt>Trojan with Reality</dt><dd>The same, for apps that prefer Trojan.</dd></div>
-          <div><dt>VLESS over WebSocket</dt><dd>For putting a CDN such as Cloudflare in front of the server. On its own it isn't encrypted, so use it only behind one that adds HTTPS.</dd></div>
-          <div><dt>VMess over WebSocket</dt><dd>For older apps, and behind a CDN, like VLESS over WebSocket.</dd></div>
+          <div><dt>Protocol</dt><dd>VLESS, VMess, Trojan, Shadowsocks or Hysteria 2. Shadowsocks has the 2022 methods, which are the strongest, and the older AES-GCM and ChaCha20 ones. Hysteria 2 runs over QUIC, so its port must be open for UDP.</dd></div>
+          <div><dt>Transport</dt><dd>Raw TCP (with an optional HTTP header), WebSocket, gRPC (with multi mode), HTTPUpgrade, XHTTP (in any of its modes) or mKCP over UDP, which can look like a video call, BitTorrent, WireGuard or DNS, with a seed to hide it.</dd></div>
+          <div><dt>Security</dt><dd><b>Reality</b> looks like a visit to the site in <b>Looks like</b>, <code>www.microsoft.com</code> unless you choose another, and needs no domain or certificate. Its keys and short IDs are made for you, or paste your own, with the target, server names and spider path. <b>TLS</b> takes your domain's certificate, pasted or as files on the machine. Leave both empty and the panel makes one, which apps trust by its fingerprint. <b>Sounds like</b> picks the browser people's apps imitate.</dd></div>
+          <div><dt>Vision</dt><dd>For VLESS over raw TCP with TLS or Reality: faster, and harder to tell from ordinary HTTPS.</dd></div>
+          <div><dt>Hysteria 2</dt><dd>Salamander obfuscation with a password, and a site to show anyone who isn't your user.</dd></div>
+          <div><dt>Host settings</dt><dd>What goes in people's links instead of the machine's own, like Marzban's hosts: a CDN's address, another port, or another SNI or Host. The links change; xray doesn't.</dd></div>
+          <div><dt>Advanced</dt><dd>Sniffing, the proxy protocol for HAProxy or nginx in front, and <b>Extra JSON</b>, merged over the inbound the panel writes, for any xray setting the window doesn't show.</dd></div>
         </dl>
-        <p>Reality keys and WebSocket paths are made for you. Renaming the server renames it in every link, and changing the address changes every link the next time people's apps refresh. Removing an inbound on the Xray page, or its server on the Servers page, takes it away from everyone who had it. Changing who has a server never restarts xray: people are added and removed through its API.</p>
+        <p>The presets are VLESS Reality Vision, the best choice for most people, VLESS with XHTTP or gRPC and Reality, Trojan Reality, VLESS, VLESS XHTTP and Trojan over WebSocket with TLS, VMess over WebSocket, VLESS over HTTPUpgrade, VMess over TCP with an HTTP header, VLESS over mKCP, Shadowsocks 2022 and Hysteria 2. Click an inbound to change it: people keep their keys, and their apps get the new link at their next refresh. Paths and gRPC service names are made for you when left empty. Renaming the server renames it in every link, and changing the address changes every link. Removing an inbound on the Xray page, or its server on the Servers page, takes it away from everyone who had it. Changing who has a server never restarts xray: people are added and removed through its API.</p>
+        <p><b>Core settings.</b> The rest of xray's config, like Marzban's core settings: outbounds such as WARP, routing rules, DNS, logs and policies, as JSON. The panel adds the inbounds, its API and counting around it, and xray checks it before it's saved. <b>Start over</b> brings back the panel's own, which sends everything straight out and blocks private addresses.</p>
         <p><b>Ports.</b> The port must be open on the machine's firewall. With the Docker setup, the panel's container publishes ports 20000 to 20099, TCP and UDP, so pick one of those (the panel suggests 20000 and up). For other ports, add them under <code>ports:</code> in <code>docker-compose.yml</code> and run <code>docker compose up -d</code>. The panel runs as an ordinary user in its container, so ports below 1024, like 443, don't work there.</p>
-        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks: xray blocks private addresses. xray's log is in the data folder, at <code>xray/xray.log</code>, and if it won't start, the Xray page says why.</p>
+        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks while the core settings block private addresses, as the panel's own do. xray's log is in the data folder, at <code>xray/xray.log</code>, and if it won't start, the Xray page says why.</p>
         <figure class="shot">
-          <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Xray page with xray running, its address, and three inbounds" loading="lazy">
-          <figcaption>The Xray page, with three inbounds</figcaption>
+          <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Add inbound window with presets, and the protocol, transport and security of VLESS Reality Vision" loading="lazy">
+          <figcaption>Adding an inbound, from the VLESS Reality Vision preset</figcaption>
         </figure>
       </section>
 
@@ -724,7 +729,9 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
             <tr><td><code>PUT /api/servers/{id}</code>, <code>DELETE</code></td><td>Changes or removes a server</td></tr>
             <tr><td><code>POST /api/servers/{id}/reset</code></td><td>Counts its data from nothing again</td></tr>
             <tr><td><code>GET /api/own</code></td><td>The Xray page: xray's state, the address and the inbounds</td></tr>
-            <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>kind</code> (<code>vless-reality</code>, <code>trojan-reality</code>, <code>vless-ws</code> or <code>vmess-ws</code>), <code>port</code>, and optionally <code>name</code> and <code>sni</code></td></tr>
+            <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/own</code> shows them, such as <code>{"protocol": "vless", "transport": "raw", "security": "reality", "flow": "xtls-rprx-vision"}</code>. Settings left out are made for you</td></tr>
+            <tr><td><code>PUT /api/own/inbounds/{id}</code></td><td>Changes an inbound, the same way. Secrets left empty are kept</td></tr>
+            <tr><td><code>GET /api/own/core</code>, <code>PUT /api/own/core</code></td><td>The core settings, as <code>core</code>, a JSON text</td></tr>
             <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
             <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
           </tbody>
