@@ -1042,6 +1042,7 @@ pub async fn set_host(
     let host = check_host(&h.host)?;
     app.db.lock().unwrap().set_own_host(&host)?;
     sync_links(&app)?;
+    crate::tunnels::sync_templates(&app)?;
     Ok(Json(json!({ "host": host })))
 }
 

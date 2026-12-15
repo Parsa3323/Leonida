@@ -17,6 +17,7 @@ mod counting;
 mod db;
 mod own;
 mod remote;
+mod tunnels;
 mod update;
 mod xray;
 
@@ -61,6 +62,8 @@ struct App {
     remote: Mutex<HashMap<i64, counting::Status>>,
     /// The panel's own xray.
     own: own::OwnState,
+    /// The panel's own WireGuard and OpenVPN servers.
+    tunnels: tunnels::TunnelState,
     /// Requests made with each API key this minute, to keep a runaway script
     /// from swamping the panel.
     key_hits: Mutex<HashMap<i64, (u32, Instant)>>,
@@ -682,11 +685,21 @@ async fn update_server(
         .unwrap()
         .servers()?
         .into_iter()
-        .find(|v| v.id == id && v.own.is_some());
+        .find(|v| v.id == id && (v.own.is_some() || v.tunnel.is_some()));
     if let Some(v) = &own {
         s.config = v.config.clone();
         s.extra.api = v.api.clone();
         s.extra.inbound = v.inbound.clone();
+    }
+    // The panel's WireGuard and OpenVPN servers give each person their own
+    // key or login.
+    let tunnel = own.as_ref().is_some_and(|v| v.tunnel.is_some());
+    if tunnel {
+        s.extra.single = false;
+        s.extra.ask_login = false;
+        s.extra.login_username = String::new();
+        s.extra.login_password = Some(String::new());
+        s.extra.key_password = Some(String::new());
     }
     check_config(&s.config)?;
     let mut x = s.extra;
@@ -745,6 +758,8 @@ async fn update_server(
     if own.is_some() {
         // Its new name goes into its link.
         own::sync_links(&app)?;
+        tunnels::sync_templates(&app)?;
+        app.tunnels.wake.notify_one();
     }
     app.changed();
     Ok(Json(json!({})))
@@ -812,6 +827,9 @@ async fn remove_server(
     }
     if gone.as_ref().is_some_and(|s| s.own.is_some()) {
         app.own.wake.notify_one();
+    }
+    if gone.as_ref().is_some_and(|s| s.tunnel.is_some()) {
+        app.tunnels.wake.notify_one();
     }
     // Take the people the panel added off its xray.
     if let Some(s) = gone.filter(|s| !s.api.is_empty()) {
@@ -1039,6 +1057,30 @@ async fn remote_links(subs: Vec<String>) -> Vec<String> {
 
 /// The share links a subscription can carry. OpenVPN profiles, WireGuard
 /// files and other subscriptions only work in Leonida.
+/// A person's own config for a server the panel runs as WireGuard or
+/// OpenVPN, with the login Leonida signs in with, if it's one.
+fn personal(
+    db: &Db,
+    server: i64,
+    user: i64,
+    name: &str,
+) -> Option<(String, Option<(String, String)>)> {
+    let t = db.tunnel_of(server)?;
+    let (_, len) = tunnels::parse_net(&t.spec.address)?;
+    let peer = db.peer(t.id, user, &t.kind).ok()?;
+    if peer.n > tunnels::room(len) {
+        return None;
+    }
+    let username = db.username(user).ok()?;
+    Some(tunnels::for_person(
+        &t,
+        &peer,
+        &username,
+        &db.settings().own_host,
+        name,
+    ))
+}
+
 fn is_share_link(config: &str) -> bool {
     let c = config.trim().to_ascii_lowercase();
     [
@@ -1081,6 +1123,14 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
             for s in db.servers_of(id).unwrap_or_default() {
                 if db.is_remote(s.id) {
                     theirs.push(s.config);
+                    continue;
+                }
+                // WireGuard from the panel goes as the person's own link.
+                // OpenVPN has no link, so only Leonida gets it.
+                if let Some((config, _)) = personal(&db, s.id, id, &s.name) {
+                    if is_share_link(&config) {
+                        links.push(config);
+                    }
                     continue;
                 }
                 if !is_share_link(&s.config) {
@@ -1205,7 +1255,10 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         db.servers_of(id)?
             .into_iter()
             .map(|s| {
-                let config = if counted.contains(&s.id) {
+                let own = personal(&db, s.id, id, &s.name);
+                let config = if let Some((c, _)) = &own {
+                    c.clone()
+                } else if counted.contains(&s.id) {
                     xray::with_key(&s.config, &key).unwrap_or(s.config)
                 } else {
                     s.config
@@ -1216,6 +1269,10 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                 }
                 if let Some((username, password, key_password)) = s.login {
                     v["login"] = json!({ "username": username, "password": password, "key_password": key_password });
+                }
+                // The panel's OpenVPN signs each person in with their own login.
+                if let Some((_, Some((username, password)))) = own {
+                    v["login"] = json!({ "username": username, "password": password, "key_password": "" });
                 }
                 v
             })
@@ -1452,12 +1509,14 @@ async fn main() {
         remote_wake: tokio::sync::Notify::new(),
         remote: Mutex::new(HashMap::new()),
         own: own::OwnState::default(),
+        tunnels: tunnels::TunnelState::default(),
         key_hits: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
     tokio::spawn(remote::run(app.clone()));
     tokio::spawn(update::run());
     tokio::spawn(own::run(app.clone()));
+    tokio::spawn(tunnels::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))
@@ -1489,7 +1548,13 @@ async fn main() {
         .route("/own/inbounds", post(own::add))
         .route("/own/inbounds/{id}", put(own::update).delete(own::remove))
         .route("/own/core", get(own::get_core).put(own::set_core))
-        .route("/own/logs", get(own::logs));
+        .route("/own/logs", get(own::logs))
+        .route("/tunnels", get(tunnels::get).post(tunnels::add))
+        .route(
+            "/tunnels/{id}",
+            put(tunnels::update).delete(tunnels::remove),
+        )
+        .route("/tunnels/{id}/logs", get(tunnels::logs));
 
     let router = Router::new()
         .nest("/api", api)

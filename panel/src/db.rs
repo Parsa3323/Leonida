@@ -40,6 +40,8 @@ pub struct Server {
     pub remote: Option<crate::remote::View>,
     /// The panel's own xray runs it: the inbound's id there.
     pub own: Option<i64>,
+    /// The panel runs it as a WireGuard or OpenVPN server: its id there.
+    pub tunnel: Option<i64>,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -259,6 +261,23 @@ impl Db {
                  path TEXT NOT NULL DEFAULT '',
                  created INTEGER NOT NULL
              );
+             CREATE TABLE IF NOT EXISTS tunnels (
+                 id INTEGER PRIMARY KEY,
+                 server_id INTEGER NOT NULL UNIQUE REFERENCES servers(id) ON DELETE CASCADE,
+                 kind TEXT NOT NULL,
+                 port INTEGER NOT NULL,
+                 spec TEXT NOT NULL,
+                 secrets TEXT NOT NULL,
+                 created INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS tunnel_peers (
+                 tunnel_id INTEGER NOT NULL REFERENCES tunnels(id) ON DELETE CASCADE,
+                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                 n INTEGER NOT NULL,
+                 secret TEXT NOT NULL,
+                 PRIMARY KEY (tunnel_id, user_id),
+                 UNIQUE (tunnel_id, n)
+             );
              CREATE TABLE IF NOT EXISTS api_keys (
                  id INTEGER PRIMARY KEY,
                  name TEXT NOT NULL,
@@ -420,7 +439,8 @@ impl Db {
                     s.data_limit, s.used, s.login_username, s.login_password != '',
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
                     s.ask_login, s.icon,
-                    (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id)
+                    (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
+                    (SELECT t.id FROM tunnels t WHERE t.server_id = s.id)
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -445,6 +465,7 @@ impl Db {
                 ask_login: r.get(14)?,
                 icon: r.get(15)?,
                 own: r.get(16)?,
+                tunnel: r.get(17)?,
             })
         })?
         .collect()
@@ -1027,11 +1048,18 @@ impl Db {
         let rows: Vec<(i64, String)> = q
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(rows
+        let mut ids: Vec<i64> = rows
             .into_iter()
             .filter(|(_, c)| crate::xray::keyed_protocol(c).is_some())
             .map(|(id, _)| id)
-            .collect())
+            .collect();
+        // The panel's WireGuard and OpenVPN servers always count.
+        let mut q = self.0.prepare("SELECT server_id FROM tunnels")?;
+        ids.extend(
+            q.query_map([], |r| r.get::<_, i64>(0))?
+                .filter_map(|r| r.ok()),
+        );
+        Ok(ids)
     }
 
     /// Data the servers counted: (user, server, bytes).
@@ -1329,5 +1357,186 @@ impl Db {
             );
         }
         found
+    }
+}
+
+impl Db {
+    // The panel's WireGuard and OpenVPN servers.
+
+    pub fn tunnels(&self) -> rusqlite::Result<Vec<crate::tunnels::Tunnel>> {
+        let mut q = self.0.prepare(
+            "SELECT id, server_id, kind, port, spec, secrets FROM tunnels ORDER BY port",
+        )?;
+        q.query_map([], |r| {
+            let spec: String = r.get(4)?;
+            let secrets: String = r.get(5)?;
+            Ok(crate::tunnels::Tunnel {
+                id: r.get(0)?,
+                server_id: r.get(1)?,
+                kind: r.get(2)?,
+                port: r.get(3)?,
+                spec: serde_json::from_str(&spec).unwrap_or_default(),
+                secrets: serde_json::from_str(&secrets).unwrap_or_default(),
+            })
+        })?
+        .collect()
+    }
+
+    /// The server a tunnel is, if it's one.
+    pub fn tunnel_of(&self, server: i64) -> Option<crate::tunnels::Tunnel> {
+        self.tunnels()
+            .ok()?
+            .into_iter()
+            .find(|t| t.server_id == server)
+    }
+
+    /// Adds a server the panel runs, and its row on the Servers page.
+    pub fn add_tunnel(
+        &mut self,
+        name: &str,
+        kind: &str,
+        port: u16,
+        spec: &crate::tunnels::Spec,
+        secrets: &crate::tunnels::Secrets,
+    ) -> rusqlite::Result<i64> {
+        let t = self.0.transaction()?;
+        t.execute(
+            "INSERT INTO servers (name, config, created) VALUES (?1, '', ?2)",
+            params![name, now()],
+        )?;
+        let server = t.last_insert_rowid();
+        t.execute(
+            "INSERT INTO tunnels (server_id, kind, port, spec, secrets, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                server,
+                kind,
+                port,
+                serde_json::to_string(spec).unwrap_or_default(),
+                serde_json::to_string(secrets).unwrap_or_default(),
+                now()
+            ],
+        )?;
+        t.commit()?;
+        Ok(server)
+    }
+
+    pub fn update_tunnel(
+        &self,
+        id: i64,
+        name: &str,
+        port: u16,
+        spec: &crate::tunnels::Spec,
+    ) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE tunnels SET port = ?2, spec = ?3 WHERE id = ?1",
+            params![id, port, serde_json::to_string(spec).unwrap_or_default()],
+        )?;
+        self.0.execute(
+            "UPDATE servers SET name = ?2 WHERE id = (SELECT server_id FROM tunnels WHERE id = ?1)",
+            params![id, name],
+        )?;
+        Ok(())
+    }
+
+    /// The profile or link on a tunnel's row, kept in step with it.
+    pub fn set_tunnel_server(&self, server: i64, config: &str) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE servers SET config = ?2, api = '', inbound = '', single = 0, ask_login = 0,
+                    login_username = '', login_password = '', key_password = ''
+             WHERE id = ?1",
+            params![server, config],
+        )?;
+        Ok(())
+    }
+
+    /// Who may use a server now, (id, username): it's theirs, their account
+    /// is on and not over, and neither they, the server nor the panel are out
+    /// of data.
+    pub fn people_on(&self, server: i64) -> rusqlite::Result<Vec<(i64, String)>> {
+        let left: bool = self
+            .0
+            .query_row(
+                "SELECT data_limit IS NULL OR used < data_limit FROM servers WHERE id = ?1",
+                [server],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(false);
+        if !left {
+            return Ok(Vec::new());
+        }
+        let mut q = self.0.prepare(
+            "SELECT p.id, p.username FROM user_servers u JOIN users p ON p.id = u.user_id
+             WHERE u.server_id = ?1 AND p.enabled = 1
+               AND (p.expire IS NULL OR p.expire > ?2)
+             ORDER BY p.id",
+        )?;
+        let people: Vec<(i64, String)> = q
+            .query_map(params![server, now()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut out = Vec::new();
+        for (id, name) in people {
+            if self.allowance(id)?.blocked.is_none() {
+                out.push((id, name));
+            }
+        }
+        Ok(out)
+    }
+
+    /// A person's place on a tunnel, made the first time: the lowest free
+    /// address number and a new secret.
+    pub fn peer(
+        &self,
+        tunnel: i64,
+        user: i64,
+        kind: &str,
+    ) -> rusqlite::Result<crate::tunnels::Peer> {
+        let have: Option<(u32, String)> = self
+            .0
+            .query_row(
+                "SELECT n, secret FROM tunnel_peers WHERE tunnel_id = ?1 AND user_id = ?2",
+                params![tunnel, user],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((n, secret)) = have {
+            return Ok(crate::tunnels::Peer { n, secret });
+        }
+        let n: u32 = self.0.query_row(
+            "SELECT COALESCE(MIN(n + 1), 1) FROM (SELECT 0 AS n UNION SELECT n FROM tunnel_peers WHERE tunnel_id = ?1) a
+             WHERE NOT EXISTS (SELECT 1 FROM tunnel_peers b WHERE b.tunnel_id = ?1 AND b.n = a.n + 1)",
+            [tunnel],
+            |r| r.get(0),
+        )?;
+        let secret = crate::tunnels::new_secret(kind);
+        self.0.execute(
+            "INSERT INTO tunnel_peers (tunnel_id, user_id, n, secret) VALUES (?1, ?2, ?3, ?4)",
+            params![tunnel, user, n, secret],
+        )?;
+        Ok(crate::tunnels::Peer { n, secret })
+    }
+
+    /// The highest address number anyone has on a tunnel.
+    pub fn highest_peer(&self, tunnel: i64) -> rusqlite::Result<u32> {
+        self.0.query_row(
+            "SELECT COALESCE(MAX(n), 0) FROM tunnel_peers WHERE tunnel_id = ?1",
+            [tunnel],
+            |r| r.get(0),
+        )
+    }
+
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub fn usernames(&self) -> rusqlite::Result<Vec<String>> {
+        let mut q = self.0.prepare("SELECT username FROM users")?;
+        q.query_map([], |r| r.get(0))?.collect()
+    }
+
+    /// A user's name.
+    pub fn username(&self, user: i64) -> rusqlite::Result<String> {
+        self.0
+            .query_row("SELECT username FROM users WHERE id = ?1", [user], |r| {
+                r.get(0)
+            })
     }
 }

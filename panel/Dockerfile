@@ -43,11 +43,30 @@ ARG PANEL_VERSION=dev
 LABEL org.opencontainers.image.version=${PANEL_VERSION} \
       org.opencontainers.image.title="Leonida Panel"
 RUN adduser -D -H -u 10001 panel && mkdir /data && chown panel /data
+# For the WireGuard and OpenVPN servers on the panel's VPN page, the newest
+# Alpine has each time the image is built for a release. The panel
+# runs as its own user, so it gets copies of these that may manage the
+# network. They only work when docker-compose.yml gives the container that
+# right (cap_add: NET_ADMIN, and /dev/net/tun); the system's own stay as
+# they are.
+RUN apk add --no-cache iproute2 iptables wireguard-tools-wg wireguard-go openvpn libcap-setcap \
+ && mkdir -p /usr/libexec/leonida /var/run/wireguard \
+ && cp /sbin/ip /usr/libexec/leonida/ip \
+ && cp "$(readlink -f "$(command -v iptables)")" /usr/libexec/leonida/xtables-nft-multi \
+ && cp "$(command -v wg)" /usr/libexec/leonida/wg \
+ && cp "$(command -v wireguard-go)" /usr/libexec/leonida/wireguard-go \
+ && cp "$(command -v openvpn)" /usr/libexec/leonida/openvpn \
+ && setcap cap_net_admin,cap_net_raw+ep /usr/libexec/leonida/ip \
+ && setcap cap_net_admin,cap_net_raw+ep /usr/libexec/leonida/xtables-nft-multi \
+ && setcap cap_net_admin+ep /usr/libexec/leonida/wg \
+ && setcap cap_net_admin+ep /usr/libexec/leonida/wireguard-go \
+ && setcap cap_net_admin+ep /usr/libexec/leonida/openvpn \
+ && chown panel /var/run/wireguard
 COPY --from=server /panel/target/release/leonida-panel /usr/local/bin/leonida-panel
 COPY --from=xray /out/xray /usr/local/bin/xray
 USER panel
 ENV PANEL_DATA=/data PANEL_PORT=8080
 VOLUME /data
-# 8080 for the panel, and from 20000 for servers made on its Xray page.
+# 8080 for the panel, and from 20000 for servers made on its Xray and VPN pages.
 EXPOSE 8080
 ENTRYPOINT ["leonida-panel"]

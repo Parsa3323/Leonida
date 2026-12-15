@@ -457,6 +457,9 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .status-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--text-3); }
 .status-dot.on { background: var(--accent); }
 .status-dot.off { background: var(--danger); }
+.item > .status-dot { flex: none; }
+/* Lines to copy, like docker-compose.yml's. */
+pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191b; border: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-x: auto; user-select: all; }
 .setting:has(.status-dot) { flex-direction: row; align-items: center; justify-content: space-between; }
 .group > .dialog-text { padding: 0 12px 12px; }
 .group > .list { padding: 0 0 8px; }

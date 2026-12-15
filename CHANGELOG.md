@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- Leonida Panel runs WireGuard and OpenVPN servers too, on its new WireGuard & OpenVPN page, next to xray. Everyone you give one gets a WireGuard key or an OpenVPN login of their own, filled in by Leonida, counted by the panel and cut off when their account stops. Set the network, name servers, split routes, ciphers, tls-crypt or tls-auth, TLS version, MTU, keepalive, mssfix, host settings and extra OpenVPN lines. The Docker image comes with the newest WireGuard and OpenVPN at each release, and they only run once docker-compose.yml lets the panel manage the network.
 - On the phone, the update downloads in a notification of its own and carries on after Leonida closes. Tap the pill or the notification to pause it for as long as you like, also across restarts, and it goes on from where it stopped.
 - Connecting stops an update that's downloading on a computer, so updates never go through a VPN unless its panel allows it, and it starts again once the VPN is off.
 - Errors are one short line, like "Couldn't connect", and a failed update says nothing.

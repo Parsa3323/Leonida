@@ -41,6 +41,8 @@ export interface Server {
   remote: RemoteView | null;
   /** The panel's own xray runs it: its inbound's id on the Xray page. */
   own: number | null;
+  /** The panel runs it as WireGuard or OpenVPN: its id on the VPN page. */
+  tunnel: number | null;
 }
 
 /** Everything about an inbound on the panel's own xray. Fields that don't
@@ -112,6 +114,59 @@ export interface OwnInfo {
     fingerprints: string[];
   };
   inbounds: OwnInbound[];
+}
+
+/** Every setting of a WireGuard or OpenVPN server the panel runs. Empty means the usual. */
+export interface TunnelSpec {
+  address: string;
+  dns: string;
+  mtu: number | null;
+  full_tunnel: boolean;
+  routes: string;
+  client_to_client: boolean;
+  keepalive: number | null;
+  link_address: string;
+  link_port: number | null;
+  preshared: boolean;
+  proto: string;
+  ciphers: string;
+  auth: string;
+  tls: string;
+  tls_min: string;
+  mssfix: number | null;
+  max_clients: number | null;
+  many_devices: boolean;
+  server_extra: string;
+  client_extra: string;
+}
+
+export interface Tunnel {
+  id: number;
+  server_id: number;
+  kind: "wireguard" | "openvpn";
+  port: number;
+  name: string | null;
+  spec: TunnelSpec;
+  /** People who may use it now. */
+  people: number;
+  running: boolean;
+  error: string | null;
+  public_key: string | null;
+}
+
+export interface TunnelInfo {
+  host: string;
+  /** What the machine lets the panel do. */
+  rights: { linux: boolean; net_admin: boolean; tun: boolean; forward: boolean };
+  options: { kinds: string[]; ciphers: string[]; auths: string[]; tls: string[]; defaults: TunnelSpec };
+  tunnels: Tunnel[];
+}
+
+export interface TunnelInput {
+  kind: string;
+  name: string;
+  port: number;
+  spec: TunnelSpec;
 }
 
 export interface InboundInput {
@@ -307,6 +362,11 @@ export const api = {
   xrayLogs: () => call<{ lines: string[] }>("GET", "/own/logs"),
   setCore: (core: string) => call<{ core: string }>("PUT", "/own/core", { core }),
   removeInbound: (id: number) => call("DELETE", `/own/inbounds/${id}`),
+  tunnels: () => call<TunnelInfo>("GET", "/tunnels"),
+  addTunnel: (t: TunnelInput) => call<{ id: number }>("POST", "/tunnels", t),
+  updateTunnel: (id: number, t: TunnelInput) => call("PUT", `/tunnels/${id}`, t),
+  removeTunnel: (id: number) => call("DELETE", `/tunnels/${id}`),
+  tunnelLogs: (id: number) => call<{ lines: string[] }>("GET", `/tunnels/${id}/logs`),
   keys: () => call<ApiKey[]>("GET", "/keys"),
   addKey: (name: string, can_write: boolean) => call<{ id: number; key: string }>("POST", "/keys", { name, can_write }),
   removeKey: (id: number) => call("DELETE", `/keys/${id}`),

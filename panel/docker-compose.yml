@@ -11,10 +11,19 @@ services:
     # Lets the panel reach an xray API on this machine, to count data there.
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # For servers made on the panel's Xray page: their ports come from here.
+    # For servers made on the panel's Xray and VPN pages: their ports come from here.
     ports:
       - "20000-20099:20000-20099/tcp"
       - "20000-20099:20000-20099/udp"
+    # For WireGuard and OpenVPN servers on the VPN page, which change this
+    # machine's network, remove the # from these lines. Everything else works
+    # without them.
+    # cap_add:
+    #   - NET_ADMIN
+    # devices:
+    #   - /dev/net/tun
+    # sysctls:
+    #   - net.ipv4.ip_forward=1
     volumes:
       - panel:/data
   caddy:

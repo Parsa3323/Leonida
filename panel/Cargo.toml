@@ -16,6 +16,7 @@ hex = "0.4.3"
 http = "1"
 mime_guess = "2.0.5"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "form", "cookies", "http2"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

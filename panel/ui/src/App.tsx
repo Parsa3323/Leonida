@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound, Shield } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -28,6 +28,10 @@ import {
   type OwnInbound,
   type OwnInfo,
   type RemoteInput,
+  type Tunnel,
+  type TunnelInfo,
+  type TunnelInput,
+  type TunnelSpec,
   type Server,
   type ServerInput,
   type Status,
@@ -151,7 +155,7 @@ function Login({ name, onDone }: { name: string; onDone: () => void }) {
 
 // The panel
 
-type Page = "users" | "servers" | "xray" | "settings";
+type Page = "users" | "servers" | "xray" | "vpn" | "settings";
 type Guard = <T>(f: () => Promise<T>) => Promise<T>;
 
 function Panel({ onSignedOut }: { onSignedOut: () => void }) {
@@ -210,6 +214,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
     { id: "users", label: "Users", icon: <Users {...ICON} />, count: users?.length },
     { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: servers?.length },
     { id: "xray", label: "Xray", icon: <Network {...ICON} /> },
+    { id: "vpn", label: "WireGuard & OpenVPN", icon: <Shield {...ICON} /> },
     { id: "settings", label: "Settings", icon: <Settings2 {...ICON} /> },
   ];
 
@@ -245,6 +250,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "xray" && <XrayPage key="xray" guard={guard} reload={reload} />}
+        {page === "vpn" && <VpnPage key="vpn" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} onGo={go} onClose={() => setSearching(false)} />}
@@ -1287,6 +1293,359 @@ function InboundDialog({ info, inbound, onClose, onSave }: { info: OwnInfo; inbo
   );
 }
 
+/** The panel's own WireGuard and OpenVPN servers, next to its xray. */
+function VpnPage({ guard, reload }: { guard: Guard; reload: () => Promise<void> }) {
+  const [info, setInfo] = useState<TunnelInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [host, setHost] = useState("");
+  const [savedHost, setSavedHost] = useState(false);
+  const [editing, setEditing] = useState<Tunnel | "new" | null>(null);
+  const [logs, setLogs] = useState<Tunnel | null>(null);
+  const [removing, setRemoving] = useState<Tunnel | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const i = await guard(() => api.tunnels());
+      setInfo(i);
+      return i;
+    } catch (e) {
+      setError(errorText(e));
+      return null;
+    }
+  }, [guard]);
+  useEffect(() => {
+    void load().then((i) => i && setHost(i.host));
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+  }, [load]);
+  const saveHost = useSubmit(async () => {
+    const r = await guard(() => api.setOwnHost(host));
+    setHost(r.host);
+    setSavedHost(true);
+    await load();
+    await reload();
+  });
+  const r = info?.rights;
+  const ready = !!r && r.net_admin && r.tun;
+  const nameOfTunnel = (t: Tunnel) => t.name ?? `${t.kind === "wireguard" ? "WireGuard" : "OpenVPN"} ${t.port}`;
+
+  return (
+    <>
+      <header className="panel-head">
+        <h1>WireGuard &amp; OpenVPN</h1>
+        <button className="primary" disabled={!info?.host} onClick={() => setEditing("new")}>
+          <Plus {...ICON} /> Add server
+        </button>
+      </header>
+      <div className="scroll">
+        <p className="dialog-text about">
+          Run WireGuard and OpenVPN servers on this machine. Each one is a server on the Servers page: give it to users there, and each of them gets a key or login of their own, counted and cut off with their account
+        </p>
+        {error && <p className="error about">{error}</p>}
+        <div className="group">
+          <div className="group-head"><h2>This machine</h2></div>
+          <Right label="Manage the network" ok={r?.net_admin} hint="Lets the panel make the servers' interfaces and route their traffic" />
+          <Right label="Tunnel device" ok={r?.tun} hint="/dev/net/tun, which OpenVPN and wireguard-go need" />
+          <Right label="Passing traffic on" ok={r?.forward} hint="IP forwarding, so people reach the internet through this machine" />
+          {r && (!r.net_admin || !r.tun || !r.forward) && (
+            <div className="setting">
+              <span className="setting-text">
+                {r.linux ? "Add these lines under the panel in docker-compose.yml, then run docker compose up -d" : "These servers run only on Linux"}
+                <small>They let the panel's container change this machine's network. Only add them if you want these servers. Xray and everything else work without them</small>
+              </span>
+              {r.linux && <pre className="code mono">{"    cap_add:\n      - NET_ADMIN\n    devices:\n      - /dev/net/tun\n    sysctls:\n      - net.ipv4.ip_forward=1"}</pre>}
+            </div>
+          )}
+          <form onSubmit={saveHost.submit}>
+            <label className="setting">
+              <span className="setting-text">
+                Server address
+                <small>This machine's domain or public IP, which people connect to. It's the same one the Xray page uses</small>
+              </span>
+              <input className="field" value={host} placeholder="vpn.example.com" onChange={(e) => (setHost(e.target.value), setSavedHost(false))} spellCheck={false} />
+            </label>
+            <div className="setting-actions">
+              <button className="primary" disabled={!host.trim() || host === info?.host || saveHost.busy}>Save</button>
+              {savedHost && host === info?.host && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
+              {saveHost.error && <span className="error">{saveHost.error}</span>}
+            </div>
+          </form>
+        </div>
+        <div className="group">
+          <div className="group-head"><h2>Servers</h2></div>
+          {info && info.tunnels.length === 0 ? (
+            <p className="empty">{info.host ? "No servers yet. Add one, then give it to users on the Servers page" : "Save the server address first, then add a server"}</p>
+          ) : (
+            <ul className="list">
+              {info?.tunnels.map((t) => (
+                <li key={t.id} className="inbound-row">
+                  <button className="item" onClick={() => setEditing(t)}>
+                    <span className={`status-dot ${t.running ? "on" : t.error ? "off" : ""}`} aria-hidden="true" />
+                    <span className="item-name"><bdi>{nameOfTunnel(t)}</bdi></span>
+                    <span className="item-meta wide">{t.error ?? tunnelSummary(t)}</span>
+                    <span className="item-end mono">{t.port}</span>
+                  </button>
+                  {t.kind === "openvpn" ? (
+                    <button className="icon-btn" aria-label={`Logs of ${nameOfTunnel(t)}`} title="Logs" onClick={() => setLogs(t)}>
+                      <FileUp {...ICON} />
+                    </button>
+                  ) : (
+                    <span className="icon-btn" aria-hidden="true" style={{ visibility: "hidden" }} />
+                  )}
+                  <button className="icon-btn" aria-label={`Remove ${nameOfTunnel(t)}`} title="Remove" onClick={() => setRemoving(t)}>
+                    <Trash2 {...ICON} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {info && info.tunnels.length > 0 && !ready && <small className="limit-note">They start once the lines above are added</small>}
+        </div>
+      </div>
+      {editing && info && (
+        <TunnelDialog
+          info={info}
+          tunnel={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSave={async (input) => {
+            await guard(() => (editing === "new" ? api.addTunnel(input) : api.updateTunnel(editing.id, input)));
+            setEditing(null);
+            await load();
+            await reload();
+          }}
+        />
+      )}
+      {logs && <TunnelLogsDialog guard={guard} tunnel={logs} name={nameOfTunnel(logs)} onClose={() => setLogs(null)} />}
+      {removing && (
+        <Confirm
+          title={`Remove ${nameOfTunnel(removing)}?`}
+          text="Its server goes too, and everyone who has it loses it the next time their app refreshes"
+          action="Remove"
+          onCancel={() => setRemoving(null)}
+          onConfirm={async () => {
+            const t = removing;
+            setRemoving(null);
+            await guard(() => api.removeTunnel(t.id)).catch((e) => setError(errorText(e)));
+            await load();
+            await reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Right({ label, ok, hint }: { label: string; ok: boolean | undefined; hint: string }) {
+  return (
+    <div className="setting">
+      <span className="setting-text">
+        {label}
+        <small>{ok === undefined ? "Checking" : ok ? "Allowed" : hint}</small>
+      </span>
+      <span className={`status-dot ${ok ? "on" : ok === false ? "off" : ""}`} aria-hidden="true" />
+    </div>
+  );
+}
+
+function tunnelSummary(t: Tunnel) {
+  const s = t.spec;
+  const people = `${t.people === 1 ? "1 person" : `${t.people} people`}`;
+  if (t.kind === "wireguard") return `WireGuard · ${s.address} · ${people}`;
+  return `OpenVPN ${s.proto.toUpperCase()} · ${s.address} · ${people}`;
+}
+
+/** A number field's text as a number, or null when empty. */
+const numberOf = (v: string) => (v.trim() ? Number(v.replace(/\D/g, "")) || null : null);
+
+/** Makes or changes a WireGuard or OpenVPN server, with every setting. */
+function TunnelDialog({ info, tunnel, onClose, onSave }: { info: TunnelInfo; tunnel: Tunnel | null; onClose: () => void; onSave: (t: TunnelInput) => Promise<void> }) {
+  const o = info.options;
+  const [kind, setKind] = useState<string>(tunnel?.kind ?? "wireguard");
+  const used = new Set(info.tunnels.map((t) => t.port));
+  const [port, setPort] = useState(() => {
+    if (tunnel) return String(tunnel.port);
+    let p = 20050;
+    while (used.has(p)) p++;
+    return String(p);
+  });
+  const [name, setName] = useState(tunnel?.name ?? "");
+  const [s, setS] = useState<TunnelSpec>(() => ({ ...o.defaults, ...(tunnel?.spec ?? {}) }));
+  const set = (patch: Partial<TunnelSpec>) => setS((v) => ({ ...v, ...patch }));
+  const n = Number(port);
+  const portOk = Number.isInteger(n) && n > 0 && n < 65536;
+  const { busy, error, submit } = useSubmit(() => onSave({ kind, name, port: n, spec: s }));
+  const wg = kind === "wireguard";
+  const ciphers = s.ciphers.split(":").filter(Boolean);
+  const toggleCipher = (c: string) => set({ ciphers: (ciphers.includes(c) ? ciphers.filter((x) => x !== c) : [...ciphers, c]).join(":") });
+  const fallbackName = `${wg ? "WireGuard" : "OpenVPN"} ${port}`;
+
+  return (
+    <Dialog title={tunnel ? `Edit ${tunnel.name ?? fallbackName}` : "Add server"} onClose={onClose} onSubmit={submit} size="xl">
+      {!tunnel && (
+        <Chips label="Kind" value={kind} options={o.kinds} onChange={setKind} names={(v) => (v === "wireguard" ? "WireGuard" : "OpenVPN")} />
+      )}
+      <small className="limit-note">
+        {wg
+          ? "Fast and simple, in the kernel. Each person gets a key of their own. Easy for firewalls to spot, so best where WireGuard isn't blocked"
+          : "Works nearly everywhere, over UDP or TCP. People sign in with their panel username and a password the panel makes, which Leonida fills in"}
+      </small>
+      <div className="pair">
+        <label>
+          Name
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={fallbackName} />
+        </label>
+        <label>
+          Port
+          <input className="field mono" value={port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} />
+        </label>
+      </div>
+      {!wg && <Chips label="Protocol" value={s.proto || "udp"} options={["udp", "tcp"]} onChange={(v) => set({ proto: v })} names={(v) => v.toUpperCase()} />}
+
+      <span className="sub-head">Network<small>The addresses people get, and where their traffic goes</small></span>
+      <div className="pair">
+        <label>
+          Addresses
+          <input className="field mono" value={s.address} onChange={(e) => set({ address: e.target.value })} placeholder="Picked for you, like 10.66.1.0/24" spellCheck={false} />
+          <small>The server takes the first address. A /24 fits 253 people</small>
+        </label>
+        <label>
+          Name servers
+          <input className="field mono" value={s.dns} onChange={(e) => set({ dns: e.target.value })} placeholder="None" spellCheck={false} />
+        </label>
+      </div>
+      <Switch id="tn-full" label="All traffic" hint="Everything people do goes through this server. Turn off to send only the networks below. Leonida follows its own routing setting instead" on={s.full_tunnel} onChange={(v) => set({ full_tunnel: v })} />
+      {!s.full_tunnel && (
+        <label>
+          Routes
+          <input className="field mono" value={s.routes} onChange={(e) => set({ routes: e.target.value })} placeholder="192.168.1.0/24, 10.0.0.0/8" spellCheck={false} />
+          <small>Networks that go through it, besides its own</small>
+        </label>
+      )}
+      <Switch id="tn-c2c" label="People reach each other" hint="Devices on this server can connect to one another, like a LAN" on={s.client_to_client} onChange={(v) => set({ client_to_client: v })} />
+
+      {wg ? (
+        <>
+          <span className="sub-head">WireGuard</span>
+          <Switch id="tn-psk" label="Preshared keys" hint="A second secret for each person, on top of their key pair, for protection against future quantum computers" on={s.preshared} onChange={(v) => set({ preshared: v })} />
+          {tunnel?.public_key && (
+            <label>
+              Public key
+              <code className="link">{tunnel.public_key}</code>
+            </label>
+          )}
+        </>
+      ) : (
+        <>
+          <span className="sub-head">Encryption<small>Leonida and OpenVPN 2.5 or newer pick the first one both sides know</small></span>
+          <div className="label">
+            Data ciphers
+            <div className="kinds" role="group" aria-label="Data ciphers">
+              {o.ciphers.map((c) => (
+                <button type="button" key={c} aria-pressed={ciphers.includes(c)} className={ciphers.includes(c) ? "on" : ""} onClick={() => toggleCipher(c)}>
+                  {ciphers.includes(c) ? `${ciphers.indexOf(c) + 1}. ${c}` : c}
+                </button>
+              ))}
+            </div>
+            <small>In the order you turn them on. AES-GCM is fastest on most machines, ChaCha20 on phones without AES</small>
+          </div>
+          <Chips label="Message check" value={s.auth} options={o.auths} onChange={(v) => set({ auth: v })} names={(v) => v} />
+          <Chips label="Handshake protection" value={s.tls} options={o.tls} onChange={(v) => set({ tls: v })} names={(v) => ({ "tls-crypt": "tls-crypt", "tls-auth": "tls-auth", none: "None" })[v] ?? v} />
+          <small className="limit-note">tls-crypt hides and signs the handshake, so scanners can't tell it's OpenVPN. tls-auth only signs it</small>
+          <Chips label="Lowest TLS" value={s.tls_min} options={["1.2", "1.3"]} onChange={(v) => set({ tls_min: v })} names={(v) => `TLS ${v}`} />
+          <span className="sub-head">People</span>
+          <Switch id="tn-many" label="Several devices each" hint="One person may connect from more than one device at once" on={s.many_devices} onChange={(v) => set({ many_devices: v })} />
+          <label>
+            Most people at once
+            <input className="field mono" value={s.max_clients ?? ""} inputMode="numeric" onChange={(e) => set({ max_clients: numberOf(e.target.value) })} placeholder="No limit" />
+          </label>
+        </>
+      )}
+
+      <details className="more">
+        <summary>Connection</summary>
+        <div className="pair">
+          <label>
+            MTU
+            <input className="field mono" value={s.mtu ?? ""} inputMode="numeric" onChange={(e) => set({ mtu: numberOf(e.target.value) })} placeholder={wg ? "1420" : "1500"} />
+            <small>Lower it if some sites hang, like 1280</small>
+          </label>
+          <label>
+            Keepalive
+            <input className="field mono" value={s.keepalive ?? ""} inputMode="numeric" onChange={(e) => set({ keepalive: numberOf(e.target.value) })} placeholder="Off" />
+            <small>Seconds between pings, so connections through NAT stay open</small>
+          </label>
+        </div>
+        {!wg && (
+          <label>
+            mssfix
+            <input className="field mono" value={s.mssfix ?? ""} inputMode="numeric" onChange={(e) => set({ mssfix: numberOf(e.target.value) })} placeholder="OpenVPN's own" />
+            <small>Keeps TCP packets small enough to fit through the tunnel</small>
+          </label>
+        )}
+      </details>
+      <details className="more">
+        <summary>Host settings</summary>
+        <p className="dialog-text">What goes in people's configs instead of this machine's address and port, like a port forward's</p>
+        <div className="pair">
+          <label>
+            Address
+            <input className="field" value={s.link_address} onChange={(e) => set({ link_address: e.target.value })} placeholder="The server address" spellCheck={false} />
+          </label>
+          <label>
+            Port
+            <input className="field mono" value={s.link_port ?? ""} inputMode="numeric" onChange={(e) => set({ link_port: numberOf(e.target.value) })} placeholder={port} />
+          </label>
+        </div>
+      </details>
+      {!wg && (
+        <details className="more">
+          <summary>Advanced</summary>
+          <label>
+            More server lines
+            <textarea className="field mono" rows={5} value={s.server_extra} onChange={(e) => set({ server_extra: e.target.value })} placeholder={'push "block-outside-dns"\nsndbuf 393216'} spellCheck={false} />
+            <small>Any OpenVPN option, one a line, added to the server's config. Options that run programs or that the panel sets aren't allowed</small>
+          </label>
+          <label>
+            More profile lines
+            <textarea className="field mono" rows={4} value={s.client_extra} onChange={(e) => set({ client_extra: e.target.value })} placeholder={"fast-io"} spellCheck={false} />
+            <small>Added to the profile everyone gets</small>
+          </label>
+        </details>
+      )}
+      <small className="limit-note">The port must be open on this machine's firewall for {wg || s.proto !== "tcp" ? "UDP" : "TCP"}. With Docker, use one the panel's container publishes: 20000 to 20099 in the docs' setup</small>
+      {error && <p className="error">{error}</p>}
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={busy || !portOk || (!wg && ciphers.length === 0)}>{busy ? "Making keys" : tunnel ? "Save" : "Add"}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** What one OpenVPN server wrote, newest at the bottom. */
+function TunnelLogsDialog({ guard, tunnel, name, onClose }: { guard: Guard; tunnel: Tunnel; name: string; onClose: () => void }) {
+  const [lines, setLines] = useState<string[] | null>(null);
+  const box = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const read = () => guard(() => api.tunnelLogs(tunnel.id)).then((r) => setLines(r.lines), () => {});
+    void read();
+    const t = setInterval(read, 3000);
+    return () => clearInterval(t);
+  }, [guard, tunnel.id]);
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [lines]);
+  return (
+    <Dialog title={`${name} logs`} onClose={onClose} size="xl">
+      <pre className="logs mono" ref={box} tabIndex={0}>
+        {lines === null ? "Loading" : lines.length ? lines.join("\n") : "Nothing yet"}
+      </pre>
+      <div className="import-actions">
+        <button type="button" className="ghost" onClick={onClose}>Close</button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** What xray wrote, newest at the bottom, read again every few seconds. */
 function LogsDialog({ guard, onClose }: { guard: Guard; onClose: () => void }) {
   const [lines, setLines] = useState<string[] | null>(null);
@@ -1890,7 +2249,7 @@ const inputOf = (s: Server): ServerInput => ({
 });
 
 /** Whether a server signs in with an OpenVPN login the panel can hold. */
-const hasOpenVpnLogin = (s: Server) => !s.remote && protocolOf(s.config) === "OpenVPN";
+const hasOpenVpnLogin = (s: Server) => !s.remote && s.tunnel === null && protocolOf(s.config) === "OpenVPN";
 
 function OpenVpnLogin({ server, single, login, onChange }: { server: Server; single: boolean; login: LoginInput; onChange: (l: LoginInput) => void }) {
   const set = (part: Partial<LoginInput>) => onChange({ ...login, ...part });
@@ -1962,7 +2321,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
   const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
-  const openvpn = !remote && protocolOf(config) === "OpenVPN";
+  const openvpn = !remote && server.tunnel === null && protocolOf(config) === "OpenVPN";
   const countable = !remote && canCount(config);
   const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
@@ -1989,7 +2348,11 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={nameFromConfig(config)} />
       </label>
       <IconPicker value={icon} onChange={setIcon} />
-      {server.own !== null ? (
+      {server.tunnel !== null ? (
+        <p className="limit-note">
+          The panel runs it. Its settings are on the VPN page, and each person gets a {protocolOf(server.config) === "WireGuard" ? "key" : "login"} of their own, counted here
+        </p>
+      ) : server.own !== null ? (
         <p className="limit-note">
           Runs on this panel's xray. Its link comes from the Xray page, and each person gets a key of their own.{" "}
           {status?.ok ? `${status.people === 1 ? "1 person" : `${status.people} people`} let in now` : status && !status.ok ? status.error : ""}
@@ -2040,7 +2403,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
-      {!remote && server.own === null && <div className="switch-row">
+      {!remote && server.own === null && server.tunnel === null && <div className="switch-row">
         <span id="server-single">
           Only for one person
           <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
