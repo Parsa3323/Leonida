@@ -109,7 +109,9 @@ jobs:
         run: |
           node -p '
             const conf = { version: process.env.GITHUB_REF_NAME.slice(1), bundle: { createUpdaterArtifacts: true } };
-            if (require("fs").existsSync("src-tauri/binaries/openvpn-universal-apple-darwin"))
+            // Only an OpenVPN that built and passed its checks, which write
+            // its .version last.
+            if (require("fs").existsSync("src-tauri/binaries/openvpn-universal-apple-darwin.version"))
               conf.bundle.externalBin = ["binaries/xray", "binaries/openvpn"];
             JSON.stringify(conf)' > src-tauri/tauri.release.conf.json
       - uses: tauri-apps/tauri-action@v1

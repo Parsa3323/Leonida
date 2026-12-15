@@ -10,6 +10,10 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/src-tauri/binaries/openvpn-universal-apple-darwin"
+# Tauri builds each half of the universal app on its own, and each needs
+# its own copy.
+arm="$root/src-tauri/binaries/openvpn-aarch64-apple-darwin"
+intel="$root/src-tauri/binaries/openvpn-x86_64-apple-darwin"
 work="${TMPDIR:-/tmp}/leonida-openvpn-macos"
 jobs="$(sysctl -n hw.ncpu)"
 min=11.0
@@ -32,8 +36,10 @@ openvpn="openvpn-${openvpn_tag#v}"
 openssl="$openssl_tag"
 echo "Building $openvpn with $openssl"
 
-[ "$(cat "$out.version" 2>/dev/null)" = "$openvpn $openssl" ] && [ -x "$out" ] && exit 0
+[ "$(cat "$out.version" 2>/dev/null)" = "$openvpn $openssl" ] && [ -x "$out" ] && [ -x "$arm" ] && [ -x "$intel" ] && exit 0
 
+# Nothing half-built is left for the app to pick up if this fails.
+rm -f "$out" "$out.version" "$arm" "$intel"
 rm -rf "$work"
 mkdir -p "$work"
 cd "$work"
@@ -69,14 +75,19 @@ for arch in arm64 x86_64; do
     && make -j"$jobs" >/dev/null)
 done
 
+# It mustn't need anything from Homebrew or elsewhere on the Mac that built
+# it. otool names each binary on a line ending in a colon, then its libraries.
+for bin in vpn-arm64/src/openvpn/openvpn vpn-x86_64/src/openvpn/openvpn; do
+  strip -x "$bin"
+  if otool -L "$bin" | grep -vE ':$' | grep -vE '^\s*/(usr/lib|System)/'; then
+    echo "OpenVPN links to libraries a Mac doesn't have" >&2
+    exit 1
+  fi
+done
 mkdir -p "$(dirname "$out")"
-lipo -create vpn-arm64/src/openvpn/openvpn vpn-x86_64/src/openvpn/openvpn -output "$out"
-strip -x "$out"
-chmod +x "$out"
-# It mustn't need anything from Homebrew or elsewhere on the Mac that built it.
-if otool -L "$out" | tail -n +2 | grep -vE '^\s*/(usr/lib|System)/'; then
-  echo "OpenVPN links to libraries a Mac doesn't have" >&2
-  exit 1
-fi
+cp vpn-arm64/src/openvpn/openvpn "$arm"
+cp vpn-x86_64/src/openvpn/openvpn "$intel"
+lipo -create "$arm" "$intel" -output "$out"
+chmod +x "$out" "$arm" "$intel"
 printf '%s %s' "$openvpn" "$openssl" > "$out.version"
 "$out" --version | head -1 || true
