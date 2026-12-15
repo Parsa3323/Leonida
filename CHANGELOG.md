@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.6.0
 
 - Pair your phones and computers with a six-digit code in Settings, under Devices. On the same network, a paired device that's connected shows in Profiles with its server, and Connect through it uses its VPN, encrypted with a key only the two share, even while your own VPN is on. Works with V2Ray, WireGuard and, on computers, OpenVPN. A Leonida Panel can turn sharing off in its Settings.
 - Leonida Panel runs WireGuard and OpenVPN servers too, on its new WireGuard & OpenVPN page, next to xray. Everyone you give one gets a WireGuard key or an OpenVPN login of their own, filled in by Leonida, counted by the panel and cut off when their account stops. Set the network, name servers, split routes, ciphers, tls-crypt or tls-auth, TLS version, MTU, keepalive, mssfix, host settings and extra OpenVPN lines. The Docker image comes with the newest WireGuard and OpenVPN at each release, and they only run once docker-compose.yml lets the panel manage the network.
