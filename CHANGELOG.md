@@ -4,6 +4,8 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## 0.5.3
 
+- Connecting without internet fails at once and says so, instead of waiting.
+- On the phone, the connect slider stays where it belongs after switching pages while connecting.
 - OpenVPN profiles connect on the phone too, through Android's VPN, with the same sign-in and key password prompts as on a computer.
 - A computer finds a phone sharing Leonida on its hotspot even when it has other network adapters, like a cable or a VPN's.
 - On the phone, swiping up or down on the Settings tabs scrolls the page, swiping sideways scrolls the tabs when they don't fit, and only a sideways drag from the open tab moves its highlight.

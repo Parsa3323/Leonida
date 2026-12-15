@@ -23,6 +23,8 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
   const step = useRef(0);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  /** Set for a frame while the knob jumps into place without sliding. */
+  const [instant, setInstant] = useState(false);
 
   const max = () => {
     const t = track.current, k = knob.current;
@@ -37,9 +39,29 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
       return;
     }
     setOffset(on ? max() : 0);
-    const r = () => setOffset(on ? max() : 0);
-    window.addEventListener("resize", r);
-    return () => window.removeEventListener("resize", r);
+  }, [on, pending]);
+
+  // The track has no width while its page is hidden, so the knob is measured
+  // again whenever its size changes, and put back without sliding there.
+  useEffect(() => {
+    const t = track.current;
+    if (!t) return;
+    let was = t.clientWidth;
+    const fit = () => {
+      const now = t.clientWidth;
+      if (now === was || start.current) return;
+      const shown = was === 0;
+      was = now;
+      if (now === 0) return;
+      if (shown) {
+        setInstant(true);
+        requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
+      }
+      setOffset(pending === "on" || (!pending && on) ? max() : 0);
+    };
+    const o = new ResizeObserver(fit);
+    o.observe(t);
+    return () => o.disconnect();
   }, [on, pending]);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
@@ -99,7 +121,7 @@ export default function Slider({ on, disabled, pending, label, onChange }: Props
   return (
     <div
       ref={track}
-      className={`slider ${on ? "on" : ""} ${dragging ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
+      className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
     >
       <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
       <span

@@ -1295,6 +1295,9 @@ async fn connect_inner(
         .await
         .map_err(|e| e.to_string())??;
 
+    if !online() {
+        return Err("No internet connection. Check Wi-Fi or mobile data and try again".into());
+    }
     let settings = settings_of(app);
     if cfg!(desktop)
         && settings.mode == Mode::Only
@@ -1354,6 +1357,16 @@ async fn connect_inner(
     };
     *state.status.lock().unwrap() = status.clone();
     Ok(status)
+}
+
+/// Whether the system has a way out to the internet at all: a route that
+/// could reach a public address. Sends nothing, so it answers at once, where
+/// a connection attempt without a network would wait out its timeout.
+fn online() -> bool {
+    use std::net::UdpSocket;
+    let v4 = UdpSocket::bind(("0.0.0.0", 0)).and_then(|s| s.connect(("1.1.1.1", 53)));
+    let v6 = UdpSocket::bind(("::", 0)).and_then(|s| s.connect(("2606:4700:4700::1111", 53)));
+    v4.is_ok() || v6.is_ok()
 }
 
 #[tauri::command]
