@@ -51,6 +51,11 @@ pub async fn download(_: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Computers download by themselves, so there's nothing to pause.
+pub async fn pause(_: &AppHandle) -> Result<(), String> {
+    Ok(())
+}
+
 fn emit(app: &AppHandle) {
     let _ = app.emit("update", app.state::<Updates>().view());
 }
@@ -342,28 +347,47 @@ async fn run(app: &AppHandle) -> Result<(), String> {
     if slots > 0 {
         *app.state::<Updates>().downloads.lock().unwrap() = vec![0.0; slots];
         emit(app);
-        let results = tokio::join!(
-            async {
-                match xray {
-                    Some(v) => get_xray(&dir, v, |p| set_progress(app, a, p)).await,
-                    None => Ok(()),
+        let downloads = async {
+            tokio::join!(
+                async {
+                    match xray {
+                        Some(v) => get_xray(&dir, v, |p| set_progress(app, a, p)).await,
+                        None => Ok(()),
+                    }
+                },
+                async {
+                    match ovpn {
+                        Some(v) => get_openvpn(&dir, v, |p| set_progress(app, b, p)).await,
+                        None => Ok(()),
+                    }
+                },
+                async {
+                    match leonida {
+                        Some(u) => get_app(app, u, |p| set_progress(app, c, p)).await,
+                        None => Ok(()),
+                    }
+                },
+            )
+        };
+        // Connecting stops the downloads, so they never go through a VPN
+        // that doesn't allow them. They start over once it's off.
+        let held = async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if crate::holds_downloads(&app.state::<crate::AppState>()) {
+                    break;
                 }
-            },
-            async {
-                match ovpn {
-                    Some(v) => get_openvpn(&dir, v, |p| set_progress(app, b, p)).await,
-                    None => Ok(()),
-                }
-            },
-            async {
-                match leonida {
-                    Some(u) => get_app(app, u, |p| set_progress(app, c, p)).await,
-                    None => Ok(()),
-                }
-            },
-        );
+            }
+        };
+        let results = tokio::select! {
+            r = downloads => Some(r),
+            () = held => None,
+        };
         app.state::<Updates>().downloads.lock().unwrap().clear();
         emit(app);
+        let Some(results) = results else {
+            return Err(HELD.into());
+        };
         errors.extend(
             [results.0, results.1, results.2]
                 .into_iter()
@@ -413,12 +437,20 @@ pub fn spawn(app: &AppHandle) {
                 continue;
             }
             let mut retries = RETRY_MINUTES.iter();
+            let mut held = false;
             while let Err(e) = run(&a).await {
+                if e == HELD {
+                    held = true;
+                    break;
+                }
                 eprintln!("Update check: {e}");
                 let Some(minutes) = retries.next() else { break };
                 tokio::time::sleep(Duration::from_secs(minutes * 60)).await;
             }
-            tokio::time::sleep(EVERY).await;
+            // Stopped by a connection: try again as soon as it ends.
+            if !held {
+                tokio::time::sleep(EVERY).await;
+            }
         }
     });
 
@@ -454,6 +486,9 @@ pub fn spawn(app: &AppHandle) {
 }
 
 const HIDE: &str = "start-hidden";
+
+/// Why downloads stopped: a VPN came on that doesn't allow them.
+const HELD: &str = "held while connected";
 
 /// After an update that nobody asked for, start out of the way.
 pub fn updated_quietly(app: &AppHandle) -> bool {
