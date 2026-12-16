@@ -309,6 +309,17 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           ]}
           onChange={(refresh_hours) => setNow({ refresh_hours })}
         />
+        <Pick
+          name="Information entries"
+          about="Lines like what's left, sent as servers"
+          value={values.info_entries}
+          options={[
+            ["notes", "Under the name"],
+            ["servers", "As servers"],
+            ["hidden", "Hidden"],
+          ]}
+          onChange={(info_entries) => setNow({ info_entries })}
+        />
         <Text
           name="User agent"
           about="What providers see when you refresh"

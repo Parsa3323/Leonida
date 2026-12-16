@@ -62,6 +62,7 @@ export interface Settings {
   on_close: "tray" | "quit";
   auto_update: boolean;
   refresh_hours: number;
+  info_entries: "notes" | "servers" | "hidden";
   user_agent: string;
   ping_secs: number;
 

@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- Settings choose where a subscription's information entries, like what's left, go: under its name, in its list as servers, or hidden.
 - On the phone, Add has QR code, which scans a subscription link or share links with the camera.
 - On the phone, each subscription and Local has its own test button, in place of the Test button at the top.
 - On the phone, Settings slides in like the other pages, and its tab highlight stays put while it opens.

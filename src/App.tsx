@@ -111,6 +111,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     initial?.status.state === "connected" ? initial.status.profile_id : lastUsed(initial?.state.profiles ?? []),
   );
   const [settings, setSettings] = useState<Values | null>(initial?.settings ?? null);
+  /** Information entries, unless they're shown as servers like the rest. */
+  const infoAs = settings?.info_entries ?? "notes";
+  const isInfo = (p: Profile) => infoAs !== "servers" && isInfoEntry(p);
   const settingsNow = useRef(settings);
   settingsNow.current = settings;
   const [pings, setPings] = useState<PingMap>(savedPings);
@@ -611,7 +614,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   // Info entries aren't shown, so don't look busy waiting for them.
   // Local profiles are tested together under "".
   const isPinging = (p: Profile) => pinging || !!pingingSubs[p.subscription_id ?? ""];
-  const testing = pinging && profiles.some((p) => !isInfoEntry(p) && pings[p.id] === undefined);
+  const testing = pinging && profiles.some((p) => !isInfo(p) && pings[p.id] === undefined);
 
   const removeProfile = (id: string) =>
     run(async () => {
@@ -694,7 +697,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [lost, setLost] = useState<string | null>(null);
   const lostProfile = lost && !connected ? profiles.find((p) => p.id === lost) : undefined;
   const removeSub = (id: string) => run(async () => apply(await api.removeSubscription(id)));
-  const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfoEntry(p)).length;
+  const serverCount = (id: string) => profiles.filter((p) => p.subscription_id === id && !isInfo(p)).length;
 
   const rows: [string, React.ReactNode][] = [
     ["Protocol", current ? protocolLabel(current) : "—"],
@@ -715,7 +718,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const manual = profiles.filter((p) => !p.subscription_id);
   const groups: { sub: Subscription | null; items: Profile[] }[] = [
     ...(manual.length ? [{ sub: null, items: manual }] : []),
-    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id && !isInfoEntry(p)) })),
+    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id && !isInfo(p)) })),
   ];
 
   const renderItem = (p: Profile) => {
@@ -1108,7 +1111,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           {groups.map(({ sub, items }) => {
             const key = sub?.id ?? "manual";
             const open = !collapsed[key];
-            const notes = sub ? profiles.filter((p) => p.subscription_id === sub.id && isInfoEntry(p)) : [];
+            const notes = sub && infoAs === "notes" ? profiles.filter((p) => p.subscription_id === sub.id && isInfoEntry(p)) : [];
             return (
               <section className="group" key={key}>
                 <div className="group-head" data-sub={sub?.id}>

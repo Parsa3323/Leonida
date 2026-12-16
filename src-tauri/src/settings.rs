@@ -61,6 +61,10 @@ pub struct Settings {
     /// Hours between subscription refreshes, 0 for only on start. The page
     /// does this.
     pub refresh_hours: u32,
+    /// What to do with the entries a subscription sends that are only
+    /// information, like what's left: "notes" under its name, "servers" in
+    /// its list like the rest, or "hidden".
+    pub info_entries: String,
     /// What to call Leonida when fetching subscriptions. Empty for the usual.
     pub user_agent: String,
     /// Seconds before a test counts as a timeout.
@@ -170,6 +174,7 @@ impl Default for Settings {
             on_close: OnClose::default(),
             auto_update: true,
             refresh_hours: 0,
+            info_entries: "notes".into(),
             user_agent: String::new(),
             ping_secs: 3,
             system_proxy: true,
