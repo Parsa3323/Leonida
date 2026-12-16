@@ -2,7 +2,7 @@ import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
@@ -553,6 +553,26 @@ export default function App({ initial }: { initial: Initial | null }) {
       clearInterval(t);
     };
   }, []);
+  /** Paired devices using this one's connection now. */
+  const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!connected) {
+      setUsers([]);
+      return;
+    }
+    const look = () =>
+      void api.devicesUsing().then((u) => setUsers((old) => (JSON.stringify(old) === JSON.stringify(u) ? old : u)), () => {});
+    look();
+    const t = window.setInterval(look, 5000);
+    return () => clearInterval(t);
+  }, [connected]);
+  /** The device this one connects through, by name, if it does. */
+  const throughName = connected
+    ? (profiles.find((p) => p.id === status.profile_id && (p.paired_device || p === onPhone))?.name ?? null)
+    : null;
+  const [unlinking, setUnlinking] = useState(false);
+  const usersNames = users.map((u) => u.name).join(", ");
+
   const useDevice = (d: NearbyDevice) =>
     run(async () => {
       const added = await api.throughDevice(d);
@@ -814,7 +834,42 @@ export default function App({ initial }: { initial: Initial | null }) {
         platform={platform}
         settingsOpen={settingsOpen}
         onSettings={() => setSettingsOpen((v) => !v)}
+        extra={
+          (throughName || users.length > 0) && (
+            <button
+              className="icon-btn device-link"
+              aria-label={throughName ? `Connected through ${cleanName(throughName).text}` : `Sharing with ${usersNames}`}
+              data-tip={throughName ? `Through ${cleanName(throughName).text}` : `Sharing with ${usersNames}`}
+              data-tip-below=""
+              onClick={() => setUnlinking(true)}
+            >
+              <MonitorSmartphone size={16} strokeWidth={1.5} />
+              <span className="device-dot" aria-hidden="true" />
+            </button>
+          )
+        }
       />
+      {unlinking && (
+        <ConfirmDialog
+          title={throughName ? `Disconnect from ${cleanName(throughName).text}?` : `Stop sharing with ${usersNames}?`}
+          text={
+            throughName
+              ? "This device stops using its connection"
+              : `${users.length === 1 ? "It loses" : "They lose"} this connection until Leonida restarts. Leonida reconnects for this`
+          }
+          action={throughName ? "Disconnect" : "Stop sharing"}
+          onCancel={() => setUnlinking(false)}
+          onConfirm={() => {
+            setUnlinking(false);
+            if (throughName) void toggle(false);
+            else
+              void Promise.all(users.map((u) => api.stopSharingWith(u.id))).then(() => {
+                setUsers([]);
+                return reconnect();
+              });
+          }}
+        />
+      )}
       <ContextMenu itemsFor={menuFor} />
       <Tooltip />
       {login && (

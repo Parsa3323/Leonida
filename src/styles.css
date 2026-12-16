@@ -556,3 +556,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .typing .android .scroll, .typing .android .control { padding-bottom: 24px; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .android .control { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+
+/* Connected through another device, or sharing with one: a device with a green dot */
+.device-link { position: relative; flex: none; margin-left: auto; }
+.device-link + .update, .device-link + .update-pill { margin-left: 8px; }
+.device-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }

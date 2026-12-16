@@ -108,7 +108,9 @@ pub fn serve(
     let _ = sock.set_broadcast(true);
     let mut buf = [0u8; 128];
     while let Ok((n, from)) = sock.recv_from(&mut buf) {
-        let body = if &buf[..n] == ASK {
+        let body = if crate::pairing::heard_using(&buf[..n]) {
+            None
+        } else if &buf[..n] == ASK {
             phone().and_then(|p| serde_json::to_vec(&p).ok())
         } else if let Some(asker) = crate::pairing::asked(&buf[..n]) {
             paired(asker).and_then(|d| serde_json::to_vec(&d).ok())

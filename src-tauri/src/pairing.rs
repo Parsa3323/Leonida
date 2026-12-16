@@ -267,6 +267,78 @@ pub fn asked(packet: &[u8]) -> Option<&str> {
     (!id.is_empty() && id.len() <= 64).then_some(id)
 }
 
+// Who's using whose connection
+
+/// Sent every few seconds by a device connected through another: "leonida 2u
+/// <its id> <the other's id>". Older versions don't know it and ignore it.
+pub const USING: &[u8] = b"leonida 2u ";
+/// How long a device counts as using this one's connection after it last said so.
+const USING_FOR: Duration = Duration::from_secs(15);
+/// When each device last said it uses which device's connection.
+static USERS: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
+/// Devices this one stopped sharing with, until Leonida restarts.
+static STOPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Tells the network that this device uses another's connection.
+pub fn tell_using(me: &str, through: &str) {
+    let mut packet = USING.to_vec();
+    packet.extend_from_slice(format!("{me} {through}").as_bytes());
+    for (ip, broadcast) in networks() {
+        if let (Ok(sock), Some(b)) = (UdpSocket::bind((ip, 0)), broadcast) {
+            let _ = sock.set_broadcast(true);
+            let _ = sock.send_to(&packet, (b, PORT));
+        }
+    }
+}
+
+/// A "using" packet, kept for [`users`]. Whether the device is paired is
+/// checked there.
+pub fn heard_using(packet: &[u8]) -> bool {
+    let Some(rest) = packet
+        .strip_prefix(USING)
+        .and_then(|r| std::str::from_utf8(r).ok())
+    else {
+        return false;
+    };
+    let mut words = rest.split_whitespace();
+    if let (Some(who), Some(through), None) = (words.next(), words.next(), words.next())
+        && who.len() <= 64
+        && through.len() <= 64
+    {
+        let mut users = USERS.lock().unwrap();
+        users.retain(|(w, t, at)| !(w == who && t == through) && at.elapsed() < USING_FOR);
+        users.push((who.into(), through.into(), Instant::now()));
+    }
+    true
+}
+
+/// The devices that said lately that they use this one's connection.
+pub fn users(me: &str) -> Vec<String> {
+    let stopped = STOPPED.lock().unwrap().clone();
+    USERS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(who, t, at)| t == me && at.elapsed() < USING_FOR && !stopped.contains(who))
+        .map(|(who, _, _)| who.clone())
+        .collect()
+}
+
+/// Stops sharing with a device until Leonida restarts. It takes effect when
+/// the connection is made again.
+pub fn stop_sharing_with(id: &str) {
+    let mut stopped = STOPPED.lock().unwrap();
+    if !stopped.iter().any(|s| s == id) {
+        stopped.push(id.into());
+    }
+    USERS.lock().unwrap().retain(|(w, _, _)| w != id);
+}
+
+/// Whether sharing with a device was stopped.
+pub fn stopped(id: &str) -> bool {
+    STOPPED.lock().unwrap().iter().any(|s| s == id)
+}
+
 // Pairing
 
 /// Pairing that's open on this device: its code and port.
@@ -320,7 +392,12 @@ pub fn open(
             let (still, code) = {
                 let open = OPEN.lock().unwrap();
                 match open.as_ref() {
-                    Some(o) if o.port == port && !o.closed && o.paired.is_none() && Instant::now() < o.until => {
+                    Some(o)
+                        if o.port == port
+                            && !o.closed
+                            && o.paired.is_none()
+                            && Instant::now() < o.until =>
+                    {
                         (true, o.code.clone())
                     }
                     _ => (false, String::new()),
@@ -461,7 +538,10 @@ fn write_line(w: &mut impl Write, v: &impl Serialize) -> Option<()> {
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
 fn ids() -> (Identity, Identity) {
-    (Identity::new(b"leonida-asks"), Identity::new(b"leonida-shows"))
+    (
+        Identity::new(b"leonida-asks"),
+        Identity::new(b"leonida-shows"),
+    )
 }
 
 /// The device showing the code answers the one that typed it.
@@ -475,8 +555,19 @@ fn answer(stream: TcpStream, code: &str, id: &str, name: &str, key: &str) -> Res
     let (s, msg) = Spake2::<Ed25519Group>::start_b(&Password::new(code.as_bytes()), &asks, &shows);
     let theirs = STANDARD.decode(&hello.msg).map_err(|_| Wrong::Other)?;
     let k = s.finish(&theirs).map_err(|_| Wrong::Other)?;
-    let me = Inside { id: id.into(), name: name.into(), key: key.into() };
-    write_line(&mut w, &Reply { msg: STANDARD.encode(msg), sealed: seal(&k, "shows", &me) }).ok_or(Wrong::Other)?;
+    let me = Inside {
+        id: id.into(),
+        name: name.into(),
+        key: key.into(),
+    };
+    write_line(
+        &mut w,
+        &Reply {
+            msg: STANDARD.encode(msg),
+            sealed: seal(&k, "shows", &me),
+        },
+    )
+    .ok_or(Wrong::Other)?;
     // A wrong code gives a different key, so this won't open.
     let last: Last = read_line(&mut r).ok_or(Wrong::Code)?;
     let them = unseal(&k, "asks", &last.sealed).ok_or(Wrong::Code)?;
@@ -493,13 +584,21 @@ fn answer(stream: TcpStream, code: &str, id: &str, name: &str, key: &str) -> Res
 }
 
 /// Pairs with a device showing `code`, at `address` and `port`.
-pub fn pair(address: IpAddr, port: u16, code: &str, id: &str, name: &str, key: &str) -> Result<Device, String> {
+pub fn pair(
+    address: IpAddr,
+    port: u16,
+    code: &str,
+    id: &str,
+    name: &str,
+    key: &str,
+) -> Result<Device, String> {
     let code: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
     if code.len() != 6 {
         return Err("The code has six digits".into());
     }
-    let stream = TcpStream::connect_timeout(&SocketAddr::new(address, port), Duration::from_secs(5))
-        .map_err(|_| "Couldn't reach that device. Is it still showing its code?".to_string())?;
+    let stream =
+        TcpStream::connect_timeout(&SocketAddr::new(address, port), Duration::from_secs(5))
+            .map_err(|_| "Couldn't reach that device. Is it still showing its code?".to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
     let mut w = stream.try_clone().map_err(|e| e.to_string())?;
@@ -507,15 +606,33 @@ pub fn pair(address: IpAddr, port: u16, code: &str, id: &str, name: &str, key: &
     let (asks, shows) = ids();
     let (s, msg) = Spake2::<Ed25519Group>::start_a(&Password::new(code.as_bytes()), &asks, &shows);
     let lost = || "The other device stopped pairing".to_string();
-    write_line(&mut w, &Hello { id: id.into(), name: name.into(), msg: STANDARD.encode(msg) }).ok_or_else(lost)?;
+    write_line(
+        &mut w,
+        &Hello {
+            id: id.into(),
+            name: name.into(),
+            msg: STANDARD.encode(msg),
+        },
+    )
+    .ok_or_else(lost)?;
     let reply: Reply = read_line(&mut r).ok_or_else(lost)?;
     let theirs = STANDARD.decode(&reply.msg).map_err(|_| lost())?;
     let k = s.finish(&theirs).map_err(|_| lost())?;
     let Some(them) = unseal(&k, "shows", &reply.sealed) else {
         return Err("Wrong code".into());
     };
-    let me = Inside { id: id.into(), name: name.into(), key: key.into() };
-    write_line(&mut w, &Last { sealed: seal(&k, "asks", &me) }).ok_or_else(lost)?;
+    let me = Inside {
+        id: id.into(),
+        name: name.into(),
+        key: key.into(),
+    };
+    write_line(
+        &mut w,
+        &Last {
+            sealed: seal(&k, "asks", &me),
+        },
+    )
+    .ok_or_else(lost)?;
     if them.key.is_empty() || them.id.is_empty() {
         return Err(lost());
     }
@@ -532,7 +649,11 @@ pub fn pair(address: IpAddr, port: u16, code: &str, id: &str, name: &str, key: &
 fn clean(name: &str) -> String {
     let n: String = name.chars().filter(|c| !c.is_control()).take(48).collect();
     let n = n.trim();
-    if n.is_empty() { "Device".into() } else { n.to_string() }
+    if n.is_empty() {
+        "Device".into()
+    } else {
+        n.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -558,14 +679,30 @@ mod tests {
         let answers = shows.join().unwrap();
         assert!(answers[0].is_none());
         let a = answers[1].clone().unwrap();
-        assert_eq!((right.id.as_str(), right.name.as_str(), right.theirs.as_str()), ("A", "Laptop", "keyA"));
-        assert_eq!((a.id.as_str(), a.name.as_str(), a.theirs.as_str()), ("B", "Phone", "keyB"));
+        assert_eq!(
+            (
+                right.id.as_str(),
+                right.name.as_str(),
+                right.theirs.as_str()
+            ),
+            ("A", "Laptop", "keyA")
+        );
+        assert_eq!(
+            (a.id.as_str(), a.name.as_str(), a.theirs.as_str()),
+            ("B", "Phone", "keyB")
+        );
         assert_eq!(a.shared, right.shared);
     }
 
     #[test]
     fn links_and_inbounds() {
-        let d = Device { id: "x".into(), name: "Laptop".into(), shared: random_key(), theirs: random_key(), added: 0 };
+        let d = Device {
+            id: "x".into(),
+            name: "Laptop".into(),
+            shared: random_key(),
+            theirs: random_key(),
+            added: 0,
+        };
         let link = link(&d, "192.168.1.5", 10813, "Germany via Laptop");
         let config = crate::xray::config(&link, &crate::settings::Settings::default()).unwrap();
         let server = &config["outbounds"][0]["settings"]["servers"][0];
@@ -588,39 +725,64 @@ mod tests {
     fn end_to_end() {
         use std::sync::{Arc, Mutex as M};
         let port = 10899;
-        let mut a = Pairing { name: "Laptop".into(), ..Default::default() };
+        let mut a = Pairing {
+            name: "Laptop".into(),
+            ..Default::default()
+        };
         a.ensure();
         let a = Arc::new(M::new(a));
         let sock = UdpSocket::bind(("0.0.0.0", port)).unwrap();
         let answers = a.clone();
         std::thread::spawn(move || {
-            crate::nearby::serve(&sock, || None, |asker| {
-                let a = answers.lock().unwrap();
-                let pairing = open_port();
-                if pairing.is_none() && a.device(asker).is_none() {
-                    return None;
-                }
-                Some(Nearby {
-                    id: a.id.clone(), name: a.name.clone(), address: String::new(),
-                    server: Some("Frankfurt".into()), port: Some(SHARE_PORT), pairing, paired: false,
-                })
-            })
+            crate::nearby::serve(
+                &sock,
+                || None,
+                |asker| {
+                    let a = answers.lock().unwrap();
+                    let pairing = open_port();
+                    if pairing.is_none() && a.device(asker).is_none() {
+                        return None;
+                    }
+                    Some(Nearby {
+                        id: a.id.clone(),
+                        name: a.name.clone(),
+                        address: String::new(),
+                        server: Some("Frankfurt".into()),
+                        port: Some(SHARE_PORT),
+                        pairing,
+                        paired: false,
+                    })
+                },
+            )
         });
         let me = a.clone();
         let done = a.clone();
         let code = open(
-            move || { let a = me.lock().unwrap(); (a.id.clone(), a.name.clone(), a.key.clone()) },
+            move || {
+                let a = me.lock().unwrap();
+                (a.id.clone(), a.name.clone(), a.key.clone())
+            },
             move |d| done.lock().unwrap().add(d),
-        ).unwrap();
-        let mut b = Pairing { name: "Phone".into(), ..Default::default() };
+        )
+        .unwrap();
+        let mut b = Pairing {
+            name: "Phone".into(),
+            ..Default::default()
+        };
         b.ensure();
 
         let found = find_on(&b.id, Duration::from_millis(900), port);
         println!("found {found:?}");
-        let there = found.iter().find(|d| d.name == "Laptop").expect("didn't find the other device");
+        let there = found
+            .iter()
+            .find(|d| d.name == "Laptop")
+            .expect("didn't find the other device");
         assert!(there.pairing.is_some());
         let ip: IpAddr = there.address.parse().unwrap();
-        assert!(pair(ip, there.pairing.unwrap(), "000000", &b.id, &b.name, &b.key).is_err() || code == "000000");
+        assert!(
+            pair(ip, there.pairing.unwrap(), "000000", &b.id, &b.name, &b.key).is_err()
+                || code == "000000"
+        );
         let device = pair(ip, there.pairing.unwrap(), &code, &b.id, &b.name, &b.key).unwrap();
         b.add(device.clone());
         std::thread::sleep(Duration::from_millis(300));
@@ -630,10 +792,17 @@ mod tests {
 
         // Paired now, it answers with pairing closed.
         let found = find_on(&b.id, Duration::from_millis(900), port);
-        let there = found.iter().find(|d| d.name == "Laptop").expect("paired device didn't answer");
+        let there = found
+            .iter()
+            .find(|d| d.name == "Laptop")
+            .expect("paired device didn't answer");
         assert_eq!(there.pairing, None);
         // A stranger gets nothing.
-        assert!(find_on("someone", Duration::from_millis(900), port).iter().all(|d| d.name != "Laptop"));
+        assert!(
+            find_on("someone", Duration::from_millis(900), port)
+                .iter()
+                .all(|d| d.name != "Laptop")
+        );
 
         if let Ok(dir) = std::env::var("LEONIDA_E2E") {
             let share = a.lock().unwrap().share(SHARE_PORT).unwrap();
@@ -643,7 +812,11 @@ mod tests {
                 "outbounds": [{ "protocol": "freedom" }],
             });
             std::fs::write(format!("{dir}/server.json"), server.to_string()).unwrap();
-            let s = crate::settings::Settings { socks_port: 10898, http_port: 10897, ..Default::default() };
+            let s = crate::settings::Settings {
+                socks_port: 10898,
+                http_port: 10897,
+                ..Default::default()
+            };
             let l = link(&device, &there.address, SHARE_PORT, "Frankfurt via Laptop");
             let client = crate::xray::config(&l, &s).unwrap();
             std::fs::write(format!("{dir}/client.json"), client.to_string()).unwrap();
@@ -655,5 +828,11 @@ mod tests {
     fn reads_questions() {
         assert_eq!(asked(b"leonida 2 abc"), Some("abc"));
         assert_eq!(asked(b"leonida? 1"), None);
+        assert!(heard_using(b"leonida 2u aaa bbb"));
+        assert_eq!(users("bbb"), vec!["aaa".to_string()]);
+        assert!(users("ccc").is_empty());
+        assert_eq!(asked(b"leonida 2u aaa bbb"), None);
+        stop_sharing_with("aaa");
+        assert!(users("bbb").is_empty() && stopped("aaa"));
     }
 }

@@ -28,7 +28,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **App by app.** Send all apps through V2Ray, OpenVPN or WireGuard, only some, or all but some
 
-<img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **Paired devices.** Pair your phone and computers once with a six-digit code, and on the same Wi-Fi each can connect through another's VPN with one tap, even while its own is on
+<img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **Paired devices.** Pair your phone and computers once with a six-digit code, and on the same Wi-Fi each can connect through another's VPN with one tap, even while its own is on. A device with a green dot at the top shows while you're connected through one or sharing with one, and tapping it disconnects or stops sharing
 
 <img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so
 

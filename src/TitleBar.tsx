@@ -23,9 +23,11 @@ interface Props {
   platform: Platform;
   settingsOpen: boolean;
   onSettings: () => void;
+  /** Shown before the update button, like the link to another device. */
+  extra?: React.ReactNode;
 }
 
-export default function TitleBar({ platform, settingsOpen, onSettings }: Props) {
+export default function TitleBar({ platform, settingsOpen, onSettings, extra }: Props) {
   return (
     <header className={`titlebar ${platform}`} data-tauri-drag-region>
       <span className="titlebar-title" data-tauri-drag-region>
@@ -40,6 +42,7 @@ export default function TitleBar({ platform, settingsOpen, onSettings }: Props) 
           </button>
         )}
       </span>
+      {extra}
       <UpdateButton phone={platform === "android"} />
       {platform === "windows" && (
         <div className="win-controls">

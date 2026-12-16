@@ -93,8 +93,8 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: crate::wireguard::to_link(&wg),
             panel_server: None,
             panel_updates: false,
-        panel_no_share: false,
-        paired_device: None,
+            panel_no_share: false,
+            paired_device: None,
             panel_icon: None,
         });
     }
@@ -161,8 +161,8 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             raw: input.to_string(),
             panel_server: None,
             panel_updates: false,
-        panel_no_share: false,
-        paired_device: None,
+            panel_no_share: false,
+            paired_device: None,
             panel_icon: None,
         });
     }

@@ -14,8 +14,8 @@ mod engine;
 #[cfg(mobile)]
 mod mobile;
 mod nearby;
-mod pairing;
 mod openvpn;
+mod pairing;
 mod panel;
 pub mod profile;
 mod settings;
@@ -285,7 +285,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
                     for mut p in profile::parse_many(&fetched.body, &mut next).unwrap_or_default() {
                         p.panel_server = s.id;
                         p.panel_updates = s.updates;
-        p.panel_no_share = !s.share;
+                        p.panel_no_share = !s.share;
                         p.panel_no_share = !s.share;
                         p.panel_icon = s.icon.clone();
                         profiles.push(p);
@@ -1309,6 +1309,7 @@ async fn find_phone() -> Option<nearby::Phone> {
 /// Answers devices on the network that ask: computers on a phone's hotspot,
 /// and paired devices looking for each other.
 fn answer_devices(app: &AppHandle) {
+    tell_using(app);
     let phone = app.clone();
     #[cfg(mobile)]
     let device = nearby::device();
@@ -1376,6 +1377,63 @@ fn answer_devices(app: &AppHandle) {
     );
 }
 
+/// While connected through a paired device, tells it so every few seconds,
+/// so it can show that its connection is in use.
+fn tell_using(app: &AppHandle) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let state = app.state::<AppState>();
+            let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone() else {
+                continue;
+            };
+            let (me, through) = {
+                let data = state.data.lock().unwrap();
+                let through = data
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == profile_id)
+                    .and_then(|p| p.paired_device.clone());
+                (data.pairing.id.clone(), through)
+            };
+            if let Some(through) = through {
+                pairing::tell_using(&me, &through);
+            }
+        }
+    });
+}
+
+/// Paired devices using this one's connection now.
+#[tauri::command]
+fn devices_using(app: AppHandle) -> Vec<PairedDevice> {
+    let state = app.state::<AppState>();
+    if state.sharing.lock().unwrap().is_none() {
+        return Vec::new();
+    }
+    let data = state.data.lock().unwrap();
+    pairing::users(&data.pairing.id)
+        .iter()
+        .filter_map(|id| data.pairing.device(id))
+        .map(|d| PairedDevice {
+            id: d.id.clone(),
+            name: d.name.clone(),
+            added: d.added,
+        })
+        .collect()
+}
+
+/// Stops sharing with a paired device until Leonida restarts. The page
+/// connects again for it to take effect.
+#[tauri::command]
+fn stop_sharing_with(id: String) {
+    pairing::stop_sharing_with(&id);
+}
+
 #[derive(Clone, Serialize)]
 struct PairedDevice {
     id: String,
@@ -1398,7 +1456,11 @@ fn pairing_view(state: &AppState) -> PairingView {
             .pairing
             .devices
             .iter()
-            .map(|d| PairedDevice { id: d.id.clone(), name: d.name.clone(), added: d.added })
+            .map(|d| PairedDevice {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                added: d.added,
+            })
             .collect(),
     }
 }
@@ -1439,7 +1501,10 @@ struct PairingStatus {
 #[tauri::command]
 fn pairing_status() -> PairingStatus {
     let (code, paired) = pairing::status();
-    PairingStatus { code, paired: paired.map(|d| d.name) }
+    PairingStatus {
+        code,
+        paired: paired.map(|d| d.name),
+    }
 }
 
 #[tauri::command]
@@ -1449,8 +1514,15 @@ fn close_pairing() {
 
 /// Pairs with a device showing a code.
 #[tauri::command]
-async fn pair_device(address: String, port: u16, code: String, app: AppHandle) -> Result<PairingView, String> {
-    let ip: std::net::IpAddr = address.parse().map_err(|_| "That device's address is wrong")?;
+async fn pair_device(
+    address: String,
+    port: u16,
+    code: String,
+    app: AppHandle,
+) -> Result<PairingView, String> {
+    let ip: std::net::IpAddr = address
+        .parse()
+        .map_err(|_| "That device's address is wrong")?;
     let me = app.state::<AppState>().data.lock().unwrap().pairing.clone();
     let device = tauri::async_runtime::spawn_blocking(move || {
         pairing::pair(ip, port, &code, &me.id, &me.name, &me.key)
@@ -1466,7 +1538,13 @@ async fn pair_device(address: String, port: u16, code: String, app: AppHandle) -
 
 #[tauri::command]
 fn forget_device(id: String, state: State<AppState>) -> PairingView {
-    state.data.lock().unwrap().pairing.devices.retain(|d| d.id != id);
+    state
+        .data
+        .lock()
+        .unwrap()
+        .pairing
+        .devices
+        .retain(|d| d.id != id);
     state.save();
     pairing_view(&state)
 }
@@ -1524,10 +1602,21 @@ fn through_device(
             .device(&id)
             .cloned()
             .ok_or("This device isn't paired anymore")?;
-        let link = pairing::link(&device, &address, port, &format!("{server} via {}", device.name));
+        let link = pairing::link(
+            &device,
+            &address,
+            port,
+            &format!("{server} via {}", device.name),
+        );
         // One profile for each paired device, where it is now.
-        let old = data.profiles.iter().position(|p| p.paired_device.as_deref() == Some(id.as_str()));
-        let mut p = profile::parse(&link, old.map_or_else(|| id_gen("p")(), |i| data.profiles[i].id.clone()))?;
+        let old = data
+            .profiles
+            .iter()
+            .position(|p| p.paired_device.as_deref() == Some(id.as_str()));
+        let mut p = profile::parse(
+            &link,
+            old.map_or_else(|| id_gen("p")(), |i| data.profiles[i].id.clone()),
+        )?;
         p.paired_device = Some(id);
         match old {
             Some(i) => data.profiles[i] = p.clone(),
@@ -1672,7 +1761,11 @@ fn share_with(state: &AppState, no_share: bool, settings: &mut Settings) -> Opti
     if !settings.share_paired {
         return None;
     }
-    let share = state.data.lock().unwrap().pairing.share(0)?;
+    let mut share = state.data.lock().unwrap().pairing.share(0)?;
+    share.clients.retain(|(id, _)| !pairing::stopped(id));
+    if share.clients.is_empty() {
+        return None;
+    }
     let port = free_share_port()?;
     settings.paired = Some(pairing::Share { port, ..share });
     Some(port)
@@ -1871,6 +1964,8 @@ pub fn run() {
             forget_device,
             rename_device,
             find_devices,
+            devices_using,
+            stop_sharing_with,
             through_device,
             feel,
             hotspot_address,
@@ -1914,7 +2009,9 @@ pub fn run() {
             // keep going, and open the page again when Leonida is opened.
             #[cfg(target_os = "android")]
             match &event {
-                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } => api.prevent_exit(),
                 tauri::RunEvent::ActivityRequested { activity_id, .. } => {
                     if let Some(config) = app.config().app.windows.first() {
                         let built = tauri::WebviewWindowBuilder::from_config(app, config)
