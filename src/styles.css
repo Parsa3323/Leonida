@@ -551,6 +551,8 @@ button.update:active .update-dot { transform: scale(0.92); }
     color-mix(in srgb, var(--bg) 97%, transparent) 80%,
     var(--bg) 88%);
 }
-.app.android.typing::after { display: none; }
+/* "typing" is on the page's root, while the keyboard is up */
+.typing .app.android::after { display: none; }
+.typing .android .scroll, .typing .android .control { padding-bottom: 24px; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .android .control { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
