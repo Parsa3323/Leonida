@@ -77,11 +77,11 @@ The panel can also run the servers itself, like Marzban or Hiddify. Its Xray pag
 
 <img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 
-Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://parsa3323.github.io/Leonida/docs/#panel).
+Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://leonida.rabity.ir/docs/#panel).
 
 ## Docs
 
-How to use Leonida and what every setting does: [parsa3323.github.io/Leonida/docs](https://parsa3323.github.io/Leonida/docs/).
+How to use Leonida and what every setting does: [leonida.rabity.ir/docs](https://leonida.rabity.ir/docs/).
 
 ## Changes
 
