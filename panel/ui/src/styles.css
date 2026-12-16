@@ -427,12 +427,14 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 /* A newer panel, the same as Leonida's update button */
 /* A circle that grows into a pill once it's shown */
 .update {
-  flex: none; display: flex; align-items: center; height: 24px; max-width: 24px; margin-left: 4px; padding: 0;
+  flex: none; display: flex; align-items: center; height: 24px; width: 24px; margin-left: 4px; padding: 0;
   overflow: hidden; border-radius: 12px; background: #fff; color: #000; font-size: 12px; font-weight: 500; white-space: nowrap;
-  transition: max-width 360ms var(--ease), background-color 160ms var(--ease), transform 160ms var(--ease);
+  transition: width 360ms var(--ease), background-color 160ms var(--ease), transform 160ms var(--ease);
   animation: pop 300ms var(--ease);
 }
-.update.open, .update:hover, .update:focus-visible { max-width: 160px; }
+/* Open, as wide as its words, growing or shrinking each time they change */
+.update.open, .update:hover, .update:focus-visible { width: var(--full, 160px); }
+.update-in { flex: none; display: flex; align-items: center; }
 .update:hover:not(:disabled) { background: #e4e4e7; }
 .update:active:not(:disabled) { transform: scale(0.96); }
 .update:disabled { cursor: default; opacity: 1; }

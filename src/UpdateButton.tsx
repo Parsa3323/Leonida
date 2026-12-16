@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowDownToLine, Pause, Play } from "lucide-react";
 import { api, type UpdateState } from "./api";
@@ -23,7 +23,12 @@ export default function UpdateButton({ phone = false }: { phone?: boolean }) {
     return () => void stop.then((f) => f());
   }, []);
 
-  if (phone) return <Pill state={state} error={error} setError={setError} installing={installing} setInstalling={setInstalling} />;
+  if (phone)
+    return (
+      <Fit className="update-pill">
+        <Pill state={state} error={error} setError={setError} installing={installing} setInstalling={setInstalling} />
+      </Fit>
+    );
 
   if (installing) {
     return (
@@ -95,7 +100,7 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
   };
   if (installing) {
     return (
-      <span className="update-pill" role="progressbar" aria-label="Installing the update">
+      <span className="update-pill-in" role="progressbar" aria-label="Installing the update">
         <Spinner />
         Installing
       </span>
@@ -112,7 +117,7 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
     // Stopped: it waits, also after Leonida closes, until tapped.
     if (state.paused) {
       return (
-        <button className="update-pill" aria-label={`${state.failed ? "Try the download again" : "Resume the download"}, ${pct}% done`} onClick={() => run(api.downloadUpdate)}>
+        <button className="update-pill-in" aria-label={`${state.failed ? "Try the download again" : "Resume the download"}, ${pct}% done`} onClick={() => run(api.downloadUpdate)}>
           <Play size={14} strokeWidth={2} />
           {state.failed || error ? "Try again" : "Resume"} {pct}%
         </button>
@@ -120,7 +125,7 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
     }
     // Downloading in its own notification: a tap pauses it.
     return (
-      <button className="update-pill" aria-label={`Downloading the update, ${pct}%. Tap to pause`} onClick={() => run(api.pauseUpdate)}>
+      <button className="update-pill-in" aria-label={`Downloading the update, ${pct}%. Tap to pause`} onClick={() => run(api.pauseUpdate)}>
         <span className="update-pause">
           {ring}
           <Pause size={8} strokeWidth={0} fill="currentColor" aria-hidden="true" />
@@ -132,7 +137,7 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
   if (state.ready) {
     return (
       <button
-        className="update-pill"
+        className="update-pill-in"
         onClick={() => {
           setError(false);
           setInstalling(true);
@@ -151,13 +156,47 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
   }
   if (state.version) {
     return (
-      <button className="update-pill" onClick={() => run(api.downloadUpdate)}>
+      <button className="update-pill-in" onClick={() => run(api.downloadUpdate)}>
         <ArrowDownToLine size={16} strokeWidth={2} />
         {error ? "Try again" : `Update to ${state.version}`}
       </button>
     );
   }
   return null;
+}
+
+/**
+ * A box that grows or shrinks to what's inside it, smoothly, whenever that
+ * changes: each tap that changes the pill's words resizes it.
+ */
+function Fit({ className, children }: { className: string; children: React.ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const last = useRef(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const inner = el?.firstElementChild as HTMLElement | null;
+    if (!el || !inner) {
+      last.current = 0;
+      return;
+    }
+    const w = inner.offsetWidth;
+    if (w === last.current) return;
+    // The first time it shows, at its size straight away.
+    if (last.current === 0) {
+      el.style.transition = "none";
+      el.style.width = `${w}px`;
+      void el.offsetWidth;
+      el.style.transition = "";
+    } else {
+      el.style.width = `${w}px`;
+    }
+    last.current = w;
+  });
+  return (
+    <span className={className} ref={box}>
+      {children}
+    </span>
+  );
 }
 
 /** A ring that turns while something has no progress to show. */

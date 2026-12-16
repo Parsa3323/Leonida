@@ -1,5 +1,5 @@
 import { ArrowDownToLine } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type UpdateInfo } from "./api";
 
 const R = 6;
@@ -24,6 +24,13 @@ export default function UpdateButton() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [working, setWorking] = useState<"downloading" | "installing" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The pill's full width, for it to grow or shrink to smoothly each time
+  // its words change.
+  const inner = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (inner.current && button.current) button.current.style.setProperty("--full", `${inner.current.offsetWidth}px`);
+  });
 
   const read = () => api.update().then(setInfo, () => {});
   useEffect(() => {
@@ -84,7 +91,9 @@ export default function UpdateButton() {
       aria-label={`${label}, panel ${info.latest}`}
       disabled={busy}
       onClick={() => void (step === "install" ? install() : download())}
+      ref={button}
     >
+      <span className="update-in" ref={inner}>
       <span className="update-icon">
         {busy ? (
           <svg width="16" height="16" viewBox="0 0 16 16" className="update-spin" role="progressbar">
@@ -96,6 +105,7 @@ export default function UpdateButton() {
         )}
       </span>
       <span className="update-text">{label}</span>
+      </span>
     </button>
   );
 }

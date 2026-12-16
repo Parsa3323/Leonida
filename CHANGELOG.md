@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- The update pill on the phone and in Leonida Panel grows or shrinks smoothly to its new words after each tap.
+
 ## 0.6.1
 
 - On the phone, letting go of the connect slider past 65% finishes the slide, down from 70%.
