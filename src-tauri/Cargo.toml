@@ -47,6 +47,7 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 libc = "0.2"
+tauri-plugin-barcode-scanner = "2"
 webpki-root-certs = "1.0.12"
 
 [target.'cfg(windows)'.dependencies]

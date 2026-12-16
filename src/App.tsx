@@ -2,7 +2,8 @@ import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { ChevronDown, CircleUserRound, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
@@ -582,8 +583,34 @@ export default function App({ initial }: { initial: Initial | null }) {
     }
   };
 
+  /** Phones: a QR code from the camera, as a subscription link or as profiles. */
+  const scanQr = async () => {
+    setMenuOpen(false);
+    setError(null);
+    try {
+      let allowed = await checkPermissions();
+      if (allowed !== "granted") allowed = await requestPermissions();
+      if (allowed !== "granted") {
+        setError("Leonida needs the camera to scan a QR code");
+        return;
+      }
+      const text = (await scan({ formats: [Format.QRCode] })).content.trim();
+      if (!text) return;
+      // A subscription link opens its sheet to check first; anything else is added.
+      if (/^https?:\/\//i.test(text)) {
+        setInput(text);
+        setSheet("subscription");
+      } else {
+        await importText(text);
+      }
+    } catch (e) {
+      if (!/cancel/i.test(String(e))) setError(brief(e));
+    }
+  };
+
   // Info entries aren't shown, so don't look busy waiting for them.
-  const isPinging = (p: Profile) => pinging || (!!p.subscription_id && !!pingingSubs[p.subscription_id]);
+  // Local profiles are tested together under "".
+  const isPinging = (p: Profile) => pinging || !!pingingSubs[p.subscription_id ?? ""];
   const testing = pinging && profiles.some((p) => !isInfoEntry(p) && pings[p.id] === undefined);
 
   const removeProfile = (id: string) =>
@@ -969,9 +996,12 @@ export default function App({ initial }: { initial: Initial | null }) {
                 <LogIn size={16} strokeWidth={1.5} />
               </button>
             )}
-            <button className="ghost" onClick={() => void refreshPanels(true).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
-              <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
-            </button>
+            {/* Phones test each group from its own button instead. */}
+            {platform !== "android" && (
+              <button className="ghost" onClick={() => void refreshPanels(true).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
+                <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
+              </button>
+            )}
             <div className="menu-wrap" ref={menuRef}>
               <button className={`ghost ${menuOpen ? "active" : ""}`} onClick={() => setMenuOpen((v) => !v)}>
                 Add <ChevronDown size={16} strokeWidth={1.5} className={`chev ${menuOpen ? "up" : ""}`} />
@@ -1006,6 +1036,15 @@ export default function App({ initial }: { initial: Initial | null }) {
                       <small>Share links or config text</small>
                     </span>
                   </button>
+                  {platform === "android" && (
+                    <button role="menuitem" onClick={() => void scanQr()}>
+                      <QrCode size={16} strokeWidth={1.5} />
+                      <span>
+                        QR code
+                        <small>Scan a link with the camera</small>
+                      </span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1091,6 +1130,16 @@ export default function App({ initial }: { initial: Initial | null }) {
                       )}
                     </span>
                   </button>
+                  {platform === "android" && (
+                    <button
+                      className="icon-btn"
+                      aria-label={`Test ${sub ? sub.name : "local profiles"}`}
+                      onClick={() => void pingSub(sub?.id ?? "", items.map((p) => p.id))}
+                      disabled={pinging || !!pingingSubs[sub?.id ?? ""] || items.length === 0 || (connected && status.tunnel)}
+                    >
+                      <Gauge size={16} strokeWidth={1.5} />
+                    </button>
+                  )}
                   {sub && (
                     <>
                       <button

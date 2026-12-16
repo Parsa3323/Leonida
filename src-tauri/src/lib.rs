@@ -578,7 +578,12 @@ async fn ping_all(
         .unwrap()
         .profiles
         .iter()
-        .filter(|p| subscription.is_none() || p.subscription_id == subscription)
+        // "" is the local profiles, the ones in no subscription.
+        .filter(|p| match subscription.as_deref() {
+            None => true,
+            Some("") => p.subscription_id.is_none(),
+            Some(_) => p.subscription_id == subscription,
+        })
         .map(|p| {
             let wg = wireguard::is_link(&p.raw)
                 .then(|| wireguard::parse_link(&p.raw).ok())
@@ -1746,7 +1751,9 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(mobile)]
-    let builder = builder.plugin(mobile::init());
+    let builder = builder
+        .plugin(mobile::init())
+        .plugin(tauri_plugin_barcode_scanner::init());
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init())
