@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- On the phone, Settings slides in like the other pages, and its tab highlight stays put while it opens.
 - On the phone, two home screen widgets and a quick settings tile connect and disconnect Leonida, and show whether it's connected.
 - The shortcuts from holding Leonida's icon each have their own icon.
 - The update pill on the phone and in Leonida Panel grows or shrinks smoothly to its new words after each tap.

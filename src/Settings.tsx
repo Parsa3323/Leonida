@@ -710,6 +710,19 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const swipe = useRef<{ x: number; y: number; dir: "v" | "h" | null } | null>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
   const shown = dragTab ?? tab;
+  // The pill only slides between tabs. While Settings opens it sits still,
+  // placed again once the page has finished sliding in.
+  const [still, setStill] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shownRef.current}"]`);
+      if (b) setThumb({ left: b.offsetLeft, width: b.offsetWidth });
+      requestAnimationFrame(() => requestAnimationFrame(() => setStill(false)));
+    }, 300);
+    return () => clearTimeout(t);
+  }, []);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   useEffect(() => {
     const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shown}"]`);
     if (b) {
@@ -810,7 +823,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           swipe.current = null;
         }}
       >
-        {phone && thumb && <span className="tabs-thumb" aria-hidden="true" style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }} />}
+        {phone && thumb && <span className={`tabs-thumb ${still ? "still" : ""}`} aria-hidden="true" style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }} />}
         {tabs.map((t) => (
           <button
             key={t}

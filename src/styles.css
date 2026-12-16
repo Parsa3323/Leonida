@@ -499,11 +499,12 @@ button.update:active .update-dot { transform: scale(0.92); }
 /* Phones: the page that opens slides in from the side of its tab */
 @keyframes from-right { from { opacity: 0; transform: translateX(24px); } }
 @keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
-.android.from-right.page-connection .control, .android.from-right.page-profiles .panel { animation: from-right 260ms var(--ease); }
+.android.from-right.page-connection .control, .android.from-right.page-profiles .panel, .android.page-settings .settings { animation: from-right 260ms var(--ease); }
 .android.from-left.page-connection .control, .android.from-left.page-profiles .panel { animation: from-left 260ms var(--ease); }
 /* Phones: the Settings tab highlight is one pill that slides */
 .android .tabs { position: relative; }
 .tabs-thumb { position: absolute; top: 0; left: 0; height: 32px; border-radius: 8px; background: var(--raised); transition: transform 280ms var(--ease), width 280ms var(--ease); }
+.tabs-thumb.still { transition: none; }
 .android .tabs button { position: relative; }
 .android .tabs button[aria-selected="true"] { background: none; }
 /* Phones: a row wider than the screen scrolls sideways with a swipe; a
