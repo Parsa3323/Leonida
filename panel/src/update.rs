@@ -455,4 +455,32 @@ mod tests {
                 .unwrap();
         }
     }
+
+    /// Finds the newest published panel's version and program, the way the
+    /// owner's Download does, without running it.
+    #[tokio::test]
+    #[ignore = "needs the internet"]
+    async fn finds_the_published_panel() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let reg = Registry::open(IMAGE).await.unwrap();
+        for arch in ["amd64", "arm64"] {
+            let m = reg.manifest(arch).await.unwrap();
+            let v = reg.version(&m).await.unwrap();
+            let mut found = false;
+            for layer in m["layers"].as_array().unwrap().iter().rev() {
+                let blob = reg
+                    .blob(layer["digest"].as_str().unwrap(), 200 << 20)
+                    .await
+                    .unwrap();
+                if let Some(p) = program_in(&blob).unwrap() {
+                    assert!(p.len() > 1 << 20, "{arch}: {} bytes", p.len());
+                    found = true;
+                    break;
+                }
+            }
+            assert!(found, "{arch}: no program in {v}");
+            println!("{arch}: {v}");
+        }
+    }
 }

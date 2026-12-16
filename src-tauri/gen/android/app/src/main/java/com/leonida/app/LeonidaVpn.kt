@@ -146,6 +146,7 @@ class LeonidaVpn : VpnService() {
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
         val pfd = b.establish() ?: throw IllegalStateException("Leonida needs your OK to make a VPN")
         tunnel = pfd
+        Outside.changed(this)
         return pfd.fd
     }
 
@@ -198,6 +199,7 @@ class LeonidaVpn : VpnService() {
         val old = tunnel
         tunnel = pfd
         old?.close()
+        Outside.changed(this)
         return pfd
     }
 
@@ -208,6 +210,7 @@ class LeonidaVpn : VpnService() {
         tunnel = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+        Outside.changed(this)
     }
 
     // Another VPN took over, or the user turned Leonida's off in Android's
@@ -223,6 +226,7 @@ class LeonidaVpn : VpnService() {
         tunnel = null
         if (running === this) running = null
         super.onDestroy()
+        Outside.changed(this)
     }
 
     companion object {
@@ -255,5 +259,11 @@ class LeonidaVpn : VpnService() {
         fun close() {
             running?.shut()
         }
+
+        /** Whether the VPN is up, for the widgets and the tile. */
+        fun isOn(): Boolean = running?.tunnel != null
+
+        /** The server it's connected through, or "". */
+        fun server(): String = running?.name ?: ""
     }
 }

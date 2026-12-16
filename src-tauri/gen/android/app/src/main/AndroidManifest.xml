@@ -60,6 +60,25 @@
                 android:value="vpn" />
         </service>
 
+        <!-- The home screen widgets and the quick settings tile -->
+        <receiver android:name=".WideWidget" android:label="Leonida" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide" />
+        </receiver>
+        <receiver android:name=".SmallWidget" android:label="Leonida button" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small" />
+        </receiver>
+        <service
+            android:name=".LeonidaTile"
+            android:icon="@drawable/ic_leonida"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
         <service
             android:name=".UpdateDownload"
             android:foregroundServiceType="dataSync"

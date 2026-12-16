@@ -4,4 +4,10 @@
     <string name="shortcut_connect">Connect</string>
     <string name="shortcut_disconnect">Disconnect</string>
     <string name="shortcut_test">Test servers</string>
+    <string name="widget_on">Connected</string>
+    <string name="widget_off">Not connected</string>
+    <string name="widget_tap_to_connect">Tap to connect</string>
+    <string name="widget_wide_description">Shows whether Leonida is connected, with a button to connect or disconnect</string>
+    <string name="widget_small_description">One button that connects or disconnects Leonida</string>
+    <string name="tile_off">Off</string>
 </resources>
