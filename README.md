@@ -20,7 +20,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/link.svg" alt="" width="20" align="top">&nbsp; **Every common link.** VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles, side by side
 
-<img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; **Subscriptions.** Add a URL to get all its servers, with the data and days you have left Lines a subscription sends that are only information show under its name, or as servers, or not at all, as you choose.
+<img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; **Subscriptions.** Add a URL to get all its servers, with the data and days you have left. Lines it sends that are only information show under its name, as servers or not at all, as you choose
 
 <img src="docs/icons/login.svg" alt="" width="20" align="top">&nbsp; **Panel accounts.** Sign in with a username from a Leonida Panel, and get the servers its owner chose for you
 
