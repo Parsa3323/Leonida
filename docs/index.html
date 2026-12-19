@@ -137,7 +137,7 @@
         <h2>First run</h2>
         <p>Leonida opens in the middle of the screen with an empty profile list. The left side shows your connection, the right side lists your servers.</p>
         <figure class="shot">
-          <img src="../img/main.png" width="900" height="620" alt="Leonida with a local OpenVPN profile and a subscription of V2Ray servers" loading="lazy">
+          <img decoding="async" src="../img/main.webp" width="900" height="620" alt="Leonida with a local OpenVPN profile and a subscription of V2Ray servers" loading="lazy">
           <figcaption>The main window, shown with sample servers</figcaption>
         </figure>
         <p>Click the arrow next to the name in the title bar to open Settings. Click it again, or press <kbd>Esc</kbd>, to come back.</p>
@@ -188,14 +188,14 @@
           <li>Or choose <b>Add</b>, then <b>Panel account</b>, or the sign-in icon next to <b>Test</b>, and type the panel's address, your username and password.</li>
         </ul>
         <figure class="shot">
-          <img src="../img/panel-signin.png" width="900" height="620" alt="The panel sign-in window with the address and username filled in from a link" loading="lazy">
+          <img decoding="async" src="../img/panel-signin.webp" width="900" height="620" alt="The panel sign-in window with the address and username filled in from a link" loading="lazy">
           <figcaption>Signing in from a link</figcaption>
         </figure>
         <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again. An account works on one device at a time: signing in somewhere else signs this one out.</p>
         <p>If the owner gave you a data limit, your account shows how much is left. Leonida counts what passes through the panel's servers and tells the panel every minute and when you disconnect. When the limit is reached, Leonida disconnects, says why, and the servers come back once the owner gives you more.</p>
         <p>Once you're signed in, the sign-in icon above the list becomes your account. It shows who you're signed in as, how many servers you have, when your access ends, how much data you've used or have left, and when it was last updated. From there you can refresh, change your password, sign out or sign in to another panel. Changing your password keeps you signed in here and signs you out everywhere else.</p>
         <figure class="shot">
-          <img src="../img/panel-account.png" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends, data left and buttons to change the password or sign out" loading="lazy">
+          <img decoding="async" src="../img/panel-account.webp" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends, data left and buttons to change the password or sign out" loading="lazy">
         </figure>
         <p>To leave, use <b>Sign out</b> there or the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
         <p>Leonida only talks to a panel you sign in to. It never looks for panels by itself.</p>
@@ -205,7 +205,7 @@
         <h2>Connect</h2>
         <p>Click a server to choose it, then drag the knob across <b>Slide to connect</b>. With the keyboard, focus the knob and press <kbd>Enter</kbd>. Slide back to disconnect.</p>
         <figure class="shot">
-          <img src="../img/connected.png" width="900" height="620" alt="Leonida connected to Frankfurt, with the route between this computer and the server lit green" loading="lazy">
+          <img decoding="async" src="../img/connected.webp" width="900" height="620" alt="Leonida connected to Frankfurt, with the route between this computer and the server lit green" loading="lazy">
           <figcaption>Connected: the route turns green and the timer starts</figcaption>
         </figure>
         <p>While connected, the left side shows the protocol, server, port, latency and what the tunnel covers. For subscription servers it adds the data and days left.</p>
@@ -223,7 +223,7 @@
         <h2>OpenVPN sign-in</h2>
         <p>If a profile needs a username and password, or a password for its private key, Leonida asks when you connect.</p>
         <figure class="shot">
-          <img src="../img/login.png" width="900" height="620" alt="The sign-in window with username, password and private key password" loading="lazy">
+          <img decoding="async" src="../img/login.webp" width="900" height="620" alt="The sign-in window with username, password and private key password" loading="lazy">
           <figcaption>Only the fields the profile needs are shown</figcaption>
         </figure>
         <p>With <b>Save on this computer</b> checked, the login goes into your system's password store: Credential Manager on Windows, Keychain on macOS, Secret Service on Linux. Leonida never writes it to its own files. To remove it, right-click the profile and choose <b>Forget saved login</b>.</p>
@@ -233,7 +233,7 @@
         <h2>What goes through the tunnel</h2>
         <p>Choose this in Settings under <a href="#s-tunnel">Tunnel</a>. It applies to V2Ray, OpenVPN and WireGuard alike.</p>
         <figure class="shot">
-          <img src="../img/settings.png" width="900" height="620" alt="Settings open on the Tunnel tab, with two apps chosen" loading="lazy">
+          <img decoding="async" src="../img/settings.webp" width="900" height="620" alt="Settings open on the Tunnel tab, with two apps chosen" loading="lazy">
           <figcaption>Only some apps, with Discord and Steam chosen</figcaption>
         </figure>
         <dl class="rows">
@@ -260,16 +260,16 @@
           <li>Both now list each other under <b>Paired devices</b>.</li>
         </ol>
         <figure class="shot">
-          <img src="../img/devices-pair.png" width="1100" height="720" alt="Leonida's Settings on the Devices tab, showing this computer's code 482 913 and the code typed for Office desktop, with a Pair button" loading="lazy">
+          <img decoding="async" src="../img/devices-pair.webp" width="1100" height="720" alt="Leonida's Settings on the Devices tab, showing this computer's code 482 913 and the code typed for Office desktop, with a Pair button" loading="lazy">
           <figcaption>Pairing from a computer: its own code at the top, and the code another device shows typed below.</figcaption>
         </figure>
         <figure class="shot phone">
-          <img src="../img/android-devices.png" width="780" height="1688" alt="Leonida on a phone, Settings on the Devices tab, showing its pairing code and a nearby computer showing a code" loading="lazy">
+          <img decoding="async" src="../img/android-devices.webp" width="780" height="1688" alt="Leonida on a phone, Settings on the Devices tab, showing its pairing code and a nearby computer showing a code" loading="lazy">
           <figcaption>The same on a phone.</figcaption>
         </figure>
         <p>When a paired device on the same network is connected, it shows at the top of <b>Profiles</b> with the server it's using. Press <b>Connect through it</b>. The connection between the two is encrypted with a key only they have, made when you typed the code, so no one else on the network can use it. <b>Forget</b> takes a device off for good.</p>
         <figure class="shot">
-          <img src="../img/devices-card.png" width="1100" height="720" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S25, connected to Frankfurt, and a Connect through it button" loading="lazy">
+          <img decoding="async" src="../img/devices-card.webp" width="1100" height="720" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S25, connected to Frankfurt, and a Connect through it button" loading="lazy">
           <figcaption>A paired phone sharing its VPN, at the top of Profiles.</figcaption>
         </figure>
         <ul>
@@ -318,7 +318,7 @@
           <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row.</dd></div>
         </dl>
         <figure class="shot">
-          <img src="../img/android.png" width="1800" height="1236" alt="Leonida on a phone: Connection while connected to Frankfurt, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
+          <img decoding="async" src="../img/android.webp" width="1800" height="1236" alt="Leonida on a phone: Connection while connected to Frankfurt, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
           <figcaption>Connection, Profiles and Settings, with the tab pill at the bottom.</figcaption>
         </figure>
       </section>
@@ -358,7 +358,7 @@
         <h2>Share over the hotspot</h2>
         <p>Android never sends a hotspot's traffic through a VPN app, so Leonida shares its connection another way. Turn on <b>Share over the hotspot</b> in Settings, under Tunnel, then connect and turn on the phone's hotspot. Set a username and password there if others can join your hotspot.</p>
         <figure class="shot phone">
-          <img src="../img/android-share.png" width="768" height="1648" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
+          <img decoding="async" src="../img/android-share.webp" width="768" height="1648" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
           <figcaption>Share over the hotspot, with the address other devices use.</figcaption>
         </figure>
         <h3>A computer with Leonida</h3>
@@ -368,7 +368,7 @@
           <li>Press <b>Connect through it</b>. If the phone has a username, Leonida asks for it.</li>
         </ol>
         <figure class="shot">
-          <img src="../img/hotspot.png" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S23 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
+          <img decoding="async" src="../img/hotspot.webp" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S23 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
           <figcaption>Leonida on the computer, having found the phone on its hotspot.</figcaption>
         </figure>
         <p>The computer then uses the phone's own connection, not a copy of its server, and every choice in <a href="#tunnel">What goes through the tunnel</a> works as with any other server.</p>
@@ -564,7 +564,7 @@
         <h2>Leonida Panel</h2>
         <p>The panel is a small server you run yourself. You add your servers to it once, make an account for each person and choose which servers they get. They sign in from Leonida and their list stays up to date, so you change a server in one place instead of sending new links to everyone.</p>
         <figure class="shot">
-          <img src="../img/panel.png" width="1200" height="720" alt="Leonida Panel with its users, their data used, how many servers each has and how long they have left" loading="lazy">
+          <img decoding="async" src="../img/panel.webp" width="1200" height="720" alt="Leonida Panel with its users, their data used, how many servers each has and how long they have left" loading="lazy">
           <figcaption>Users, with their servers and how long they have left</figcaption>
         </figure>
         <p>Nothing is hosted for you. The panel runs on your machine, and its data stays there: one SQLite file with your servers, the accounts, and hashes of their passwords.</p>
@@ -587,7 +587,7 @@
         </ol>
         <p>Leonida shows the VPN server's servers in the person's list, and their <a href="#panel-sub">subscription link</a> from the main panel carries them too, so other V2Ray apps get every server from one link. Data is counted on each VPN server by its xray and added up on the main panel every minute, toward the person's, the server's and the panel's limits. Turn someone off, let their account end or remove them on the main panel, and their account on each VPN server follows. Keep each VPN server's panel behind HTTPS too, since the key travels to it.</p>
         <figure class="shot">
-          <img src="../img/panel-node.png" width="1200" height="720" alt="Connect another panel on the main panel, with Leonida Panel chosen, an address, an API key and the servers people get" loading="lazy">
+          <img decoding="async" src="../img/panel-node.webp" width="1200" height="720" alt="Connect another panel on the main panel, with Leonida Panel chosen, an address, an API key and the servers people get" loading="lazy">
           <figcaption>Adding a VPN server's panel to the main panel</figcaption>
         </figure>
       </section>
@@ -603,7 +603,7 @@ docker compose logs panel   # shows the setup code</code></pre>
         <p>Compose runs the ready-made image, <code>ghcr.io/parsa3323/leonida-panel</code>, for x64 and ARM servers. To build it from the folder yourself instead, put <code>build: .</code> in place of its <code>image:</code> line. A panel you build says it's <code>dev</code> and doesn't update itself.</p>
         <p>Open your domain in a browser. Setup asks one thing at a time: the setup code from the log, a name for the panel, the address people reach it at, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
         <figure class="shot">
-          <img src="../img/panel-setup.png" width="1200" height="720" alt="The first step of setting up Leonida Panel, asking for the setup code" loading="lazy">
+          <img decoding="async" src="../img/panel-setup.webp" width="1200" height="720" alt="The first step of setting up Leonida Panel, asking for the setup code" loading="lazy">
         </figure>
         <h3>Without Compose</h3>
         <pre><code>docker run -d --name panel --restart unless-stopped -p 8080:8080 -v panel:/data ghcr.io/parsa3323/leonida-panel
@@ -648,21 +648,21 @@ docker logs panel</code></pre>
         </dl>
         <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
         <figure class="shot">
-          <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its profile and how people sign in" loading="lazy">
+          <img decoding="async" src="../img/panel-openvpn.webp" width="1200" height="720" alt="An OpenVPN server's window with its profile and how people sign in" loading="lazy">
           <figcaption>An OpenVPN server with its login and updates over it allowed</figcaption>
         </figure>
         <figure class="shot">
-          <img src="../img/panel-limit.png" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
+          <img decoding="async" src="../img/panel-limit.webp" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
           <figcaption>A user's data limit and what's used of it</figcaption>
         </figure>
         <figure class="shot">
-          <img src="../img/panel-search.png" width="1200" height="720" alt="The panel's search with fr typed, Frankfurt as the best match and its name completed faintly" loading="lazy">
+          <img decoding="async" src="../img/panel-search.webp" width="1200" height="720" alt="The panel's search with fr typed, Frankfurt as the best match and its name completed faintly" loading="lazy">
           <figcaption>Search finds users, servers and actions as you type</figcaption>
         </figure>
         <h3>Sharing an account</h3>
         <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
         <figure class="shot">
-          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window with a QR code, the sign-in link, the account's details and a subscription link for other V2Ray apps" loading="lazy">
+          <img decoding="async" src="../img/panel-share.webp" width="1200" height="720" alt="The share window with a QR code, the sign-in link, the account's details and a subscription link for other V2Ray apps" loading="lazy">
           <figcaption>The link opens Leonida with the panel and username filled in</figcaption>
         </figure>
         <p>Changes reach people the next time Leonida refreshes: when it opens, when they press refresh, or as often as they set in <a href="#s-general">General</a>. A new password, turning an account off and removing it all sign that person out.</p>
@@ -689,11 +689,11 @@ docker logs panel</code></pre>
         <p>Shadowsocks, WireGuard and OpenVPN servers, and servers without an API address, are still counted by Leonida. Going back to <b>Leonida reports it</b> takes the panel's keys off the servers, and people get the link you pasted again.</p>
         <p><b>Keep the API private.</b> xray's API has no password, and anyone who reaches it can add their own users. Let it listen on <code>127.0.0.1</code> when the panel is on the same machine, or on a private network address, and never open its port to the internet. With the Docker setup, the panel reaches the machine it runs on as <code>host.docker.internal</code>: let xray's API listen on <code>172.17.0.1:10085</code> and type <code>host.docker.internal:10085</code> in the panel. If a firewall such as ufw is on, allow that port from Docker's networks only.</p>
         <figure class="shot">
-          <img src="../img/panel-counting.png" width="1200" height="720" alt="The panel's Settings with Who counts data set to Servers count it" loading="lazy">
+          <img decoding="async" src="../img/panel-counting.webp" width="1200" height="720" alt="The panel's Settings with Who counts data set to Servers count it" loading="lazy">
           <figcaption>Who counts data, in Settings</figcaption>
         </figure>
         <figure class="shot">
-          <img src="../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with the xray API address and inbound tag the panel counts data with" loading="lazy">
+          <img decoding="async" src="../img/panel-counting-server.webp" width="1200" height="720" alt="A VLESS server's window with the xray API address and inbound tag the panel counts data with" loading="lazy">
           <figcaption>A server counting its own data</figcaption>
         </figure>
       </section>
@@ -731,7 +731,7 @@ docker logs panel</code></pre>
         </ul>
         <p>The server's window says how many accounts are there, or what went wrong last time, like a wrong password. Turn on <b>Accept a self-signed certificate</b> only for a panel you run and reach by its IP address. The other panel's password or token is kept in Leonida Panel's database as typed, so keep that file safe.</p>
         <figure class="shot">
-          <img src="../img/panel-other.png" width="1200" height="720" alt="Connect another panel, with Marzban chosen and its address and admin login" loading="lazy">
+          <img decoding="async" src="../img/panel-other.webp" width="1200" height="720" alt="Connect another panel, with Marzban chosen and its address and admin login" loading="lazy">
           <figcaption>Connecting a Marzban panel</figcaption>
         </figure>
       </section>
@@ -760,7 +760,7 @@ docker logs panel</code></pre>
         <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks while the core settings block private addresses, as the panel's own do. If xray won't start, the Xray page says why.</p>
         <p><b>Logs.</b> The <b>Logs</b> button on the Xray page shows the last 500 lines xray wrote, newest at the bottom, read again every few seconds, with a filter. By default xray writes only warnings and errors. To see every connection, with the person's key name like <code>leonida-s2-u5</code>, set <code>"loglevel": "info"</code> under <code>log</code> in Core settings. The log is also in the data folder, at <code>xray/xray.log</code>, and starts over each time xray restarts.</p>
         <figure class="shot">
-          <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Add inbound window with presets, and the protocol, transport and security of VLESS Reality Vision" loading="lazy">
+          <img decoding="async" src="../img/panel-xray.webp" width="1200" height="720" alt="The panel's Add inbound window with presets, and the protocol, transport and security of VLESS Reality Vision" loading="lazy">
           <figcaption>Adding an inbound, from the VLESS Reality Vision preset</figcaption>
         </figure>
       </section>
