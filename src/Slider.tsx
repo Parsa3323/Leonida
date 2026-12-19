@@ -97,11 +97,14 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
     setDragging(false);
     const m = max();
     const progress = m ? offset / m : 0;
-    // Past the threshold, the knob glides the rest of the way by itself.
+    // Past the threshold, the knob glides the rest of the way by itself, and
+    // the firm tap of reaching the end plays if the finger stopped short of it.
     if (!on && progress >= threshold) {
+      if (step.current !== 4) thud();
       setOffset(m);
       onChange(true);
     } else if (on && progress <= 1 - threshold) {
+      if (step.current !== 0) thud();
       setOffset(0);
       onChange(false);
     } else {

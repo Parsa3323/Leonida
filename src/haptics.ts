@@ -38,6 +38,12 @@ export function watchKeyboard() {
 export function backCloses() {
   if (!isPhone) return;
   (window as unknown as { leonidaBack: () => boolean }).leonidaBack = () => {
+    // The camera covers the page while a QR code is scanned: back stops it.
+    const stopScan = (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan;
+    if (stopScan) {
+      stopScan();
+      return true;
+    }
     if (!document.querySelector(".backdrop, .settings, .menu")) {
       // Back from another page goes to the connection page first.
       const home = document.querySelector<HTMLButtonElement>('.pages [data-page="connection"][aria-selected="false"]');

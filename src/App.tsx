@@ -3,7 +3,7 @@ import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
-import { checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
+import { cancel as cancelScan, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
@@ -617,7 +617,17 @@ export default function App({ initial }: { initial: Initial | null }) {
         setError("Leonida needs the camera to scan a QR code");
         return;
       }
-      const text = (await scan({ formats: [Format.QRCode] })).content.trim();
+      const w = window as unknown as { leonidaStopScan?: () => void };
+      w.leonidaStopScan = () => {
+        w.leonidaStopScan = undefined;
+        void cancelScan().catch(() => {});
+      };
+      let text: string;
+      try {
+        text = (await scan({ formats: [Format.QRCode] })).content.trim();
+      } finally {
+        w.leonidaStopScan = undefined;
+      }
       if (!text) return;
       // A subscription link opens its sheet to check first; anything else is added.
       if (/^https?:\/\//i.test(text)) {
