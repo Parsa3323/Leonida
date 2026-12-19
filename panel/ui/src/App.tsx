@@ -251,7 +251,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
         {page === "xray" && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "vpn" && <VpnPage key="vpn" guard={guard} reload={reload} />}
-        {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={setSettings} />}
+        {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
@@ -1884,19 +1884,21 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               <small className="limit-note">Set the xray API address in each server's window. Servers without one, and WireGuard, OpenVPN and Shadowsocks servers, are still counted by Leonida</small>
             )}
           </div>
-          <div className="setting">
+          <div className="setting toggle">
             <span className="setting-text" id="sharing-head">
               Sharing
               <small>People may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it</small>
             </span>
             <button type="button" className="switch" role="switch" aria-checked={sharing} aria-labelledby="sharing-head" onClick={() => (setSharing((v) => !v), setSaved(false))} />
           </div>
-          <div className="setting">
+          <div className="setting toggle">
             <span className="setting-text" id="relay-all-head">
               Everything through the panel
-              <small>People connect to this panel for every server, and the panel connects to the servers, so their apps never reach a server's own address. Servers the panel runs are left as they are</small>
+              <small>{settings.own_host
+                ? "People connect to this panel for every server, and the panel connects to the servers, so their apps never reach a server's own address. Servers the panel runs are left as they are"
+                : "Write this machine's address under Server address on the Xray page first. People's apps connect to the panel there"}</small>
             </span>
-            <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
+            <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" disabled={!settings.own_host && !relayAll} onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>

@@ -290,6 +290,8 @@ export interface PanelSettings {
   sharing?: boolean;
   /** Every server goes through the panel, except those the panel runs. */
   relay_all?: boolean;
+  /** The address people's apps reach the panel's xray at. Read only here. */
+  own_host?: string;
 }
 
 export type Counting = "client" | "server";

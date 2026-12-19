@@ -175,6 +175,8 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .group-head h2 { font-size: 14px; line-height: 20px; font-weight: 500; }
 .setting { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 12px; }
 .setting-text { display: flex; flex-direction: column; min-width: 0; }
+.setting.toggle { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; max-width: 640px; }
+.switch:disabled { opacity: 0.4; cursor: default; }
 .setting-text small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .setting .field { max-width: 400px; }
 .setting-actions { display: flex; align-items: center; gap: 12px; padding: 8px 12px 0; }
