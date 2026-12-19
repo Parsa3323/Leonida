@@ -258,7 +258,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
         {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
-        {page === "settings" && settings && <SettingsPage key={`settings-${mode}`} settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
+        {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
@@ -1899,6 +1899,8 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [relayAll, setRelayAll] = useState(settings.relay_all ?? false);
   const mode = settings.mode ?? "both";
   const [switching, setSwitching] = useState<Mode | null>(null);
+  // A switch can turn passing everything on or off; the page stays as it is otherwise.
+  useEffect(() => setRelayAll(settings.relay_all ?? false), [settings.relay_all]);
   const [modeError, setModeError] = useState<string | null>(null);
   /** Takes effect at once: the menu changes and this page shows what the mode uses. */
   const pickMode = async (m: Mode) => {
@@ -1908,7 +1910,9 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
     try {
       // A middleman passes everything on from the start; a host passes nothing on.
       const relay_all = m === "middle" ? settings.address.trim() !== "" : m === "host" ? false : (settings.relay_all ?? false);
-      onSaved(await guard(() => api.saveSettings({ ...settings, mode: m, relay_all })));
+      // Long enough to see the bar, even when saving is instant.
+      const [v] = await Promise.all([guard(() => api.saveSettings({ ...settings, mode: m, relay_all })), new Promise((r) => setTimeout(r, 450))]);
+      onSaved(v);
     } catch (e) {
       setModeError(errorText(e));
     } finally {
@@ -1938,7 +1942,8 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
         <h1>Settings</h1>
       </header>
       <div className="scroll">
-        <section className="group mode-group" aria-labelledby="mode-head">
+        <section className="group mode-group" aria-labelledby="mode-head" aria-busy={switching !== null}>
+          {switching && <div className="mode-progress" role="progressbar" aria-label={`Switching to ${MODES.find((m) => m.id === switching)?.name}`} />}
           <div className="group-head">
             <h2 id="mode-head">What this panel does</h2>
           </div>
@@ -1985,12 +1990,12 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             </span>
             <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
           </div>
-          <div className="counting">
+          <div className={`counting ${mode === "host" ? "off" : ""}`}>
             <span className="setting-text" id="counting-head">
               Who counts data
-              <small>For every limit on this panel</small>
+              <small>{mode === "host" ? "Nothing to choose: the servers this panel runs count each person's data themselves" : "For every limit on this panel"}</small>
             </span>
-            <div className="list" role="radiogroup" aria-labelledby="counting-head">
+            <div className="list" role="radiogroup" aria-labelledby="counting-head" aria-disabled={mode === "host"} inert={mode === "host"}>
               {COUNTING.map((c) => (
                 <label className={`item choice ${counting === c.id ? "selected" : ""}`} key={c.id}>
                   <input type="radio" name="counting" checked={counting === c.id} onChange={() => (setCounting(c.id), setSaved(false))} />
@@ -2001,7 +2006,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
                 </label>
               ))}
             </div>
-            {counting === "client" ? (
+            {mode === "host" ? null : counting === "client" ? (
               <small className="note-warn">Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
             ) : (
               <small className="limit-note">Servers that aren't set up for it are still counted by Leonida</small>

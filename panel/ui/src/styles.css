@@ -532,3 +532,9 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 .mode-note { padding: 12px 12px 4px; font-size: 12px; line-height: 16px; color: var(--text-3); }
 @media (max-width: 720px) { .mode-switch { grid-template-columns: 1fr; } .mode-card { min-height: 0; } }
 .menu-sep { height: 1px; margin: 4px 8px; border: 0; background: var(--line); }
+.mode-group { position: relative; }
+.mode-progress { position: absolute; top: 0; left: 12px; right: 12px; height: 2px; overflow: hidden; border-radius: 1px; background: var(--line); }
+.mode-progress::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 1px; background: var(--text-2); animation: mode-progress 900ms var(--ease) infinite; }
+@keyframes mode-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .mode-progress::after { animation: none; width: 100%; opacity: .5; } }
+.counting.off .list { opacity: .4; }
