@@ -42,10 +42,12 @@ button:not(:disabled):active { opacity: 0.7; }
 }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(237, 237, 237, 0.32); }
 
-/* Numbers line up, in the same font as everything else. Only code, like
-   JSON, certificates and commands, is in a monospace font. */
+/* Numbers line up, in the same font as everything else. Only the Docker
+   snippet, a block of commands to copy, is in a monospace font. */
 .mono { font-variant-numeric: tabular-nums; }
-pre.mono, textarea.field.mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; }
+pre.mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; }
+/* Every field, one line or many, JSON included, is in the panel's own font. */
+input, textarea, select { font: inherit; }
 .error, .note-warn { font-size: 13px; line-height: 20px; }
 .error { color: var(--danger); }
 .note-warn { color: var(--warn); }
@@ -254,7 +256,7 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .share-text { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
 .link {
   display: block; padding: 8px 12px; border-radius: 8px; background: #2e2e32; color: var(--text);
-  font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; line-height: 18px; overflow-wrap: anywhere;
+  font-family: inherit; font-size: 13px; line-height: 20px; overflow-wrap: anywhere;
   user-select: all;
 }
 .facts { display: flex; flex-direction: column; }
@@ -507,7 +509,7 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 .dialog .more > * + * { margin-top: 12px; }
 .dialog .label > small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 
-.dialog .field.code { resize: vertical; font-size: 12px; line-height: 18px; min-height: 360px; }
+.dialog .field.code { resize: vertical; line-height: 20px; min-height: 360px; }
 .inbound-row { display: flex; align-items: center; gap: 4px; }
 .inbound-row .item { flex: 1; min-width: 0; }
 .item-meta.wide { width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
