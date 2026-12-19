@@ -292,9 +292,14 @@ export interface PanelSettings {
   relay_all?: boolean;
   /** The address people's apps reach the panel's xray at. Read only here. */
   own_host?: string;
+  /** What the panel is for. */
+  mode?: Mode;
 }
 
 export type Counting = "client" | "server";
+
+/** Host: the panel runs the servers. Middle: it passes people on to servers from elsewhere. */
+export type Mode = "host" | "middle" | "both";
 
 /** Protocols whose servers can count each person's data themselves. */
 export function canCount(config: string): boolean {
@@ -350,7 +355,7 @@ export const api = {
   downloadUpdate: () => call<{ version: string }>("POST", "/update/download"),
   installUpdate: () => call<{ version: string }>("POST", "/update/install"),
   checkCode: (code: string) => call("POST", "/setup/code", { code }),
-  setup: (s: { code: string; username: string; password: string; name: string; address: string }) => call("POST", "/setup", s),
+  setup: (s: { code: string; username: string; password: string; name: string; address: string; mode: Mode }) => call("POST", "/setup", s),
   login: (username: string, password: string) => call("POST", "/login", { username, password }),
   logout: () => call("POST", "/logout"),
   changePassword: (current: string, password: string) => call("POST", "/password", { current, password }),

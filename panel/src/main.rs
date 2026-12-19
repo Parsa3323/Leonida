@@ -380,6 +380,9 @@ struct Setup {
     name: Option<String>,
     #[serde(default)]
     address: Option<String>,
+    /// What the panel is for, from the first-run steps.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -411,6 +414,17 @@ async fn check_setup_code(
     Ok(Json(json!({})))
 }
 
+fn check_mode(mode: &str) -> Result<String> {
+    if ["host", "middle", "both"].contains(&mode) {
+        Ok(mode.to_string())
+    } else {
+        Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Choose host, middleman or both",
+        ))
+    }
+}
+
 /// The name and address from setup, checked like the settings page does.
 fn clean_settings(
     name: &str,
@@ -433,6 +447,7 @@ fn clean_settings(
         own_host: String::new(),
         sharing: true,
         relay_all: false,
+        mode: "both".into(),
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -474,12 +489,18 @@ async fn setup(
     check_password(&s.password)?;
     let settings = match (&s.name, &s.address) {
         (None, None) => None,
-        (name, address) => Some(clean_settings(
-            name.as_deref().unwrap_or("Leonida Panel"),
-            address.as_deref().unwrap_or(""),
-            None,
-            "client",
-        )?),
+        (name, address) => {
+            let mut c = clean_settings(
+                name.as_deref().unwrap_or("Leonida Panel"),
+                address.as_deref().unwrap_or(""),
+                None,
+                "client",
+            )?;
+            c.mode = check_mode(s.mode.as_deref().unwrap_or("both"))?;
+            // A middleman sends everything through itself from the start.
+            c.relay_all = c.mode == "middle" && !c.address.is_empty();
+            Some(c)
+        }
     };
     let hash = hash_password(s.password).await?;
     let token = random_hex(32);
@@ -601,10 +622,18 @@ async fn put_settings(
         .and_then(Value::as_bool)
         .unwrap_or_else(|| db.settings().sharing);
     s.own_host = db.settings().own_host;
+    s.mode = match raw.get("mode").and_then(Value::as_str) {
+        Some(m) => check_mode(m)?,
+        None => db.settings().mode,
+    };
     s.relay_all = raw
         .get("relay_all")
         .and_then(Value::as_bool)
         .unwrap_or_else(|| db.settings().relay_all);
+    // A panel that only hosts has nothing to pass on.
+    if s.mode == "host" {
+        s.relay_all = false;
+    }
     if s.relay_all && s.address.is_empty() {
         return Err(fail(
             StatusCode::BAD_REQUEST,
@@ -1802,6 +1831,7 @@ mod tests {
             own_host: String::new(),
             sharing: true,
             relay_all: false,
+            mode: "both".into(),
         };
         assert_eq!(relay_host(&s), "vpn.example.com");
         s.address = "http://[2001:db8::1]:8080".into();

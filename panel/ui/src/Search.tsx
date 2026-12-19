@@ -42,7 +42,7 @@ function score(query: string, text: string): number {
   return i === q.length ? 20 : 0;
 }
 
-export default function SearchBox({ users, servers, onGo, onClose }: { users: User[]; servers: Server[]; onGo: (g: Go) => void; onClose: () => void }) {
+export default function SearchBox({ users, servers, hosting, onGo, onClose }: { users: User[]; servers: Server[]; hosting: boolean; onGo: (g: Go) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
@@ -51,7 +51,7 @@ export default function SearchBox({ users, servers, onGo, onClose }: { users: Us
     const out: Result[] = [
       { key: "p-users", group: "Go to", title: "Users", icon: <Users {...ICON} />, go: { to: "page", page: "users" } },
       { key: "p-servers", group: "Go to", title: "Servers", icon: <ServerIcon {...ICON} />, go: { to: "page", page: "servers" } },
-      { key: "p-xray", group: "Go to", title: "Xray", words: "inbound reality vless vmess trojan own", icon: <Network {...ICON} />, go: { to: "page", page: "xray" } },
+      ...(hosting ? [{ key: "p-xray", group: "Go to", title: "Xray", words: "inbound reality vless vmess trojan own", icon: <Network {...ICON} />, go: { to: "page" as const, page: "xray" as const } }] : []),
       { key: "p-settings", group: "Go to", title: "Settings", words: "name address limit counting password", icon: <Settings2 {...ICON} />, go: { to: "page", page: "settings" } },
       { key: "a-user", group: "Actions", title: "Add user", words: "new account person", icon: <UserPlus {...ICON} />, go: { to: "new-user" } },
       { key: "a-paste", group: "Actions", title: "Paste servers", words: "add links vless vmess trojan wireguard ovpn", icon: <ClipboardPaste {...ICON} />, go: { to: "paste-servers" } },

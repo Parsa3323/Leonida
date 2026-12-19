@@ -7,6 +7,7 @@ import {
   api,
   canCount,
   type Counting,
+  type Mode,
   daysLeft,
   formatBytes,
   limitFromGb,
@@ -210,11 +211,17 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   useEffect(() => void reload(), [reload]);
 
   const address = settings?.address || window.location.origin;
+  const mode = settings?.mode ?? "both";
+  const hosting = mode !== "middle";
   const nav: { id: Page; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: "users", label: "Users", icon: <Users {...ICON} />, count: users?.length },
     { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: servers?.length },
-    { id: "xray", label: "Xray", icon: <Network {...ICON} /> },
-    { id: "vpn", label: "WireGuard & OpenVPN", icon: <Shield {...ICON} /> },
+    ...(hosting
+      ? [
+          { id: "xray" as const, label: "Xray", icon: <Network {...ICON} /> },
+          { id: "vpn" as const, label: "WireGuard & OpenVPN", icon: <Shield {...ICON} /> },
+        ]
+      : []),
     { id: "settings", label: "Settings", icon: <Settings2 {...ICON} /> },
   ];
 
@@ -248,12 +255,12 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
       </aside>
       <main className="panel">
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
-        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
-        {page === "xray" && <XrayPage key="xray" guard={guard} reload={reload} />}
-        {page === "vpn" && <VpnPage key="vpn" guard={guard} reload={reload} />}
+        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} guard={guard} reload={reload} error={error} />}
+        {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
+        {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
-      {searching && <SearchBox users={users ?? []} servers={servers ?? []} onGo={go} onClose={() => setSearching(false)} />}
+      {searching && <SearchBox users={users ?? []} servers={servers ?? []} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
         <Confirm
           title="Sign out?"
@@ -577,7 +584,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
   );
 }
 
-function ServersPage({ want, servers, counting, guard, reload, error }: { want: (Go & { n: number }) | null; servers: Server[]; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function ServersPage({ want, servers, counting, relaying, guard, reload, error }: { want: (Go & { n: number }) | null; servers: Server[]; counting: Counting; relaying: boolean; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<Server | null>(null);
   const [removing, setRemoving] = useState<Server | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -771,6 +778,7 @@ function ServersPage({ want, servers, counting, guard, reload, error }: { want: 
         <ServerDialog
           server={editing}
           counting={counting}
+          relaying={relaying}
           onClose={() => setEditing(null)}
           onRemove={(s) => {
             setEditing(null);
@@ -1808,6 +1816,12 @@ const COUNTING: { id: Counting; name: string; about: string }[] = [
   { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each server you set it up on, in its window, gives each person their own key" },
 ];
 
+export const MODES: { id: Mode; name: string; about: string }[] = [
+  { id: "host", name: "Host", about: "The panel runs the servers itself, on its Xray and WireGuard & OpenVPN pages" },
+  { id: "middle", name: "Middleman", about: "You add servers from elsewhere, and people reach them through the panel" },
+  { id: "both", name: "Both", about: "The panel runs servers and passes people on to others" },
+];
+
 function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; guard: Guard; onSaved: (s: PanelSettings) => void }) {
   const [name, setName] = useState(settings.name);
   const [address, setAddress] = useState(settings.address);
@@ -1815,13 +1829,20 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [counting, setCounting] = useState<Counting>(settings.counting);
   const [sharing, setSharing] = useState(settings.sharing ?? true);
   const [relayAll, setRelayAll] = useState(settings.relay_all ?? false);
+  const [mode, setMode] = useState<Mode>(settings.mode ?? "both");
+  const pickMode = (m: Mode) => {
+    setMode(m);
+    setSaved(false);
+    // A middleman passes everything on, unless told otherwise.
+    if (m === "middle" && address.trim()) setRelayAll(true);
+  };
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true) || relayAll !== (settings.relay_all ?? false);
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true) || relayAll !== (settings.relay_all ?? false) || mode !== (settings.mode ?? "both");
   const save = useSubmit(async () => {
-    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing, relay_all: relayAll })));
+    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing, relay_all: mode !== "host" && relayAll, mode })));
     setSaved(true);
   });
   const change = useSubmit(async () => {
@@ -1840,6 +1861,23 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
       <div className="scroll">
         <form className="group" onSubmit={save.submit}>
           <div className="group-head"><h2>Panel</h2></div>
+          <div className="counting">
+            <span className="setting-text" id="mode-head">
+              What it's for
+              <small>Only what you use shows in the menu. Switching hides pages, and keeps everything on them</small>
+            </span>
+            <div className="list" role="radiogroup" aria-labelledby="mode-head">
+              {MODES.map((m) => (
+                <label className={`item choice ${mode === m.id ? "selected" : ""}`} key={m.id}>
+                  <input type="radio" name="mode" checked={mode === m.id} onChange={() => pickMode(m.id)} />
+                  <span className="choice-text">
+                    {m.name}
+                    <small>{m.about}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
           <label className="setting">
             <span className="setting-text">
               Name
@@ -1891,7 +1929,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             </span>
             <button type="button" className="switch" role="switch" aria-checked={sharing} aria-labelledby="sharing-head" onClick={() => (setSharing((v) => !v), setSaved(false))} />
           </div>
-          <div className="setting toggle">
+          {mode !== "host" && <div className="setting toggle">
             <span className="setting-text" id="relay-all-head">
               Everything through the panel
               <small>{address.trim()
@@ -1899,7 +1937,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
                 : "Write the panel's address above first. People's apps connect to the panel there"}</small>
             </span>
             <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" disabled={!address.trim() && !relayAll} onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
-          </div>
+          </div>}
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
             {saved && !dirty && <span className="saved"><Check size={14} strokeWidth={2} /> Saved</span>}
@@ -2343,7 +2381,7 @@ function ServerLoginDialog({ server, onClose, onSave }: { server: Server; onClos
   );
 }
 
-function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: { server: Server; counting: Counting; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
+function ServerDialog({ server, counting, relaying, onClose, onSave, onRemove, onReset }: { server: Server; counting: Counting; relaying: boolean; onClose: () => void; onSave: (s: ServerInput, id: number) => Promise<void>; onRemove: (s: Server) => void; onReset: (s: Server) => void }) {
   const [name, setName] = useState(server.name);
   const [config, setConfig] = useState(server.config);
   const [limit, setLimit] = useState(limitToGb(server.data_limit));
@@ -2357,7 +2395,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
   const openvpn = !remote && server.tunnel === null && protocolOf(config) === "OpenVPN";
   const countable = !remote && canCount(config);
-  const relayable = server.own === null && server.tunnel === null;
+  const relayable = relaying && server.own === null && server.tunnel === null;
   const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
     onSave(
@@ -2372,7 +2410,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
         single,
-        relay: relayable && relay,
+        relay: relayable ? relay : server.relay,
       },
       server.id,
     ),

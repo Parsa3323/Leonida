@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { api } from "./api";
+import { api, type Mode } from "./api";
+
+const MODES: { id: Mode; name: string; about: string }[] = [
+  { id: "host", name: "Host", about: "The panel runs the servers itself" },
+  { id: "middle", name: "Middleman", about: "You add servers from elsewhere, and people reach them through the panel" },
+  { id: "both", name: "Both", about: "The panel runs servers and passes people on to others" },
+];
 
 interface Step {
   title: string;
@@ -11,6 +17,7 @@ const STEPS: Step[] = [
   { title: "Welcome to Leonida Panel", about: "A few questions and your panel is ready. First, the setup code printed in the panel's log, so only you can set it up" },
   { title: "Name your panel", about: "People see it in Leonida, above the servers you give them" },
   { title: "Where is it?", about: "The address people reach this panel at. It goes into the sign-in links you share" },
+  { title: "What's it for?", about: "Only what you use shows in the menu. You can change it any time in Settings" },
   { title: "Your username", about: "You sign in to the panel with it. Only you, the owner, use this account" },
   { title: "Your password", about: "At least 8 characters. A long phrase you don't use anywhere else is best" },
 ];
@@ -21,6 +28,7 @@ export default function Setup({ mark, onDone }: { mark: React.ReactNode; onDone:
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState(window.location.origin);
+  const [mode, setMode] = useState<Mode>("both");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -33,6 +41,7 @@ export default function Setup({ mark, onDone }: { mark: React.ReactNode; onDone:
     code.trim().length > 0,
     name.trim().length > 0,
     addr === "" || /^https?:\/\/[^/\s]+/.test(addr),
+    true,
     username.trim().length > 0,
     password.length >= 8 && password === again,
   ][step];
@@ -45,7 +54,7 @@ export default function Setup({ mark, onDone }: { mark: React.ReactNode; onDone:
     try {
       if (step === 0) await api.checkCode(code.trim());
       if (step === STEPS.length - 1) {
-        await api.setup({ code: code.trim(), name: name.trim(), address: addr, username: username.trim(), password });
+        await api.setup({ code: code.trim(), name: name.trim(), address: addr, username: username.trim(), password, mode });
         onDone();
         return;
       }
@@ -97,12 +106,25 @@ export default function Setup({ mark, onDone }: { mark: React.ReactNode; onDone:
             </label>
           )}
           {step === 3 && (
+            <div className="list" role="radiogroup" aria-label="What it's for">
+              {MODES.map((m) => (
+                <label className={`item choice ${mode === m.id ? "selected" : ""}`} key={m.id}>
+                  <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} autoFocus={mode === m.id} />
+                  <span className="choice-text">
+                    {m.name}
+                    <small>{m.about}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {step === 4 && (
             <label>
               Username
               <input className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" spellCheck={false} />
             </label>
           )}
-          {step === 4 && (
+          {step === 5 && (
             <>
               <label>
                 Password

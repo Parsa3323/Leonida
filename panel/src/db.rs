@@ -172,6 +172,14 @@ pub struct Settings {
     /// the panel runs itself.
     #[serde(default)]
     pub relay_all: bool,
+    /// What the panel is for: "host", it runs the servers; "middle", it
+    /// passes people on to servers from elsewhere; or "both".
+    #[serde(default = "both")]
+    pub mode: String,
+}
+
+fn both() -> String {
+    "both".into()
 }
 
 fn yes() -> bool {
@@ -366,6 +374,7 @@ impl Db {
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "relay", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "relay_all", "INTEGER NOT NULL DEFAULT 0"),
+            ("settings", "mode", "TEXT NOT NULL DEFAULT 'both'"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
             ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
@@ -425,7 +434,7 @@ impl Db {
         self.0
             .query_row(
                 "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
-                        counting, own_host, sharing, relay_all FROM settings",
+                        counting, own_host, sharing, relay_all, mode FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -437,6 +446,7 @@ impl Db {
                         own_host: r.get(5)?,
                         sharing: r.get(6)?,
                         relay_all: r.get(7)?,
+                        mode: r.get(8)?,
                     })
                 },
             )
@@ -449,13 +459,14 @@ impl Db {
                 own_host: String::new(),
                 sharing: true,
                 relay_all: false,
+                mode: both(),
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6, relay_all = ?7",
-            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing, s.relay_all],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6, relay_all = ?7, mode = ?8",
+            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing, s.relay_all, s.mode],
         )?;
         Ok(())
     }
@@ -969,7 +980,7 @@ impl Db {
             "SELECT s.id, s.name,
                     CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
                     s.login_username, s.login_password, s.key_password, s.updates,
-                    s.ask_login, s.icon, (s.relay != 0 OR ((SELECT relay_all FROM settings) != 0
+                    s.ask_login, s.icon, (SELECT mode FROM settings) != 'host' AND (s.relay != 0 OR ((SELECT relay_all FROM settings) != 0
                         AND s.id NOT IN (SELECT server_id FROM own_inbounds)
                         AND s.id NOT IN (SELECT server_id FROM tunnels)))
              FROM servers s
@@ -1073,6 +1084,7 @@ impl Db {
     pub fn relayed_servers(&self) -> rusqlite::Result<Vec<(i64, String)>> {
         let mut q = self.0.prepare(
             "SELECT id, config FROM servers WHERE remote = ''
+               AND (SELECT mode FROM settings) != 'host'
                AND (relay != 0 OR (SELECT relay_all FROM settings) != 0)
                AND id NOT IN (SELECT server_id FROM own_inbounds)
                AND id NOT IN (SELECT server_id FROM tunnels)",
@@ -1085,7 +1097,8 @@ impl Db {
         let mut q = self.0.prepare(
             "SELECT p.port, p.target FROM relay_ports p
              JOIN servers s ON s.id = p.server_id
-             WHERE s.relay != 0 OR (SELECT relay_all FROM settings) != 0",
+             WHERE (SELECT mode FROM settings) != 'host'
+               AND (s.relay != 0 OR (SELECT relay_all FROM settings) != 0)",
         )?;
         q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
