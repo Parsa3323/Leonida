@@ -71,13 +71,42 @@ The installers aren't signed by Microsoft or Apple yet, so your system may warn 
 
 ## Leonida Panel
 
-Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker: add your servers from files or links, make an account for each person, choose which servers they get and when access ends. They sign in from Leonida with **Add → Panel account**, or open the sign-in link or QR code the panel gives you. Their list stays up to date, and they can see their account and change their password from Leonida. Give a user, a server or the whole panel a data limit, and Leonida reports what it uses so the limit holds. An account works on one device at a time.
+Hand out servers to people without sending them links. The panel in [`panel`](panel) runs on your own server with Docker, as a ready-made image that updates itself with one click.
 
-Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it as a server with **Add → Another panel**. Everyone you give it gets an account of their own there, made through that panel's API: it's turned off and ends with their account here, its data counts toward their limit, and Leonida gets its subscription. Each server can also have an icon, a symbol or a country's flag, that Leonida shows beside it. The panel comes as a ready-made Docker image and updates itself with one click from its own page.
+**Pick what it does** at setup, and switch any time in Settings:
 
-The panel can also run the servers itself, like Marzban or Hiddify. Its Xray page makes any inbound today's xray has: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality, from a preset or setting by setting, with host settings for a CDN and its own JSON for anything else. Outbounds, routing and DNS are yours to write in its core settings, and its logs are a click away. For more than one VPN server, run a panel on each and add them to your main panel as servers: it makes everyone's accounts on them and adds up their data. Everyone you give one gets a key of their own, counted and cut off with their account. It runs WireGuard and OpenVPN servers too, with their network, encryption and connection settings, giving each person a key or login of their own. Each user has a subscription link for other V2Ray apps, and scripts and bots can manage the panel through its API with keys that can only read or also change things.
+| Mode | What it's for |
+| --- | --- |
+| **Host** | The panel runs the servers itself |
+| **Middleman** | You add servers from elsewhere, and people reach them through the panel |
+| **Both** | Everything |
 
-Any server you add, V2Ray, OpenVPN, WireGuard, a subscription link or another panel, can also go **Through the panel**: people connect to the panel, and it passes their traffic on to the server, so their apps never reach the server's own address. Leonida and subscription links both get the panel's address. At setup you choose what the panel is for, hosting, passing people on, or both, and its menu shows only what that needs.
+### People and accounts
+
+- Make an account for each person, choose their servers and when access ends
+- They sign in from Leonida with **Add → Panel account**, or with the panel's sign-in link or QR code
+- Their list stays up to date, and they see their account and change their password in Leonida
+- Data limits for a user, a server or the whole panel. One device per account
+- A subscription link per user for other V2Ray apps
+
+### Servers from elsewhere
+
+- Add servers from files, share links or subscription links
+- Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it with **Add → Another panel**, and each person gets their own account there, turned off, ended and counted with their account here
+- **Through the panel**: people connect to the panel and it passes their traffic on, so their apps never reach the server's own address. Works for V2Ray, OpenVPN, WireGuard, subscriptions and other panels
+- An icon or country flag for each server, shown in Leonida
+
+### Servers it runs itself
+
+- **Xray**: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality. Start from a preset or set every option, with host settings for a CDN and your own JSON
+- Core settings for outbounds, routing and DNS, and logs a click away
+- **WireGuard and OpenVPN** servers, with their network, encryption and connection settings
+- Each person gets their own key or login, counted and cut off with their account
+- More than one VPN server? Run a panel on each and add them to your main panel
+
+### For scripts
+
+- An API for bots and scripts, with keys that only read or can also change things
 
 <img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 
