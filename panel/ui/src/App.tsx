@@ -1990,12 +1990,12 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             </span>
             <LimitField label="" hint="" value={limit} onChange={(v) => (setLimit(v), setSaved(false))} used={settings.used ?? 0} />
           </div>
-          <div className={`counting ${mode === "host" ? "off" : ""}`}>
+          {mode !== "host" && <div className="counting">
             <span className="setting-text" id="counting-head">
               Who counts data
-              <small>{mode === "host" ? "Handled for you. The servers this panel runs count each person's data exactly" : "For every limit on this panel"}</small>
+              <small>For every limit on this panel</small>
             </span>
-            <div className="list" role="radiogroup" aria-labelledby="counting-head" aria-disabled={mode === "host"} inert={mode === "host"}>
+            <div className="list" role="radiogroup" aria-labelledby="counting-head">
               {COUNTING.map((c) => (
                 <label className={`item choice ${counting === c.id ? "selected" : ""}`} key={c.id}>
                   <input type="radio" name="counting" checked={counting === c.id} onChange={() => (setCounting(c.id), setSaved(false))} />
@@ -2006,12 +2006,12 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
                 </label>
               ))}
             </div>
-            {mode === "host" ? null : counting === "client" ? (
+            {counting === "client" ? (
               <small className="note-warn">Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
             ) : (
               <small className="limit-note">Servers that aren't set up for it are still counted by Leonida</small>
             )}
-          </div>
+          </div>}
           <div className="setting toggle">
             <span className="setting-text" id="sharing-head">
               Sharing
