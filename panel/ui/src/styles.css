@@ -538,3 +538,5 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 @keyframes mode-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .mode-progress::after { animation: none; width: 100%; opacity: .5; } }
 .counting.off .list { opacity: .4; }
+.dialog label.item.choice { flex-direction: row; align-items: center; gap: 12px; font-size: 14px; color: var(--text); }
+.dialog .list[role="radiogroup"] { display: flex; flex-direction: column; gap: 4px; }
