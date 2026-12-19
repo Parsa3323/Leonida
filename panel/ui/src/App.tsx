@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound, Shield } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound, Shield, Layers } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -254,11 +254,11 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         <BuildNumber />
       </aside>
       <main className="panel">
-        {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} guard={guard} reload={reload} error={error} />}
+        {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} guard={guard} reload={reload} error={error} />}
         {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
-        {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
+        {page === "settings" && settings && <SettingsPage key={`settings-${mode}`} settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
@@ -405,7 +405,7 @@ function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   return { text: d === 1 ? "1 day left" : `${d} days left`, tone: d <= 3 ? "warn" : "" };
 }
 
-function UsersPage({ want, users, servers, address, counting, guard, reload, error }: { want: (Go & { n: number }) | null; users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function UsersPage({ want, users, servers, address, counting, outside, guard, reload, error }: { outside: boolean; want: (Go & { n: number }) | null; users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
   useEffect(() => {
     if (want?.to === "new-user") setEditing("new");
@@ -505,6 +505,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
           servers={servers}
           users={users}
           counting={counting}
+          outside={outside}
           onSaveServer={async (input, id) => {
             await guard(() => api.updateServer(id, input));
             await reload();
@@ -690,7 +691,7 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
         ) : (
         <>
         <h1>Servers</h1>
-        <div className="menu-wrap" ref={menuRef}>
+        {relaying && <div className="menu-wrap" ref={menuRef}>
           <button className={`ghost ${menuOpen ? "active" : ""}`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
             Add <ChevronDown {...ICON} className={`chev ${menuOpen ? "up" : ""}`} />
           </button>
@@ -719,7 +720,7 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
               </button>
             </div>
           )}
-        </div>
+        </div>}
         </>
         )}
         <input ref={fileInput} type="file" accept=".ovpn,.conf,.txt,.json" multiple hidden onChange={onFiles} />
@@ -747,7 +748,7 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
         )}
         {(note || error) && <p className="error about">{note ?? error}</p>}
         {servers.length === 0 && !sheet ? (
-          <p className="empty">No servers yet. Add a file, or paste share links or an OpenVPN profile</p>
+          <p className="empty">{relaying ? "No servers yet. Add a file, or paste share links or an OpenVPN profile" : "No servers yet. Add them on the Xray and WireGuard & OpenVPN pages"}</p>
         ) : (
           <ul className="list">
             {servers.map((s) => (
@@ -1829,18 +1830,29 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [counting, setCounting] = useState<Counting>(settings.counting);
   const [sharing, setSharing] = useState(settings.sharing ?? true);
   const [relayAll, setRelayAll] = useState(settings.relay_all ?? false);
-  const [mode, setMode] = useState<Mode>(settings.mode ?? "both");
-  const pickMode = (m: Mode) => {
-    setMode(m);
-    setSaved(false);
-    // A middleman passes everything on, unless told otherwise.
-    if (m === "middle" && address.trim()) setRelayAll(true);
+  const mode = settings.mode ?? "both";
+  const [switching, setSwitching] = useState<Mode | null>(null);
+  const [modeError, setModeError] = useState<string | null>(null);
+  /** Takes effect at once: the menu changes and this page shows what the mode uses. */
+  const pickMode = async (m: Mode) => {
+    if (m === mode || switching) return;
+    setSwitching(m);
+    setModeError(null);
+    try {
+      // A middleman passes everything on from the start; a host passes nothing on.
+      const relay_all = m === "middle" ? settings.address.trim() !== "" : m === "host" ? false : (settings.relay_all ?? false);
+      onSaved(await guard(() => api.saveSettings({ ...settings, mode: m, relay_all })));
+    } catch (e) {
+      setModeError(errorText(e));
+    } finally {
+      setSwitching(null);
+    }
   };
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true) || relayAll !== (settings.relay_all ?? false) || mode !== (settings.mode ?? "both");
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true) || relayAll !== (settings.relay_all ?? false);
   const save = useSubmit(async () => {
     onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing, relay_all: mode !== "host" && relayAll, mode })));
     setSaved(true);
@@ -1859,25 +1871,31 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
         <h1>Settings</h1>
       </header>
       <div className="scroll">
+        <section className="group mode-group" aria-labelledby="mode-head">
+          <div className="group-head">
+            <h2 id="mode-head">What this panel does</h2>
+          </div>
+          <div className="mode-switch" role="radiogroup" aria-labelledby="mode-head">
+            {MODES.map((m) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === m.id}
+                key={m.id}
+                className={`mode-card ${mode === m.id ? "selected" : ""}`}
+                disabled={switching !== null}
+                onClick={() => void pickMode(m.id)}
+              >
+                <span className="mode-icon">{m.id === "host" ? <Network {...ICON} /> : m.id === "middle" ? <Link2 {...ICON} /> : <Layers {...ICON} />}</span>
+                <span className="mode-name">{switching === m.id ? "Switching" : m.name}</span>
+                <small>{m.about}</small>
+              </button>
+            ))}
+          </div>
+          <p className="mode-note">{modeError ?? "Changes right away. Hidden pages keep everything on them, and their servers keep running"}</p>
+        </section>
         <form className="group" onSubmit={save.submit}>
           <div className="group-head"><h2>Panel</h2></div>
-          <div className="counting">
-            <span className="setting-text" id="mode-head">
-              What it's for
-              <small>Only what you use shows in the menu. Switching hides pages, and keeps everything on them</small>
-            </span>
-            <div className="list" role="radiogroup" aria-labelledby="mode-head">
-              {MODES.map((m) => (
-                <label className={`item choice ${mode === m.id ? "selected" : ""}`} key={m.id}>
-                  <input type="radio" name="mode" checked={mode === m.id} onChange={() => pickMode(m.id)} />
-                  <span className="choice-text">
-                    {m.name}
-                    <small>{m.about}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
           <label className="setting">
             <span className="setting-text">
               Name
@@ -2100,6 +2118,7 @@ function UserDialog({
   servers,
   users,
   counting,
+  outside,
   onAddServers,
   onSaveServer,
   onClose,
@@ -2108,6 +2127,7 @@ function UserDialog({
   onReset,
 }: {
   user: User | null;
+  outside: boolean;
   servers: Server[];
   users: User[];
   counting: Counting;
@@ -2227,7 +2247,7 @@ function UserDialog({
             );
           })}
         </ul>
-        {own === null ? (
+        {!outside ? null : own === null ? (
           <span className="own-actions">
             <button type="button" className="ghost" onClick={() => (setOwn(""), setOwnError(null))}>
               <Plus {...ICON} /> Server only for them
