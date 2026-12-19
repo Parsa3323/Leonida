@@ -1949,14 +1949,26 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
     <>
       <header className="panel-head">
         <h1>Settings</h1>
-        <div className="tabs" role="tablist" aria-label="Settings pages">
+      </header>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label="Settings pages"
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!step) return;
+          const ids = SETTINGS_TABS.map((t) => t.id);
+          const next = ids[(ids.indexOf(tab) + step + ids.length) % ids.length];
+          setTab(next);
+          document.getElementById(`tab-${next}`)?.focus();
+        }}
+      >
           {SETTINGS_TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="settings-page" className={`tab ${tab === t.id ? "selected" : ""}`} onClick={() => setTab(t.id)}>
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} tabIndex={tab === t.id ? 0 : -1} aria-selected={tab === t.id} aria-controls="settings-page" onClick={() => setTab(t.id)}>
               {t.name}
             </button>
           ))}
-        </div>
-      </header>
+      </div>
       <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
         {tab === "panel" && <>
         <section className="group mode-group" aria-labelledby="mode-head" aria-busy={switching !== null}>
