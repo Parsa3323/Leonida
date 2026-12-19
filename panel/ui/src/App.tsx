@@ -255,7 +255,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
       </aside>
       <main className="panel">
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
-        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} guard={guard} reload={reload} error={error} />}
+        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
         {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key={`settings-${mode}`} settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
@@ -585,7 +585,7 @@ function UsersPage({ want, users, servers, address, counting, outside, guard, re
   );
 }
 
-function ServersPage({ want, servers, counting, relaying, guard, reload, error }: { want: (Go & { n: number }) | null; servers: Server[]; counting: Counting; relaying: boolean; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function ServersPage({ want, servers, counting, relaying, hosting, guard, reload, error }: { want: (Go & { n: number }) | null; servers: Server[]; counting: Counting; relaying: boolean; hosting: boolean; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<Server | null>(null);
   const [removing, setRemoving] = useState<Server | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -649,6 +649,18 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
     const found = (await Promise.all(files.map(async (f) => readServers(await f.text(), f.name)))).flat();
     await add(found);
   };
+  /** Servers this machine runs, added from here like any other. */
+  const [hostingNew, setHostingNew] = useState<{ what: "xray"; info: OwnInfo } | { what: "wireguard" | "openvpn"; info: TunnelInfo } | null>(null);
+  const host = async (what: "xray" | "wireguard" | "openvpn") => {
+    setMenuOpen(false);
+    setNote(null);
+    try {
+      if (what === "xray") setHostingNew({ what, info: await guard(() => api.own()) });
+      else setHostingNew({ what, info: await guard(() => api.tunnels()) });
+    } catch (e) {
+      setNote(errorText(e));
+    }
+  };
   const choose = (what: "text" | "file") => {
     setMenuOpen(false);
     setNote(null);
@@ -691,12 +703,40 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
         ) : (
         <>
         <h1>Servers</h1>
-        {relaying && <div className="menu-wrap" ref={menuRef}>
+        <div className="menu-wrap" ref={menuRef}>
           <button className={`ghost ${menuOpen ? "active" : ""}`} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
             Add <ChevronDown {...ICON} className={`chev ${menuOpen ? "up" : ""}`} />
           </button>
           {menuOpen && (
             <div className="menu" role="menu">
+              {hosting && (
+                <>
+                  <button role="menuitem" onClick={() => void host("xray")}>
+                    <Network {...ICON} />
+                    <span>
+                      Xray inbound
+                      <small>VLESS, VMess, Trojan and more, run here</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => void host("wireguard")}>
+                    <Shield {...ICON} />
+                    <span>
+                      WireGuard
+                      <small>Run here, a key for each person</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => void host("openvpn")}>
+                    <KeyRound {...ICON} />
+                    <span>
+                      OpenVPN
+                      <small>Run here, a login for each person</small>
+                    </span>
+                  </button>
+                </>
+              )}
+              {hosting && relaying && <hr className="menu-sep" />}
+              {relaying && (
+                <>
               <button role="menuitem" onClick={() => choose("file")}>
                 <FileUp {...ICON} />
                 <span>
@@ -718,12 +758,39 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
                   <small>An account there for each person you give it</small>
                 </span>
               </button>
+                </>
+              )}
             </div>
           )}
-        </div>}
+        </div>
         </>
         )}
         <input ref={fileInput} type="file" accept=".ovpn,.conf,.txt,.json" multiple hidden onChange={onFiles} />
+        {hostingNew?.what === "xray" && (
+          <InboundDialog
+            info={hostingNew.info}
+            inbound={null}
+            onClose={() => setHostingNew(null)}
+            onSave={async (input) => {
+              await guard(() => api.addInbound(input));
+              setHostingNew(null);
+              await reload();
+            }}
+          />
+        )}
+        {(hostingNew?.what === "wireguard" || hostingNew?.what === "openvpn") && (
+          <TunnelDialog
+            info={hostingNew.info}
+            tunnel={null}
+            kind={hostingNew.what}
+            onClose={() => setHostingNew(null)}
+            onSave={async (input) => {
+              await guard(() => api.addTunnel(input));
+              setHostingNew(null);
+              await reload();
+            }}
+          />
+        )}
       </header>
       <div className="scroll">
         {sheet && (
@@ -748,7 +815,7 @@ function ServersPage({ want, servers, counting, relaying, guard, reload, error }
         )}
         {(note || error) && <p className="error about">{note ?? error}</p>}
         {servers.length === 0 && !sheet ? (
-          <p className="empty">{relaying ? "No servers yet. Add a file, or paste share links or an OpenVPN profile" : "No servers yet. Add them on the Xray and WireGuard & OpenVPN pages"}</p>
+          <p className="empty">{relaying ? "No servers yet. Add a file, or paste share links or an OpenVPN profile" : "No servers yet. Add an Xray inbound, a WireGuard or an OpenVPN server from Add"}</p>
         ) : (
           <ul className="list">
             {servers.map((s) => (
@@ -1466,9 +1533,9 @@ function tunnelSummary(t: Tunnel) {
 const numberOf = (v: string) => (v.trim() ? Number(v.replace(/\D/g, "")) || null : null);
 
 /** Makes or changes a WireGuard or OpenVPN server, with every setting. */
-function TunnelDialog({ info, tunnel, onClose, onSave }: { info: TunnelInfo; tunnel: Tunnel | null; onClose: () => void; onSave: (t: TunnelInput) => Promise<void> }) {
+function TunnelDialog({ info, tunnel, kind: startKind, onClose, onSave }: { info: TunnelInfo; tunnel: Tunnel | null; kind?: string; onClose: () => void; onSave: (t: TunnelInput) => Promise<void> }) {
   const o = info.options;
-  const [kind, setKind] = useState<string>(tunnel?.kind ?? "wireguard");
+  const [kind, setKind] = useState<string>(tunnel?.kind ?? startKind ?? "wireguard");
   const used = new Set(info.tunnels.map((t) => t.port));
   const [port, setPort] = useState(() => {
     if (tunnel) return String(tunnel.port);

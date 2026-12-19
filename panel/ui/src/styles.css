@@ -531,3 +531,4 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 .mode-card small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .mode-note { padding: 12px 12px 4px; font-size: 12px; line-height: 16px; color: var(--text-3); }
 @media (max-width: 720px) { .mode-switch { grid-template-columns: 1fr; } .mode-card { min-height: 0; } }
+.menu-sep { height: 1px; margin: 4px 8px; border: 0; background: var(--line); }
