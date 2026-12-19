@@ -16,6 +16,7 @@
 mod counting;
 mod db;
 mod own;
+mod relay;
 mod remote;
 mod tunnels;
 mod update;
@@ -64,6 +65,8 @@ struct App {
     own: own::OwnState,
     /// The panel's own WireGuard and OpenVPN servers.
     tunnels: tunnels::TunnelState,
+    /// The servers people reach through the panel.
+    relay: relay::RelayState,
     /// Requests made with each API key this minute, to keep a runaway script
     /// from swamping the panel.
     key_hits: Mutex<HashMap<i64, (u32, Instant)>>,
@@ -755,6 +758,40 @@ async fn update_server(
             ));
         }
     }
+    let relay = if x.relay {
+        if own.is_some() || relay::target(&s.config).is_none() {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "Only V2Ray share links can go through the panel",
+            ));
+        }
+        if app.db.lock().unwrap().settings().own_host.is_empty() {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "Write the panel's server address on the Xray page first",
+            ));
+        }
+        let now = app
+            .db
+            .lock()
+            .unwrap()
+            .servers()?
+            .into_iter()
+            .find(|v| v.id == id)
+            .map_or(0, |v| v.relay);
+        if now > 0 {
+            now
+        } else {
+            i64::from(relay::free_port(&app).await.ok_or_else(|| {
+                fail(
+                    StatusCode::CONFLICT,
+                    "Ports 20000 to 20099 are all in use. Free one first",
+                )
+            })?)
+        }
+    } else {
+        0
+    };
     if !app
         .db
         .lock()
@@ -763,6 +800,8 @@ async fn update_server(
     {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
+    app.db.lock().unwrap().set_relay(id, relay)?;
+    app.relay.wake.notify_one();
     if own.is_some() {
         // Its new name goes into its link.
         own::sync_links(&app)?;
@@ -1106,6 +1145,17 @@ fn is_share_link(config: &str) -> bool {
         && !c.contains(char::is_whitespace)
 }
 
+/// The server's link with the panel's address, when people reach it
+/// through the panel.
+fn through_panel(config: String, relay: i64, host: &str) -> String {
+    match u16::try_from(relay) {
+        Ok(port) if port > 0 && !host.is_empty() => {
+            relay::through(&config, host, port).unwrap_or(config)
+        }
+        _ => config,
+    }
+}
+
 /// A user's servers as a subscription, like Marzban's: base64 of one share
 /// link a line, with their data and end date in the headers V2Ray apps read.
 async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> Response {
@@ -1127,6 +1177,7 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
         };
         let active = db.active_user(id);
         let key = db.user_key(id).unwrap_or_default();
+        let host = db.settings().own_host;
         if active.is_some() && allowance.blocked.is_none() {
             for s in db.servers_of(id).unwrap_or_default() {
                 if db.is_remote(s.id) {
@@ -1149,7 +1200,7 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
                 } else {
                     s.config
                 };
-                links.push(config.trim().to_string());
+                links.push(through_panel(config, s.relay, &host).trim().to_string());
             }
         }
         (db.settings(), allowance, active)
@@ -1250,6 +1301,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     let db = app.db.lock().unwrap();
     let allowance = db.allowance(id)?;
     let share = db.settings().sharing;
+    let host = db.settings().own_host;
     // Servers that count give each person a key of their own.
     let counted = db.counted_ids()?;
     let key = if counted.is_empty() {
@@ -1272,6 +1324,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                 } else {
                     s.config
                 };
+                let config = through_panel(config, s.relay, &host);
                 let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates, "share": share });
                 if !s.icon.is_empty() {
                     v["icon"] = json!(s.icon);
@@ -1519,6 +1572,7 @@ async fn main() {
         remote: Mutex::new(HashMap::new()),
         own: own::OwnState::default(),
         tunnels: tunnels::TunnelState::default(),
+        relay: relay::RelayState::default(),
         key_hits: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
@@ -1526,6 +1580,7 @@ async fn main() {
     tokio::spawn(update::run());
     tokio::spawn(own::run(app.clone()));
     tokio::spawn(tunnels::run(app.clone()));
+    tokio::spawn(relay::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))

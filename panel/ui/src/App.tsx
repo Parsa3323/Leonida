@@ -16,6 +16,7 @@ import {
   PANELS,
   type PanelKind,
   protocolOf,
+  canRelay,
   randomPassword,
   readServers,
   serverKind,
@@ -2254,6 +2255,7 @@ const inputOf = (s: Server): ServerInput => ({
   api: s.api,
   inbound: s.inbound,
   single: s.single,
+  relay: s.relay > 0,
 });
 
 /** Whether a server signs in with an OpenVPN login the panel can hold. */
@@ -2328,9 +2330,11 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
+  const [relay, setRelay] = useState(server.relay > 0);
   const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
   const openvpn = !remote && server.tunnel === null && protocolOf(config) === "OpenVPN";
   const countable = !remote && canCount(config);
+  const relayable = !remote && server.own === null && server.tunnel === null && canRelay(config);
   const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
     onSave(
@@ -2345,6 +2349,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         api: countable ? apiAddress.trim() : "",
         inbound: countable ? inbound.trim() : "",
         single,
+        relay: relayable && relay,
       },
       server.id,
     ),
@@ -2417,6 +2422,15 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
           <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
         </span>
         <button type="button" className="switch" role="switch" aria-checked={single} aria-labelledby="server-single" onClick={() => setSingle((v) => !v)} />
+      </div>}
+      {relayable && <div className="switch-row">
+        <span id="server-relay">
+          Through the panel
+          <small>{relay && server.relay > 0
+            ? `People connect to this panel on port ${server.relay}, and the panel connects to the server. Keep that port open on this machine`
+            : "People connect to this panel, and the panel connects to the server, so their apps never reach the server's own address"}</small>
+        </span>
+        <button type="button" className="switch" role="switch" aria-checked={relay} aria-labelledby="server-relay" onClick={() => setRelay((v) => !v)} />
       </div>}
       <div className="switch-row">
         <span id="server-updates">

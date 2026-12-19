@@ -244,7 +244,7 @@ fn encode(s: &str) -> String {
     out
 }
 
-fn host_in_link(host: &str) -> String {
+pub fn host_in_link(host: &str) -> String {
     if host.contains(':') {
         format!("[{host}]")
     } else {

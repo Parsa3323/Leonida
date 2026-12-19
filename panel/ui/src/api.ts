@@ -43,6 +43,8 @@ export interface Server {
   own: number | null;
   /** The panel runs it as WireGuard or OpenVPN: its id on the VPN page. */
   tunnel: number | null;
+  /** People reach it through the panel, on this port. 0 when they don't. */
+  relay: number;
 }
 
 /** Everything about an inbound on the panel's own xray. Fields that don't
@@ -244,6 +246,8 @@ export interface ServerInput {
   api: string;
   inbound: string;
   single: boolean;
+  /** People reach it through the panel. */
+  relay?: boolean;
   remote?: RemoteInput;
 }
 
@@ -386,6 +390,11 @@ export function protocolOf(config: string): string {
 }
 
 /** A wg-quick file, with an [Interface] and a [Peer]. */
+/** A share link the panel can pass on to its server. */
+export function canRelay(config: string): boolean {
+  return /^(vless|vmess|trojan|ss|socks|hysteria2|hy2):\/\/\S+$/i.test(config.trim());
+}
+
 export function isWireGuardFile(text: string): boolean {
   return /^\s*\[interface\]/im.test(text) && /^\s*\[peer\]/im.test(text);
 }

@@ -42,6 +42,8 @@ pub struct Server {
     pub own: Option<i64>,
     /// The panel runs it as a WireGuard or OpenVPN server: its id there.
     pub tunnel: Option<i64>,
+    /// People reach it through the panel, on this port. 0 when they don't.
+    pub relay: i64,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -68,6 +70,9 @@ pub struct ServerExtra {
     pub inbound: String,
     #[serde(default)]
     pub single: bool,
+    /// People reach it through the panel.
+    #[serde(default)]
+    pub relay: bool,
 }
 
 /// A server as Leonida gets it.
@@ -78,6 +83,8 @@ pub struct GivenServer {
     pub login: Option<(String, String, String)>,
     pub updates: bool,
     pub icon: String,
+    /// The port people reach it on through the panel, or 0.
+    pub relay: i64,
 }
 
 #[derive(Serialize)]
@@ -318,6 +325,7 @@ impl Db {
             ("servers", "ask_login", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "sharing", "INTEGER NOT NULL DEFAULT 1"),
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "relay", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
             ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
@@ -451,7 +459,7 @@ impl Db {
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
                     s.ask_login, s.icon,
                     (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
-                    (SELECT t.id FROM tunnels t WHERE t.server_id = s.id)
+                    (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -477,6 +485,7 @@ impl Db {
                 icon: r.get(15)?,
                 own: r.get(16)?,
                 tunnel: r.get(17)?,
+                relay: r.get(18)?,
             })
         })?
         .collect()
@@ -904,7 +913,7 @@ impl Db {
             "SELECT s.id, s.name,
                     CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
                     s.login_username, s.login_password, s.key_password, s.updates,
-                    s.ask_login, s.icon
+                    s.ask_login, s.icon, s.relay
              FROM servers s
              JOIN user_servers u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
@@ -941,9 +950,28 @@ impl Db {
                     .then_some((u, p, k)),
                 updates: r.get(6)?,
                 icon: r.get(8)?,
+                relay: r.get(9)?,
             })
         })?
         .collect()
+    }
+
+    /// Sets the port people reach a server on through the panel, or 0.
+    pub fn set_relay(&self, id: i64, port: i64) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE servers SET relay = ?2 WHERE id = ?1",
+            params![id, port],
+        )?;
+        Ok(())
+    }
+
+    /// The servers people reach through the panel: id, port and config.
+    pub fn relays(&self) -> rusqlite::Result<Vec<(i64, u16, String)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT id, relay, config FROM servers WHERE relay > 0 AND remote = ''")?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect()
     }
 
     /// Every server given to a user, used up or not.

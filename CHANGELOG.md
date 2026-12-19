@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- In Leonida Panel, a V2Ray server can go through the panel: people connect to the panel, and it passes their traffic on to the server. Leonida and subscription links get the panel's address, so their apps never reach the server's own.
 - A device with a green dot at the top shows when Leonida connects through another device or shares its connection with one. Tapping it asks to disconnect, or to stop sharing.
 - On the phone, the fade at the bottom goes away while the keyboard is up, so the field being typed in stays visible.
 - Settings choose where a subscription's information entries, like what's left, go: under its name, in its list as servers, or hidden.
