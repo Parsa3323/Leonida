@@ -605,10 +605,10 @@ async fn put_settings(
         .get("relay_all")
         .and_then(Value::as_bool)
         .unwrap_or_else(|| db.settings().relay_all);
-    if s.relay_all && (s.own_host.is_empty() || s.address.is_empty()) {
+    if s.relay_all && s.address.is_empty() {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            "Write the panel's address here and its server address on the Xray page first",
+            "Write the panel's address above first",
         ));
     }
     db.set_settings(&s)?;
@@ -1165,18 +1165,33 @@ fn is_share_link(config: &str) -> bool {
         && !c.contains(char::is_whitespace)
 }
 
-/// What going through the panel needs: the address people's apps reach it
-/// on, and for a subscription the panel's own web address, which Leonida
-/// reads the moved servers from.
-fn check_relay(app: &App, sub: bool) -> Result<()> {
-    let settings = app.db.lock().unwrap().settings();
-    if settings.own_host.is_empty() {
-        return Err(fail(
-            StatusCode::BAD_REQUEST,
-            "Write the panel's server address on the Xray page first",
-        ));
+/// The address people's apps reach the panel's relays at: this machine's
+/// address from the Xray page if it's written, since the panel's own web
+/// address can be behind a CDN, or else the host of the panel's address.
+fn relay_host(s: &Settings) -> String {
+    if !s.own_host.is_empty() {
+        return s.own_host.clone();
     }
-    if sub && settings.address.is_empty() {
+    let from_address = s
+        .address
+        .split_once("://")
+        .map_or(s.address.as_str(), |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    // Without its port, and an IPv6 address without its brackets.
+    let host = match from_address.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => from_address.rsplit_once(':').map_or(from_address, |(h, _)| h),
+    };
+    host.to_string()
+}
+
+/// What going through the panel needs: the panel's address in Settings,
+/// which people's apps reach it at and Leonida reads subscriptions from.
+fn check_relay(app: &App, _sub: bool) -> Result<()> {
+    let settings = app.db.lock().unwrap().settings();
+    if relay_host(&settings).is_empty() || settings.address.is_empty() {
         return Err(fail(
             StatusCode::BAD_REQUEST,
             "Write the panel's address in Settings first",
@@ -1248,7 +1263,7 @@ async fn relay_sub(
         else {
             return gone();
         };
-        (s.config, db.settings().own_host)
+        (s.config, relay_host(&db.settings()))
     };
     let Some(text) = remote_text(&url).await else {
         return (StatusCode::BAD_GATEWAY, "The subscription didn't answer").into_response();
@@ -1287,7 +1302,7 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
         };
         let active = db.active_user(id);
         let key = db.user_key(id).unwrap_or_default();
-        let host = db.settings().own_host;
+        let host = relay_host(&db.settings());
         if active.is_some() && allowance.blocked.is_none() {
             for s in db.servers_of(id).unwrap_or_default() {
                 if db.is_remote(s.id) {
@@ -1327,7 +1342,7 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
     links.extend(remote_links(theirs).await);
     for (server, url) in moved {
         if let Some(text) = remote_text(&url).await {
-            links.extend(relay::through_all(&app, server, &settings.own_host, &text).await);
+            links.extend(relay::through_all(&app, server, &relay_host(&settings), &text).await);
         }
     }
     let expire = active.and_then(|(_, e)| e).unwrap_or(0);
@@ -1426,7 +1441,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     let allowance = db.allowance(id)?;
     let share = db.settings().sharing;
     let settings = db.settings();
-    let host = settings.own_host.clone();
+    let host = relay_host(&settings);
     // A subscription that goes through the panel is read from the panel.
     let sub_token = db.user_sub(id, false)?.unwrap_or_default();
     // Servers that count give each person a key of their own.
@@ -1787,4 +1802,28 @@ async fn stopped() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_where_relays_are_reached() {
+        let mut s = Settings {
+            name: String::new(),
+            address: "https://vpn.example.com:8443/panel".into(),
+            data_limit: None,
+            used: 0,
+            counting: String::new(),
+            own_host: String::new(),
+            sharing: true,
+            relay_all: false,
+        };
+        assert_eq!(relay_host(&s), "vpn.example.com");
+        s.address = "http://[2001:db8::1]:8080".into();
+        assert_eq!(relay_host(&s), "2001:db8::1");
+        s.own_host = "1.2.3.4".into();
+        assert_eq!(relay_host(&s), "1.2.3.4");
+    }
 }

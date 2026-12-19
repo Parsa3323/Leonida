@@ -1894,11 +1894,11 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
           <div className="setting toggle">
             <span className="setting-text" id="relay-all-head">
               Everything through the panel
-              <small>{settings.own_host
+              <small>{address.trim()
                 ? "People connect to this panel for every server, and the panel connects to the servers, so their apps never reach a server's own address. Servers the panel runs are left as they are"
-                : "Write this machine's address under Server address on the Xray page first. People's apps connect to the panel there"}</small>
+                : "Write the panel's address above first. People's apps connect to the panel there"}</small>
             </span>
-            <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" disabled={!settings.own_host && !relayAll} onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
+            <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" disabled={!address.trim() && !relayAll} onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
