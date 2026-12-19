@@ -39,7 +39,7 @@
   const os = /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) ? "Linux" : "Windows";
   // The button downloads this system's installer itself, from the newest
   // release. The release workflow names them after the version.
-  const v = "0.6.0";
+  const v = "0.7.0";
   const file = {
     Windows: `Leonida_${v}_x64-setup.exe`,
     macOS: `Leonida_${v}_universal.dmg`,
