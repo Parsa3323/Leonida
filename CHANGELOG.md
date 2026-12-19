@@ -93,7 +93,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - Give a panel server an icon, one of 20 symbols or any country's flag, in its window. Leonida shows it beside the server instead of the flag its name suggests.
 - A one-person OpenVPN server in a user's window has a settings button, or right-click, to set its OpenVPN login right there.
 - Leonida Panel comes as a ready-made Docker image for x64 and ARM, with build numbers of its own shown at the foot of its sidebar, and updates itself when you ask: a button after the panel's name says Ready to download, then Ready to install, and the panel restarts into the new build.
-- When connecting takes longer than expected, 15 seconds for OpenVPN and 8 for the others, a quiet note above the slider says so.
+- When connecting takes longer than expected, 15 seconds for OpenVPN and 8 for the others, a note above the slider says so.
 
 ## 0.3.1
 
@@ -110,7 +110,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - Sign in to a panel from Leonida with a username and password, or with the panel's sign-in link or QR code. Your servers are checked again whenever Leonida opens, connects or tests, and the session is kept in your system's password store. Your account shows its servers and end date, and you can change your password from Leonida.
 - Data limits on the panel, for each user, each server and the whole panel. Leonida counts what it sends and receives through a panel's servers and reports it, and a server or account that runs out stops until the owner gives more.
 - An account can be signed in on one device at a time. Signing in on another signs the first one out.
-- Updates download on their own while the VPN is off, with a notification when one starts, and install quietly once Leonida has been unused for a few minutes. The update button is a white circle with its progress ring.
+- Updates download on their own while the VPN is off, with a notification when one starts, and install on their own once Leonida has been unused for a few minutes. The update button is a white circle with its progress ring.
 - The title bar shows only the name again, without the author's credit.
 
 ## 0.2.1

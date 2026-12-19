@@ -110,7 +110,7 @@ export default function UpdateButton() {
   );
 }
 
-/** The panel's build, quietly, at the foot of the sidebar. */
+/** The panel's build, small, at the foot of the sidebar. */
 export function BuildNumber() {
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {

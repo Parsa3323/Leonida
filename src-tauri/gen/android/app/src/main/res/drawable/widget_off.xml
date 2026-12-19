@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget's button while not connected: a quiet gray. -->
+<!-- The widget's button while not connected: a plain gray. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="#FF2A2A2C" />
 </shape>

@@ -679,7 +679,7 @@ function WireGuardPage({ values, set }: Page) {
         <Num name="Largest packet" about="Empty for the profile's, or 1420" value={values.wg_mtu} min={576} max={9000} auto unit="bytes" onChange={(wg_mtu) => set({ wg_mtu })} />
         <Num
           name="Keep alive every"
-          about="Empty for the profile's. Helps behind routers that forget quiet connections"
+          about="Empty for the profile's. Helps behind routers that forget idle connections"
           value={values.wg_keepalive}
           min={1}
           max={600}

@@ -38,7 +38,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
-<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Quiet updates.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off
+<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off
 
 ## Screens
 
