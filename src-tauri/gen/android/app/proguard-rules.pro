@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# The QR scanner: ML Kit finds its parts by reflection, so shrinking them
+# leaves nulls and the app crashes the moment the camera sees a code.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_** { *; }
+-keep class com.google.android.gms.vision.** { *; }
+-keep class com.google.android.odml.** { *; }
+-keep class com.google.android.datatransport.** { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class app.tauri.barcodescanner.** { *; }
