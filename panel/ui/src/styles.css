@@ -119,7 +119,8 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .nav .count { flex: none; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 .panel { display: flex; flex-direction: column; min-width: 0; }
-.panel-head { display: flex; align-items: center; gap: 8px; padding: 24px 24px 16px; flex: none; }
+/* As tall on every page, with or without buttons, so titles never shift. */
+.panel-head { display: flex; align-items: center; gap: 8px; min-height: 72px; padding: 24px 24px 16px; flex: none; }
 .panel-head h1 { flex: 1; font-size: 18px; line-height: 24px; font-weight: 500; }
 .scroll { padding: 0 12px 24px; animation: rise 300ms var(--ease); }
 /* On wide screens rows stay readable and actions stay near what they act on. */
