@@ -1814,13 +1814,14 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [limit, setLimit] = useState(limitToGb(settings.data_limit));
   const [counting, setCounting] = useState<Counting>(settings.counting);
   const [sharing, setSharing] = useState(settings.sharing ?? true);
+  const [relayAll, setRelayAll] = useState(settings.relay_all ?? false);
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true);
+  const dirty = name !== settings.name || address !== settings.address || limit !== limitToGb(settings.data_limit) || counting !== settings.counting || sharing !== (settings.sharing ?? true) || relayAll !== (settings.relay_all ?? false);
   const save = useSubmit(async () => {
-    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing })));
+    onSaved(await guard(() => api.saveSettings({ name, address, data_limit: limitFromGb(limit) ?? null, counting, sharing, relay_all: relayAll })));
     setSaved(true);
   });
   const change = useSubmit(async () => {
@@ -1889,6 +1890,13 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               <small>People may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it</small>
             </span>
             <button type="button" className="switch" role="switch" aria-checked={sharing} aria-labelledby="sharing-head" onClick={() => (setSharing((v) => !v), setSaved(false))} />
+          </div>
+          <div className="setting">
+            <span className="setting-text" id="relay-all-head">
+              Everything through the panel
+              <small>People connect to this panel for every server, and the panel connects to the servers, so their apps never reach a server's own address. Servers the panel runs are left as they are</small>
+            </span>
+            <button type="button" className="switch" role="switch" aria-checked={relayAll} aria-labelledby="relay-all-head" onClick={() => (setRelayAll((v) => !v), setSaved(false))} />
           </div>
           <div className="setting-actions">
             <button className="primary" disabled={!dirty || save.busy || limitFromGb(limit) === undefined}>Save</button>
@@ -2418,11 +2426,13 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
       {relayable && <div className="switch-row">
         <span id="server-relay">
           Through the panel
-          <small>{relay && server.relay_ports.length > 0
+          <small>{server.relay_all
+            ? "On for every server, from Everything through the panel in Settings"
+            : relay && server.relay_ports.length > 0
             ? `People connect to this panel on ${server.relay_ports.length === 1 ? "port" : "ports"} ${server.relay_ports.join(", ")}, and the panel connects to the server. Keep ${server.relay_ports.length === 1 ? "it" : "them"} open on this machine`
             : "People connect to this panel, and the panel connects to the server, so their apps never reach the server's own address. A subscription's servers each get a port of their own"}</small>
         </span>
-        <button type="button" className="switch" role="switch" aria-checked={relay} aria-labelledby="server-relay" onClick={() => setRelay((v) => !v)} />
+        <button type="button" className="switch" role="switch" aria-checked={relay || server.relay_all} aria-labelledby="server-relay" disabled={server.relay_all} onClick={() => setRelay((v) => !v)} />
       </div>}
       <div className="switch-row">
         <span id="server-updates">

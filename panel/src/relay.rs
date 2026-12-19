@@ -462,6 +462,13 @@ async fn serve_udp(socket: UdpSocket, to: (String, u16)) {
 pub async fn run(app: Shared) {
     let mut running: Running = HashMap::new();
     loop {
+        // Servers turned on all at once, from Settings, get their ports here.
+        let servers = app.db.lock().unwrap().relayed_servers().unwrap_or_default();
+        for (id, config) in servers {
+            if let Some(to) = target(&config) {
+                assign(&app, id, &to).await;
+            }
+        }
         let want: HashMap<u16, (String, u16)> = app
             .db
             .lock()

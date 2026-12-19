@@ -47,6 +47,8 @@ export interface Server {
   relay: boolean;
   /** The panel's ports for it, one for each server address it has. */
   relay_ports: number[];
+  /** Settings send every server through the panel. */
+  relay_all: boolean;
 }
 
 /** Everything about an inbound on the panel's own xray. Fields that don't
@@ -286,6 +288,8 @@ export interface PanelSettings {
   counting: Counting;
   /** Leonida may share a connection with the person's paired devices and the network. */
   sharing?: boolean;
+  /** Every server goes through the panel, except those the panel runs. */
+  relay_all?: boolean;
 }
 
 export type Counting = "client" | "server";

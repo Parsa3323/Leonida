@@ -46,6 +46,8 @@ pub struct Server {
     pub relay: bool,
     /// The panel's ports for it, one for each server address it has.
     pub relay_ports: Vec<u16>,
+    /// Settings send every server through the panel.
+    pub relay_all: bool,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -141,6 +143,10 @@ pub struct Settings {
     /// person's paired devices and the network.
     #[serde(default = "yes")]
     pub sharing: bool,
+    /// Every server people are given goes through the panel, except those
+    /// the panel runs itself.
+    #[serde(default)]
+    pub relay_all: bool,
 }
 
 fn yes() -> bool {
@@ -334,6 +340,7 @@ impl Db {
             ("settings", "sharing", "INTEGER NOT NULL DEFAULT 1"),
             ("servers", "icon", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "relay", "INTEGER NOT NULL DEFAULT 0"),
+            ("settings", "relay_all", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
             ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
@@ -393,7 +400,7 @@ impl Db {
         self.0
             .query_row(
                 "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
-                        counting, own_host, sharing FROM settings",
+                        counting, own_host, sharing, relay_all FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -404,6 +411,7 @@ impl Db {
                         counting: r.get(4)?,
                         own_host: r.get(5)?,
                         sharing: r.get(6)?,
+                        relay_all: r.get(7)?,
                     })
                 },
             )
@@ -415,13 +423,14 @@ impl Db {
                 counting: client(),
                 own_host: String::new(),
                 sharing: true,
+                relay_all: false,
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6",
-            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6, relay_all = ?7",
+            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing, s.relay_all],
         )?;
         Ok(())
     }
@@ -468,7 +477,8 @@ impl Db {
                     s.ask_login, s.icon,
                     (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
                     (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay,
-                    (SELECT GROUP_CONCAT(p.port) FROM relay_ports p WHERE p.server_id = s.id)
+                    (SELECT GROUP_CONCAT(p.port) FROM relay_ports p WHERE p.server_id = s.id),
+                    (SELECT relay_all FROM settings)
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -505,6 +515,7 @@ impl Db {
                     p.sort_unstable();
                     p
                 },
+                relay_all: r.get::<_, Option<bool>>(20)?.unwrap_or(false),
             })
         })?
         .collect()
@@ -933,7 +944,9 @@ impl Db {
             "SELECT s.id, s.name,
                     CASE WHEN s.remote != '' THEN COALESCE(r.sub, '') ELSE s.config END,
                     s.login_username, s.login_password, s.key_password, s.updates,
-                    s.ask_login, s.icon, s.relay
+                    s.ask_login, s.icon, (s.relay != 0 OR ((SELECT relay_all FROM settings) != 0
+                        AND s.id NOT IN (SELECT server_id FROM own_inbounds)
+                        AND s.id NOT IN (SELECT server_id FROM tunnels)))
              FROM servers s
              JOIN user_servers u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
@@ -982,9 +995,19 @@ impl Db {
             "UPDATE servers SET relay = ?2 WHERE id = ?1",
             params![id, on],
         )?;
-        if !on {
+        // Settings may still send it through the panel: it keeps its ports.
+        if !on && !self.settings().relay_all {
             self.clear_relay_ports(id)?;
         }
+        Ok(())
+    }
+
+    /// Gives back the ports of servers that no longer go through the panel.
+    pub fn clear_unused_relay_ports(&self) -> rusqlite::Result<()> {
+        self.0.execute(
+            "DELETE FROM relay_ports WHERE server_id IN (SELECT id FROM servers WHERE relay = 0)",
+            [],
+        )?;
         Ok(())
     }
 
@@ -1020,11 +1043,24 @@ impl Db {
         q.query_map([], |r| r.get(0))?.collect()
     }
 
+    /// The servers that go through the panel, with one address of their own,
+    /// for each to have its port: id and config.
+    pub fn relayed_servers(&self) -> rusqlite::Result<Vec<(i64, String)>> {
+        let mut q = self.0.prepare(
+            "SELECT id, config FROM servers WHERE remote = ''
+               AND (relay != 0 OR (SELECT relay_all FROM settings) != 0)
+               AND id NOT IN (SELECT server_id FROM own_inbounds)
+               AND id NOT IN (SELECT server_id FROM tunnels)",
+        )?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
     /// The relays to run: each port and the "host port" it goes to.
     pub fn relays(&self) -> rusqlite::Result<Vec<(u16, String)>> {
         let mut q = self.0.prepare(
             "SELECT p.port, p.target FROM relay_ports p
-             JOIN servers s ON s.id = p.server_id WHERE s.relay != 0",
+             JOIN servers s ON s.id = p.server_id
+             WHERE s.relay != 0 OR (SELECT relay_all FROM settings) != 0",
         )?;
         q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }

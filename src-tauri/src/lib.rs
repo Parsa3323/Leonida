@@ -94,6 +94,10 @@ struct Saved {
     /// This device and the devices paired with it.
     #[serde(default)]
     pairing: pairing::Pairing,
+    /// The port the system proxy points at while Leonida has it on, so a PC
+    /// that shuts off while connected gets its internet back on the next start.
+    #[serde(default)]
+    proxy_port: Option<u16>,
 }
 
 /// The xray behind a connection.
@@ -148,11 +152,39 @@ impl AppState {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            if let Err(e) = std::fs::write(&path, json) {
+            if let Err(e) = write_safely(&path, &json) {
                 eprintln!("Could not save state: {e}");
             }
         }
     }
+}
+
+/// Writes a file so that a PC shutting off halfway never leaves it cut
+/// short: the new one is written beside it, and the old one is kept as .bak
+/// until the new one is in place.
+fn write_safely(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension("json.tmp");
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    if path.exists() {
+        let _ = std::fs::copy(path, path.with_extension("json.bak"));
+    }
+    std::fs::rename(&tmp, path)
+}
+
+/// The saved state: the file, or the copy kept beside it if a PC that shut
+/// off left the file broken.
+fn read_saved(path: &std::path::Path) -> Option<Saved> {
+    [
+        path.to_path_buf(),
+        path.with_extension("json.bak"),
+        path.with_extension("json.tmp"),
+    ]
+    .iter()
+    .find_map(|p| serde_json::from_slice(&std::fs::read(p).ok()?).ok())
 }
 
 #[derive(Serialize)]
@@ -632,6 +664,8 @@ fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
         } => {
             if system_proxy {
                 let _ = sysproxy::disable();
+                state.data.lock().unwrap().proxy_port = None;
+                state.save();
             }
             running.stop();
             #[cfg(mobile)]
@@ -858,6 +892,8 @@ fn start_core(
         .map_err(|e| e.to_string())?;
     let running = engine::start(&config_path, &dir.join("xray.log"), dir)?;
     let warning = if settings.system_proxy {
+        state.data.lock().unwrap().proxy_port = Some(ports.1);
+        state.save();
         sysproxy::enable(ports.1, ports.0, &settings.bypass).err()
     } else {
         None
@@ -1896,17 +1932,25 @@ pub fn run() {
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
                 let path = dir.join("state.json");
-                if let Ok(bytes) = std::fs::read(&path)
-                    && let Ok(saved) = serde_json::from_slice::<Saved>(&bytes)
-                {
+                if let Some(saved) = read_saved(&path) {
                     *state.data.lock().unwrap() = saved;
                 }
                 *state.path.lock().unwrap() = Some(path);
                 if state.data.lock().unwrap().pairing.ensure() {
                     state.save();
                 }
-                let http = state.data.lock().unwrap().settings.http_port;
-                std::thread::spawn(move || sysproxy::clean_up(http));
+                // Left on by a Leonida that stopped without turning it off,
+                // like on a PC that shut off while connected.
+                let (left, http) = {
+                    let mut d = state.data.lock().unwrap();
+                    (d.proxy_port.take(), d.settings.http_port)
+                };
+                if left.is_some() {
+                    state.save();
+                }
+                std::thread::spawn(move || {
+                    sysproxy::clean_up(left.unwrap_or(http), left.is_some())
+                });
                 std::thread::spawn(move || openvpn::install_on_start(&dir));
             }
             if let Err(e) = tray::create(app.handle()) {
@@ -2036,4 +2080,29 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod saving {
+    use super::*;
+
+    #[test]
+    fn survives_a_cut_short_file() {
+        let dir = std::env::temp_dir().join(format!("leonida-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        let mut s = Saved {
+            proxy_port: Some(10809),
+            ..Default::default()
+        };
+        write_safely(&path, &serde_json::to_vec(&s).unwrap()).unwrap();
+        s.proxy_port = Some(10810);
+        write_safely(&path, &serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(read_saved(&path).unwrap().proxy_port, Some(10810));
+        // Power lost halfway through a write that didn't go through the
+        // safe way: the copy beside it is read.
+        std::fs::write(&path, b"{\"profiles\": [").unwrap();
+        assert_eq!(read_saved(&path).unwrap().proxy_port, Some(10809));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

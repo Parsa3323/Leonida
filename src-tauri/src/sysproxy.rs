@@ -217,11 +217,14 @@ mod imp {
 
 pub use imp::{disable, enable};
 
-/// A Leonida that was killed leaves the system proxy on, and browsers without
-/// internet. Turn it off if it's ours and nothing is behind it.
-pub fn clean_up(http_port: u16) {
+/// A Leonida that was killed, or a PC that shut off while connected, leaves
+/// the system proxy on, and browsers without internet. Turn it off if it's
+/// ours and nothing is behind it. `ours` says Leonida noted it turned it on.
+pub fn clean_up(http_port: u16, ours: bool) {
     #[cfg(windows)]
     {
+        // The registry says whether the proxy is Leonida's.
+        let _ = ours;
         use winreg::{RegKey, enums::HKEY_CURRENT_USER};
         let Ok(key) = RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
@@ -238,5 +241,7 @@ pub fn clean_up(http_port: u16) {
         }
     }
     #[cfg(not(windows))]
-    let _ = http_port;
+    if ours && std::net::TcpListener::bind(("127.0.0.1", http_port)).is_ok() {
+        let _ = disable();
+    }
 }

@@ -77,6 +77,7 @@ impl App {
     fn changed(&self) {
         self.wake.notify_one();
         self.remote_wake.notify_one();
+        self.relay.wake.notify_one();
     }
 }
 
@@ -431,6 +432,7 @@ fn clean_settings(
         // Set on the Xray page, not here.
         own_host: String::new(),
         sharing: true,
+        relay_all: false,
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -599,7 +601,21 @@ async fn put_settings(
         .and_then(Value::as_bool)
         .unwrap_or_else(|| db.settings().sharing);
     s.own_host = db.settings().own_host;
+    s.relay_all = raw
+        .get("relay_all")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| db.settings().relay_all);
+    if s.relay_all && (s.own_host.is_empty() || s.address.is_empty()) {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Write the panel's address here and its server address on the Xray page first",
+        ));
+    }
     db.set_settings(&s)?;
+    if !s.relay_all {
+        db.clear_unused_relay_ports()?;
+    }
+    app.relay.wake.notify_one();
     app.changed();
     Ok(Json(db.settings()))
 }
@@ -673,6 +689,7 @@ async fn add_server(
         s.extra.single || wireguard || is_subscription(&s.config),
         None,
     )?;
+    app.relay.wake.notify_one();
     Ok(Json(json!({ "id": id })))
 }
 
