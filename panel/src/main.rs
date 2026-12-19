@@ -758,40 +758,22 @@ async fn update_server(
             ));
         }
     }
-    let relay = if x.relay {
-        if own.is_some() || relay::target(&s.config).is_none() {
+    if x.relay {
+        if own.is_some() {
             return Err(fail(
                 StatusCode::BAD_REQUEST,
-                "Only V2Ray share links can go through the panel",
+                "Servers the panel runs are reached on the panel already",
             ));
         }
-        if app.db.lock().unwrap().settings().own_host.is_empty() {
+        let sub = is_subscription(&s.config);
+        if relay::target(&s.config).is_none() && !sub {
             return Err(fail(
                 StatusCode::BAD_REQUEST,
-                "Write the panel's server address on the Xray page first",
+                "The panel can't find this server's address to pass traffic on to",
             ));
         }
-        let now = app
-            .db
-            .lock()
-            .unwrap()
-            .servers()?
-            .into_iter()
-            .find(|v| v.id == id)
-            .map_or(0, |v| v.relay);
-        if now > 0 {
-            now
-        } else {
-            i64::from(relay::free_port(&app).await.ok_or_else(|| {
-                fail(
-                    StatusCode::CONFLICT,
-                    "Ports 20000 to 20099 are all in use. Free one first",
-                )
-            })?)
-        }
-    } else {
-        0
-    };
+        check_relay(&app, sub)?;
+    }
     if !app
         .db
         .lock()
@@ -800,8 +782,7 @@ async fn update_server(
     {
         return Err(fail(StatusCode::NOT_FOUND, "That server is gone"));
     }
-    app.db.lock().unwrap().set_relay(id, relay)?;
-    app.relay.wake.notify_one();
+    set_relay(&app, id, x.relay, &s.config).await?;
     if own.is_some() {
         // Its new name goes into its link.
         own::sync_links(&app)?;
@@ -829,6 +810,11 @@ async fn update_remote(
     x.single = false;
     x.ask_login = false;
     x.icon = check_icon(&x.icon)?;
+    if x.relay {
+        check_relay(app, true)?;
+    }
+    app.db.lock().unwrap().set_relay(id, x.relay)?;
+    app.relay.wake.notify_one();
     if let Some(input) = s.remote {
         let conf = input
             .into_conf(Some(&old))
@@ -1052,6 +1038,23 @@ fn sub_link(app: &App, id: i64, renew: bool) -> Result<Json<Value>> {
 /// The share links in other panels' subscriptions, read at once, so a
 /// person's link carries those servers too. One that doesn't answer in a few
 /// seconds is left out this time.
+/// A subscription's text, as it answers V2Ray apps.
+async fn remote_text(url: &str) -> Option<String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return None;
+    }
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("v2rayN/7.0")
+        .build()
+        .ok()?;
+    let r = http.get(url).send().await.ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    r.text().await.ok()
+}
+
 async fn remote_links(subs: Vec<String>) -> Vec<String> {
     use base64::Engine;
     use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
@@ -1145,15 +1148,103 @@ fn is_share_link(config: &str) -> bool {
         && !c.contains(char::is_whitespace)
 }
 
-/// The server's link with the panel's address, when people reach it
-/// through the panel.
-fn through_panel(config: String, relay: i64, host: &str) -> String {
-    match u16::try_from(relay) {
-        Ok(port) if port > 0 && !host.is_empty() => {
-            relay::through(&config, host, port).unwrap_or(config)
+/// What going through the panel needs: the address people's apps reach it
+/// on, and for a subscription the panel's own web address, which Leonida
+/// reads the moved servers from.
+fn check_relay(app: &App, sub: bool) -> Result<()> {
+    let settings = app.db.lock().unwrap().settings();
+    if settings.own_host.is_empty() {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Write the panel's server address on the Xray page first",
+        ));
+    }
+    if sub && settings.address.is_empty() {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "Write the panel's address in Settings first",
+        ));
+    }
+    Ok(())
+}
+
+/// Turns going through the panel on or off for a server. A server with one
+/// address gets its port now; a subscription's servers get theirs when
+/// they're first read.
+async fn set_relay(app: &App, id: i64, on: bool, config: &str) -> Result<()> {
+    let to = relay::target(config);
+    {
+        let db = app.db.lock().unwrap();
+        db.set_relay(id, on)?;
+        // Its address changed: the old port is given back.
+        if let Some(to) = &to
+            && db.relay_port(id, &relay::key(to)).is_none()
+        {
+            db.clear_relay_ports(id)?;
         }
+    }
+    if on && let Some(to) = to {
+        relay::assign(app, id, &to).await.ok_or_else(|| {
+            fail(
+                StatusCode::CONFLICT,
+                "Ports 20000 to 20099 are all in use. Free one first",
+            )
+        })?;
+    }
+    app.relay.wake.notify_one();
+    Ok(())
+}
+
+/// A server's config with the panel's address, when people reach it
+/// through the panel and it already has its port.
+fn through_panel(db: &Db, id: i64, config: String, host: &str) -> String {
+    let Some(to) = relay::target(&config) else {
+        return config;
+    };
+    match db.relay_port(id, &relay::key(&to)) {
+        Some(port) if !host.is_empty() => relay::through(&config, host, port).unwrap_or(config),
         _ => config,
     }
+}
+
+/// A subscription that goes through the panel, for Leonida: its servers,
+/// each moved to a port of the panel's.
+async fn relay_sub(
+    State(app): State<Shared>,
+    Path((token, server)): Path<(String, i64)>,
+) -> Response {
+    use base64::Engine;
+    let gone = || (StatusCode::NOT_FOUND, "Not found").into_response();
+    let (url, host) = {
+        let db = app.db.lock().unwrap();
+        let Some(user) = db.sub_user(&token) else {
+            return gone();
+        };
+        if db.active_user(user).is_none() {
+            return gone();
+        }
+        let Some(s) = db
+            .servers_of(user)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|s| s.id == server && s.relay)
+        else {
+            return gone();
+        };
+        (s.config, db.settings().own_host)
+    };
+    let Some(text) = remote_text(&url).await else {
+        return (StatusCode::BAD_GATEWAY, "The subscription didn't answer").into_response();
+    };
+    let links = relay::through_all(&app, server, &host, &text).await;
+    let mut r = base64::engine::general_purpose::STANDARD
+        .encode(links.join("\n"))
+        .into_response();
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-store"),
+    );
+    r
 }
 
 /// A user's servers as a subscription, like Marzban's: base64 of one share
@@ -1167,6 +1258,8 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
     let mut links = Vec::new();
     // Other panels' servers: the person's own subscription there.
     let mut theirs = Vec::new();
+    // And those that go through the panel.
+    let mut moved = Vec::new();
     let (settings, allowance, active) = {
         let db = app.db.lock().unwrap();
         let Some(id) = db.sub_user(&token) else {
@@ -1181,7 +1274,11 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
         if active.is_some() && allowance.blocked.is_none() {
             for s in db.servers_of(id).unwrap_or_default() {
                 if db.is_remote(s.id) {
-                    theirs.push(s.config);
+                    if s.relay {
+                        moved.push((s.id, s.config));
+                    } else {
+                        theirs.push(s.config);
+                    }
                     continue;
                 }
                 // WireGuard from the panel goes as the person's own link.
@@ -1200,12 +1297,22 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
                 } else {
                     s.config
                 };
-                links.push(through_panel(config, s.relay, &host).trim().to_string());
+                let config = if s.relay {
+                    through_panel(&db, s.id, config, &host)
+                } else {
+                    config
+                };
+                links.push(config.trim().to_string());
             }
         }
         (db.settings(), allowance, active)
     };
     links.extend(remote_links(theirs).await);
+    for (server, url) in moved {
+        if let Some(text) = remote_text(&url).await {
+            links.extend(relay::through_all(&app, server, &settings.own_host, &text).await);
+        }
+    }
     let expire = active.and_then(|(_, e)| e).unwrap_or(0);
     let info = format!(
         "upload=0; download={}; total={}; expire={}",
@@ -1301,7 +1408,10 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
     let db = app.db.lock().unwrap();
     let allowance = db.allowance(id)?;
     let share = db.settings().sharing;
-    let host = db.settings().own_host;
+    let settings = db.settings();
+    let host = settings.own_host.clone();
+    // A subscription that goes through the panel is read from the panel.
+    let sub_token = db.user_sub(id, false)?.unwrap_or_default();
     // Servers that count give each person a key of their own.
     let counted = db.counted_ids()?;
     let key = if counted.is_empty() {
@@ -1324,7 +1434,13 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                 } else {
                     s.config
                 };
-                let config = through_panel(config, s.relay, &host);
+                let config = if !s.relay {
+                    config
+                } else if is_subscription(&config) {
+                    format!("{}/sub/{sub_token}/relay/{}", settings.address, s.id)
+                } else {
+                    through_panel(&db, s.id, config, &host)
+                };
                 let mut v = json!({ "id": s.id, "name": s.name, "config": config, "updates": s.updates, "share": share });
                 if !s.icon.is_empty() {
                     v["icon"] = json!(s.icon);
@@ -1623,6 +1739,7 @@ async fn main() {
     let router = Router::new()
         .nest("/api", api)
         .route("/sub/{token}", get(subscription))
+        .route("/sub/{token}/relay/{server}", get(relay_sub))
         .fallback(ui)
         .with_state(app);
 

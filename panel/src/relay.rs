@@ -82,7 +82,18 @@ fn parse(link: &str) -> Option<Parts> {
             vmess: Some(v),
         });
     }
-    if !["vless", "trojan", "ss", "socks", "hysteria2", "hy2"].contains(&scheme.as_str()) {
+    if ![
+        "vless",
+        "trojan",
+        "ss",
+        "socks",
+        "hysteria2",
+        "hy2",
+        "wireguard",
+        "wg",
+    ]
+    .contains(&scheme.as_str())
+    {
         return None;
     }
     let (rest, frag) = match rest.split_once('#') {
@@ -120,10 +131,47 @@ fn parse(link: &str) -> Option<Parts> {
     })
 }
 
-/// Where a server is, for the panel to pass its traffic on to. Only share
-/// links have one.
+/// A WireGuard file's peer address, from its Endpoint line.
+fn endpoint(config: &str) -> Option<(String, u16)> {
+    let lower = config.to_ascii_lowercase();
+    if !lower.contains("[interface]") {
+        return None;
+    }
+    config.lines().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        k.trim()
+            .eq_ignore_ascii_case("endpoint")
+            .then(|| split_host_port(v.trim()))?
+    })
+}
+
+/// An OpenVPN profile's first server, and how it connects.
+fn remote(config: &str) -> Option<(String, u16, Option<String>)> {
+    let default = config
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("port ")?.trim().parse().ok())
+        .unwrap_or(1194);
+    config.lines().find_map(|l| {
+        let mut w = l.split_whitespace();
+        (w.next()? == "remote").then_some(())?;
+        let host = w.next()?.to_string();
+        let port = w.next().and_then(|p| p.parse().ok()).unwrap_or(default);
+        Some((host, port, w.next().map(str::to_string)))
+    })
+}
+
+/// Where a server is, for the panel to pass its traffic on to: a share
+/// link's, a WireGuard file's or an OpenVPN profile's address.
 pub fn target(config: &str) -> Option<(String, u16)> {
-    parse(config).map(|p| (p.host, p.port))
+    parse(config)
+        .map(|p| (p.host, p.port))
+        .or_else(|| endpoint(config))
+        .or_else(|| remote(config).map(|(h, p, _)| (h, p)))
+}
+
+/// How a relay's address is kept: "host port".
+pub fn key((host, port): &(String, u16)) -> String {
+    format!("{host} {port}")
 }
 
 fn is_name(host: &str) -> bool {
@@ -134,8 +182,42 @@ fn is_name(host: &str) -> bool {
 /// HTTP-like transports still name the server, so its certificate and its
 /// own checks see the same thing as before.
 pub fn through(config: &str, host: &str, port: u16) -> Option<String> {
-    let p = parse(config)?;
     let shown = crate::own::host_in_link(host);
+    let Some(p) = parse(config) else {
+        if endpoint(config).is_some() {
+            let lines: Vec<String> = config
+                .lines()
+                .map(|l| match l.split_once('=') {
+                    Some((k, _)) if k.trim().eq_ignore_ascii_case("endpoint") => {
+                        format!("{k}= {shown}:{port}")
+                    }
+                    _ => l.to_string(),
+                })
+                .collect();
+            return Some(lines.join("\n"));
+        }
+        let (_, _, proto) = remote(config)?;
+        let mut first = true;
+        let mut lines = Vec::new();
+        for l in config.lines() {
+            let word = l.split_whitespace().next().unwrap_or("");
+            if word == "remote-random" {
+                continue;
+            }
+            if word == "remote" {
+                if first {
+                    first = false;
+                    lines.push(match &proto {
+                        Some(p) => format!("remote {host} {port} {p}"),
+                        None => format!("remote {host} {port}"),
+                    });
+                }
+                continue;
+            }
+            lines.push(l.to_string());
+        }
+        return Some(lines.join("\n"));
+    };
     if let Some(mut v) = p.vmess {
         let tls = v["tls"].as_str().unwrap_or("");
         if is_name(&p.host) {
@@ -197,6 +279,52 @@ pub fn through(config: &str, host: &str, port: u16) -> Option<String> {
     ))
 }
 
+/// The panel's port for a server's address, given one the first time.
+pub async fn assign(app: &crate::App, server: i64, to: &(String, u16)) -> Option<u16> {
+    let k = key(to);
+    if let Some(p) = app.db.lock().unwrap().relay_port(server, &k) {
+        return Some(p);
+    }
+    for _ in 0..3 {
+        let port = free_port(app).await?;
+        // Another request may have taken it just now.
+        if app
+            .db
+            .lock()
+            .unwrap()
+            .add_relay_port(server, &k, port)
+            .is_ok()
+        {
+            app.relay.wake.notify_one();
+            return Some(port);
+        }
+        if let Some(p) = app.db.lock().unwrap().relay_port(server, &k) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// A subscription's servers, each moved to a port of the panel's.
+pub async fn through_all(app: &crate::App, server: i64, host: &str, text: &str) -> Vec<String> {
+    let compact: String = text.split_whitespace().collect();
+    let text = decode(&compact)
+        .and_then(|b| String::from_utf8(b).ok())
+        .unwrap_or_else(|| text.to_string());
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let moved = match parse(line).map(|p| (p.host, p.port)) {
+            Some(to) => match assign(app, server, &to).await {
+                Some(port) => through(line, host, port),
+                None => None,
+            },
+            None => None,
+        };
+        out.push(moved.unwrap_or_else(|| line.to_string()));
+    }
+    out
+}
+
 /// A port in [`PORTS`] that nothing on the panel or this machine uses.
 pub async fn free_port(app: &crate::App) -> Option<u16> {
     let taken: Vec<u16> = {
@@ -208,7 +336,7 @@ pub async fn free_port(app: &crate::App) -> Option<u16> {
             .map(|i| i.port)
             .collect();
         t.extend(db.tunnels().unwrap_or_default().iter().map(|x| x.port));
-        t.extend(db.relays().unwrap_or_default().iter().map(|r| r.1));
+        t.extend(db.taken_relay_ports().unwrap_or_default());
         t
     };
     for port in PORTS {
@@ -341,7 +469,10 @@ pub async fn run(app: Shared) {
             .relays()
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|(_, port, config)| Some((port, target(&config)?)))
+            .filter_map(|(port, to)| {
+                let (h, p) = to.rsplit_once(' ')?;
+                Some((port, (h.to_string(), p.parse().ok()?)))
+            })
             .collect();
         running.retain(|port, (to, tasks)| {
             let keep = want.get(port) == Some(to);
@@ -411,7 +542,30 @@ mod tests {
         assert_eq!(v["port"], "20005");
         assert_eq!(v["sni"], "a.example.com");
         assert_eq!(v["host"], "a.example.com");
-        assert!(through("client\nremote 1.2.3.4 1194", "p", 1).is_none());
+        assert_eq!(
+            through("client\nremote a.example.com 443 tcp\nremote b.example.com 1194\nremote-random\nverb 3", "p.example.com", 20006).unwrap(),
+            "client\nremote p.example.com 20006 tcp\nverb 3"
+        );
+        assert_eq!(
+            target("client\nport 1195\nremote 1.2.3.4"),
+            Some(("1.2.3.4".into(), 1195))
+        );
+        let wg = "[Interface]\nPrivateKey = k\n[Peer]\nPublicKey = p\nEndpoint = 1.2.3.4:51820";
+        assert_eq!(target(wg), Some(("1.2.3.4".into(), 51820)));
+        assert!(
+            through(wg, "p.example.com", 20007)
+                .unwrap()
+                .ends_with("Endpoint = p.example.com:20007")
+        );
+        assert_eq!(
+            through(
+                "wireguard://key@1.2.3.4:51820?publickey=x#W",
+                "p.example.com",
+                20008
+            )
+            .unwrap(),
+            "wireguard://key@p.example.com:20008?publickey=x#W"
+        );
         assert!(target("https://sub.example.com/x").is_none());
     }
 }

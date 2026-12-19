@@ -16,7 +16,6 @@ import {
   PANELS,
   type PanelKind,
   protocolOf,
-  canRelay,
   randomPassword,
   readServers,
   serverKind,
@@ -2255,7 +2254,7 @@ const inputOf = (s: Server): ServerInput => ({
   api: s.api,
   inbound: s.inbound,
   single: s.single,
-  relay: s.relay > 0,
+  relay: s.relay,
 });
 
 /** Whether a server signs in with an OpenVPN login the panel can hold. */
@@ -2330,11 +2329,11 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [apiAddress, setApiAddress] = useState(server.api);
   const [single, setSingle] = useState(server.single);
   const [inbound, setInbound] = useState(server.inbound);
-  const [relay, setRelay] = useState(server.relay > 0);
+  const [relay, setRelay] = useState(server.relay);
   const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
   const openvpn = !remote && server.tunnel === null && protocolOf(config) === "OpenVPN";
   const countable = !remote && canCount(config);
-  const relayable = !remote && server.own === null && server.tunnel === null && canRelay(config);
+  const relayable = server.own === null && server.tunnel === null;
   const status = server.counting;
   const { busy, error, submit } = useSubmit(() =>
     onSave(
@@ -2426,9 +2425,9 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
       {relayable && <div className="switch-row">
         <span id="server-relay">
           Through the panel
-          <small>{relay && server.relay > 0
-            ? `People connect to this panel on port ${server.relay}, and the panel connects to the server. Keep that port open on this machine`
-            : "People connect to this panel, and the panel connects to the server, so their apps never reach the server's own address"}</small>
+          <small>{relay && server.relay_ports.length > 0
+            ? `People connect to this panel on ${server.relay_ports.length === 1 ? "port" : "ports"} ${server.relay_ports.join(", ")}, and the panel connects to the server. Keep ${server.relay_ports.length === 1 ? "it" : "them"} open on this machine`
+            : "People connect to this panel, and the panel connects to the server, so their apps never reach the server's own address. A subscription's servers each get a port of their own"}</small>
         </span>
         <button type="button" className="switch" role="switch" aria-checked={relay} aria-labelledby="server-relay" onClick={() => setRelay((v) => !v)} />
       </div>}

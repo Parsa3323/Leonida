@@ -75,7 +75,7 @@ Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add i
 
 The panel can also run the servers itself, like Marzban or Hiddify. Its Xray page makes any inbound today's xray has: VLESS, VMess, Trojan, Shadowsocks (2022 too) or Hysteria 2, over raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP, with TLS or Reality, from a preset or setting by setting, with host settings for a CDN and its own JSON for anything else. Outbounds, routing and DNS are yours to write in its core settings, and its logs are a click away. For more than one VPN server, run a panel on each and add them to your main panel as servers: it makes everyone's accounts on them and adds up their data. Everyone you give one gets a key of their own, counted and cut off with their account. It runs WireGuard and OpenVPN servers too, with their network, encryption and connection settings, giving each person a key or login of their own. Each user has a subscription link for other V2Ray apps, and scripts and bots can manage the panel through its API with keys that can only read or also change things.
 
-A V2Ray server can also go **Through the panel**: people connect to the panel, and it passes their traffic on to the server, so their apps never reach the server's own address. Leonida and subscription links both get the panel's address.
+Any server you add, V2Ray, OpenVPN, WireGuard, a subscription link or another panel, can also go **Through the panel**: people connect to the panel, and it passes their traffic on to the server, so their apps never reach the server's own address. Leonida and subscription links both get the panel's address.
 
 <img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 

@@ -42,8 +42,10 @@ pub struct Server {
     pub own: Option<i64>,
     /// The panel runs it as a WireGuard or OpenVPN server: its id there.
     pub tunnel: Option<i64>,
-    /// People reach it through the panel, on this port. 0 when they don't.
-    pub relay: i64,
+    /// People reach it through the panel.
+    pub relay: bool,
+    /// The panel's ports for it, one for each server address it has.
+    pub relay_ports: Vec<u16>,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -83,8 +85,8 @@ pub struct GivenServer {
     pub login: Option<(String, String, String)>,
     pub updates: bool,
     pub icon: String,
-    /// The port people reach it on through the panel, or 0.
-    pub relay: i64,
+    /// People reach it through the panel.
+    pub relay: bool,
 }
 
 #[derive(Serialize)]
@@ -263,6 +265,12 @@ impl Db {
                  used INTEGER NOT NULL DEFAULT 0,
                  state TEXT NOT NULL DEFAULT '',
                  PRIMARY KEY (server_id, user_id)
+             );
+             CREATE TABLE IF NOT EXISTS relay_ports (
+                 server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 target TEXT NOT NULL,
+                 port INTEGER NOT NULL UNIQUE,
+                 PRIMARY KEY (server_id, target)
              );
              CREATE TABLE IF NOT EXISTS own_inbounds (
                  id INTEGER PRIMARY KEY,
@@ -459,7 +467,8 @@ impl Db {
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
                     s.ask_login, s.icon,
                     (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
-                    (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay
+                    (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay,
+                    (SELECT GROUP_CONCAT(p.port) FROM relay_ports p WHERE p.server_id = s.id)
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -486,6 +495,16 @@ impl Db {
                 own: r.get(16)?,
                 tunnel: r.get(17)?,
                 relay: r.get(18)?,
+                relay_ports: {
+                    let ports: Option<String> = r.get(19)?;
+                    let mut p: Vec<u16> = ports
+                        .unwrap_or_default()
+                        .split(',')
+                        .filter_map(|p| p.parse().ok())
+                        .collect();
+                    p.sort_unstable();
+                    p
+                },
             })
         })?
         .collect()
@@ -557,6 +576,7 @@ impl Db {
     pub fn remove_server(&self, id: i64) -> rusqlite::Result<bool> {
         self.0
             .execute("DELETE FROM remote_accounts WHERE server_id = ?1", [id])?;
+        self.clear_relay_ports(id)?;
         Ok(self.0.execute("DELETE FROM servers WHERE id = ?1", [id])? > 0)
     }
 
@@ -956,22 +976,57 @@ impl Db {
         .collect()
     }
 
-    /// Sets the port people reach a server on through the panel, or 0.
-    pub fn set_relay(&self, id: i64, port: i64) -> rusqlite::Result<()> {
+    /// Turns going through the panel on or off. Off gives its ports back.
+    pub fn set_relay(&self, id: i64, on: bool) -> rusqlite::Result<()> {
         self.0.execute(
             "UPDATE servers SET relay = ?2 WHERE id = ?1",
-            params![id, port],
+            params![id, on],
+        )?;
+        if !on {
+            self.clear_relay_ports(id)?;
+        }
+        Ok(())
+    }
+
+    /// Gives back a server's ports, so its addresses get new ones.
+    pub fn clear_relay_ports(&self, id: i64) -> rusqlite::Result<()> {
+        self.0
+            .execute("DELETE FROM relay_ports WHERE server_id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// The panel's port for one of a server's addresses, written "host port".
+    pub fn relay_port(&self, server: i64, target: &str) -> Option<u16> {
+        self.0
+            .query_row(
+                "SELECT port FROM relay_ports WHERE server_id = ?1 AND target = ?2",
+                params![server, target],
+                |r| r.get(0),
+            )
+            .ok()
+    }
+
+    pub fn add_relay_port(&self, server: i64, target: &str, port: u16) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT INTO relay_ports (server_id, target, port) VALUES (?1, ?2, ?3)",
+            params![server, target, port],
         )?;
         Ok(())
     }
 
-    /// The servers people reach through the panel: id, port and config.
-    pub fn relays(&self) -> rusqlite::Result<Vec<(i64, u16, String)>> {
-        let mut q = self
-            .0
-            .prepare("SELECT id, relay, config FROM servers WHERE relay > 0 AND remote = ''")?;
-        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect()
+    /// Every port the relays have, on or not.
+    pub fn taken_relay_ports(&self) -> rusqlite::Result<Vec<u16>> {
+        let mut q = self.0.prepare("SELECT port FROM relay_ports")?;
+        q.query_map([], |r| r.get(0))?.collect()
+    }
+
+    /// The relays to run: each port and the "host port" it goes to.
+    pub fn relays(&self) -> rusqlite::Result<Vec<(u16, String)>> {
+        let mut q = self.0.prepare(
+            "SELECT p.port, p.target FROM relay_ports p
+             JOIN servers s ON s.id = p.server_id WHERE s.relay != 0",
+        )?;
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
     /// Every server given to a user, used up or not.
