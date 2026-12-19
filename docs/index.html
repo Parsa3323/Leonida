@@ -87,6 +87,7 @@
         <li><a href="#panel-ways">Two ways to run it</a></li>
         <li><a href="#panel-setup">Set it up</a></li>
         <li><a href="#panel-https">HTTPS</a></li>
+        <li><a href="#panel-screens">Every screen</a></li>
         <li><a href="#panel-use">Servers and users</a></li>
         <li><a href="#panel-counting">Counting on servers</a></li>
         <li><a href="#panel-others">Marzban and other panels</a></li>
@@ -629,6 +630,207 @@ docker logs panel</code></pre>
         <p>People type their password into Leonida and you type yours into the panel. Without HTTPS both cross the network in the clear, so anyone on the way can read them. Leonida warns when a panel's address starts with <code>http://</code>.</p>
         <p>The <code>docker-compose.yml</code> in <code>panel</code> already does this with <a href="https://caddyserver.com">Caddy</a>, which gets and renews a certificate by itself. Point your domain's DNS at the server, make sure ports 80 and 443 are open, and set the domain in the file.</p>
         <p>If you already run nginx or another proxy, send your domain to port 8080 and set <code>PANEL_TRUST_PROXY=1</code>. Don't set it when the panel is reachable directly, or anyone could pretend to be any address and get around the limit on wrong passwords.</p>
+      </section>
+
+      <section id="panel-screens">
+        <h2>Every screen, setting by setting</h2>
+        <p>A walk through the whole panel, in the order you meet it. Every switch and field has a line here.</p>
+
+        <h3>Setup</h3>
+        <p>The first time you open the panel it asks six questions, one at a time.</p>
+        <dl class="rows">
+          <div><dt>Setup code</dt><dd>Eight letters and digits printed in the panel's log when it starts with no owner. Only someone who can read the log can set the panel up. Wrong guesses count like wrong passwords.</dd></div>
+          <div><dt>Panel name</dt><dd>Shown in Leonida above the servers you give people.</dd></div>
+          <div><dt>Address</dt><dd>Where people reach the panel, like <code>https://vpn.example.com</code>. It goes into sign-in links and subscription links. Without <code>https://</code>, passwords cross the network unencrypted, and the panel warns you.</dd></div>
+          <div><dt>What's it for?</dt><dd><b>Host</b>, <b>Middleman</b> or <b>Both</b>, explained under <a href="#screen-mode">What this panel does</a>.</dd></div>
+          <div><dt>Username and password</dt><dd>Your own account, the owner's. The password needs at least 8 characters.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-setup-mode.webp" width="1200" height="720" alt="The setup step asking what the panel is for, with Host, Middleman and Both" loading="lazy">
+          <figcaption>The setup step that picks the panel's mode</figcaption>
+        </figure>
+
+        <h3 id="screen-mode">What this panel does</h3>
+        <p>The three cards at the top of <b>Settings</b>. A click switches at once: the card lights up, a thin bar runs while it saves, and the menu changes. Nothing is deleted, and servers on pages that get hidden keep running.</p>
+        <dl class="rows">
+          <div><dt>Host</dt><dd>The panel runs every server itself, on its <b>Xray</b> and <b>WireGuard &amp; OpenVPN</b> pages. Servers from elsewhere can't be added: the Servers page's <b>Add</b> menu only offers an Xray inbound, a WireGuard server and an OpenVPN server, and <b>Server only for them</b> is hidden. Its own servers count each person's data exactly, so <b>Who counts data</b> is greyed out.</dd></div>
+          <div><dt>Middleman</dt><dd>You add servers from elsewhere and people reach them through the panel. The Xray and WireGuard &amp; OpenVPN pages are hidden, and <b>Everything through the panel</b> turns on.</dd></div>
+          <div><dt>Both</dt><dd>Everything shows. Panels from before this choice start here.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-settings-mode.webp" width="1200" height="720" alt="Settings with the Host, Middleman and Both cards at the top, Both chosen" loading="lazy">
+          <figcaption>The mode, at the top of Settings</figcaption>
+        </figure>
+
+        <h3>Settings</h3>
+        <p>Everything below the mode is saved with the <b>Save</b> button under it.</p>
+        <dl class="rows">
+          <div><dt>Name</dt><dd>The panel's name, shown in Leonida above its servers.</dd></div>
+          <div><dt>Address</dt><dd>Where people reach the panel, used in sign-in links, subscription links and, for servers going through the panel, as the address their apps connect to. The Xray and VPN pages start from its host too.</dd></div>
+          <div><dt>Data limit</dt><dd>GB for all users together. When it's used up, everyone's servers stop until you raise it. Empty means no limit. What's used so far shows under it.</dd></div>
+          <div><dt>Who counts data</dt><dd><b>Leonida reports it</b> works with every server and needs nothing on them, but someone who changes their copy of Leonida could report less. <b>Servers count it</b> is exact and can't be faked: each server you set up for it, in its window, gives each person their own key. Servers that aren't set up for it are still counted by Leonida. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
+          <div><dt>Sharing</dt><dd>On, people may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it.</dd></div>
+          <div><dt>Everything through the panel</dt><dd>Every server goes <a href="#panel-use">through the panel</a>, except the ones it runs itself. It needs the <b>Address</b> above. Hidden in Host mode.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-settings-panel.webp" width="1200" height="720" alt="Settings with who counts data, sharing and everything through the panel" loading="lazy">
+          <figcaption>Counting, sharing and passing everything through the panel</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Your password</dt><dd>Type the current one and a new one of at least 8 characters. Changing it signs you out everywhere else.</dd></div>
+          <div><dt>API keys</dt><dd>Keys for scripts and bots, sent as <code>Authorization: Bearer</code> and the key. Give each a name, and turn on <b>Can change things</b> to let it add, change and remove users and servers; off, it can only read them. A key never changes your password, settings or other keys. See <a href="#panel-api">The API</a>.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-settings-keys.webp" width="1200" height="720" alt="Settings with your password and API keys" loading="lazy">
+          <figcaption>Your password and API keys</figcaption>
+        </figure>
+
+        <h3>Users</h3>
+        <p>Each row shows a person, how much data they've used with a small ring that fills toward their limit, how many servers they have and when their account ends. Click one to change it, or <b>Add</b> for a new one. Select several to remove or change them together.</p>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-users.webp" width="1200" height="720" alt="The users page with one user" loading="lazy">
+          <figcaption>The users page</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Username</dt><dd>What they sign in to Leonida with.</dd></div>
+          <div><dt>Password</dt><dd>One is made for you; the arrow makes another. On an existing user, leave <b>New password</b> empty to keep theirs.</dd></div>
+          <div><dt>Note</dt><dd>Only you see it, like who the account is for.</dd></div>
+          <div><dt>Ends on</dt><dd>The day the account stops, picked on a calendar with shortcuts for a month or a year. <b>No end</b> keeps it open.</dd></div>
+          <div><dt>Data limit</dt><dd>GB on all their servers together. Empty means no limit. An existing user shows what's used and a <b>Reset</b> button that starts counting from nothing.</dd></div>
+          <div><dt>Account on</dt><dd>Off, they can't sign in or refresh, and their servers stop, without removing anything.</dd></div>
+          <div><dt>Servers</dt><dd>Tick the servers they get. The count shows how many of all your servers that is.</dd></div>
+          <div><dt>Server only for them</dt><dd>Paste a link or a profile, or choose a file, for a server only this person gets, like a WireGuard file or an OpenVPN profile made with their own key. Hidden in Host mode.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-user-new.webp" width="1200" height="720" alt="The new user window with username, password, note, end date, data limit and servers" loading="lazy">
+          <figcaption>A new user</figcaption>
+        </figure>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-user-own.webp" width="1200" height="720" alt="A user's window adding a server only for them, from a pasted link or a file" loading="lazy">
+          <figcaption>Adding a server only one person gets</figcaption>
+        </figure>
+
+        <h3>Servers</h3>
+        <p>Every server, its kind and how many people have it. <b>Add</b> offers what the mode allows.</p>
+        <dl class="rows">
+          <div><dt>Xray inbound</dt><dd>A V2Ray server run by this panel. Opens the same window as the Xray page's <b>Add inbound</b>.</dd></div>
+          <div><dt>WireGuard and OpenVPN</dt><dd>A WireGuard or OpenVPN server run by this panel, in the same window as the WireGuard &amp; OpenVPN page's <b>Add server</b>.</dd></div>
+          <div><dt>File</dt><dd><code>.ovpn</code>, WireGuard <code>.conf</code> or <code>.txt</code> files, several at once.</dd></div>
+          <div><dt>Paste</dt><dd>Share links, subscription links or config text.</dd></div>
+          <div><dt>Another panel</dt><dd>Your Marzban, 3x-ui or other panel, so each person you give it gets an account there. See <a href="#panel-others">Marzban and other panels</a>.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-add-menu.webp" width="1200" height="720" alt="The Servers page's Add menu with Xray inbound, WireGuard, OpenVPN, File, Paste and Another panel" loading="lazy">
+          <figcaption>The Add menu in Both mode</figcaption>
+        </figure>
+        <p>Click a server to open its window.</p>
+        <dl class="rows">
+          <div><dt>Name</dt><dd>What people see in Leonida.</dd></div>
+          <div><dt>Icon</dt><dd><b>Automatic</b> picks a flag from the name, or a globe. Open the menu to choose one.</dd></div>
+          <div><dt>Link, subscription or OpenVPN profile</dt><dd>What the server is. Changing it changes it for everyone who has it.</dd></div>
+          <div><dt>Data limit</dt><dd>GB for everyone on this server together, with what's used and <b>Reset</b>.</dd></div>
+          <div><dt>Xray API address</dt><dd>Shown when <b>Servers count it</b> is on and the server is V2Ray. Where the panel reaches that server's xray to give each person their own key. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
+          <div><dt>Each person types their own</dt><dd>For an OpenVPN profile that needs a login, or a WireGuard file: each person types their own in Leonida instead of sharing yours.</dd></div>
+          <div><dt>Through the panel</dt><dd>People connect to the panel, and the panel connects to the server, so their apps never reach the server's own address. Once saved, the window shows the panel's port for it, from 20000 to 20099, which must be open on the panel's machine. A subscription's servers each get a port of their own. Greyed out and on while <b>Everything through the panel</b> is on.</dd></div>
+          <div><dt>Updates over this VPN</dt><dd>Leonida downloads its own updates only while the VPN is off. Turn this on to let it download while connected here.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-server-window.webp" width="1200" height="720" alt="A V2Ray server's window with Through the panel on and its port shown" loading="lazy">
+          <figcaption>A server from elsewhere, going through the panel</figcaption>
+        </figure>
+        <p>A server the panel runs has no link field: its settings live on the Xray or WireGuard &amp; OpenVPN page, and the window says so.</p>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-server-own.webp" width="1200" height="720" alt="The window of a server the panel runs on its own xray" loading="lazy">
+          <figcaption>A server the panel runs itself</figcaption>
+        </figure>
+
+        <h3>Xray</h3>
+        <p>The page for V2Ray servers this machine runs. Its top shows whether xray is running and the <b>Server address</b>, the domain or IP people's apps connect to. It starts as the host of the panel's address; change it if this machine has another, like when the panel's address goes through a CDN. <b>Logs</b> shows xray's output, and <b>Core settings</b> its config around your inbounds.</p>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-xray-page.webp" width="1200" height="720" alt="The Xray page with the server address and one VLESS inbound" loading="lazy">
+          <figcaption>The Xray page</figcaption>
+        </figure>
+        <p><b>Add inbound</b> opens a window with every setting.</p>
+        <dl class="rows">
+          <div><dt>Start from</dt><dd>A ready-made set of the settings below. <b>VLESS Reality Vision</b> is best for most people: it looks like a visit to a big website and needs no domain or certificate. Others use XHTTP, gRPC or WebSocket, TLS with your own domain, VMess, Trojan, Shadowsocks 2022 or Hysteria 2.</dd></div>
+          <div><dt>Name and port</dt><dd>The server's name on the Servers page, and the port it listens on. With Docker, use one from 20000 to 20099, which the container publishes.</dd></div>
+          <div><dt>Protocol</dt><dd>VLESS, VMess, Trojan, Shadowsocks or Hysteria 2.</dd></div>
+          <div><dt>Transport</dt><dd>How the connection is carried: Raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP. Each shows its own path or service fields.</dd></div>
+          <div><dt>Security</dt><dd><b>None</b>, <b>TLS</b> with your certificate, or <b>Reality</b>, which borrows another site's.</dd></div>
+          <div><dt>Vision</dt><dd>The <code>xtls-rprx-vision</code> flow for VLESS over TCP: faster, and harder to tell from real HTTPS. Apps must support it.</dd></div>
+          <div><dt>Header</dt><dd>For Raw TCP, <b>HTTP</b> makes the start of each connection look like an HTTP request.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-inbound-1.webp" width="1200" height="720" alt="The add inbound window with the ready-made choices, name, port, protocol, transport and security" loading="lazy">
+          <figcaption>The top of the add inbound window</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Looks like and Target</dt><dd>For Reality: the site visitors who aren't your users see, and where the panel sends them. Pick a big site that supports TLS 1.3.</dd></div>
+          <div><dt>Server names</dt><dd>The names people's apps ask for, usually the same site.</dd></div>
+          <div><dt>Short IDs and Private key</dt><dd>Made for you when left empty. The public key goes into people's links by itself.</dd></div>
+          <div><dt>Spider path</dt><dd>For Reality, the path the fake visit starts at. Empty is fine.</dd></div>
+          <div><dt>Sounds like</dt><dd>Which browser people's apps imitate when they connect: Chrome, Firefox, Safari, iOS, Android, Edge, 360, QQ, a random one each time, or a randomized fingerprint.</dd></div>
+          <div><dt>Host settings</dt><dd>What goes in people's links instead of this machine's, like Marzban's hosts: a CDN's address, another port, or another SNI or Host.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-inbound-2.webp" width="1200" height="720" alt="Reality settings, Sounds like, Host settings and Advanced in the add inbound window" loading="lazy">
+          <figcaption>Reality, fingerprints and the expandable sections</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Sniffing</dt><dd>Under <b>Advanced</b>. Reads which site each connection is for, so routing rules by domain work.</dd></div>
+          <div><dt>Proxy protocol</dt><dd>Turn on when HAProxy or nginx in front of the panel sends it, so xray sees people's real addresses.</dd></div>
+          <div><dt>Extra JSON</dt><dd>Merged over the inbound the panel writes, for any xray setting not above. Its tag and port stay the panel's.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-inbound-3.webp" width="1200" height="720" alt="The Advanced section with sniffing, proxy protocol and extra JSON" loading="lazy">
+          <figcaption>Advanced inbound settings</figcaption>
+        </figure>
+        <p><b>Core settings</b> holds xray's config around your inbounds: outbounds like WARP, routing rules, DNS and logs. The panel adds the inbounds, its API and counting itself. Inbounds written here run too, but no one gets keys on them. xray checks it before it's saved, and <b>Start over</b> brings back the default.</p>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-core.webp" width="1200" height="720" alt="The core settings window with xray's JSON config" loading="lazy">
+          <figcaption>Core settings</figcaption>
+        </figure>
+
+        <h3>WireGuard &amp; OpenVPN</h3>
+        <p>The page for WireGuard and OpenVPN servers this machine runs, on Linux only. Its top checks what the machine allows: <b>Manage the network</b>, the <b>Tunnel device</b> and <b>Passing traffic on</b>, with the Docker lines to add for any that's missing. The <b>Server address</b> is the same one the Xray page uses.</p>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-vpn-page.webp" width="1200" height="720" alt="The WireGuard and OpenVPN page with the machine's checks and two servers" loading="lazy">
+          <figcaption>The WireGuard &amp; OpenVPN page</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Kind</dt><dd><b>WireGuard</b> is fast and simple, and each person gets a key of their own, but it's easy for firewalls to spot. <b>OpenVPN</b> works nearly everywhere, over UDP or TCP; people sign in with their panel username and a password the panel makes, which Leonida fills in.</dd></div>
+          <div><dt>Name and port</dt><dd>As for an inbound. The port is UDP for WireGuard, and UDP or TCP for OpenVPN by its <b>Protocol</b>.</dd></div>
+          <div><dt>Addresses</dt><dd>The private network people get. The server takes the first address, and a /24 fits 253 people.</dd></div>
+          <div><dt>Name servers</dt><dd>The DNS servers people's devices use while connected.</dd></div>
+          <div><dt>All traffic</dt><dd>On, everything people do goes through this server. Off, only the networks you list go through it. Leonida follows its own routing setting instead.</dd></div>
+          <div><dt>People reach each other</dt><dd>Devices on this server can connect to one another, like a LAN.</dd></div>
+          <div><dt>Preshared keys</dt><dd>WireGuard only. A second secret for each person on top of their key pair, against future quantum computers.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-wireguard.webp" width="1200" height="720" alt="The add server window for WireGuard with name, port, addresses and name servers" loading="lazy">
+          <figcaption>A new WireGuard server</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Data ciphers</dt><dd>OpenVPN only. Turn them on in the order you prefer; Leonida and OpenVPN 2.5 or newer pick the first one both sides know. AES-GCM is fastest on most machines, ChaCha20 on phones without AES.</dd></div>
+          <div><dt>Message check</dt><dd>SHA256, SHA384 or SHA512, for the handshake.</dd></div>
+          <div><dt>Handshake protection</dt><dd><b>tls-crypt</b> hides and signs the handshake, so scanners can't tell it's OpenVPN. <b>tls-auth</b> only signs it.</dd></div>
+          <div><dt>Lowest TLS</dt><dd>TLS 1.2 or 1.3.</dd></div>
+          <div><dt>Several devices each</dt><dd>One person may connect from more than one device at once.</dd></div>
+          <div><dt>Most people at once</dt><dd>A cap on connections. Empty means no cap.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-openvpn-1.webp" width="1200" height="720" alt="OpenVPN encryption and people settings" loading="lazy">
+          <figcaption>OpenVPN encryption and people</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>Connection</dt><dd><b>MTU</b>: lower it, like to 1280, if some sites hang. <b>Keepalive</b>: seconds between pings, so connections through NAT stay open. <b>mssfix</b>, OpenVPN only: keeps TCP packets small enough to fit through the tunnel.</dd></div>
+          <div><dt>Host settings</dt><dd>What goes in people's configs instead of this machine's address and port, like a port forward's.</dd></div>
+          <div><dt>Advanced</dt><dd>OpenVPN only. <b>More server lines</b> adds any OpenVPN option to the server's config, one a line; options that run programs or that the panel sets aren't allowed. <b>More profile lines</b> are added to the profile everyone gets.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img decoding="async" src="../img/panel-openvpn-2.webp" width="1200" height="720" alt="The Connection, Host settings and Advanced sections of an OpenVPN server opened" loading="lazy">
+          <figcaption>Connection, host and advanced settings</figcaption>
+        </figure>
       </section>
 
       <section id="panel-use">
