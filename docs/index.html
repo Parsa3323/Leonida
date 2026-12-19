@@ -653,7 +653,7 @@ docker logs panel</code></pre>
         <h3 id="screen-mode">What this panel does</h3>
         <p>The three cards at the top of <b>Settings</b>. A click switches at once: the card lights up, a thin bar runs while it saves, and the menu changes. Nothing is deleted, and servers on pages that get hidden keep running.</p>
         <dl class="rows">
-          <div><dt>Host</dt><dd>The panel runs every server itself, on its <b>Xray</b> and <b>WireGuard &amp; OpenVPN</b> pages. Servers from elsewhere can't be added: the Servers page's <b>Add</b> menu only offers an Xray inbound, a WireGuard server and an OpenVPN server, and <b>Server only for them</b> is hidden. Its own servers count each person's data exactly, so <b>Who counts data</b> is greyed out.</dd></div>
+          <div><dt>Host</dt><dd>The panel runs every server itself, on its <b>Xray</b> and <b>WireGuard &amp; OpenVPN</b> pages. Servers from elsewhere can't be added: the Servers page's <b>Add</b> menu only offers an Xray inbound, a WireGuard server and an OpenVPN server, and <b>Server only for them</b> is hidden. Its own servers count each person's data exactly, so <b>Who counts data</b> is hidden.</dd></div>
           <div><dt>Middleman</dt><dd>You add servers from elsewhere and people reach them through the panel. The Xray and WireGuard &amp; OpenVPN pages are hidden, and <b>Everything through the panel</b> turns on.</dd></div>
           <div><dt>Both</dt><dd>Everything shows. Panels from before this choice start here.</dd></div>
         </dl>
@@ -668,7 +668,7 @@ docker logs panel</code></pre>
           <div><dt>Name</dt><dd>The panel's name, shown in Leonida above its servers.</dd></div>
           <div><dt>Address</dt><dd>Where people reach the panel, used in sign-in links, subscription links and, for servers going through the panel, as the address their apps connect to. The Xray and VPN pages start from its host too.</dd></div>
           <div><dt>Data limit</dt><dd>GB for all users together. When it's used up, everyone's servers stop until you raise it. Empty means no limit. What's used so far shows under it.</dd></div>
-          <div><dt>Who counts data</dt><dd><b>Leonida reports it</b> works with every server and needs nothing on them, but someone who changes their copy of Leonida could report less. <b>Servers count it</b> is exact and can't be faked: each server you set up for it, in its window, gives each person their own key. Servers that aren't set up for it are still counted by Leonida. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
+          <div><dt>Who counts data</dt><dd><b>Leonida reports it</b> works with every server and needs nothing on them, but someone who changes their copy of Leonida could report less. <b>Servers count it</b> is exact and can't be faked: each server you set up for it, in its window, gives each person their own key. Servers that aren't set up for it are still counted by Leonida. Hidden in Host mode. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
           <div><dt>Sharing</dt><dd>On, people may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it.</dd></div>
           <div><dt>Everything through the panel</dt><dd>Every server goes <a href="#panel-use">through the panel</a>, except the ones it runs itself. It needs the <b>Address</b> above. Hidden in Host mode.</dd></div>
         </dl>
