@@ -1952,9 +1952,9 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               <button
                 type="button"
                 role="radio"
-                aria-checked={mode === m.id}
+                aria-checked={(switching ?? mode) === m.id}
                 key={m.id}
-                className={`mode-card ${mode === m.id ? "selected" : ""}`}
+                className={`mode-card ${(switching ?? mode) === m.id ? "selected" : ""}`}
                 disabled={switching !== null}
                 onClick={() => void pickMode(m.id)}
               >
@@ -1964,7 +1964,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
               </button>
             ))}
           </div>
-          <p className="mode-note">{modeError ?? "Changes right away. Hidden pages keep everything on them, and their servers keep running"}</p>
+          {modeError && <p className="mode-note error">{modeError}</p>}
         </section>
         <form className="group" onSubmit={save.submit}>
           <div className="group-head"><h2>Panel</h2></div>
@@ -1993,7 +1993,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
           <div className={`counting ${mode === "host" ? "off" : ""}`}>
             <span className="setting-text" id="counting-head">
               Who counts data
-              <small>{mode === "host" ? "Nothing to choose: the servers this panel runs count each person's data themselves" : "For every limit on this panel"}</small>
+              <small>{mode === "host" ? "Handled for you. The servers this panel runs count each person's data exactly" : "For every limit on this panel"}</small>
             </span>
             <div className="list" role="radiogroup" aria-labelledby="counting-head" aria-disabled={mode === "host"} inert={mode === "host"}>
               {COUNTING.map((c) => (
