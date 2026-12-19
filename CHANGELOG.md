@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.7.0
 
 - Leonida Panel asks what it's for at setup, and at the top of Settings: Host, Middleman or Both. The menu shows only the pages that choice uses.
 - In Leonida Panel, each user shows a small ring of how much of their data limit is used, and the Xray and VPN pages start with the panel's own address, so they need no setup.
