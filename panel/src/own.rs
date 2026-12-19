@@ -952,7 +952,7 @@ async fn start(
 /// the address people reach it at.
 pub fn sync_links(app: &crate::App) -> std::result::Result<(), Error> {
     let db = app.db.lock().unwrap();
-    let host = db.settings().own_host;
+    let host = db.settings().host();
     let names = db.server_names()?;
     let api = api_address();
     for i in db.own_inbounds()? {
@@ -991,7 +991,7 @@ fn shown(i: &OwnInbound, name: Option<&String>, host: &str) -> Value {
 pub async fn get(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {
     let db = app.db.lock().unwrap();
     let names = db.server_names()?;
-    let host = db.settings().own_host;
+    let host = db.settings().host();
     let inbounds: Vec<Value> = db
         .own_inbounds()?
         .iter()
@@ -1379,8 +1379,10 @@ pub async fn add(
     _: Owner,
     Json(x): Json<InboundInput>,
 ) -> Result<Json<Value>> {
-    if app.db.lock().unwrap().settings().own_host.is_empty() {
-        return Err(bad("Save the server address on the Xray page first"));
+    if app.db.lock().unwrap().settings().host().is_empty() {
+        return Err(bad(
+            "Write the panel's address in Settings, or a server address here, first",
+        ));
     }
     let spec = prepare(x.spec, None).await?;
     let name = check_name(&x.name, &spec, x.port)?;

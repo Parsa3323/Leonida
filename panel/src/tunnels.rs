@@ -820,7 +820,7 @@ pub async fn get(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {
         for t in &tunnels {
             people.insert(t.id, db.people_on(t.server_id)?.len());
         }
-        (tunnels, db.server_names()?, db.settings().own_host, people)
+        (tunnels, db.server_names()?, db.settings().host(), people)
     };
     let status = app.tunnels.status.lock().unwrap().clone();
     let shown: Vec<Value> = tunnels
@@ -868,7 +868,7 @@ pub async fn add(State(app): State<Shared>, _: Owner, Json(x): Json<Input>) -> R
     if !KINDS.contains(&x.kind.as_str()) {
         return Err(bad("Pick WireGuard or OpenVPN"));
     }
-    let host = app.db.lock().unwrap().settings().own_host;
+    let host = app.db.lock().unwrap().settings().host();
     if host.is_empty() {
         return Err(bad("Save the server address on this page first"));
     }
@@ -993,7 +993,7 @@ pub async fn logs(State(app): State<Shared>, _: Owner, Path(id): Path<i64>) -> R
 /// with its name and the address people reach it at.
 pub fn sync_templates(app: &crate::App) -> std::result::Result<(), Error> {
     let db = app.db.lock().unwrap();
-    let host = db.settings().own_host;
+    let host = db.settings().host();
     let names = db.server_names()?;
     for t in db.tunnels()? {
         let name = names.get(&t.server_id).cloned().unwrap_or_default();

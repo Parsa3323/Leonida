@@ -1143,7 +1143,7 @@ fn personal(
         &t,
         &peer,
         &username,
-        &db.settings().own_host,
+        &db.settings().host(),
         name,
     ))
 }
@@ -1165,26 +1165,9 @@ fn is_share_link(config: &str) -> bool {
         && !c.contains(char::is_whitespace)
 }
 
-/// The address people's apps reach the panel's relays at: this machine's
-/// address from the Xray page if it's written, since the panel's own web
-/// address can be behind a CDN, or else the host of the panel's address.
+/// The address people's apps reach the panel's relays at.
 fn relay_host(s: &Settings) -> String {
-    if !s.own_host.is_empty() {
-        return s.own_host.clone();
-    }
-    let from_address = s
-        .address
-        .split_once("://")
-        .map_or(s.address.as_str(), |(_, rest)| rest)
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
-    // Without its port, and an IPv6 address without its brackets.
-    let host = match from_address.strip_prefix('[') {
-        Some(rest) => rest.split(']').next().unwrap_or(""),
-        None => from_address.rsplit_once(':').map_or(from_address, |(h, _)| h),
-    };
-    host.to_string()
+    s.host()
 }
 
 /// What going through the panel needs: the panel's address in Settings,

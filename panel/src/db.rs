@@ -79,6 +79,31 @@ pub struct ServerExtra {
     pub relay: bool,
 }
 
+impl Settings {
+    /// The address people's apps reach this machine at: the one written on
+    /// the Xray or VPN page, or else the host of the panel's own address.
+    pub fn host(&self) -> String {
+        if !self.own_host.is_empty() {
+            return self.own_host.clone();
+        }
+        let from_address = self
+            .address
+            .split_once("://")
+            .map_or(self.address.as_str(), |(_, rest)| rest)
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or("");
+        // Without its port, and an IPv6 address without its brackets.
+        let host = match from_address.strip_prefix('[') {
+            Some(rest) => rest.split(']').next().unwrap_or(""),
+            None => from_address
+                .rsplit_once(':')
+                .map_or(from_address, |(h, _)| h),
+        };
+        host.to_string()
+    }
+}
+
 /// A server as Leonida gets it.
 pub struct GivenServer {
     pub id: i64,

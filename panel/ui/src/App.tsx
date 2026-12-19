@@ -477,7 +477,7 @@ function UsersPage({ want, users, servers, address, counting, guard, reload, err
                         <bdi>{u.username}</bdi>
                         {u.note && <small>{u.note}</small>}
                       </span>
-                      <span className={`item-usage ${u.data_limit && u.used >= u.data_limit ? "off" : ""}`}>{usageText(u.used, u.data_limit)}</span>
+                      <span className={`item-usage with-ring ${u.data_limit && u.used >= u.data_limit ? "off" : ""}`}>{usageText(u.used, u.data_limit)}<UsageRing used={u.used} limit={u.data_limit} /></span>
                       <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
                       <span className={`item-end ${ex.tone}`}>{ex.text}</span>
                     </button>
@@ -1805,7 +1805,7 @@ function ApiKeys({ guard }: { guard: Guard }) {
 
 const COUNTING: { id: Counting; name: string; about: string }[] = [
   { id: "client", name: "Leonida reports it", about: "Works with every server, with no setup on them" },
-  { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each person gets their own key on VLESS, VMess and Trojan servers you run with xray" },
+  { id: "server", name: "Servers count it", about: "Exact, and can't be faked. Each server you set it up on, in its window, gives each person their own key" },
 ];
 
 function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; guard: Guard; onSaved: (s: PanelSettings) => void }) {
@@ -1881,7 +1881,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             {counting === "client" ? (
               <small className="note-warn">Someone who changes their copy of Leonida can report less than they use, so treat limits as a guide, not a guarantee</small>
             ) : (
-              <small className="limit-note">Set the xray API address in each server's window. Servers without one, and WireGuard, OpenVPN and Shadowsocks servers, are still counted by Leonida</small>
+              <small className="limit-note">Servers that aren't set up for it are still counted by Leonida</small>
             )}
           </div>
           <div className="setting toggle">
@@ -2038,6 +2038,20 @@ function LimitField({ label, hint, value, onChange, used, onReset }: { label: st
 }
 
 /** "1.2 of 10 GB", "1.2 GB", or nothing when nothing was used and there's no limit. */
+/** A small ring that fills as a limit is used. Empty space when there's no limit, so rows line up. */
+function UsageRing({ used, limit }: { used: number; limit: number | null }) {
+  if (!limit) return <span className="usage-ring" aria-hidden="true" />;
+  const share = Math.min(1, used / limit);
+  const r = 6;
+  const around = 2 * Math.PI * r;
+  return (
+    <svg className="usage-ring" viewBox="0 0 16 16" role="img" aria-label={`${Math.round(share * 100)}% used`}>
+      <circle cx="8" cy="8" r={r} className="usage-ring-track" />
+      {share > 0 && <circle cx="8" cy="8" r={r} className="usage-ring-fill" strokeDasharray={`${share * around} ${around}`} transform="rotate(-90 8 8)" />}
+    </svg>
+  );
+}
+
 function usageText(used: number, limit: number | null) {
   if (limit) return `${formatBytes(used)} of ${formatBytes(limit)}`;
   return used > 0 ? formatBytes(used) : "";
