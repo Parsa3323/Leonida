@@ -689,7 +689,7 @@ async fn add_server(
     if app.db.lock().unwrap().settings().mode == "host" {
         return Err(fail(
             StatusCode::BAD_REQUEST,
-            "This panel only hosts. Add servers on its Xray, WireGuard and OpenVPN pages, or switch it to Middleman or Both in Settings",
+            "This panel only hosts. Add servers on its Xray and WireGuard & OpenVPN pages, or switch it to Middleman or Both in Settings",
         ));
     }
     if !valid_name(&s.name) {

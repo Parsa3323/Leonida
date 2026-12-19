@@ -156,7 +156,7 @@ function Login({ name, onDone }: { name: string; onDone: () => void }) {
 
 // The panel
 
-type Page = "users" | "servers" | "xray" | "wireguard" | "openvpn" | "settings";
+type Page = "users" | "servers" | "xray" | "vpn" | "settings";
 type Guard = <T>(f: () => Promise<T>) => Promise<T>;
 
 function Panel({ onSignedOut }: { onSignedOut: () => void }) {
@@ -219,8 +219,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
     ...(hosting
       ? [
           { id: "xray" as const, label: "Xray", icon: <Network {...ICON} /> },
-          { id: "wireguard" as const, label: "WireGuard", icon: <Shield {...ICON} /> },
-          { id: "openvpn" as const, label: "OpenVPN", icon: <KeyRound {...ICON} /> },
+          { id: "vpn" as const, label: "WireGuard & OpenVPN", icon: <Shield {...ICON} /> },
         ]
       : []),
     { id: "settings", label: "Settings", icon: <Settings2 {...ICON} /> },
@@ -258,7 +257,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
         {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
-        {(page === "wireguard" || page === "openvpn") && hosting && <VpnPage key={page} kind={page} guard={guard} reload={reload} />}
+        {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key={`settings-${mode}`} settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
       {searching && <SearchBox users={users ?? []} servers={servers ?? []} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
@@ -1371,8 +1370,7 @@ function InboundDialog({ info, inbound, onClose, onSave }: { info: OwnInfo; inbo
 }
 
 /** The panel's own WireGuard and OpenVPN servers, next to its xray. */
-function VpnPage({ kind, guard, reload }: { kind: "wireguard" | "openvpn"; guard: Guard; reload: () => Promise<void> }) {
-  const title = kind === "wireguard" ? "WireGuard" : "OpenVPN";
+function VpnPage({ guard, reload }: { guard: Guard; reload: () => Promise<void> }) {
   const [info, setInfo] = useState<TunnelInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [host, setHost] = useState("");
@@ -1409,16 +1407,14 @@ function VpnPage({ kind, guard, reload }: { kind: "wireguard" | "openvpn"; guard
   return (
     <>
       <header className="panel-head">
-        <h1>{title}</h1>
+        <h1>WireGuard &amp; OpenVPN</h1>
         <button className="primary" disabled={!info?.host} onClick={() => setEditing("new")}>
           <Plus {...ICON} /> Add server
         </button>
       </header>
       <div className="scroll">
         <p className="dialog-text about">
-          {kind === "wireguard"
-            ? "Run WireGuard servers on this machine. Each one is a server on the Servers page: give it to users there, and each of them gets a key of their own, counted and cut off with their account"
-            : "Run OpenVPN servers on this machine. Each one is a server on the Servers page: give it to users there, and each of them gets a login of their own, counted and cut off with their account"}
+          Run WireGuard and OpenVPN servers on this machine. Each one is a server on the Servers page: give it to users there, and each of them gets a key or login of their own, counted and cut off with their account
         </p>
         {error && <p className="error about">{error}</p>}
         <div className="group">
@@ -1452,11 +1448,11 @@ function VpnPage({ kind, guard, reload }: { kind: "wireguard" | "openvpn"; guard
         </div>
         <div className="group">
           <div className="group-head"><h2>Servers</h2></div>
-          {info && info.tunnels.filter((t) => t.kind === kind).length === 0 ? (
+          {info && info.tunnels.length === 0 ? (
             <p className="empty">{info.host ? "No servers yet. Add one, then give it to users on the Servers page" : "Save the server address first, then add a server"}</p>
           ) : (
             <ul className="list">
-              {info?.tunnels.filter((t) => t.kind === kind).map((t) => (
+              {info?.tunnels.map((t) => (
                 <li key={t.id} className="inbound-row">
                   <button className="item" onClick={() => setEditing(t)}>
                     <span className={`status-dot ${t.running ? "on" : t.error ? "off" : ""}`} aria-hidden="true" />
@@ -1484,7 +1480,6 @@ function VpnPage({ kind, guard, reload }: { kind: "wireguard" | "openvpn"; guard
       {editing && info && (
         <TunnelDialog
           info={info}
-          kind={kind}
           tunnel={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
           onSave={async (input) => {
@@ -1560,8 +1555,8 @@ function TunnelDialog({ info, tunnel, kind: startKind, onClose, onSave }: { info
   const fallbackName = `${wg ? "WireGuard" : "OpenVPN"} ${port}`;
 
   return (
-    <Dialog title={tunnel ? `Edit ${tunnel.name ?? fallbackName}` : `Add ${wg ? "WireGuard" : "OpenVPN"} server`} onClose={onClose} onSubmit={submit} size="xl">
-      {!tunnel && !startKind && (
+    <Dialog title={tunnel ? `Edit ${tunnel.name ?? fallbackName}` : "Add server"} onClose={onClose} onSubmit={submit} size="xl">
+      {!tunnel && (
         <Chips label="Kind" value={kind} options={o.kinds} onChange={setKind} names={(v) => (v === "wireguard" ? "WireGuard" : "OpenVPN")} />
       )}
       <small className="limit-note">
@@ -1890,7 +1885,7 @@ const COUNTING: { id: Counting; name: string; about: string }[] = [
 ];
 
 export const MODES: { id: Mode; name: string; about: string }[] = [
-  { id: "host", name: "Host", about: "The panel runs the servers itself, on its Xray, WireGuard and OpenVPN pages" },
+  { id: "host", name: "Host", about: "The panel runs the servers itself, on its Xray and WireGuard & OpenVPN pages" },
   { id: "middle", name: "Middleman", about: "You add servers from elsewhere, and people reach them through the panel" },
   { id: "both", name: "Both", about: "The panel runs servers and passes people on to others" },
 ];
