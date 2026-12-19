@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- In Leonida Panel, each user shows a small ring of how much of their data limit is used, and the Xray and VPN pages start with the panel's own address, so they need no setup.
 - If the computer shuts off while connected, Leonida gives the internet back on its next start, and its saved servers and settings survive the shutdown.
 - Leonida Panel's Settings can send every server through the panel at once, with Everything through the panel.
 - In Leonida Panel, any server can go through the panel, V2Ray, OpenVPN, WireGuard, a subscription link or another panel: people connect to the panel, and it passes their traffic on to the server. Leonida and subscription links get the panel's address, so their apps never reach the server's own.
