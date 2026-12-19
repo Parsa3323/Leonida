@@ -2102,7 +2102,7 @@ function UserDialog({
       <label>
         {user ? "New password" : "Password"}
         <span className="row-field">
-          <input className="field mono" value={password} onChange={(e) => setPassword(e.target.value)} spellCheck={false} autoComplete="off" placeholder={user ? "Leave empty to keep it" : ""} />
+          <input className="field" value={password} onChange={(e) => setPassword(e.target.value)} spellCheck={false} autoComplete="off" placeholder={user ? "Leave empty to keep it" : ""} />
           <button type="button" className="icon-btn" aria-label="Make a new password" title="Make a new password" onClick={() => setPassword(randomPassword())}>
             <RefreshCw {...ICON} />
           </button>
@@ -2327,7 +2327,7 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
   const [updates, setUpdates] = useState(server.updates);
   const [icon, setIcon] = useState(server.icon);
   const [apiAddress, setApiAddress] = useState(server.api);
-  const [single, setSingle] = useState(server.single);
+  const single = server.single;
   const [inbound, setInbound] = useState(server.inbound);
   const [relay, setRelay] = useState(server.relay);
   const [remote, setRemote] = useState<RemoteInput | null>(server.remote ? { ...server.remote } : null);
@@ -2415,13 +2415,6 @@ function ServerDialog({ server, counting, onClose, onSave, onRemove, onReset }: 
         </>
       )}
       <LimitField label="Data limit" hint="For everyone on this server together" value={limit} onChange={setLimit} used={server.used} onReset={() => onReset(server)} />
-      {!remote && server.own === null && server.tunnel === null && <div className="switch-row">
-        <span id="server-single">
-          Only for one person
-          <small>For a WireGuard file or a profile made with one person's key. Only one user can be given it</small>
-        </span>
-        <button type="button" className="switch" role="switch" aria-checked={single} aria-labelledby="server-single" onClick={() => setSingle((v) => !v)} />
-      </div>}
       {relayable && <div className="switch-row">
         <span id="server-relay">
           Through the panel
