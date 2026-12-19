@@ -1890,6 +1890,13 @@ export const MODES: { id: Mode; name: string; about: string }[] = [
   { id: "both", name: "Both", about: "The panel runs servers and passes people on to others" },
 ];
 
+type SettingsTab = "panel" | "password" | "keys";
+const SETTINGS_TABS: { id: SettingsTab; name: string }[] = [
+  { id: "panel", name: "Panel" },
+  { id: "password", name: "Password" },
+  { id: "keys", name: "API keys" },
+];
+
 function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; guard: Guard; onSaved: (s: PanelSettings) => void }) {
   const [name, setName] = useState(settings.name);
   const [address, setAddress] = useState(settings.address);
@@ -1898,6 +1905,8 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
   const [sharing, setSharing] = useState(settings.sharing ?? true);
   const [relayAll, setRelayAll] = useState(settings.relay_all ?? false);
   const mode = settings.mode ?? "both";
+  const [tab, setTab] = useState<SettingsTab>(() => (sessionStorage.getItem("settings-tab") as SettingsTab) || "panel");
+  useEffect(() => sessionStorage.setItem("settings-tab", tab), [tab]);
   const [switching, setSwitching] = useState<Mode | null>(null);
   // A switch can turn passing everything on or off; the page stays as it is otherwise.
   useEffect(() => setRelayAll(settings.relay_all ?? false), [settings.relay_all]);
@@ -1940,8 +1949,16 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
     <>
       <header className="panel-head">
         <h1>Settings</h1>
+        <div className="tabs" role="tablist" aria-label="Settings pages">
+          {SETTINGS_TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls="settings-page" className={`tab ${tab === t.id ? "selected" : ""}`} onClick={() => setTab(t.id)}>
+              {t.name}
+            </button>
+          ))}
+        </div>
       </header>
-      <div className="scroll">
+      <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
+        {tab === "panel" && <>
         <section className="group mode-group" aria-labelledby="mode-head" aria-busy={switching !== null}>
           {switching && <div className="mode-progress" role="progressbar" aria-label={`Switching to ${MODES.find((m) => m.id === switching)?.name}`} />}
           <div className="group-head">
@@ -2034,7 +2051,8 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             {save.error && <span className="error">{save.error}</span>}
           </div>
         </form>
-        <form className="group" onSubmit={change.submit}>
+        </>}
+        {tab === "password" && <form className="group" onSubmit={change.submit}>
           <div className="group-head"><h2>Your password</h2></div>
           <label className="setting">
             <span className="setting-text">Current password</span>
@@ -2052,8 +2070,8 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
             {changed && <span className="saved"><Check size={14} strokeWidth={2} /> Changed</span>}
             {change.error && <span className="error">{change.error}</span>}
           </div>
-        </form>
-        <ApiKeys guard={guard} />
+        </form>}
+        {tab === "keys" && <ApiKeys guard={guard} />}
       </div>
     </>
   );
