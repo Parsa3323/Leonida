@@ -579,7 +579,7 @@
         </dl>
         <h3>Add a VPN server's panel to the main panel</h3>
         <ol class="steps">
-          <li>On the VPN server's panel, set the <b>Server address</b> on the Xray page and add the inbounds you want.</li>
+          <li>On the VPN server's panel, add the inbounds you want on the Xray page.</li>
           <li>Still there, open <b>Settings</b>, make an API key under <b>API keys</b> with <b>Can change things</b> on, and copy it. It's shown only once.</li>
           <li>On the main panel, choose <b>Servers → Add → Another panel</b>, pick <b>Leonida Panel</b>, and type the VPN server's panel address, like <code>https://de1.example.com</code>, and the key.</li>
           <li>Leave <b>Servers people get</b> empty to give every server on that panel, or type their names with commas, like <code>Frankfurt, Frankfurt Trojan</code>. Click <b>Connect</b>, and name it after the place, like Germany.</li>
@@ -741,7 +741,7 @@ docker logs panel</code></pre>
         <h2>Servers it runs itself</h2>
         <p>Like Marzban or Hiddify, the panel can run the servers too, on the machine it's on. You make inbounds on its <b>Xray</b> page, and it writes xray's config, starts xray, and keeps it running. Each inbound is also a server on the Servers page: give it to people there, and each of them gets a key of their own on it. Their data is counted by xray, whichever way <a href="#panel-counting">Who counts data</a> is set, and their key is taken off when an account is turned off, ends, is removed or reaches a limit.</p>
         <ol class="steps">
-          <li>Open the <b>Xray</b> page and type the <b>Server address</b> people's apps connect to, a domain pointed at this machine or its public IP address. It goes into every inbound's link.</li>
+          <li>Open the <b>Xray</b> page. Its <b>Server address</b>, which people's apps connect to, starts as the host of the panel's address in Settings. Change it if this machine has another domain or IP address, like when the panel's address goes through a CDN. It goes into every inbound's link.</li>
           <li>Click <b>Add inbound</b>, start from a preset, change anything you like, and click <b>Add</b>. xray checks the inbound first, starts within a few seconds, and the page says it's running.</li>
           <li>Give the new server to people in their window, like any server.</li>
         </ol>
@@ -778,7 +778,7 @@ docker logs panel</code></pre>
       - net.ipv4.ip_forward=1</code></pre>
         <p>The page shows whether each of these is allowed. They run only on Linux.</p>
         <ol class="steps">
-          <li>Open the <b>WireGuard &amp; OpenVPN</b> page and save the <b>Server address</b>, the same one the Xray page uses.</li>
+          <li>Open the <b>WireGuard &amp; OpenVPN</b> page. Its <b>Server address</b> is the same one the Xray page uses.</li>
           <li>Click <b>Add server</b>, pick <b>WireGuard</b> or <b>OpenVPN</b>, choose a port, change any setting and click <b>Add</b>. The panel makes its keys and certificates and starts it within a few seconds.</li>
           <li>Give the new server to people in their window, like any server.</li>
         </ol>
