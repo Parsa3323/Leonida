@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://leonida.rabity.ir/sitemap.xml
+Sitemap: https://leonidaclient.cv/sitemap.xml
