@@ -291,7 +291,7 @@
 
       <section id="updates">
         <h2>Updates</h2>
-        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. Connecting stops a download, and it starts again once the VPN is off. Only a server from a panel that allows it, with <b>Updates over this VPN</b>, lets it download while connected. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it quietly once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
+        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. Connecting stops a download, and it starts again once the VPN is off. Only a server from a panel that allows it, with <b>Updates over this VPN</b>, lets it download while connected. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it on its own once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
       </section>
 
@@ -519,7 +519,7 @@
           <div><dt>Use the profile's DNS <span class="default">On</span></dt><dd>Looks names up at the DNS servers the profile names, when it names any. Off uses the DNS servers in the Tunnel tab.</dd></div>
           <div><dt>IPv6 <span class="default">On</span></dt><dd>Reaches sites over IPv6 too, when the profile gives you an IPv6 address. Off keeps everything on IPv4.</dd></div>
           <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The profile's MTU, or 1420. Lower it, to 1280 for example, if pages stall half loaded.</dd></div>
-          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive. Set 25 seconds if the connection goes quiet behind a router.</dd></div>
+          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive. Set 25 seconds if the connection drops when idle behind a router.</dd></div>
         </dl>
       </section>
 
