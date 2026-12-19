@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { brief } from "./brief";
 import { step } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
@@ -707,7 +707,19 @@ interface Props {
 export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
-  const [tab, setTab] = useState<Tab>(tabs[0]);
+  const [tab, setTabNow] = useState<Tab>(tabs[0]);
+  /**
+   * The highlight moves at once and the page follows when it's ready, so
+   * quick taps skip the tabs in between instead of building each one.
+   */
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const setTab = (t: Tab) => {
+    setPicked(t);
+    startTransition(() => setTabNow(t));
+  };
+  useEffect(() => {
+    if (picked === tab) setPicked(null);
+  }, [picked, tab]);
   /** The page rises in only when switching tabs, not as Settings opens. */
   const firstTab = useRef(tab);
   const switched = tab !== firstTab.current || firstTab.current === null;
@@ -726,7 +738,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   // An up or down swipe on the tab row scrolls the page under it, as if it had started there.
   const swipe = useRef<{ x: number; y: number; dir: "v" | "h" | null } | null>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
-  const shown = dragTab ?? tab;
+  const shown = dragTab ?? picked ?? tab;
   // The pill only slides between tabs. While Settings opens it sits still,
   // placed again once the page has finished sliding in.
   const [still, setStill] = useState(true);
@@ -856,7 +868,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
             data-tab={t}
             id={`tab-${t}`}
             role="tab"
-            aria-selected={t === tab}
+            aria-selected={t === (picked ?? tab)}
             aria-controls="settings-page"
             tabIndex={t === tab ? 0 : -1}
             onClick={() => setTab(t)}

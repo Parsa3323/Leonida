@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A group's name in the servers widget: Local, or a subscription. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/head"
+    android:layout_width="match_parent"
+    android:layout_height="32dp"
+    android:ellipsize="end"
+    android:fontFamily="@font/geist_medium"
+    android:gravity="bottom"
+    android:maxLines="1"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="6dp"
+    android:textColor="#FF85858B"
+    android:textSize="13sp" />

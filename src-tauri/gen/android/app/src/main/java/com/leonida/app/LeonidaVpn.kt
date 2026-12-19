@@ -29,7 +29,10 @@ class LeonidaVpn : VpnService() {
     private var lastRx = 0L
     private var lastTx = 0L
     private var lastAt = 0L
-    private var ticks = 0
+    private var lastStart = 0
+    private val lock = Any()
+    /** Goes up each time it disconnects, so a connection still starting knows to stop. */
+    @Volatile private var gen = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -38,8 +41,26 @@ class LeonidaVpn : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         if (intent?.action == QUICK) {
-            quick()
+            // The server tapped in the servers widget, or the one picked there.
+            val id = intent.getStringExtra("id")
+                ?: getSharedPreferences("quick", Context.MODE_PRIVATE).getString("picked", null) ?: ""
+            // A tap while it's still connecting waits for that.
+            if (Outside.connecting) return START_NOT_STICKY
+            if (isOn()) {
+                val current = lastSaved(this, "profile")
+                // The button, or the server in use picked again: disconnect.
+                if (intent.getStringExtra("id") == null || id == current) {
+                    shut()
+                    onStopped?.invoke("")
+                    return START_NOT_STICKY
+                }
+                // Another server: this one ends, and that one starts.
+                shut(stop = false)
+                onStopped?.invoke("")
+            }
+            quick(id)
             return START_NOT_STICKY
         }
         if (intent?.action == DISCONNECT) {
@@ -50,7 +71,9 @@ class LeonidaVpn : VpnService() {
         }
         name = intent?.getStringExtra("name") ?: ""
         since = System.currentTimeMillis()
-        // Connecting from the app: the tile and widgets say so until it's up.
+        // Connecting from the app: the tile and widgets say so until it's up,
+        // and the servers widget marks the server the app picked.
+        getSharedPreferences("quick", Context.MODE_PRIVATE).edit().remove("picked").apply()
         if (tunnel == null) {
             Outside.connecting = true
             Outside.changed(this)
@@ -129,7 +152,6 @@ class LeonidaVpn : VpnService() {
         val up = speed((tx - lastTx) / secs)
         lastRx = rx; lastTx = tx; lastAt = now
         getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
-        if (++ticks % 2 == 0) Outside.speed(this, down, up)
         ticker.postDelayed(::tick, 1000)
     }
 
@@ -219,71 +241,97 @@ class LeonidaVpn : VpnService() {
      * the app, from the connection it saved. If that can't be done here, it
      * opens Leonida to connect instead.
      */
-    private fun quick() {
-        val dir = quickDir(this)
-        val saved = dir?.let { java.io.File(it, "quick.json") }?.takeIf { it.exists() }
-        val q = try { saved?.let { org.json.JSONObject(it.readText()) } } catch (_: Exception) { null }
-        name = q?.optString("name") ?: ""
+    private fun quick(id: String) {
+        val dir = quickDir(this) ?: applicationInfo.dataDir
         since = System.currentTimeMillis()
+        name = lastSaved(this, "name")
         val notification = live("", "")
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(ID, notification)
-        if (q == null || dir == null || isOn() || prepare(this) != null) {
-            if (!isOn()) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                openApp()
-            }
+        if (isOn()) return
+        if (prepare(this) != null) {
+            // Android needs the OK for a VPN again: only its own question shows.
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            askConsent()
             return
         }
         Outside.connecting = true
         Outside.changed(this)
+        val my = gen
         Thread {
             try {
-                val list = { key: String -> q.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList() }
-                val fd = establish(name, q.optInt("mtu", 1500), list("dns"), q.optString("mode", "all"), list("apps"))
                 System.loadLibrary("leonida_lib")
+                // A fresh config each time, from the saved servers and settings.
+                val why = prepareQuick(dir, id)
+                if (gen != my) return@Thread
+                if (why.isNotEmpty()) throw IllegalStateException(why)
+                val q = org.json.JSONObject(java.io.File(dir, "quick.json").readText())
+                name = q.optString("name")
+                val list = { key: String -> q.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList() }
+                // Disconnected meanwhile: what was started here ends again.
+                val fd = synchronized(lock) {
+                    if (gen != my) return@Thread
+                    establish(name, q.optInt("mtu", 1500), list("dns"), q.optString("mode", "all"), list("apps"))
+                }
                 val pid = startXray(fd, dir)
-                if (pid <= 0) throw IllegalStateException("xray didn't start")
-                quickPid = pid
+                if (pid <= 0) throw IllegalStateException("The connection didn't start")
+                synchronized(lock) {
+                    if (gen != my) {
+                        Process.killProcess(pid)
+                        return@Thread
+                    }
+                    quickPid = pid
+                    Outside.connecting = false
+                }
                 lastRx = TrafficStats.getUidRxBytes(Process.myUid())
                 lastTx = TrafficStats.getUidTxBytes(Process.myUid())
                 lastAt = android.os.SystemClock.elapsedRealtime()
                 ticker.removeCallbacksAndMessages(null)
-                ticker.postDelayed(::tick, 1000)
+                ticker.post(::tick)
                 Outside.changed(this)
                 onQuick?.invoke(dir)
             } catch (e: Throwable) {
+                if (gen != my) return@Thread
                 Outside.connecting = false
                 shut()
-                openApp()
+                val why = e.message ?: "Leonida couldn't connect"
+                ticker.post { android.widget.Toast.makeText(applicationContext, why, android.widget.Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
 
-    private fun openApp() {
-        try {
-            startActivity(
-                Intent(this, MainActivity::class.java).setAction("com.leonida.app.CONNECT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (_: Exception) {}
+    /** A notification that asks for Android's OK to make a VPN, then connects. */
+    private fun askConsent() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val tap = PendingIntent.getActivity(this, 3, Intent(this, Consent::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        manager.notify(4, b.setSmallIcon(R.drawable.ic_leonida).setContentTitle("Allow Leonida's VPN")
+            .setContentText("Tap to let Android connect Leonida").setContentIntent(tap).setAutoCancel(true).build())
     }
+
+    private external fun prepareQuick(dir: String, id: String): String
 
     private external fun startXray(fd: Int, dir: String): Int
 
-    private fun shut() {
-        Outside.connecting = false
-        // xray started for a widget or the tile ends with the tunnel.
-        if (quickPid > 0) {
-            Process.killProcess(quickPid)
-            quickPid = 0
+    private fun shut(stop: Boolean = true) {
+        synchronized(lock) {
+            gen++
+            Outside.connecting = false
+            // xray started for a widget or the tile ends with the tunnel.
+            if (quickPid > 0) {
+                Process.killProcess(quickPid)
+                quickPid = 0
+            }
+            tunnel?.close()
+            tunnel = null
         }
         Thread { OpenVpn.stop() }.start()
         ticker.removeCallbacksAndMessages(null)
-        tunnel?.close()
-        tunnel = null
+        if (!stop) return
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Only if nothing asked to connect again since, or that would end too.
+        stopSelf(lastStart)
         Outside.changed(this)
     }
 
@@ -332,8 +380,8 @@ class LeonidaVpn : VpnService() {
         fun isQuick(): Boolean = isOn() && quickPid > 0
 
         /** A widget or the tile can connect here, without opening the app. */
-        fun canQuick(context: Context): Boolean =
-            quickDir(context)?.let { java.io.File(it, "quick.json").exists() } == true
+        /** Android already allowed Leonida's VPN, so connecting needs no question. */
+        fun canQuick(context: Context): Boolean = prepare(context) == null
 
         /** Told when the VPN ends without Leonida asking: why, or "" for the Disconnect button. */
         @Volatile var onStopped: ((String) -> Unit)? = null
@@ -368,8 +416,11 @@ class LeonidaVpn : VpnService() {
         fun since(): Long = running?.since ?: System.currentTimeMillis()
 
         /** The server last connected to, for the widgets while not connected. */
-        fun lastServer(context: Context): String = try {
-            quickDir(context)?.let { org.json.JSONObject(java.io.File(it, "quick.json").readText()).optString("name") } ?: ""
+        fun lastServer(context: Context): String = lastSaved(context, "name")
+
+        /** Something about the last connection, like its protocol. */
+        fun lastSaved(context: Context, key: String): String = try {
+            quickDir(context)?.let { org.json.JSONObject(java.io.File(it, "quick.json").readText()).optString(key) } ?: ""
         } catch (_: Exception) { "" }
 
         /** The server it's connected through, or "". */

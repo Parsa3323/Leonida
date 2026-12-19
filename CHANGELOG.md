@@ -2,6 +2,15 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.2
+
+- On the phone, a servers widget lists your servers with the same flags as Leonida. Tap one to pick it, then its button connects to it.
+- On the phone, widgets connect even when Leonida isn't running, and opening Leonida afterwards shows the connection with its server and protocol. Only a widget's circle and the space just around it connect, and tapping anywhere else opens Leonida.
+- On the phone, tapping a widget many times in a row no longer leaves it stuck or disconnected, and widgets don't flicker while connected.
+- The widgets look like Leonida, with its font, and the widget list shows a preview of each one.
+- On the phone, switching pages or Settings tabs quickly no longer lags.
+- In Settings, lists line up with the number boxes above and below them.
+
 ## 0.7.1
 
 - On the phone, the home screen widgets and the quick settings tile connect right there, to the last server, without opening Leonida. The tile shows Connecting and Connected as it happens, and holding it opens Leonida.

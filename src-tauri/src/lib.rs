@@ -18,6 +18,8 @@ mod openvpn;
 mod pairing;
 mod panel;
 pub mod profile;
+#[cfg(target_os = "android")]
+mod quick;
 mod settings;
 pub mod subscription;
 mod sysproxy;
@@ -760,12 +762,16 @@ pub fn vpn_ended(app: &AppHandle, why: &str) {
     if matches!(*state.status.lock().unwrap(), Status::Disconnected) {
         return;
     }
+    #[cfg(mobile)]
+    mobile::ENDED.store(true, Ordering::SeqCst);
     if why.is_empty() {
         let _ = shutdown(&state);
         let _ = app.emit("status", Status::Disconnected);
     } else {
         dropped(app, why);
     }
+    #[cfg(mobile)]
+    mobile::ENDED.store(false, Ordering::SeqCst);
 }
 
 /// A widget or the tile connected without the app: the app takes the
@@ -852,7 +858,11 @@ fn start_core(
     mut config: serde_json::Value,
     settings: &Settings,
     server: Option<&str>,
+    profile: Option<&Profile>,
 ) -> Result<(Option<String>, bool), String> {
+    // Phones name the connection after it; computers don't need it.
+    #[cfg(desktop)]
+    let _ = profile;
     let state = app.state::<AppState>();
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
@@ -874,15 +884,7 @@ fn start_core(
         } else {
             &settings.dns
         };
-        let name = state
-            .data
-            .lock()
-            .unwrap()
-            .profiles
-            .iter()
-            .find(|p| server.is_none_or(|s| p.raw.contains(s)))
-            .map(|p| p.name.clone())
-            .unwrap_or_default();
+        let name = profile.map(|p| p.name.clone()).unwrap_or_default();
         let dns: Vec<String> = dns.iter().map(ToString::to_string).collect();
         let mode = match settings.mode {
             Mode::Only => "only",
@@ -906,17 +908,9 @@ fn start_core(
         // Saved for the widgets and the tile, which connect without the app.
         #[cfg(target_os = "android")]
         {
-            let profile = state
-                .data
-                .lock()
-                .unwrap()
-                .profiles
-                .iter()
-                .find(|p| server.is_none_or(|s| p.raw.contains(s)))
-                .map(|p| p.id.clone())
-                .unwrap_or_default();
             let quick = engine::Quick {
-                profile,
+                profile: profile.map(|p| p.id.clone()).unwrap_or_default(),
+                protocol: profile.map(|p| p.protocol.clone()).unwrap_or_default(),
                 name: name.clone(),
                 mtu: settings.mtu,
                 dns: dns.clone(),
@@ -924,7 +918,10 @@ fn start_core(
                 apps: apps.clone(),
                 config: config_path.clone(),
                 log: dir.join("xray.log"),
-                data: engine::DATA.get().cloned().unwrap_or_else(|| dir.to_path_buf()),
+                data: engine::DATA
+                    .get()
+                    .cloned()
+                    .unwrap_or_else(|| dir.to_path_buf()),
                 stats_port: *state.stats_port.lock().unwrap(),
             };
             if let Ok(json) = serde_json::to_vec(&quick)
@@ -1234,7 +1231,7 @@ async fn connect_openvpn(
                         .any(|n| n.starts_with(b.trim_end_matches('*')))
                 });
                 let config = xray::over(&vpn, &settings);
-                start_core(&handle, &dir, config, &settings, None)
+                start_core(&handle, &dir, config, &settings, None, None)
             });
             let problem;
             (problem, tunnel) = started.inspect_err(|_| {
@@ -1831,7 +1828,14 @@ async fn connect_inner(
     }
     let handle = app.clone();
     let (warning, tunnel) = tauri::async_runtime::spawn_blocking(move || {
-        start_core(&handle, &dir, config, &settings, server.as_deref())
+        start_core(
+            &handle,
+            &dir,
+            config,
+            &settings,
+            server.as_deref(),
+            Some(&profile),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;

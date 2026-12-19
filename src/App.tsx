@@ -1,7 +1,7 @@
 import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { cancel as cancelScan, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
@@ -285,6 +285,8 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (platform !== "android") return;
     const take = () => {
       if (document.visibilityState !== "visible") return;
+      // A widget or the tile may have connected while Leonida was away.
+      void api.status().then(setStatus, () => {});
       void api.takeShortcut().then((what) => what && fromTray.current(what), () => {});
     };
     // After the first load, which may connect by itself.
@@ -441,12 +443,23 @@ export default function App({ initial }: { initial: Initial | null }) {
     setSlideFrom(pageIndex > lastIndex.current ? "right" : "left");
     lastIndex.current = pageIndex;
   }
+  /**
+   * The highlight moves at once, and the page follows when it's ready. Quick
+   * taps skip the pages in between instead of building each one.
+   */
+  const [tabAt, setTabAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (tabAt === pageIndex) setTabAt(null);
+  }, [tabAt, pageIndex]);
   const openPage = (i: number) => {
-    if (i === 2) setSettingsOpen(true);
-    else {
-      setSettingsOpen(false);
-      setPage(i === 1 ? "profiles" : "connection");
-    }
+    setTabAt(i);
+    startTransition(() => {
+      if (i === 2) setSettingsOpen(true);
+      else {
+        setSettingsOpen(false);
+        setPage(i === 1 ? "profiles" : "connection");
+      }
+    });
   };
   /**
    * Dragging along the tab pill moves the highlight under the finger, and
@@ -1345,7 +1358,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       {platform === "android" && (
         <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
-          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(dragAt ?? pageIndex) * 100}%)` }} />
+          <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(dragAt ?? tabAt ?? pageIndex) * 100}%)` }} />
           {(
             [
               ["connection", "Connection", Shield],
@@ -1353,7 +1366,8 @@ export default function App({ initial }: { initial: Initial | null }) {
               ["settings", "Settings", Settings2],
             ] as const
           ).map(([id, label, Icon]) => {
-            const on = id === "settings" ? settingsOpen : !settingsOpen && page === id;
+            const index = id === "settings" ? 2 : id === "profiles" ? 1 : 0;
+            const on = (tabAt ?? pageIndex) === index;
             return (
               <button
                 key={id}
@@ -1361,12 +1375,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 data-page={id}
                 aria-selected={on}
                 onClick={() => {
-                  if (on) return;
-                  if (id === "settings") setSettingsOpen(true);
-                  else {
-                    setSettingsOpen(false);
-                    setPage(id);
-                  }
+                  if (!on) openPage(index);
                 }}
               >
                 <Icon size={22} strokeWidth={1.5} />

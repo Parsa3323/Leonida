@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How the wide widget looks in the widget list: connected. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingEnd="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_leonida" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:fontFamily="@font/geist"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Connected  12:48"
+                android:textColor="#FFEDEDED"
+                android:textSize="15sp" />
+
+            <TextView
+                android:fontFamily="@font/geist"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Frankfurt"
+                android:textColor="#FF8E8E93"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:background="@drawable/widget_on">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:padding="13dp"
+                android:src="@drawable/ic_power"
+                android:tint="#FF0E0E0F" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

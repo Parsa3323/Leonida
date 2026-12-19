@@ -62,11 +62,24 @@
                 android:value="vpn" />
         </service>
 
+        <!-- Only Android's question to allow the VPN, for the widgets and the tile -->
+        <activity
+            android:name=".Consent"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:exported="false" />
+
         <!-- The home screen widgets and the quick settings tile -->
         <receiver android:name=".WideWidget" android:label="Leonida" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide" />
         </receiver>
+        <receiver android:name=".ServersWidget" android:label="Leonida servers" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_servers" />
+        </receiver>
+        <service android:name=".ServersList" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <receiver android:name=".SmallWidget" android:label="Leonida button" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small" />

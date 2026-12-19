@@ -277,6 +277,8 @@ fn plain(last: &str) -> String {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Quick {
     pub profile: String,
+    #[serde(default)]
+    pub protocol: String,
     pub name: String,
     pub mtu: u32,
     pub dns: Vec<String>,

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One server in the servers widget, laid out like the app's list: flag,
+     name, protocol. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="52dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp">
+
+    <ImageView
+        android:id="@+id/row_flag"
+        android:layout_width="20dp"
+        android:layout_height="15dp"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="@font/geist"
+        android:maxLines="1"
+        android:textColor="#FFEDEDED"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/row_protocol"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:fontFamily="@font/geist"
+        android:maxLines="1"
+        android:textColor="#FF85858B"
+        android:textSize="13sp" />
+</LinearLayout>

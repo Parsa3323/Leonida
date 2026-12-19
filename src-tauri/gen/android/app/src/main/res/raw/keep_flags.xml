@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The servers widget looks flags up by country code, so shrinking keeps them all. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/flag_*,@drawable/ic_globe" />

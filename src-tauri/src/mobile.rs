@@ -8,6 +8,10 @@ use tauri::{Manager, Wry};
 
 static VPN: OnceLock<PluginHandle<Wry>> = OnceLock::new();
 
+/// Set while cleaning up after the VPN ended on Android's side, so the
+/// clean-up doesn't stop it again.
+pub static ENDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn init() -> TauriPlugin<Wry> {
     Builder::new("leonida")
         .setup(|app, api| {
@@ -323,6 +327,10 @@ pub fn install(path: &std::path::Path) -> Result<(), String> {
 
 /// Close the VPN. Fine if it isn't open.
 pub fn stop() {
+    // Android already ended it, and a new connection may be starting there.
+    if ENDED.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     if let Some(vpn) = VPN.get() {
         let _ = vpn.run_mobile_plugin::<serde_json::Value>("stop", ());
     }

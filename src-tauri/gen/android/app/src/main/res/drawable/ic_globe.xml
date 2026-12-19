@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A globe, for a server whose name has no flag, as in the app's list -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF85858B" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,12m-10,0a10,10 0,1 0,20 0a10,10 0,1 0,-20 0" />
+    <path android:strokeColor="#FF85858B" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,2a14.5,14.5 0,0 0,0 20a14.5,14.5 0,0 0,0 -20" />
+    <path android:strokeColor="#FF85858B" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M2,12h20" />
+</vector>

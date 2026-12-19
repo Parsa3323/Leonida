@@ -256,6 +256,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .setting .num { flex: none; display: flex; align-items: center; gap: 8px; }
 .setting .num small { width: 56px; font-size: 12px; line-height: 16px; color: var(--text-3); }
 .setting:not(.tall) .num .field { width: 96px; }
+/* A list is as wide as a number box with its unit, so both start at the same place. */
+.setting:not(.tall) .menu-wrap > button { min-width: 160px; justify-content: space-between; }
 .setting textarea.field { display: block; height: auto; padding: 8px 12px; resize: none; }
 .setting .menu-wrap { flex: none; }
 .setting-actions { display: flex; gap: 8px; padding: 8px 12px 0; }
