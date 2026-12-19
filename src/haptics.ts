@@ -9,11 +9,15 @@ const feel = (kind: string) => {
 
 /** A light tick, for taps and for passing a step. */
 export const tick = () => feel("tick");
+/** A firmer tick, for changing page or tab. */
+export const step = () => feel("step");
 /** A soft press, for picking something up. */
 export const press = () => feel("press");
 /** A firm click, for committing to something. */
 export const thud = () => feel("thud");
 export const success = () => feel("success");
+/** Android's own feel for a switch turning on or off. */
+export const toggled = (on: boolean) => feel(on ? "on" : "off");
 export const failure = () => feel("failure");
 
 /**
@@ -87,8 +91,12 @@ export function tickOnTaps() {
     "click",
     (e) => {
       const el = (e.target as Element | null)?.closest("button, [role=button], [role=menuitem], label, .item");
-      if (!el || el.classList.contains("slider-knob") || (el as HTMLButtonElement).disabled) return;
-      tick();
+      if (!el || el.classList.contains("slider-knob") || el.getAttribute("role") === "switch" || (el as HTMLButtonElement).disabled) return;
+      // Changing page or Settings tab gets a firmer step. Picking a server,
+      // a choice or a menu entry gets a light tap, which phones without crisp
+      // haptics skip. Plain buttons, like Add, stay silent.
+      if (el.closest(".pages, .tabs")) feel("step");
+      else if (el.matches("[data-profile], .item, label, [role=menuitem]")) feel("tap");
     },
     { capture: true, passive: true },
   );

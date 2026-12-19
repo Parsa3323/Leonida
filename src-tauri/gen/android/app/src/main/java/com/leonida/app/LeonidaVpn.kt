@@ -29,6 +29,7 @@ class LeonidaVpn : VpnService() {
     private var lastRx = 0L
     private var lastTx = 0L
     private var lastAt = 0L
+    private var ticks = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -37,6 +38,10 @@ class LeonidaVpn : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == QUICK) {
+            quick()
+            return START_NOT_STICKY
+        }
         if (intent?.action == DISCONNECT) {
             // From the notification: Leonida's Rust side stops xray too.
             shut()
@@ -45,6 +50,11 @@ class LeonidaVpn : VpnService() {
         }
         name = intent?.getStringExtra("name") ?: ""
         since = System.currentTimeMillis()
+        // Connecting from the app: the tile and widgets say so until it's up.
+        if (tunnel == null) {
+            Outside.connecting = true
+            Outside.changed(this)
+        }
         lastRx = TrafficStats.getUidRxBytes(Process.myUid())
         lastTx = TrafficStats.getUidTxBytes(Process.myUid())
         lastAt = android.os.SystemClock.elapsedRealtime()
@@ -119,6 +129,7 @@ class LeonidaVpn : VpnService() {
         val up = speed((tx - lastTx) / secs)
         lastRx = rx; lastTx = tx; lastAt = now
         getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
+        if (++ticks % 2 == 0) Outside.speed(this, down, up)
         ticker.postDelayed(::tick, 1000)
     }
 
@@ -203,7 +214,70 @@ class LeonidaVpn : VpnService() {
         return pfd
     }
 
+    /**
+     * From a widget or the tile: connects again to the last server, without
+     * the app, from the connection it saved. If that can't be done here, it
+     * opens Leonida to connect instead.
+     */
+    private fun quick() {
+        val dir = quickDir(this)
+        val saved = dir?.let { java.io.File(it, "quick.json") }?.takeIf { it.exists() }
+        val q = try { saved?.let { org.json.JSONObject(it.readText()) } } catch (_: Exception) { null }
+        name = q?.optString("name") ?: ""
+        since = System.currentTimeMillis()
+        val notification = live("", "")
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(ID, notification)
+        if (q == null || dir == null || isOn() || prepare(this) != null) {
+            if (!isOn()) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                openApp()
+            }
+            return
+        }
+        Outside.connecting = true
+        Outside.changed(this)
+        Thread {
+            try {
+                val list = { key: String -> q.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList() }
+                val fd = establish(name, q.optInt("mtu", 1500), list("dns"), q.optString("mode", "all"), list("apps"))
+                System.loadLibrary("leonida_lib")
+                val pid = startXray(fd, dir)
+                if (pid <= 0) throw IllegalStateException("xray didn't start")
+                quickPid = pid
+                lastRx = TrafficStats.getUidRxBytes(Process.myUid())
+                lastTx = TrafficStats.getUidTxBytes(Process.myUid())
+                lastAt = android.os.SystemClock.elapsedRealtime()
+                ticker.removeCallbacksAndMessages(null)
+                ticker.postDelayed(::tick, 1000)
+                Outside.changed(this)
+                onQuick?.invoke(dir)
+            } catch (e: Throwable) {
+                Outside.connecting = false
+                shut()
+                openApp()
+            }
+        }.start()
+    }
+
+    private fun openApp() {
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).setAction("com.leonida.app.CONNECT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {}
+    }
+
+    private external fun startXray(fd: Int, dir: String): Int
+
     private fun shut() {
+        Outside.connecting = false
+        // xray started for a widget or the tile ends with the tunnel.
+        if (quickPid > 0) {
+            Process.killProcess(quickPid)
+            quickPid = 0
+        }
         Thread { OpenVpn.stop() }.start()
         ticker.removeCallbacksAndMessages(null)
         tunnel?.close()
@@ -225,6 +299,7 @@ class LeonidaVpn : VpnService() {
         tunnel?.close()
         tunnel = null
         if (running === this) running = null
+        Outside.connecting = false
         super.onDestroy()
         Outside.changed(this)
     }
@@ -233,6 +308,32 @@ class LeonidaVpn : VpnService() {
         private const val CHANNEL = "connection"
         private const val ID = 1
         const val DISCONNECT = "com.leonida.app.DISCONNECT"
+        const val QUICK = "com.leonida.app.QUICK"
+        private const val PREFS = "quick"
+
+        /** xray started for a widget or the tile, until the tunnel ends. */
+        @Volatile private var quickPid = 0
+
+        /** Told when a widget or the tile connected without the app: the saved connection's folder. */
+        @Volatile var onQuick: ((String) -> Unit)? = null
+
+        /** Where the app saved its last connection. */
+        fun remember(context: Context, dir: String) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("dir", dir).apply()
+        }
+
+        fun quickDir(context: Context): String? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dir", null)
+
+        /** For the plugin, which has no context at hand when it asks. */
+        fun quickDir(): String? = running?.let { quickDir(it) }
+
+        /** Connected by a widget or the tile, not yet taken over by the app. */
+        fun isQuick(): Boolean = isOn() && quickPid > 0
+
+        /** A widget or the tile can connect here, without opening the app. */
+        fun canQuick(context: Context): Boolean =
+            quickDir(context)?.let { java.io.File(it, "quick.json").exists() } == true
 
         /** Told when the VPN ends without Leonida asking: why, or "" for the Disconnect button. */
         @Volatile var onStopped: ((String) -> Unit)? = null
@@ -262,6 +363,14 @@ class LeonidaVpn : VpnService() {
 
         /** Whether the VPN is up, for the widgets and the tile. */
         fun isOn(): Boolean = running?.tunnel != null
+
+        /** When it connected, in milliseconds since 1970. */
+        fun since(): Long = running?.since ?: System.currentTimeMillis()
+
+        /** The server last connected to, for the widgets while not connected. */
+        fun lastServer(context: Context): String = try {
+            quickDir(context)?.let { org.json.JSONObject(java.io.File(it, "quick.json").readText()).optString("name") } ?: ""
+        } catch (_: Exception) { "" }
 
         /** The server it's connected through, or "". */
         fun server(): String = running?.name ?: ""

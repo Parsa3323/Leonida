@@ -2,6 +2,16 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.1
+
+- On the phone, the home screen widgets and the quick settings tile connect right there, to the last server, without opening Leonida. The tile shows Connecting and Connected as it happens, and holding it opens Leonida.
+- The wide widget shows how long you've been connected. Both widgets can be resized, and the wide one made taller shows the server, the time connected and the speed.
+- On the phone, the QR code scanner has a frame to aim with and plays a sound and a tap when it finds a code. Back or Cancel stops it without showing an error.
+- On the phone, holding a server or subscription opens a phone-style menu that lights up what it's for.
+- On the phone, switches have their own feel, and phones without fine haptics get short vibrations instead.
+- On the phone, a fast flick of the connect slider finishes the slide.
+- On the phone, buttons are bigger, and the Settings tabs fade away while scrolling down.
+
 ## 0.7.0
 
 - Leonida Panel asks what it's for at setup, and at the top of Settings: Host, Middleman or Both. The menu shows only the pages that choice uses.

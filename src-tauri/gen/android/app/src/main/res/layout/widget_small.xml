@@ -6,13 +6,45 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg">
 
-    <ImageView
+    <ViewFlipper
         android:id="@+id/widget_button"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_gravity="center"
-        android:background="@drawable/widget_off"
         android:contentDescription="@string/shortcut_connect"
-        android:padding="12dp"
-        android:src="@drawable/ic_power" />
+        android:animateFirstView="false"
+        android:inAnimation="@anim/widget_in"
+        android:outAnimation="@anim/widget_out">
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_off"
+            android:importantForAccessibility="no"
+            android:padding="12dp"
+            android:src="@drawable/ic_power"
+            android:tint="#FFEDEDED" />
+
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_on"
+            android:importantForAccessibility="no"
+            android:padding="12dp"
+            android:src="@drawable/ic_power"
+            android:tint="#FF0E0E0F" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_off">
+
+            <ProgressBar
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:indeterminate="true"
+                android:indeterminateTint="#FFEDEDED" />
+        </FrameLayout>
+    </ViewFlipper>
 </FrameLayout>

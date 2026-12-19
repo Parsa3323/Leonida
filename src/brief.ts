@@ -3,7 +3,9 @@
  * the system said. The details stay in the logs.
  */
 export function brief(e: unknown): string {
-  let s = String(e).replace(/^(Error|TypeError):\s*/, "").trim();
+  // Plugins can reject with an object instead of an Error.
+  const raw = typeof e === "object" && e !== null && !(e instanceof Error) ? ((e as { message?: unknown }).message ?? JSON.stringify(e)) : e;
+  let s = String(raw).replace(/^(Error|TypeError):\s*/, "").trim();
   const low = s.toLowerCase();
   // What the network or a library said, in plain words.
   const known: [RegExp, string][] = [

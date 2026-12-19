@@ -2,7 +2,8 @@ import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { cancel as cancelScan, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
@@ -18,7 +19,7 @@ import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { failure, success, tick } from "./haptics";
+import { failure, step, success } from "./haptics";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -456,7 +457,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const dragTabs = (e: React.TouchEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const i = Math.max(0, Math.min(2, Math.floor(((e.touches[0].clientX - box.left) / box.width) * 3)));
-    if (i !== (dragAt ?? pageIndex)) tick();
+    if (i !== (dragAt ?? pageIndex)) step();
     if (i !== dragAt) setDragAt(i);
   };
   const dropTabs = () => {
@@ -607,6 +608,62 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   /** Phones: a QR code from the camera, as a subscription link or as profiles. */
+  /** On phones Settings' tabs fold away while its page scrolls down, and come back on the way up. */
+  const [navHidden, setNavHidden] = useState(false);
+  useEffect(() => {
+    if (platform !== "android") return;
+    const last = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const el = e.target as HTMLElement;
+      if (!(el instanceof HTMLElement)) return;
+      const top = el.scrollTop;
+      const before = last.get(el) ?? top;
+      last.set(el, top);
+      if (top <= 8) setNavHidden(false);
+      else if (top - before > 6) setNavHidden(true);
+      else if (before - top > 6) setNavHidden(false);
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, [platform]);
+  useEffect(() => setNavHidden(false), [page, settingsOpen]);
+
+  /** The camera is open behind the page, with the scan frame over it, then a moment of "found". */
+  const [scanPhase, setScanPhase] = useState<"looking" | "found" | null>(null);
+  useEffect(() => {
+    document.documentElement.classList.toggle("scanning", scanPhase === "looking");
+    document.documentElement.classList.toggle("scan-found", scanPhase === "found");
+  }, [scanPhase]);
+
+  /** Two quick rising notes, made by the phone itself, for a code that was found. */
+  const foundChime = () => {
+    let ctx: AudioContext | null = null;
+    try {
+      ctx = new AudioContext();
+      void ctx.resume();
+    } catch {
+      return () => {};
+    }
+    return () => {
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [880, 1320].forEach((freq, i) => {
+        const osc = ctx!.createOscillator();
+        const gain = ctx!.createGain();
+        const t = now + i * 0.09;
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.18, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain).connect(ctx!.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+      setTimeout(() => void ctx?.close(), 600);
+    };
+  };
+
   const scanQr = async () => {
     setMenuOpen(false);
     setError(null);
@@ -623,12 +680,28 @@ export default function App({ initial }: { initial: Initial | null }) {
         void cancelScan().catch(() => {});
       };
       let text: string;
+      // Made on the tap, so the phone lets it play once the code is found.
+      const chime = foundChime();
+      setScanPhase("looking");
       try {
-        text = (await scan({ formats: [Format.QRCode] })).content.trim();
+        // Windowed: the camera shows behind the page, so the frame can sit over it.
+        text = (await scan({ windowed: true, formats: [Format.QRCode] })).content.trim();
+      } catch (e) {
+        setScanPhase(null);
+        throw e;
       } finally {
         w.leonidaStopScan = undefined;
       }
-      if (!text) return;
+      if (!text) {
+        setScanPhase(null);
+        return;
+      }
+      // Found: the frame closes in on a check, with a chime and a double tap.
+      setScanPhase("found");
+      success();
+      chime();
+      await new Promise((r) => setTimeout(r, 750));
+      setScanPhase(null);
       // A subscription link opens its sheet to check first; anything else is added.
       if (/^https?:\/\//i.test(text)) {
         setInput(text);
@@ -637,7 +710,9 @@ export default function App({ initial }: { initial: Initial | null }) {
         await importText(text);
       }
     } catch (e) {
-      if (!/cancel/i.test(String(e))) setError(brief(e));
+      // Cancel and back end the scan on purpose: nothing to report.
+      const said = typeof e === "object" && e !== null ? JSON.stringify(e) + String((e as { message?: unknown }).message ?? "") : String(e);
+      if (!/cancel/i.test(said + String(e))) setError(brief(e));
     }
   };
 
@@ -839,7 +914,20 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}`}>
+      {scanPhase &&
+        createPortal(
+          <div className={`scan ${scanPhase}`}>
+            <div className="scan-frame">
+              <Check className="scan-check" size={56} strokeWidth={2.5} />
+            </div>
+            <p className="scan-hint">{scanPhase === "found" ? "Found it" : "Point the camera at a QR code"}</p>
+            <button className="scan-cancel" onClick={() => (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan?.()}>
+              Cancel
+            </button>
+          </div>,
+          document.body,
+        )}
       <TitleBar
         platform={platform}
         settingsOpen={settingsOpen}

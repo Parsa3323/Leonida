@@ -141,10 +141,30 @@ function Pill({ state, error, setError, installing, setInstalling }: { state: Up
         onClick={() => {
           setError(false);
           setInstalling(true);
-          // On a phone Android's installer takes over; on a computer Leonida
-          // restarts. If neither happens, the button comes back.
+          // Android's installer takes over. Installing replaces Leonida, so
+          // coming back to it means the popup was cancelled: Install returns
+          // straight away. If the popup never showed, it returns after a while.
           api.installUpdate().then(
-            () => setTimeout(() => setInstalling(false), 15000),
+            () => {
+              let away = false;
+              const leave = () => (away = true);
+              const back = () => {
+                if (!away || document.visibilityState === "hidden") return;
+                done();
+              };
+              const done = () => {
+                clearTimeout(timer);
+                window.removeEventListener("blur", leave);
+                window.removeEventListener("focus", back);
+                document.removeEventListener("visibilitychange", seen);
+                setInstalling(false);
+              };
+              const seen = () => (document.visibilityState === "hidden" ? leave() : back());
+              const timer = setTimeout(() => !away && done(), 15000);
+              window.addEventListener("blur", leave);
+              window.addEventListener("focus", back);
+              document.addEventListener("visibilitychange", seen);
+            },
             () => (setInstalling(false), setError(true)),
           );
         }}

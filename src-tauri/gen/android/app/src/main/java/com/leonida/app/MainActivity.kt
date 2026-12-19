@@ -49,12 +49,32 @@ class MainActivity : TauriActivity() {
       "com.leonida.app.TEST" -> "test"
       else -> return
     }
+    if (intent?.getBooleanExtra(BEHIND, false) == true) stepAside()
+  }
+
+  /**
+   * From a widget or the tile: Leonida connects, then gets out of the way,
+   * back to wherever the person was. If it doesn't connect within a while,
+   * it stays open to show why.
+   */
+  private fun stepAside() {
+    val content = findViewById<android.view.View>(android.R.id.content) ?: return
+    val until = System.currentTimeMillis() + 20000
+    val check = object : Runnable {
+      override fun run() {
+        if (LeonidaVpn.isOn()) moveTaskToBack(true)
+        else if (System.currentTimeMillis() < until) content.postDelayed(this, 250)
+      }
+    }
+    content.postDelayed(check, 250)
   }
 
   companion object {
     @Volatile var ready = false
     /** The shortcut Leonida was opened with, until the page takes it. */
     @Volatile var shortcut: String? = null
+    /** Set by the widgets and the tile: go back once connected. */
+    const val BEHIND = "behind"
   }
 
   // Back closes what's open in the page first. With nothing open, Leonida

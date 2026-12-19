@@ -65,6 +65,11 @@ class InstallArgs {
 }
 
 @InvokeArg
+class RememberArgs {
+    var dir: String = ""
+}
+
+@InvokeArg
 class FeelArgs {
     var kind: String = "tick"
 }
@@ -170,6 +175,17 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     fun watch(invoke: Invoke) {
         val handler = invoke.parseArgs(WatchArgs::class.java).handler
         LeonidaVpn.onStopped = { why -> handler.send(JSObject().put("why", why)) }
+        LeonidaVpn.onQuick = { dir -> handler.send(JSObject().put("quick", dir)) }
+        invoke.resolve()
+        // Already connected from a widget or the tile before the app opened.
+        LeonidaVpn.quickDir()?.let { if (LeonidaVpn.isQuick()) handler.send(JSObject().put("quick", it)) }
+    }
+
+    /** Where the last connection is saved, for the widgets and the tile. */
+    @Command
+    fun remember(invoke: Invoke) {
+        LeonidaVpn.remember(activity.applicationContext, invoke.parseArgs(RememberArgs::class.java).dir)
+        Outside.changed(activity.applicationContext)
         invoke.resolve()
     }
 
@@ -333,32 +349,56 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
         val v = vibrator
         if (!v.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= 30) {
-            val thud = if (v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD))
-                VibrationEffect.Composition.PRIMITIVE_THUD else VibrationEffect.Composition.PRIMITIVE_CLICK
-            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
-            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
-            if (v.areAllPrimitivesSupported(click, tick)) {
-                val comp = VibrationEffect.startComposition()
-                when (kind) {
-                    "tick" -> comp.addPrimitive(tick, 0.6f)
-                    "press" -> comp.addPrimitive(click, 0.35f)
-                    "thud" -> comp.addPrimitive(thud, 1f)
-                    "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
-                    else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
-                }
-                v.vibrate(comp.compose())
-                return
+        val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+        val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+        val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)
+        if (!rich) {
+            // Phones without crisp haptics get plain vibrations instead, and
+            // only where they mean something: none for tapping a button, a
+            // short one for steps like changing tabs, a long one where the
+            // slider commits and a shorter one once connected.
+            when (kind) {
+                "tap" -> {}
+                "thud" -> buzz(longArrayOf(400))
+                "success" -> buzz(longArrayOf(200))
+                "failure" -> buzz(longArrayOf(150, 100, 150))
+                else -> buzz(longArrayOf(25))
             }
+            return
         }
-        if (Build.VERSION.SDK_INT >= 29) {
-            v.vibrate(VibrationEffect.createPredefined(when (kind) {
-                "tick" -> VibrationEffect.EFFECT_TICK
-                "press" -> VibrationEffect.EFFECT_CLICK
-                "success" -> VibrationEffect.EFFECT_DOUBLE_CLICK
-                else -> VibrationEffect.EFFECT_HEAVY_CLICK
-            }))
+        // A switch: one unbroken low vibration while the knob slides, and a
+        // tap as it lands. Off is a touch lighter.
+        if (kind == "on" || kind == "off") {
+            val k = if (kind == "on") 1f else 0.8f
+            if (v.hasAmplitudeControl()) {
+                val timings = longArrayOf(60, 8)
+                val amps = intArrayOf(8, 115).map { (it * k).toInt() }.toIntArray()
+                v.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
+            } else {
+                v.vibrate(VibrationEffect.startComposition().addPrimitive(tick, 0.6f * k).compose())
+            }
+            return
         }
+        val thud = if (v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD))
+            VibrationEffect.Composition.PRIMITIVE_THUD else click
+        val comp = VibrationEffect.startComposition()
+        when (kind) {
+            "tick", "tap" -> comp.addPrimitive(tick, 0.6f)
+            "step" -> comp.addPrimitive(click, 0.6f)
+            "press" -> comp.addPrimitive(click, 0.35f)
+            "thud" -> comp.addPrimitive(thud, 1f)
+            "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
+            else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
+        }
+        v.vibrate(comp.compose())
+    }
+
+    /** A plain vibration: on, off, on... in milliseconds. */
+    @Suppress("DEPRECATION")
+    private fun buzz(pattern: LongArray) {
+        val timings = longArrayOf(0) + pattern
+        if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
+        else vibrator.vibrate(timings, -1)
     }
 
     @Command

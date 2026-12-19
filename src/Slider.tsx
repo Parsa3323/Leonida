@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
-import { press, thud, tick } from "./haptics";
+import { isPhone, press, thud, tick } from "./haptics";
 
 interface Props {
   on: boolean;
@@ -15,6 +15,10 @@ interface Props {
 
 const PAD = 4;
 const THRESHOLD = 0.85;
+/** Phones: a quick throw toward the end toggles from this far along... */
+const FLING_FROM = 0.3;
+/** ...when the finger is moving at least this fast as it lets go, in px per ms. */
+const FLING_SPEED = 1;
 
 /** Slide-to-connect control. Drag the knob to the far end to toggle. */
 export default function Slider({ on, disabled, pending, label, onChange, threshold = THRESHOLD }: Props) {
@@ -23,6 +27,8 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
   const start = useRef<{ x: number; from: number } | null>(null);
   /** Which quarter of the track the knob was last in, to tick as it passes each. */
   const step = useRef(0);
+  /** The finger's last few positions, to tell how fast it was moving as it let go. */
+  const trail = useRef<{ x: number; t: number }[]>([]);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   /** Set for a frame while the knob jumps into place without sliding. */
@@ -70,6 +76,7 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
     if (disabled || pending) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, from: offset };
+    trail.current = [{ x: e.clientX, t: e.timeStamp }];
     step.current = Math.round((offset / (max() || 1)) * 4);
     setDragging(true);
     press();
@@ -78,6 +85,8 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
   const move = (e: PointerEvent<HTMLButtonElement>) => {
     if (!start.current) return;
     const next = start.current.from + e.clientX - start.current.x;
+    trail.current.push({ x: e.clientX, t: e.timeStamp });
+    if (trail.current.length > 6) trail.current.shift();
     const m = max();
     // Rubber-band past either end, like iOS scroll edges
     const band = (over: number) => Math.sign(over) * Math.min(24, Math.abs(over) * 0.25);
@@ -97,13 +106,21 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
     setDragging(false);
     const m = max();
     const progress = m ? offset / m : 0;
+    // How fast the finger was going over its last moments: a throw on a
+    // phone finishes the slide, but only a real one and not from the start.
+    const tr = trail.current;
+    const recent = tr.filter((p) => tr[tr.length - 1].t - p.t <= 80);
+    const first = recent[0], last = recent[recent.length - 1];
+    const speed = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    const flingOn = isPhone && speed >= FLING_SPEED && progress >= FLING_FROM;
+    const flingOff = isPhone && speed <= -FLING_SPEED && progress <= 1 - FLING_FROM;
     // Past the threshold, the knob glides the rest of the way by itself, and
     // the firm tap of reaching the end plays if the finger stopped short of it.
-    if (!on && progress >= threshold) {
+    if (!on && (progress >= threshold || flingOn)) {
       if (step.current !== 4) thud();
       setOffset(m);
       onChange(true);
-    } else if (on && progress <= 1 - threshold) {
+    } else if (on && (progress <= 1 - threshold || flingOff)) {
       if (step.current !== 0) thud();
       setOffset(0);
       onChange(false);

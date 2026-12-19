@@ -223,7 +223,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 
 /* Settings */
 .panel[hidden] { display: none; }
-.settings .scroll { animation: rise 300ms var(--ease); }
+.settings .scroll.switched { animation: rise 300ms var(--ease); }
 .settings h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }
 .settings .group-name { flex: 1; }
 .settings .group-head .ghost { margin-right: 8px; }
@@ -481,7 +481,11 @@ button.update:active .update-dot { transform: scale(0.92); }
   transform: translate3d(0, calc((var(--pull, 0px) - 36px) / 2), 0); opacity: var(--pull-ready, 0); pointer-events: none;
 }
 .pull-settling > * { transition: transform 380ms var(--ease), opacity 200ms var(--ease); }
-.pull-dot { width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--text-2); }
+.pull-dot { width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-2); }
+/* The icon grows in as the list is pulled, and breathes while it refreshes */
+.pull-dot { transform: scale(calc(0.85 + var(--pull-ready, 0) * 0.15)); transition: transform 160ms var(--ease); }
+.pull-dot[role="status"] { animation: pull-breathe 900ms var(--ease) infinite alternate; }
+@keyframes pull-breathe { from { transform: scale(1); } to { transform: scale(0.92); } }
 .pull-turn { transform: rotate(calc(var(--pull-ready, 0) * 270deg)); }
 
 /* A phone on this network sharing Leonida */
@@ -561,3 +565,87 @@ button.update:active .update-dot { transform: scale(0.92); }
 .device-link { position: relative; flex: none; margin-left: auto; }
 .device-link + .update, .device-link + .update-pill { margin-left: 8px; }
 .device-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+
+/* QR scanning: the camera runs behind the page, so the page clears and only
+   the frame shows, with the rest of the picture dimmed. */
+:root.scanning, :root.scanning body { background: transparent; }
+:root.scanning body > *:not(.scan) { visibility: hidden; }
+.scan { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; }
+.scan-frame {
+  position: relative; width: min(68vw, 280px); aspect-ratio: 1; border-radius: 20px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.6);
+}
+/* Rounded corner marks, drawn on their own so nothing cuts them off */
+.scan-frame::before, .scan-frame::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 24px; pointer-events: none;
+  border: 4px solid #fff;
+  -webkit-mask: linear-gradient(#000, #000) top left / 44px 44px no-repeat, linear-gradient(#000, #000) top right / 44px 44px no-repeat,
+    linear-gradient(#000, #000) bottom left / 44px 44px no-repeat, linear-gradient(#000, #000) bottom right / 44px 44px no-repeat;
+  mask: linear-gradient(#000, #000) top left / 44px 44px no-repeat, linear-gradient(#000, #000) top right / 44px 44px no-repeat,
+    linear-gradient(#000, #000) bottom left / 44px 44px no-repeat, linear-gradient(#000, #000) bottom right / 44px 44px no-repeat;
+}
+.scan-frame::after { display: none; }
+.scan-hint { position: relative; color: #fff; font-size: 16px; line-height: 24px; font-weight: 500; }
+.scan-cancel { position: relative; height: 52px; min-width: 160px; padding: 0 28px; border-radius: 26px; background: #ededed; color: #0e0e0f; font-size: 16px; font-weight: 500; }
+
+/* Phones: Settings' tabs fold away while the page scrolls down, and come
+   back on the way up */
+.android .settings { position: relative; }
+.android .settings .tabs {
+  position: absolute; top: 64px; left: 0; right: 0; z-index: 2; background: var(--bg);
+  transition: transform 240ms var(--ease), opacity 200ms var(--ease);
+}
+.android .settings .scroll { padding-top: 56px; }
+.android.nav-hidden .settings .tabs { transform: translateY(-16px); opacity: 0; pointer-events: none; }
+/* Phones: "Reconnect to use your changes" sits at the top of the page and
+   scrolls with it, opening smoothly when it appears */
+.android .settings .tabs { z-index: 3; }
+.android .settings .stale { margin: 0 12px 16px; animation: stale-in 280ms var(--ease); }
+@keyframes stale-in { from { opacity: 0; margin-top: -72px; } }
+
+/* Phones: every button is a size bigger, easy to see and to hit */
+.android .ghost, .android .primary { height: 40px; padding: 0 16px; border-radius: 10px; }
+.android .icon-btn { width: 40px; height: 40px; border-radius: 10px; }
+.android .icon-btn svg { width: 20px; height: 20px; }
+.android .tabs button, .android .tabs-thumb { height: 40px; border-radius: 10px; }
+.android .tabs button { padding: 0 14px; font-size: 15px; }
+.android .menu.pick button, .android .menu.context button { height: 44px; }
+.android .setting:not(.tall) .field { height: 40px; }
+.android .field { border-radius: 10px; }
+.android .update-pill, .android .update-pill-in { height: 40px; }
+.android .update-pill { border-radius: 20px; }
+
+/* QR found: the camera is gone, the page dims, and the frame closes in on a check */
+.scan-frame { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.scan-frame::before { transition: border-color 200ms var(--ease); }
+.scan-check { position: absolute; inset: 0; margin: auto; color: var(--accent); opacity: 0; transform: scale(0.4); }
+/* The page stays hidden behind a solid backdrop until the check is done, so
+   nothing flashes as the camera closes */
+:root.scan-found, :root.scan-found body { background: var(--bg); }
+:root.scan-found body > *:not(.scan) { visibility: hidden; }
+.scan.found { background: var(--bg); }
+.scan.found .scan-frame { box-shadow: none; transform: scale(0.62); }
+.scan.found .scan-frame::before { border-color: var(--accent); animation: scan-snap 420ms var(--ease); }
+.scan.found .scan-check { animation: scan-check 380ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.scan.found .scan-cancel { visibility: hidden; }
+.scan.found .scan-hint { animation: rise 300ms var(--ease); }
+@keyframes scan-snap { 0% { inset: -4px; } 50% { inset: -14px; } 100% { inset: -4px; } }
+@keyframes scan-check { to { opacity: 1; transform: scale(1); } }
+
+/* Phones: a long press opens a menu like Android's own: bigger, rounder,
+   over a light dim, growing from where the finger is */
+.menu-scrim { position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.45); animation: fade-in 160ms var(--ease); }
+/* The pressed box stays lit: the dim is drawn around it */
+.menu-scrim.lit { background: none; }
+.menu-spot {
+  position: fixed; border-radius: 16px; pointer-events: none;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(237, 237, 237, 0.16);
+}
+.android .menu.context { padding: 8px 0; border-radius: 20px; background: #2a2a2d; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); transform-origin: top left; animation: menu-grow 200ms var(--ease); }
+.android .menu.context button { height: 48px; padding: 0 20px; border-radius: 0; font-size: 16px; }
+@keyframes menu-grow { from { opacity: 0; transform: scale(0.85); } }
+@keyframes fade-in { from { opacity: 0; } }
+/* Phones: once a long press opens the menu, the held row stops graying, and
+   nothing scrolls while the menu is up */
+:root.menu-up .android [data-sub] .group-toggle:active, :root.menu-up .android [data-profile]:active { opacity: 1 !important; }
+:root.menu-up .scroll, :root.menu-up .control { overflow: hidden !important; }

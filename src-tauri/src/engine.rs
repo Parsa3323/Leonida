@@ -270,3 +270,53 @@ fn plain(last: &str) -> String {
         "The connection couldn't start. Try another server, or check that the link is right".into()
     }
 }
+
+/// What the widgets and the tile need to connect again without the app: the
+/// last connection, saved each time one starts.
+#[cfg(target_os = "android")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Quick {
+    pub profile: String,
+    pub name: String,
+    pub mtu: u32,
+    pub dns: Vec<String>,
+    pub mode: String,
+    pub apps: Vec<String>,
+    pub config: PathBuf,
+    pub log: PathBuf,
+    pub data: PathBuf,
+    pub stats_port: Option<u16>,
+}
+
+/// Starts xray on a tunnel the widget or tile opened, from the saved
+/// connection. Returns its process id.
+#[cfg(target_os = "android")]
+pub fn start_quick(dir: &Path, fd: i32) -> Result<u32, String> {
+    let raw = std::fs::read(dir.join("quick.json")).map_err(|e| e.to_string())?;
+    let quick: Quick = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
+    let _ = DATA.set(quick.data.clone());
+    TUN_FD.store(fd, std::sync::atomic::Ordering::SeqCst);
+    let started = start(&quick.config, &quick.log, &quick.data);
+    TUN_FD.store(-1, std::sync::atomic::Ordering::SeqCst);
+    let running = started?;
+    let pid = running.child.id();
+    // It runs on its own from here; the VPN service stops it.
+    std::mem::forget(running);
+    Ok(pid)
+}
+
+/// Called by the VPN service for a widget or the tile: starts xray on the
+/// tunnel `fd`, from the connection saved in `dir`. The process id, or -1.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_leonida_app_LeonidaVpn_startXray(
+    mut env: jni::JNIEnv,
+    _: jni::objects::JObject,
+    fd: jni::sys::jint,
+    dir: jni::objects::JString,
+) -> jni::sys::jint {
+    let Ok(dir) = env.get_string(&dir).map(String::from) else {
+        return -1;
+    };
+    start_quick(Path::new(&dir), fd).map_or(-1, |pid| pid as i32)
+}

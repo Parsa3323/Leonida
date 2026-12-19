@@ -1,54 +1,204 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The wide widget: whether Leonida is connected, through which server, and a button. -->
+<!-- The wide widget: whether Leonida is connected, through which server, for
+     how long, and a button. Made taller, it shows more about the connection. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingStart="20dp"
-    android:paddingEnd="10dp">
-
-    <ImageView
-        android:layout_width="22dp"
-        android:layout_height="22dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/ic_leonida" />
+    android:paddingTop="10dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="10dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="@string/widget_off"
-            android:textColor="#FFEDEDED"
-            android:textSize="15sp" />
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_leonida" />
 
-        <TextView
-            android:id="@+id/widget_detail"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_tap_to_connect"
-            android:textColor="#FF8E8E93"
-            android:textSize="13sp" />
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:text="@string/widget_off"
+                    android:textColor="#FFEDEDED"
+                    android:textSize="15sp" />
+
+                <Chronometer
+                    android:id="@+id/widget_timer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:textColor="#FF8E8E93"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_tap_to_connect"
+                android:textColor="#FF8E8E93"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ViewFlipper
+            android:id="@+id/widget_button"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:contentDescription="@string/shortcut_connect"
+            android:animateFirstView="false"
+            android:inAnimation="@anim/widget_in"
+            android:outAnimation="@anim/widget_out">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_off"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_power"
+                android:tint="#FFEDEDED" />
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_on"
+                android:importantForAccessibility="no"
+                android:padding="11dp"
+                android:src="@drawable/ic_power"
+                android:tint="#FF0E0E0F" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/widget_off">
+
+                <ProgressBar
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:indeterminateTint="#FFEDEDED" />
+            </FrameLayout>
+        </ViewFlipper>
     </LinearLayout>
 
-    <ImageView
-        android:id="@+id/widget_button"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:background="@drawable/widget_off"
-        android:contentDescription="@string/shortcut_connect"
-        android:padding="11dp"
-        android:src="@drawable/ic_power" />
+    <LinearLayout
+        android:id="@+id/widget_more"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:paddingEnd="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Server"
+                android:textColor="#FF8E8E93"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_more_server"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="#FFEDEDED"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Connected for"
+                android:textColor="#FF8E8E93"
+                android:textSize="14sp" />
+
+            <Chronometer
+                android:id="@+id/widget_more_timer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="#FFEDEDED"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="Speed"
+                android:textColor="#FF8E8E93"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_more_speed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="#FFEDEDED"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

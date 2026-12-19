@@ -151,25 +151,54 @@ fn watch(app: tauri::AppHandle) {
     struct Watch {
         handler: tauri::ipc::Channel<serde_json::Value>,
     }
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Default)]
     struct Stopped {
+        #[serde(default)]
         why: String,
+        /// Set instead when a widget or the tile connected without the app:
+        /// the folder with the saved connection.
+        #[serde(default)]
+        quick: Option<String>,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
-        let why = match body {
-            tauri::ipc::InvokeResponseBody::Json(s) => serde_json::from_str::<Stopped>(&s)
-                .map(|s| s.why)
-                .unwrap_or_default(),
-            _ => String::new(),
+        let said = match body {
+            tauri::ipc::InvokeResponseBody::Json(s) => {
+                serde_json::from_str::<Stopped>(&s).unwrap_or_default()
+            }
+            _ => Stopped::default(),
         };
         // This runs on Android's main thread, which stopping the VPN waits
         // on, so the clean-up goes elsewhere.
         let app = app.clone();
-        std::thread::spawn(move || crate::vpn_ended(&app, &why));
+        std::thread::spawn(move || match said.quick {
+            Some(dir) => crate::adopt_quick(&app, std::path::Path::new(&dir)),
+            None => crate::vpn_ended(&app, &said.why),
+        });
         Ok(())
     });
     if let Some(vpn) = VPN.get() {
         let _ = vpn.run_mobile_plugin::<serde_json::Value>("watch", Watch { handler });
+    }
+    // So the tile's server box finds the saved servers before a connection.
+    if let Some(dir) = crate::engine::DATA.get() {
+        remember(dir);
+    }
+}
+
+/// Tells the Kotlin side where the saved connection is, for the widgets and
+/// the tile.
+pub fn remember(dir: &std::path::Path) {
+    #[derive(Serialize)]
+    struct Remember<'a> {
+        dir: &'a str,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>(
+            "remember",
+            Remember {
+                dir: &dir.to_string_lossy(),
+            },
+        );
     }
 }
 

@@ -768,6 +768,36 @@ pub fn vpn_ended(app: &AppHandle, why: &str) {
     }
 }
 
+/// A widget or the tile connected without the app: the app takes the
+/// connection as its own, so it shows and can end it.
+#[cfg(target_os = "android")]
+pub fn adopt_quick(app: &AppHandle, dir: &Path) {
+    let state = app.state::<AppState>();
+    if !matches!(*state.status.lock().unwrap(), Status::Disconnected) {
+        return;
+    }
+    let Some(quick) = std::fs::read(dir.join("quick.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<engine::Quick>(&raw).ok())
+    else {
+        return;
+    };
+    *state.stats_port.lock().unwrap() = quick.stats_port;
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    let status = Status::Connected {
+        profile_id: quick.profile,
+        since,
+        warning: None,
+        tunnel: true,
+    };
+    *state.status.lock().unwrap() = status.clone();
+    let _ = app.emit("status", status);
+    tray::sync(app);
+}
+
 /// The connection ended on its own: clean up what's left of it.
 fn dropped(app: &AppHandle, why: &str) {
     // On a phone Leonida is usually out of sight, so say so.
@@ -873,6 +903,36 @@ fn start_core(
             .map_err(|e| e.to_string())?;
         let running = engine::start(&config_path, &dir.join("xray.log"), dir)
             .inspect_err(|_| mobile::stop())?;
+        // Saved for the widgets and the tile, which connect without the app.
+        #[cfg(target_os = "android")]
+        {
+            let profile = state
+                .data
+                .lock()
+                .unwrap()
+                .profiles
+                .iter()
+                .find(|p| server.is_none_or(|s| p.raw.contains(s)))
+                .map(|p| p.id.clone())
+                .unwrap_or_default();
+            let quick = engine::Quick {
+                profile,
+                name: name.clone(),
+                mtu: settings.mtu,
+                dns: dns.clone(),
+                mode: mode.into(),
+                apps: apps.clone(),
+                config: config_path.clone(),
+                log: dir.join("xray.log"),
+                data: engine::DATA.get().cloned().unwrap_or_else(|| dir.to_path_buf()),
+                stats_port: *state.stats_port.lock().unwrap(),
+            };
+            if let Ok(json) = serde_json::to_vec(&quick)
+                && std::fs::write(dir.join("quick.json"), json).is_ok()
+            {
+                mobile::remember(dir);
+            }
+        }
         *state.core.lock().unwrap() = Some(Core::Proxy {
             running,
             system_proxy: false,

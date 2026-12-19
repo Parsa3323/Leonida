@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { brief } from "./brief";
-import { tick } from "./haptics";
+import { step } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
@@ -708,6 +708,12 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
   const [tab, setTab] = useState<Tab>(tabs[0]);
+  /** The page rises in only when switching tabs, not as Settings opens. */
+  const firstTab = useRef(tab);
+  const switched = tab !== firstTab.current || firstTab.current === null;
+  useEffect(() => {
+    if (tab !== firstTab.current) firstTab.current = null as unknown as Tab;
+  }, [tab]);
   const phone = platform === "android";
   /**
    * Phones: the tab highlight is one pill that slides to the open tab, and
@@ -773,6 +779,15 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     document.getElementById(`tab-${next}`)?.focus();
   };
 
+  const staleBar = (
+    <div className="stale">
+      <span>Reconnect to use your changes</span>
+      <button className="ghost" onClick={onReconnect} disabled={busy}>
+        Reconnect
+      </button>
+    </div>
+  );
+
   return (
     <main className="panel settings">
       <header className="panel-head">
@@ -818,7 +833,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           if (!dragTab) return;
           const t = tabUnder(e.touches[0].clientX);
           if (t && t !== dragTab) {
-            tick();
+            step();
             setDragTab(t);
           }
         }}
@@ -850,15 +865,10 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
           </button>
         ))}
       </div>
-      {stale && (
-        <div className="stale">
-          <span>Reconnect to use your changes</span>
-          <button className="ghost" onClick={onReconnect} disabled={busy}>
-            Reconnect
-          </button>
-        </div>
-      )}
-      <div className="scroll" id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
+      {stale && !phone && staleBar}
+      <div className={`scroll ${switched ? "switched" : ""}`} id="settings-page" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1} key={tab} ref={scroll}>
+        {/* Phones: it scrolls with the page, so it never hides under the tabs */}
+        {stale && phone && staleBar}
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}

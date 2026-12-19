@@ -1,3 +1,4 @@
+import { toggled } from "./haptics";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
@@ -29,7 +30,7 @@ export function Switch({ name, about, value, onChange }: Base & { value: boolean
   const id = useId();
   return (
     <Row name={name} about={about} id={id}>
-      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} onClick={() => onChange(!value)} />
+      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} onClick={() => (toggled(!value), onChange(!value))} />
     </Row>
   );
 }

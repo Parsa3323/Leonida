@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isPhone, tick } from "./haptics";
 
 export interface MenuItem {
   label: string;
@@ -11,9 +12,36 @@ interface Open {
   x: number;
   y: number;
   items: MenuItem[];
+  /** Phones: the box that was pressed, lit up while the menu is open. */
+  spot?: DOMRect;
 }
 
-const WIDTH = 176;
+/**
+ * The box to light up: a profile's row, or a subscription's whole head, its
+ * name down to its data left, without the servers under it.
+ */
+function spotFor(target: Element): DOMRect | undefined {
+  const row = target.closest("[data-profile]");
+  if (row) return row.getBoundingClientRect();
+  const head = target.closest("[data-sub]");
+  if (!head) return undefined;
+  const group = head.closest(".group") ?? head;
+  const g = group.getBoundingClientRect();
+  const list = group.querySelector(":scope > .list");
+  const top = head.getBoundingClientRect().top;
+  const bottom = list ? list.getBoundingClientRect().top : g.bottom;
+  return new DOMRect(g.left, top, g.width, Math.max(0, bottom - top));
+}
+
+/** Phones: how long a press opens the menu, and how far the finger may drift meanwhile. */
+const HOLD_MS = 450;
+const SLOP = 14;
+
+// Phones get a bigger menu, like Android's own, with taller rows.
+/** The menu is showing, for the touch handlers set up once. */
+let menuUp = false;
+const WIDTH = isPhone ? 220 : 176;
+const ROW = isPhone ? 48 : 32;
 
 /**
  * Replaces the webview's own right-click menu (Edge's on Windows) everywhere.
@@ -24,24 +52,83 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
   const [open, setOpen] = useState<Open | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const latest = useRef(itemsFor);
+  useEffect(() => {
+    menuUp = !!open;
+    document.documentElement.classList.toggle("menu-up", !!open);
+  }, [open]);
   latest.current = itemsFor;
 
   useEffect(() => {
-    const show = (e: MouseEvent) => {
-      e.preventDefault();
-      if (root.current?.contains(e.target as Node)) return;
-      const items = e.target instanceof Element ? latest.current(e.target) : [];
+    const openAt = (target: EventTarget | null, x: number, y: number) => {
+      if (root.current?.contains(target as Node)) return false;
+      const items = target instanceof Element ? latest.current(target) : [];
+      const spot = isPhone && target instanceof Element ? spotFor(target) : undefined;
       setOpen(
         items.length
           ? {
-              x: Math.max(8, Math.min(e.clientX, window.innerWidth - WIDTH - 8)),
-              y: Math.max(8, Math.min(e.clientY, window.innerHeight - items.length * 32 - 16)),
+              x: Math.max(8, Math.min(x, window.innerWidth - WIDTH - 8)),
+              y: Math.max(8, Math.min(y, window.innerHeight - items.length * ROW - 16)),
               items,
+              spot,
             }
           : null,
       );
+      // A long press on a phone lands with one light tap.
+      if (items.length && isPhone) tick();
+      return items.length > 0;
     };
+    const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
+    const show = (e: MouseEvent) => {
+      e.preventDefault();
+      // Phones time their own long press, which allows a finger that drifts a
+      // little. Fields keep the system's, which also selects text.
+      if (isPhone && !typing(e.target)) return;
+      openAt(e.target, e.clientX, e.clientY);
+    };
+    let hold: { x: number; y: number; timer: number } | null = null;
+    let swallowClick = false;
+    const cancelHold = () => {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    };
+    const touchStart = (e: TouchEvent) => {
+      cancelHold();
+      swallowClick = false;
+      if (e.touches.length !== 1 || typing(e.target)) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      const target = e.target;
+      hold = {
+        x,
+        y,
+        timer: window.setTimeout(() => {
+          hold = null;
+          // The finger lifting afterwards mustn't also tap what was held.
+          if (openAt(target, x, y)) swallowClick = true;
+        }, HOLD_MS),
+      };
+    };
+    const touchMove = (e: TouchEvent) => {
+      // With the menu open, the page holds still under the finger.
+      if (menuUp && e.cancelable) e.preventDefault();
+      if (hold && Math.hypot(e.touches[0].clientX - hold.x, e.touches[0].clientY - hold.y) > SLOP) cancelHold();
+    };
+    const click = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      if (root.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (isPhone) {
+      document.addEventListener("touchstart", touchStart, { passive: true });
+      document.addEventListener("touchmove", touchMove, { passive: false });
+      document.addEventListener("touchend", cancelHold);
+      document.addEventListener("touchcancel", cancelHold);
+      document.addEventListener("click", click, true);
+    }
     const down = (e: MouseEvent) => {
+      // The finger lifting off a long press can send a mouse press too.
+      if (swallowClick) return;
       if (!root.current?.contains(e.target as Node)) setOpen(null);
     };
     const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
@@ -53,6 +140,12 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
     return () => {
+      cancelHold();
+      document.removeEventListener("touchstart", touchStart);
+      document.removeEventListener("touchmove", touchMove);
+      document.removeEventListener("touchend", cancelHold);
+      document.removeEventListener("touchcancel", cancelHold);
+      document.removeEventListener("click", click, true);
       document.removeEventListener("contextmenu", show);
       document.removeEventListener("mousedown", down);
       document.removeEventListener("keydown", key);
@@ -64,6 +157,17 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
 
   if (!open) return null;
   return (
+    <>
+    {isPhone && (
+      <div className={`menu-scrim ${open.spot ? "lit" : ""}`} onClick={() => setOpen(null)}>
+        {open.spot && (
+          <span
+            className="menu-spot"
+            style={{ left: open.spot.left - 4, top: open.spot.top - 4, width: open.spot.width + 8, height: open.spot.height + 8 }}
+          />
+        )}
+      </div>
+    )}
     <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH }}>
       {open.items.map((i) => (
         <button
@@ -82,5 +186,6 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
         </button>
       ))}
     </div>
+    </>
   );
 }
