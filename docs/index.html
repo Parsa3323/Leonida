@@ -219,7 +219,7 @@
         <p>When all apps go through the tunnel, Leonida skips the test, because every answer would come back through the tunnel itself.</p>
         <h3>When a connection drops</h3>
         <dl class="rows">
-          <div><dt>V2Ray</dt><dd>Leonida says why under the slider. With <b>Reconnect</b> on, it tries again after 2, 5, 15, 30 and 60 seconds.</dd></div>
+          <div><dt>V2Ray</dt><dd>The slider turns red as it slides back, and Leonida says why above it. With <b>Reconnect</b> on, it tries again after 2, 5, 15, 30 and 60 seconds.</dd></div>
           <div><dt>OpenVPN</dt><dd>A notification says OpenVPN disconnected, and Leonida opens with a choice to connect again or close.</dd></div>
         </dl>
       </section>
@@ -319,7 +319,7 @@
         <p>A pill at the bottom holds three pages. Tap one, or slide your finger along the pill and let go on the page you want. Back closes a menu or dialog first, then returns to Connection, then leaves Leonida running in the background.</p>
         <dl class="rows">
           <div><dt>Connection</dt><dd>Whether you're connected and for how long, the server, its protocol and latency, what the connection covers, and the slider that connects and disconnects.</dd></div>
-          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription and test the servers again. <b>Test</b> and <b>Add</b> sit at the top.</dd></div>
+          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription, test the servers again and look for a new version of Leonida. <b>Test</b> and <b>Add</b> sit at the top.</dd></div>
           <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row.</dd></div>
         </dl>
         <figure class="shot">
@@ -335,7 +335,7 @@
           <li>On <b>Connection</b>, drag the slider to the right. Once it's about two thirds of the way, let go and it finishes by itself.</li>
           <li>The first time, Android asks to let Leonida set up a VPN connection. Tap <b>OK</b>. A key icon in the status bar shows while it's on.</li>
         </ol>
-        <p>Drag the slider back to disconnect, or use <b>Disconnect</b> in the notification. The slider ticks under your finger as you drag it, and the phone gives a short buzz when the connection opens or fails.</p>
+        <p>Drag the slider back to disconnect, or use <b>Disconnect</b> in the notification. The slider ticks under your finger as you drag it, and the phone gives a short buzz when the connection opens. If connecting or disconnecting fails, the slider turns red as it slides back and the screen shakes, with a tick for every swing.</p>
         <p>V2Ray servers of every kind Leonida reads, WireGuard, OpenVPN, subscriptions and panel accounts all work. An OpenVPN profile asks for its sign-in or key password as it does on a computer.</p>
         <h3>When something goes wrong</h3>
         <p>Errors say what happened in plain words: a server's settings can't be used, another app holds a port Leonida needs, or the connection to the server stopped. If another VPN app turns on, Android gives the VPN to it, and Leonida says so. With <b>Reconnect</b> on in <a href="#s-general">General</a>, a dropped connection is tried again by itself.</p>
@@ -356,7 +356,7 @@
           <div><dt>Only some apps</dt><dd>Only the apps you pick use it. Everything else connects as usual.</dd></div>
           <div><dt>All but some apps</dt><dd>Everything uses it except the apps you pick.</dd></div>
         </dl>
-        <p>Press <b>Add</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect.</p>
+        <p>Press <b>Add</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect, or right away with <a href="#s-tunnel">Change apps without reconnecting</a> on.</p>
       </section>
 
       <section id="a-hotspot">
@@ -414,6 +414,10 @@
         <h2>Tunnel</h2>
         <h3>What goes through the tunnel</h3>
         <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="#tunnel">What goes through the tunnel</a>.</p>
+        <h3>While connected</h3>
+        <dl class="rows">
+          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment, and OpenVPN profiles still reconnect.</dd></div>
+        </dl>
         <h3>Names and packets</h3>
         <dl class="rows">
           <div><dt>DNS servers <span class="default">1.1.1.1, 8.8.8.8</span></dt><dd>Where the tunnel looks up site names. IP addresses, separated by commas.</dd></div>
