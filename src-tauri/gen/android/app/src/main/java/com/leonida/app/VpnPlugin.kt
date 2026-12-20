@@ -302,6 +302,19 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Other apps in the tunnel, while the VPN stays up. */
+    @Command
+    fun reopen(invoke: Invoke) {
+        val args = invoke.parseArgs(StartArgs::class.java)
+        Thread {
+            try {
+                invoke.resolve(JSObject().put("fd", LeonidaVpn.reopen(args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList())))
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Android didn't change the VPN")
+            }
+        }.start()
+    }
+
     private fun open(invoke: Invoke) {
         val args = invoke.parseArgs(StartArgs::class.java)
         // The service starts on the main thread, so wait for it elsewhere.
@@ -362,6 +375,8 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                 "thud" -> buzz(longArrayOf(400))
                 "success" -> buzz(longArrayOf(200))
                 "failure" -> buzz(longArrayOf(150, 100, 150))
+                // Two short ones: a tick for every swing would blur together.
+                "shake" -> buzz(longArrayOf(80, 90, 80))
                 else -> buzz(longArrayOf(25))
             }
             return
@@ -387,6 +402,18 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             "step" -> comp.addPrimitive(click, 0.6f)
             "press" -> comp.addPrimitive(click, 0.35f)
             "thud" -> comp.addPrimitive(thud, 1f)
+            // Connecting or disconnecting failed: a tick at the far end of
+            // every swing of the screen, as strong as the swing is wide. The
+            // times are the keyframes of `refused` in styles.css, in ms.
+            "shake" -> {
+                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(click)[0].coerceAtLeast(0) else 12
+                var now = 0
+                for ((at, strength) in listOf(40 to 1f, 105 to 0.85f, 170 to 0.7f, 235 to 0.55f, 300 to 0.4f, 365 to 0.3f)) {
+                    val wait = (at - now).coerceAtLeast(0)
+                    comp.addPrimitive(click, strength, wait)
+                    now += wait + length
+                }
+            }
             "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
             else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
         }

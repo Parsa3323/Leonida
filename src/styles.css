@@ -137,6 +137,7 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .group-title { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; }
 .group-title bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .group-title svg { flex: none; color: var(--text-3); }
+.group-name small.not-refreshed { color: var(--danger); }
 .group-name small { font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .usage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 8px 12px 12px; font-size: 13px; color: var(--text-2); }
@@ -507,6 +508,32 @@ button.update:active .update-dot { transform: scale(0.92); }
 @keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
 .android.from-right.page-connection .control, .android.from-right.page-profiles .panel, .android.page-settings .settings { animation: from-right 260ms var(--ease); }
 .android.from-left.page-connection .control, .android.from-left.page-profiles .panel { animation: from-left 260ms var(--ease); }
+/* Phones: connecting or disconnecting failed. The screen swings from side to
+   side like a wrong passcode on an iPhone: evenly, each swing smaller than the
+   last, easing at both ends. Every swing has a tick (`shake` in VpnPlugin.kt
+   has the same times), and the slider glides back in red. */
+@keyframes refused {
+  0% { translate: 0; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
+  7.7% { translate: -18px; }
+  20.2% { translate: 15px; }
+  32.7% { translate: -12px; }
+  45.2% { translate: 9px; }
+  57.7% { translate: -6px; }
+  70.2% { translate: 4px; }
+  82.7% { translate: -2px; }
+  100% { translate: 0; }
+}
+.android.refused > * { animation: refused 520ms cubic-bezier(0.37, 0, 0.63, 1); }
+/* Ready to move before it's needed, so the first swing doesn't skip. */
+.android.switching > .titlebar, .android.switching > .shell, .android.switching > .pages { will-change: translate; }
+/* What's said above the slider sits in the gap there instead of taking room,
+   so the details above keep their spacing. A long one covers the last row. */
+.android .connect { position: relative; }
+.android .connect-error, .android .note-slow { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); padding: 4px 0; background: var(--bg); }
+.android .connect-error { animation: fade 200ms var(--ease); }
+.slider.refused .slider-knob { background: var(--danger); color: #fff; }
+.slider.refused .slider-fill { background: rgba(229, 72, 77, 0.2); }
+
 /* Phones: the Settings tab highlight is one pill that slides */
 .android .tabs { position: relative; }
 .tabs-thumb { position: absolute; top: 0; left: 0; height: 32px; border-radius: 8px; background: var(--raised); transition: transform 280ms var(--ease), width 280ms var(--ease); }

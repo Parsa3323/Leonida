@@ -19,7 +19,7 @@ import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { failure, step, success } from "./haptics";
+import { failure, shake, step, success } from "./haptics";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -31,6 +31,9 @@ const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
     : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard" }[p.protocol] ?? p.protocol);
+
+/** Settings that can change on the connection in use. */
+const LIVE = new Set<string>(["mode", "apps", "system_proxy", "bypass", "live_changes"]);
 
 /** undefined: not measured yet, null: timed out. */
 type PingMap = Record<string, number | null | undefined>;
@@ -156,18 +159,19 @@ export default function App({ initial }: { initial: Initial | null }) {
       await api.pingAll((p) => {
         if (run === pingRun.current) setPings((all) => ({ ...all, [p.id]: p.ms }));
       });
-    } catch (e) {
-      setError(brief(e));
+    } catch {
+      // Each server shows its own result.
     } finally {
       if (run === pingRun.current) setPinging(false);
     }
   };
 
-  /** Pulling the list down: new servers from every subscription, then fresh pings. */
+  /** Pulling the list down: new servers from every subscription, then fresh pings. Looks for a new Leonida meanwhile. */
   const listScroll = useRef<HTMLDivElement>(null);
   const pulled = usePullToRefresh(
     listScroll,
     async () => {
+      void api.checkUpdate().catch(() => {});
       await Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id)));
       await pingAll(true);
     },
@@ -180,15 +184,22 @@ export default function App({ initial }: { initial: Initial | null }) {
     setPings((all) => ({ ...all, ...Object.fromEntries(ids.map((i) => [i, undefined])) }));
     try {
       await api.pingAll((p) => setPings((all) => ({ ...all, [p.id]: p.ms })), id);
-    } catch (e) {
-      setError(brief(e));
+    } catch {
+      // Each server shows its own result.
     } finally {
       setPingingSubs((s) => ({ ...s, [id]: false }));
     }
   };
 
-  const refreshSub = async (id: string, thenPing = false) => {
+  /**
+   * Why each subscription's last refresh failed, shown under its name. It has
+   * nothing to do with connecting, so it stays away from the slider's error.
+   */
+  const [notRefreshed, setNotRefreshed] = useState<Record<string, string>>({});
+  /** `auto` is Leonida refreshing by itself: the user asked for nothing, so failing says nothing. */
+  const refreshSub = async (id: string, thenPing = false, auto = false) => {
     setRefreshing((r) => ({ ...r, [id]: true }));
+    setNotRefreshed(({ [id]: _, ...rest }) => rest);
     // A quick panel answers before the icon could turn; let it turn once.
     const shown = new Promise((r) => setTimeout(r, 700));
     try {
@@ -203,7 +214,11 @@ export default function App({ initial }: { initial: Initial | null }) {
       // A panel account that was signed out, turned off or changed asks again.
       if (sub?.panel && String(e).includes("Sign in to this panel again")) {
         setSignIn({ address: sub.url, username: sub.panel, id, reason: String(e).replace(/\. Sign in to this panel again$/, "") });
-      } else setError(brief(e));
+      } else if (!auto) {
+        const why = brief(e);
+        const line = /^(Couldn't (connect|find the server)|Timed out)/.test(why) ? "Couldn't refresh" : why;
+        setNotRefreshed((all) => ({ ...all, [id]: line }));
+      }
     } finally {
       await shown;
       setRefreshing((r) => ({ ...r, [id]: false }));
@@ -213,11 +228,11 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Panel accounts follow the panel: refreshed on open, on connect, on Test
    * and when the window comes back, at most once every half minute. */
   const panelsAt = useRef(0);
-  const refreshPanels = async (force = false) => {
+  const refreshPanels = async (force = false, auto = true) => {
     const panels = subsNow.current.filter((s) => s.panel);
     if (panels.length === 0 || (!force && Date.now() - panelsAt.current < 30_000)) return;
     panelsAt.current = Date.now();
-    await Promise.allSettled(panels.map((s) => refreshSub(s.id)));
+    await Promise.allSettled(panels.map((s) => refreshSub(s.id, false, auto)));
   };
   useEffect(() => {
     const back = () => document.visibilityState === "visible" && void refreshPanels();
@@ -238,9 +253,9 @@ export default function App({ initial }: { initial: Initial | null }) {
         const s = settingsNow.current ?? (await api.getSettings());
         setSettings(s);
         const last = lastUsed(snap.profiles);
-        if (s.auto_connect && last && connection.current.state !== "connected") await connectTo(last);
+        if (s.auto_connect && last && connection.current.state !== "connected") await connectTo(last, null, false, true);
         panelsAt.current = Date.now();
-        await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id)));
+        await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id, false, true)));
         await pingAll(true);
       } catch (e) {
         setError(brief(e));
@@ -251,7 +266,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const refreshHours = settings?.refresh_hours ?? 0;
   useEffect(() => {
     if (!refreshHours) return;
-    const t = setInterval(() => subs.forEach((s) => void refreshSub(s.id, true)), refreshHours * 3_600_000);
+    const t = setInterval(() => subs.forEach((s) => void refreshSub(s.id, true, true)), refreshHours * 3_600_000);
     return () => clearInterval(t);
   }, [refreshHours, subs.map((s) => s.id).join()]);
 
@@ -305,7 +320,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     // A panel's data limit was reached: it already disconnected, if in use.
     const limit = listen<{ id: string; why: string }>("panel-limit", (e) => {
       setError(brief(e.payload.why));
-      void refreshSub(e.payload.id);
+      void refreshSub(e.payload.id, false, true);
     });
     const drop = listen<string>("dropped", (e) => {
       setError(brief(e.payload));
@@ -358,8 +373,27 @@ export default function App({ initial }: { initial: Initial | null }) {
     wasConnected.current = connected;
   }, [connected]);
   useEffect(() => {
-    if (error) failure();
+    if (error && !shook.current) failure();
+    shook.current = false;
   }, [error]);
+  /**
+   * Connecting or disconnecting went wrong. The slider turns red as it glides
+   * back, and on phones the screen shakes too.
+   */
+  const [refused, setRefused] = useState<null | "on" | "off">(null);
+  /** The shake was already felt, or the user did nothing, so the error plays no haptic of its own. */
+  const shook = useRef(false);
+  const refuse = (way: "on" | "off") => {
+    shook.current = true;
+    setRefused(way);
+  };
+  useEffect(() => {
+    if (!refused) return;
+    // Here rather than in refuse, so the ticks start with the screen's shake.
+    shake();
+    const t = window.setTimeout(() => setRefused(null), 1000);
+    return () => clearTimeout(t);
+  }, [refused]);
   const current = profiles.find((p) => p.id === (connected ? status.profile_id : selected));
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
@@ -381,15 +415,25 @@ export default function App({ initial }: { initial: Initial | null }) {
   const toggle = async (on: boolean) => {
     clearTimeout(retry.current);
     if (on && selected) return connectTo(selected);
+    setRefused(null);
     setSwitching("off");
-    await run(async () => setStatus(await api.disconnect()));
+    await run(async () => {
+      try {
+        setStatus(await api.disconnect());
+      } catch (e) {
+        refuse("off");
+        throw e;
+      }
+    });
     setSwitching(null);
   };
 
-  const connectTo = async (id: string, credentials: Credentials | null = null, save = false) => {
+  /** `auto` is Leonida connecting by itself, which fails without a shake or a haptic. */
+  const connectTo = async (id: string, credentials: Credentials | null = null, save = false, auto = false) => {
     clearTimeout(retry.current);
     setLogin(null);
     setConnectingKind(profiles.find((p) => p.id === id)?.kind ?? null);
+    setRefused(null);
     setSwitching("on");
     let done = false;
     localStorage.setItem("last", id);
@@ -403,7 +447,11 @@ export default function App({ initial }: { initial: Initial | null }) {
         done = true;
         void refreshPanels(true);
       } catch (e) {
-        if (!isLoginRequest(e)) throw e;
+        if (!isLoginRequest(e)) {
+          if (auto) shook.current = true;
+          else refuse("on");
+          throw e;
+        }
         done = true;
         setLogin({ ...e, id });
       }
@@ -428,7 +476,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     clearTimeout(retry.current);
     retry.current = window.setTimeout(async () => {
       if (connection.current.state === "connected") return;
-      if (!(await connectTo(id))) reconnectLater.current(attempt + 1);
+      if (!(await connectTo(id, null, false, true))) reconnectLater.current(attempt + 1);
     }, tries[attempt] * 1000);
   };
 
@@ -481,7 +529,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   // Phones show one page at a time, picked from the bar at the bottom.
   /** Settings changed since connecting. */
   const [stale, setStale] = useState(false);
-  useEffect(() => setStale(false), [connected ? status.since : 0]);
+  /** The app choice or system proxy changed, but not on the connection in use. */
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    setStale(false);
+    setWaiting(false);
+  }, [connected ? status.since : 0]);
   const changeSettings = async (part: Partial<Values>, nextConnect: boolean) => {
     const old = settingsNow.current;
     if (!old) return;
@@ -490,7 +543,19 @@ export default function App({ initial }: { initial: Initial | null }) {
     setSettings(next);
     try {
       await api.setSettings(next);
-      if (nextConnect) setStale(true);
+      if (!nextConnect) return;
+      const live = next.live_changes && Object.keys(part).every((k) => LIVE.has(k));
+      if (!live) return setStale(true);
+      if (connection.current.state !== "connected") return;
+      let applied = false;
+      try {
+        applied = await api.applyLive();
+      } finally {
+        setWaiting(!applied);
+      }
+      const on = connection.current;
+      const kind = on.state === "connected" && profiles.find((p) => p.id === on.profile_id)?.kind;
+      if (applied && kind && !(next.mode === "only" && !next.apps.length)) setCovers(coverage(next, kind, platform));
     } catch (e) {
       setSettings(await api.getSettings().catch(() => old));
       throw e;
@@ -927,7 +992,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching ? " switching" : ""}${refused ? " refused" : ""}`}>
       {scanPhase &&
         createPortal(
           <div className={`scan ${scanPhase}`}>
@@ -1122,8 +1187,13 @@ export default function App({ initial }: { initial: Initial | null }) {
               threshold={platform === "android" ? 0.65 : undefined}
               disabled={busy || (!connected && !selected)}
               pending={switching}
+              refused={refused}
               label={
-                switching === "on"
+                refused
+                  ? refused === "on"
+                    ? "Couldn't connect"
+                    : "Couldn't disconnect"
+                : switching === "on"
                   ? "Connecting"
                   : switching === "off"
                     ? "Disconnecting"
@@ -1143,7 +1213,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           <Settings
             platform={platform}
             values={settings}
-            stale={stale && connected}
+            stale={(stale || waiting) && connected}
             busy={busy}
             onChange={changeSettings}
             onReset={() => setResetting(true)}
@@ -1167,7 +1237,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             )}
             {/* Phones test each group from its own button instead. */}
             {platform !== "android" && (
-              <button className="ghost" onClick={() => void refreshPanels(true).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
+              <button className="ghost" onClick={() => void refreshPanels(true, false).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
                 <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
               </button>
             )}
@@ -1292,7 +1362,12 @@ export default function App({ initial }: { initial: Initial | null }) {
                         <bdi>{sub ? subTitle(sub) : "Local"}</bdi>
                         <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} />
                       </span>
-                      {sub && (
+                      {sub && notRefreshed[sub.id] && (
+                        <small className="not-refreshed" role="status">
+                          {notRefreshed[sub.id]}
+                        </small>
+                      )}
+                      {sub && !notRefreshed[sub.id] && (
                         <small>
                           {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}Updated {timeAgo(sub.updated_at, now)}
                         </small>

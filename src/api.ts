@@ -55,6 +55,8 @@ export interface Settings {
   apps: AppRule[];
   dns: string[];
   mtu: number;
+  /** Change the app choice and system proxy while connected. */
+  live_changes: boolean;
 
   launch: boolean;
   auto_connect: boolean;
@@ -160,6 +162,8 @@ export interface Ping {
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
+  /** Put the app choice and system proxy into effect now. False when that needs connecting again. */
+  applyLive: () => invoke<boolean>("apply_live"),
   defaultSettings: () => invoke<Settings>("default_settings"),
   openLogs: () => invoke<void>("open_logs"),
   listApps: () => invoke<AppRule[]>("list_apps"),
@@ -182,6 +186,8 @@ export const api = {
   forgetLogin: (id: string) => invoke<void>("forget_login", { id }),
   ready: () => invoke<void>("ready"),
   updateState: () => invoke<UpdateState>("update_state"),
+  /** Phones: look for a new Leonida now. The pill at the top shows what it finds. */
+  checkUpdate: () => invoke<void>("check_update"),
   installUpdate: () => invoke<void>("install_update"),
   downloadUpdate: () => invoke<void>("download_update"),
   pauseUpdate: () => invoke<void>("pause_update"),

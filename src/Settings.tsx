@@ -53,7 +53,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function TunnelPage({ values: saved, platform, set }: Page) {
+function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const phone = platform === "android";
   // A phone has no system proxy for browsers alone: everything goes
   // through Android's VPN unless some apps are picked.
@@ -196,6 +196,21 @@ function TunnelPage({ values: saved, platform, set }: Page) {
         </section>
       )}
 
+      <Group title="While connected">
+        <Switch
+          name="Change apps without reconnecting"
+          about={phone ? "Your choice above applies right away" : "Your choice above and the system proxy apply right away"}
+          value={values.live_changes}
+          onChange={(live_changes) => (live_changes ? set : setNow)({ live_changes })}
+        />
+        {values.live_changes && (
+          <p className="hint">
+            {phone
+              ? "Apps may reload what they're doing for a moment. OpenVPN profiles still need to reconnect"
+              : "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission"}
+          </p>
+        )}
+      </Group>
       <Group title="Names and packets">
         <Text
           name="DNS servers"

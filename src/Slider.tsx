@@ -7,6 +7,8 @@ interface Props {
   disabled?: boolean;
   /** A toggle is in flight: hold the knob where it was released. */
   pending?: "on" | "off" | null;
+  /** The last toggle just failed: the knob glides back in red. */
+  refused?: "on" | "off" | null;
   label: string;
   onChange: (on: boolean) => void;
   /** How far along letting go still toggles: phones finish the slide from 65%. */
@@ -21,7 +23,7 @@ const FLING_FROM = 0.3;
 const FLING_SPEED = 1;
 
 /** Slide-to-connect control. Drag the knob to the far end to toggle. */
-export default function Slider({ on, disabled, pending, label, onChange, threshold = THRESHOLD }: Props) {
+export default function Slider({ on, disabled, pending, refused, label, onChange, threshold = THRESHOLD }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
   const start = useRef<{ x: number; from: number } | null>(null);
@@ -144,13 +146,13 @@ export default function Slider({ on, disabled, pending, label, onChange, thresho
   return (
     <div
       ref={track}
-      className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${pending ? "pending" : ""} ${disabled && !pending ? "disabled" : ""}`}
+      className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${pending ? "pending" : ""} ${refused ? "refused" : ""} ${disabled && !pending && !refused ? "disabled" : ""}`}
     >
       <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
       <span
         className="slider-label"
         style={
-          pending
+          pending || refused
             ? undefined
             : { opacity: on ? progress : 1 - progress, transform: `translateX(${(on ? progress - 1 : progress) * 24}px)` }
         }

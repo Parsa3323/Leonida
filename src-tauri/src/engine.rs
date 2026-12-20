@@ -123,6 +123,36 @@ pub fn take_bytes(port: u16) -> Option<u64> {
     Some(stats.iter().filter_map(|s| s["value"].as_u64()).sum())
 }
 
+/// Replace the rules of a running xray, started with an adjustable
+/// [`crate::xray::count`] at `port`. Connections already open stay as they are.
+#[cfg(desktop)]
+pub fn set_rules(port: u16, rules: &[serde_json::Value], dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = dir.join("rules.json");
+    let json = serde_json::json!({ "routing": { "rules": rules } });
+    std::fs::write(&file, json.to_string()).map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(xray_path()?);
+    cmd.args(["api", "adrules", &format!("--server=127.0.0.1:{port}")])
+        .arg(&file)
+        .stdin(Stdio::null());
+    if let Some(lists) = lists_dir() {
+        cmd.env("XRAY_LOCATION_ASSET", lists);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&file);
+    let out = out?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
 /// The newest xray the updater downloaded, as `bin/xray-1.2.3`.
 fn updated(data: &Path) -> Option<(Version, PathBuf)> {
     std::fs::read_dir(data.join("bin"))

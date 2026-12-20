@@ -63,7 +63,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         .map(|a| a.port())
         .ok();
     if let Some(port) = stats {
-        xray::count(&mut config, port);
+        xray::count(&mut config, port, false);
     }
     xray::tunnel(&mut config, &settings, Some(&server));
     let defaults = Settings::default().dns;

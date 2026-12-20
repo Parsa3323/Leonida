@@ -148,6 +148,43 @@ pub fn start(
     })
 }
 
+/// Open the VPN's tunnel again with other apps in it, while it stays up.
+/// Blocks. Returns the new tunnel's descriptor.
+pub fn reopen(
+    name: &str,
+    mtu: u32,
+    dns: &[String],
+    mode: &str,
+    apps: &[String],
+) -> Result<i32, String> {
+    #[derive(Serialize)]
+    struct Reopen<'a> {
+        name: &'a str,
+        mtu: u32,
+        dns: &'a [String],
+        mode: &'a str,
+        apps: &'a [String],
+    }
+    let vpn = VPN.get().ok_or("This phone can't make a VPN")?;
+    vpn.run_mobile_plugin::<Started>(
+        "reopen",
+        Reopen {
+            name,
+            mtu,
+            dns,
+            mode,
+            apps,
+        },
+    )
+    .map(|s| s.fd)
+    .map_err(|e| match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => r
+            .message
+            .unwrap_or_else(|| "Android didn't change the VPN".into()),
+        e => e.to_string(),
+    })
+}
+
 /// Hear when the VPN ends without Leonida asking: the notification's
 /// Disconnect button, or another VPN taking over.
 fn watch(app: tauri::AppHandle) {
@@ -336,7 +373,7 @@ pub fn stop() {
     }
 }
 
-/// A haptic the phone plays: tick, press, thud, success or failure.
+/// A haptic the phone plays: tick, press, thud, success, failure or shake.
 pub fn feel(kind: &str) {
     if let Some(vpn) = VPN.get() {
         #[derive(serde::Serialize)]

@@ -11,6 +11,7 @@ mod autostart;
 mod child;
 mod credentials;
 mod engine;
+mod live;
 #[cfg(mobile)]
 mod mobile;
 mod nearby;
@@ -134,6 +135,8 @@ struct AppState {
     link: Mutex<Option<String>>,
     /// Where xray tells how many bytes went through the server.
     stats_port: Mutex<Option<u16>>,
+    /// For changing the connection in use. Taken before any other lock.
+    live: Mutex<Option<live::Live>>,
     /// Bytes used on each panel account's servers that the panel hasn't
     /// heard of yet, by account and server.
     pending: Mutex<std::collections::HashMap<(String, i64), u64>>,
@@ -677,6 +680,12 @@ fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
             }
         }
         Core::Tunnel => {
+            // On when it was changed to browsers only while connected.
+            if state.data.lock().unwrap().proxy_port.is_some() {
+                let _ = sysproxy::disable();
+                state.data.lock().unwrap().proxy_port = None;
+                state.save();
+            }
             let mut slot = state.helper.lock().unwrap();
             let stopped = slot.as_mut().map(|h| h.stop());
             match stopped {
@@ -789,6 +798,29 @@ pub fn adopt_quick(app: &AppHandle, dir: &Path) {
         return;
     };
     *state.stats_port.lock().unwrap() = quick.stats_port;
+    // Only these say which apps it takes in, so the rest can be the saved ones.
+    let mut settings = settings_of(app);
+    settings.mtu = quick.mtu;
+    settings.mode = match quick.mode.as_str() {
+        "only" => Mode::Only,
+        "except" => Mode::Except,
+        _ => Mode::All,
+    };
+    settings.apps = quick
+        .apps
+        .iter()
+        .map(|id| settings::App {
+            id: id.clone(),
+            name: String::new(),
+            icon: None,
+        })
+        .collect();
+    *state.live.lock().unwrap() = Some(live::Live {
+        dir: dir.to_path_buf(),
+        settings,
+        name: quick.name.clone(),
+        dns: quick.dns.clone(),
+    });
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -860,20 +892,18 @@ fn start_core(
     server: Option<&str>,
     profile: Option<&Profile>,
 ) -> Result<(Option<String>, bool), String> {
-    // Phones name the connection after it; computers don't need it.
-    #[cfg(desktop)]
-    let _ = profile;
     let state = app.state::<AppState>();
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
     // Counted for panels with data limits.
     let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
-        .map(|a| a.port());
-    if let Ok(port) = stats {
-        xray::count(&mut config, port);
+        .map(|a| a.port())
+        .ok();
+    if let Some(port) = stats {
+        xray::count(&mut config, port, cfg!(desktop) && settings.live_changes);
     }
-    *state.stats_port.lock().unwrap() = stats.ok();
+    *state.stats_port.lock().unwrap() = stats;
     // A phone always passes everything through Android's VPN.
     #[cfg(mobile)]
     {
@@ -934,13 +964,40 @@ fn start_core(
             running,
             system_proxy: false,
         });
+        *state.live.lock().unwrap() = Some(live::Live {
+            dir: dir.to_path_buf(),
+            settings: settings.clone(),
+            name,
+            dns,
+        });
         return Ok((None, true));
     }
+    #[cfg(desktop)]
+    let live = |rules: Vec<serde_json::Value>| live::Live {
+        dir: dir.to_path_buf(),
+        settings: settings.clone(),
+        ports,
+        api: stats.filter(|_| settings.live_changes),
+        rules,
+        // OpenVPN's comes without a profile.
+        openvpn_bypass: profile
+            .is_none()
+            .then(|| state.data.lock().unwrap().settings.bypass.clone()),
+    };
     #[allow(unreachable_code)]
     if settings.mode != Mode::Proxy {
         xray::tunnel(&mut config, settings, server);
         start_tunnel(app, &config)?;
         *state.core.lock().unwrap() = Some(Core::Tunnel);
+        #[cfg(desktop)]
+        {
+            let mut rules = config["routing"]["rules"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            rules.truncate(rules.len().saturating_sub(xray::app_rules(settings).len()));
+            *state.live.lock().unwrap() = Some(live(rules));
+        }
         return Ok((None, true));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -959,11 +1016,17 @@ fn start_core(
         running,
         system_proxy: settings.system_proxy,
     });
+    #[cfg(desktop)]
+    {
+        *state.live.lock().unwrap() = Some(live(Vec::new()));
+    }
     Ok((warning, false))
 }
 
 /// Stop the core and restore the system proxy.
 fn shutdown(state: &AppState) -> Result<(), String> {
+    // Waits for a change under way to finish.
+    *state.live.lock().unwrap() = None;
     // The counts end with the connection.
     usage::collect(state);
     *state.stats_port.lock().unwrap() = None;
@@ -1314,6 +1377,15 @@ fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String
     Ok(())
 }
 
+/// Put a changed app choice or system proxy into effect on the connection in
+/// use. False when that needs connecting again.
+#[tauri::command]
+async fn apply_live(app: AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || live::apply(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn default_settings() -> Settings {
     Settings::default()
@@ -1353,6 +1425,16 @@ async fn list_apps() -> Vec<settings::App> {
 #[tauri::command]
 async fn forget_login(id: String) {
     let _ = tauri::async_runtime::spawn_blocking(move || credentials::forget(&id)).await;
+}
+
+/// Phones: pulling the profiles down looks for a new Leonida too. Computers
+/// look by themselves.
+#[tauri::command]
+async fn check_update(app: AppHandle) {
+    #[cfg(mobile)]
+    updates::look(&app).await;
+    #[cfg(desktop)]
+    let _ = app;
 }
 
 #[tauri::command]
@@ -2096,11 +2178,13 @@ pub fn run() {
             forget_login,
             get_settings,
             set_settings,
+            apply_live,
             default_settings,
             open_logs,
             list_apps,
             ready,
             update_state,
+            check_update,
             install_update,
             disconnect,
             status

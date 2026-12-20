@@ -503,10 +503,13 @@ pub fn free_ports(settings: &Settings) -> (u16, u16) {
 }
 
 /// Have a `config` count the bytes through its server, for reading on
-/// localhost at `port`.
-pub fn count(config: &mut Value, port: u16) {
+/// localhost at `port`. With `adjustable`, its rules can be changed there too.
+pub fn count(config: &mut Value, port: u16, adjustable: bool) {
     config["stats"] = json!({});
     config["api"] = json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["StatsService"] });
+    if adjustable && let Some(l) = config["api"]["services"].as_array_mut() {
+        l.push(json!("RoutingService"));
+    }
     config["policy"] =
         json!({ "system": { "statsOutboundUplink": true, "statsOutboundDownlink": true } });
 }
@@ -613,22 +616,31 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
         json!({ "type": "field", "inboundTag": ["tun"], "port": "53", "outboundTag": "dns" });
     first(config, names);
 
+    if let Some(rules) = config["routing"]["rules"].as_array_mut() {
+        rules.extend(app_rules(settings));
+    }
+}
+
+/// The last rules of a `tunnel`: which apps on this computer go through the
+/// server. On a phone Android's VPN only takes in the apps that should.
+pub fn app_rules(settings: &Settings) -> Vec<Value> {
+    if cfg!(target_os = "android") {
+        return Vec::new();
+    }
     let apps: Vec<&str> = settings.apps.iter().map(|a| a.id.as_str()).collect();
-    let Some(rules) = config["routing"]["rules"].as_array_mut() else {
-        return;
-    };
-    let mut rule = |out: &str, key: &str, value: Value| {
+    let rule = |out: &str, key: &str, value: Value| {
         let mut r = json!({ "type": "field", "inboundTag": ["tun"], "outboundTag": out });
         r[key] = value;
-        rules.push(r);
+        r
     };
+    let rest = || rule("direct", "network", json!("tcp,udp"));
     match settings.mode {
-        Mode::Only => {
-            rule("proxy", "process", json!(apps));
-            rule("direct", "network", json!("tcp,udp"));
-        }
-        Mode::Except if !apps.is_empty() => rule("direct", "process", json!(apps)),
-        _ => {}
+        Mode::Only if apps.is_empty() => vec![rest()],
+        Mode::Only => vec![rule("proxy", "process", json!(apps)), rest()],
+        Mode::Except if !apps.is_empty() => vec![rule("direct", "process", json!(apps))],
+        // Changed to while connected: only what follows the system proxy.
+        Mode::Proxy => vec![rest()],
+        _ => Vec::new(),
     }
 }
 
@@ -682,6 +694,41 @@ mod tests {
             ]
         );
         assert_eq!(ips, ["10.0.0.0/8", "2001:db8::1", "geoip:ir"]);
+    }
+
+    #[test]
+    fn apps_can_change_while_connected() {
+        let mut s = Settings {
+            apps: vec![App {
+                id: "firefox".into(),
+                name: "Firefox".into(),
+                icon: None,
+            }],
+            ..Default::default()
+        };
+        let outs = |s: &Settings| {
+            app_rules(s)
+                .iter()
+                .map(|r| r["outboundTag"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        for (mode, expected) in [
+            (Mode::All, vec![]),
+            (Mode::Only, vec!["proxy", "direct"]),
+            (Mode::Except, vec!["direct"]),
+            (Mode::Proxy, vec!["direct"]),
+        ] {
+            s.mode = mode;
+            assert_eq!(outs(&s), expected);
+        }
+        // They come last, so the ones before them can be kept.
+        s.mode = Mode::Only;
+        let mut c = super::config("vless://id@h.example:443?type=tcp#x", &s).unwrap();
+        tunnel(&mut c, &s, None);
+        let rules = c["routing"]["rules"].as_array().unwrap();
+        assert_eq!(rules[rules.len() - 2..], app_rules(&s)[..]);
+        count(&mut c, 1, true);
+        assert_eq!(c["api"]["services"][1], "RoutingService");
     }
 
     fn everything() -> Settings {

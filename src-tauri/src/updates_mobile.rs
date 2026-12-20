@@ -103,6 +103,22 @@ async fn check() -> Result<Option<Version>, String> {
     Ok((current < Some(latest)).then_some(latest))
 }
 
+/// Look for a newer release once, and show it if there is one.
+pub async fn look(app: &AppHandle) {
+    let Ok(Some(v)) = check().await else {
+        return;
+    };
+    let updates = app.state::<Updates>();
+    if updates.found.lock().unwrap().replace(v) == Some(v) {
+        return;
+    }
+    *updates.ready.lock().unwrap() = None;
+    *updates.progress.lock().unwrap() = None;
+    *updates.paused.lock().unwrap() = false;
+    *updates.failed.lock().unwrap() = false;
+    emit(app);
+}
+
 /// Look now, and every few hours while Leonida stays open.
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
@@ -113,18 +129,7 @@ pub fn spawn(app: &AppHandle) {
         }
         emit(&app);
         loop {
-            if let Ok(Some(v)) = check().await {
-                let updates = app.state::<Updates>();
-                let known = *updates.found.lock().unwrap() == Some(v);
-                if !known {
-                    *updates.found.lock().unwrap() = Some(v);
-                    *updates.ready.lock().unwrap() = None;
-                    *updates.progress.lock().unwrap() = None;
-                    *updates.paused.lock().unwrap() = false;
-                    *updates.failed.lock().unwrap() = false;
-                    emit(&app);
-                }
-            }
+            look(&app).await;
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
         }
     });

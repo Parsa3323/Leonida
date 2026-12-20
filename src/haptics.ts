@@ -19,6 +19,8 @@ export const success = () => feel("success");
 /** Android's own feel for a switch turning on or off. */
 export const toggled = (on: boolean) => feel(on ? "on" : "off");
 export const failure = () => feel("failure");
+/** A tick for every swing, in time with the screen's own shake. */
+export const shake = () => feel("shake");
 
 /**
  * While the keyboard is up the page is much shorter, so the connection and

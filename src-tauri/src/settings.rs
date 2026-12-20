@@ -48,6 +48,9 @@ pub struct Settings {
     /// Name servers for the tunnel.
     pub dns: Vec<Ipv4Addr>,
     pub mtu: u32,
+    /// Change `mode`, `apps` and the system proxy while connected, without
+    /// connecting again.
+    pub live_changes: bool,
 
     // General
     /// Start with the computer, in the tray.
@@ -168,6 +171,7 @@ impl Default for Settings {
             apps: Vec::new(),
             dns: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)],
             mtu: 1500,
+            live_changes: false,
             launch: false,
             auto_connect: false,
             reconnect: false,

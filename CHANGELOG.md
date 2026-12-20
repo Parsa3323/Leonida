@@ -2,6 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.3
+
+- On the phone, pulling the profile list down also looks for a new version of Leonida.
+- A subscription that can't be refreshed says so under its own name, instead of looking like a failed connection. Opening Leonida without internet shows no error at all.
+- Settings, under Tunnel, has Change apps without reconnecting, which is off at first. With it on, choosing which apps are tunneled applies right away while connected, and on a computer so does the system proxy.
+- When connecting or disconnecting fails, the slider turns red as it slides back. On the phone, the screen shakes too, with a tick for every swing.
+
 ## 0.7.2
 
 - On the phone, a servers widget lists your servers with the same flags as Leonida. Tap one to pick it, then its button connects to it.

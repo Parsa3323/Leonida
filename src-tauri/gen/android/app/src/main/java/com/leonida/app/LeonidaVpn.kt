@@ -162,7 +162,6 @@ class LeonidaVpn : VpnService() {
     }
 
     private fun establish(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int {
-        tunnel?.close()
         val b = Builder()
             .setSession(name.ifEmpty { "Leonida" })
             .setMtu(mtu)
@@ -178,9 +177,23 @@ class LeonidaVpn : VpnService() {
         if (dns.isEmpty()) b.addDnsServer("1.1.1.1")
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
         val pfd = b.establish() ?: throw IllegalStateException("Leonida needs your OK to make a VPN")
+        // Closed only now, so apps never go around the VPN in between.
+        val old = tunnel
         tunnel = pfd
+        old?.close()
         Outside.changed(this)
         return pfd.fd
+    }
+
+    private fun again(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int = synchronized(lock) {
+        if (tunnel == null) throw IllegalStateException("Leonida isn't connected")
+        val fd = establish(name, mtu, dns, mode, apps)
+        // The app starts xray on the new tunnel, in place of the widget's.
+        if (quickPid > 0) {
+            Process.killProcess(quickPid)
+            quickPid = 0
+        }
+        fd
     }
 
     /** Which apps the tunnel takes: all but Leonida, only some, or all but some. */
@@ -404,6 +417,10 @@ class LeonidaVpn : VpnService() {
         /** Starts the service if needed and opens the tunnel. Returns its descriptor. */
         fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
             service(context, name).establish(name, mtu, dns, mode, apps)
+
+        /** Opens the tunnel again with other apps in it, without ending the VPN. */
+        fun reopen(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
+            (running ?: throw IllegalStateException("Leonida isn't connected")).again(name, mtu, dns, mode, apps)
 
         fun close() {
             running?.shut()
