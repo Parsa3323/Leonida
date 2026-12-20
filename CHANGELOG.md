@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## 0.7.5
+## 0.7.4
 
 - On the phone, Save battery in Settings, under General, is on at first. When the battery is low, going by how long Android says it will last, Leonida uses less. When it's nearly empty, it disconnects, closes and tells you.
 - On the phone, holding Leonida's icon lists your servers, and tapping one connects to it. With no servers yet, it offers ways to add one.
