@@ -2082,6 +2082,14 @@ async fn watch_answers(app: AppHandle, start: Status) {
                 .await
                 .is_ok_and(|r| r.status().as_u16() == 204);
         }
+        if !works {
+            // Disconnecting cuts the page off too, and that's no fault of the
+            // server: give it a moment to show.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if state.core.lock().unwrap().is_none() {
+                return;
+            }
+        }
         let changed = {
             let mut now = state.status.lock().unwrap();
             let Status::Connected { since, warning, .. } = &mut *now else {

@@ -641,9 +641,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   /** `pick`: it's picked too, and said, as nobody sees it being added. */
-  const importText = (text: string, name?: string, pick = false) =>
+  const importText = (text: string, name?: string, pick = false, calm = false) =>
     run(async () => {
-      const added = await api.importText(text, name);
+      const added = await api.importText(text, name).catch((e) => {
+        if (calm) shook.current = true;
+        throw e;
+      });
       setProfiles((list) => [...list, ...added]);
       setSelected((cur) => (pick ? null : cur) ?? added[0]?.id ?? cur);
       if (pick && added[0]) showToast(`Added ${cleanName(added[0].name).text}`);
@@ -839,13 +842,19 @@ export default function App({ initial }: { initial: Initial | null }) {
       setInput(text);
       setSheet("subscription");
     } else {
-      await importText(text);
+      await importText(text, undefined, false, true);
     }
+  };
+  /** A code that can't be used says so, without a haptic. */
+  const codeFailed = (why: string) => {
+    shook.current = true;
+    setError(why);
   };
 
   /** From the scanner: a picture with a QR code instead of the camera. */
   const scanPicture = async () => {
     (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan?.();
+    setError(null);
     try {
       const text = (await api.scanImage()).trim();
       // Nothing was picked.
@@ -853,7 +862,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       success();
       await useCode(text);
     } catch (e) {
-      setError(brief(e));
+      codeFailed(brief(e));
     }
   };
 
@@ -865,7 +874,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       let allowed = await checkPermissions();
       if (allowed !== "granted") allowed = await requestPermissions();
       if (allowed !== "granted") {
-        setError("Leonida needs the camera to scan a QR code");
+        codeFailed("Leonida needs the camera to scan a QR code");
         return;
       }
       const w = window as unknown as { leonidaStopScan?: () => void };
@@ -900,7 +909,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     } catch (e) {
       // Cancel and back end the scan on purpose: nothing to report.
       const said = typeof e === "object" && e !== null ? JSON.stringify(e) + String((e as { message?: unknown }).message ?? "") : String(e);
-      if (!/cancel/i.test(said + String(e))) setError(brief(e));
+      if (!/cancel/i.test(said + String(e))) codeFailed(brief(e));
     }
   };
 
@@ -1369,7 +1378,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               onChange={toggle}
             />
             {connected && saving && <p className="note-warn">Saving battery: {saving}</p>}
-            {connected && status.warning && <p className="note-warn">{status.warning}</p>}
+            {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
           </div>
         </aside>
 
