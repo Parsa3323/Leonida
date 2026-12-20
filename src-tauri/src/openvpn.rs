@@ -576,10 +576,12 @@ pub fn tunnel(config: &str, data: &Path) -> Result<Tunnel, String> {
 
 /// Who should decide what goes through. On a Mac, traffic can't be sent into
 /// OpenVPN's adapter from outside, so there it's all or the profile's choice.
+/// Elsewhere Leonida decides from the start if the apps may change later, as
+/// OpenVPN only sets its routes when it connects.
 pub fn routes(s: &Settings) -> Routes {
     match s.mode {
         _ if s.ovpn_routes => Routes::Profile,
-        Mode::All => Routes::All,
+        Mode::All if !s.live_changes || cfg!(target_os = "macos") => Routes::All,
         _ if cfg!(target_os = "macos") => Routes::Profile,
         _ => Routes::Leonida,
     }
@@ -1210,6 +1212,24 @@ mod tests {
         assert!(session.is_ok());
         drop(session);
         drop(fake);
+    }
+
+    #[test]
+    fn apps_can_change_later() {
+        let mut s = Settings {
+            mode: Mode::All,
+            ..Settings::default()
+        };
+        assert!(routes(&s) == Routes::All);
+        s.live_changes = true;
+        let later = if cfg!(target_os = "macos") {
+            Routes::All
+        } else {
+            Routes::Leonida
+        };
+        assert!(routes(&s) == later);
+        s.ovpn_routes = true;
+        assert!(routes(&s) == Routes::Profile);
     }
 
     #[test]

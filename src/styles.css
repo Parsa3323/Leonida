@@ -330,6 +330,9 @@ button.update:active .update-dot { transform: scale(0.92); }
   *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
 }
 
+/* Phones, while Leonida saves battery */
+.saving *, .saving *::before, .saving *::after { animation: none !important; }
+
 /* Title bar */
 .titlebar {
   height: 40px; flex: none; display: flex; align-items: center;
@@ -421,11 +424,24 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .scroll { scrollbar-gutter: auto; padding-right: 12px; }
 .android ::-webkit-scrollbar { width: 0; }
 .android .item { min-height: 52px; }
+/* Phones: a server that can't be picked while connected doesn't answer a touch */
+.android .item[aria-disabled="true"]:active { opacity: 0.4; }
+.android .item.selected[aria-disabled="true"]:active { opacity: 1; }
+/* The apps list: room for more of it, and rows off screen aren't drawn. */
+.android .picker { margin: 8px 0 0; }
+.android .picker-head .field { height: 44px; }
+.android .picker-list { max-height: 60vh; }
+.android .picker .item, .android .app-row { height: 60px; gap: 16px; font-size: 16px; }
+.android .app-icon, .android .app-icon img { width: 32px; height: 32px; }
+.android .pick-row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .android .row { height: 44px; }
 .android .setting { min-height: 52px; }
 .android .dialog { width: calc(100vw - 32px); max-width: 420px; }
 .android .slider { height: 64px; border-radius: 32px; }
 .android .slider-fill { border-radius: 32px; }
+/* Each on a layer of its own all the time, so nothing is redrawn as it moves. */
+.android .slider-fill, .android .slider-knob { will-change: transform; }
+.android .slider-label { will-change: transform, opacity; }
 .android .slider-knob { width: 56px; height: 56px; border-radius: 28px; }
 /* Phones with a short screen: a smaller title and tighter rows */
 @media (max-height: 620px) {
@@ -524,7 +540,8 @@ button.update:active .update-dot { transform: scale(0.92); }
   100% { translate: 0; }
 }
 .android.refused > * { animation: refused 520ms cubic-bezier(0.37, 0, 0.63, 1); }
-/* Ready to move before it's needed, so the first swing doesn't skip. */
+/* Ready to move before it's needed, so the first swing doesn't skip. Not while
+   disconnecting: that's over in a moment, and redrawing it all twice flickers. */
 .android.switching > .titlebar, .android.switching > .shell, .android.switching > .pages { will-change: translate; }
 /* What's said above the slider sits in the gap there instead of taking room,
    so the details above keep their spacing. A long one covers the last row. */
@@ -540,12 +557,11 @@ button.update:active .update-dot { transform: scale(0.92); }
 .tabs-thumb.still { transition: none; }
 .android .tabs button { position: relative; }
 .android .tabs button[aria-selected="true"] { background: none; }
-/* Phones: a row wider than the screen scrolls sideways with a swipe; a
-   drag that starts on the open tab moves its highlight instead. */
+/* Phones: a row wider than the screen scrolls sideways with a swipe. Holding
+   the open tab for a moment first moves its highlight instead. */
 .android .tabs { touch-action: pan-x pan-y; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .android .tabs::-webkit-scrollbar { display: none; }
 .android .tabs button { flex: none; }
-.android .tabs button[aria-selected="true"] { touch-action: pan-y; }
 .pages { touch-action: none; }
 
 /* Phones: nothing is wider than the screen, so nothing pans sideways */
@@ -617,6 +633,19 @@ button.update:active .update-dot { transform: scale(0.92); }
 .scan-hint { position: relative; color: #fff; font-size: 16px; line-height: 24px; font-weight: 500; }
 .scan-cancel { position: relative; height: 52px; min-width: 160px; padding: 0 28px; border-radius: 26px; background: #ededed; color: #0e0e0f; font-size: 16px; font-weight: 500; }
 
+/* Small, at the bottom: a picture instead of the camera. Out of the column,
+   so Cancel stays where it is. */
+.scan-gallery { position: absolute; left: 50%; bottom: calc(48px + env(safe-area-inset-bottom)); transform: translateX(-50%); white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px; color: #fff; font-size: 14px; }
+
+/* Sharing a server or subscription */
+.share-qr { align-self: center; width: min(232px, 100%); aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #fff; }
+.share-qr svg { display: block; width: 100%; height: 100%; }
+.share-link {
+  display: block; max-height: 72px; overflow-y: auto; padding: 8px 12px; border-radius: 8px; background: #2e2e32; color: var(--text);
+  font-family: inherit; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+}
+.share-note { margin-top: -8px; font-size: 13px; color: var(--text-3); }
+
 /* Phones: Settings' tabs fold away while the page scrolls down, and come
    back on the way up */
 .android .settings { position: relative; }
@@ -626,6 +655,15 @@ button.update:active .update-dot { transform: scale(0.92); }
 }
 .android .settings .scroll { padding-top: 56px; }
 .android.nav-hidden .settings .tabs { transform: translateY(-16px); opacity: 0; pointer-events: none; }
+/* Phones: Profiles' header does the same */
+.android .panel:not(.settings) { position: relative; }
+.android .panel:not(.settings) > .panel-head {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: var(--bg);
+  transition: transform 240ms var(--ease), opacity 200ms var(--ease);
+}
+.android .panel:not(.settings) > .scroll { padding-top: 80px; scroll-padding-top: 80px; }
+.android .panel:not(.settings) > .scroll > .pull { top: 80px; }
+.android.nav-hidden .panel:not(.settings) > .panel-head:not(:has(.menu)) { transform: translateY(-16px); opacity: 0; pointer-events: none; }
 /* Phones: "Reconnect to use your changes" sits at the top of the page and
    scrolls with it, opening smoothly when it appears */
 .android .settings .tabs { z-index: 3; }
@@ -656,7 +694,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .scan.found .scan-frame { box-shadow: none; transform: scale(0.62); }
 .scan.found .scan-frame::before { border-color: var(--accent); animation: scan-snap 420ms var(--ease); }
 .scan.found .scan-check { animation: scan-check 380ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
-.scan.found .scan-cancel { visibility: hidden; }
+.scan.found .scan-cancel, .scan.found .scan-gallery { visibility: hidden; }
 .scan.found .scan-hint { animation: rise 300ms var(--ease); }
 @keyframes scan-snap { 0% { inset: -4px; } 50% { inset: -14px; } 100% { inset: -4px; } }
 @keyframes scan-check { to { opacity: 1; transform: scale(1); } }
@@ -676,5 +714,5 @@ button.update:active .update-dot { transform: scale(0.92); }
 @keyframes fade-in { from { opacity: 0; } }
 /* Phones: once a long press opens the menu, the held row stops graying, and
    nothing scrolls while the menu is up */
-:root.menu-up .android [data-sub] .group-toggle:active, :root.menu-up .android [data-profile]:active { opacity: 1 !important; }
+:root.menu-up .android [data-sub] .group-toggle:active, :root.menu-up .android [data-profile]:active, .android [data-profile][data-held] { opacity: 1 !important; }
 :root.menu-up .scroll, :root.menu-up .control { overflow: hidden !important; }

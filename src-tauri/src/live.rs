@@ -3,7 +3,8 @@
 //! On a computer the running xray gets new rules, so nothing disconnects. On a
 //! phone only Android can change which apps its VPN takes in, and it does that
 //! with a new tunnel: that one opens before the old one closes, so apps never
-//! go around the VPN, and xray starts again on it.
+//! go around the VPN, and xray starts again on it. OpenVPN keeps running, as
+//! `relay` gives it the new tunnel's packets.
 
 use crate::settings::{Mode, Settings};
 use crate::{AppState, Status, settings_of};
@@ -24,14 +25,27 @@ pub struct Live {
     /// Its rules without the ones about apps.
     #[cfg(desktop)]
     pub rules: Vec<serde_json::Value>,
-    /// Addresses inside an OpenVPN's networks can't skip the proxy, so
-    /// `settings.bypass` isn't what the user wrote, which is this.
+    /// An OpenVPN's own networks. Addresses in them can't skip the proxy.
     #[cfg(desktop)]
-    pub openvpn_bypass: Option<Vec<String>>,
+    pub networks: Vec<String>,
     #[cfg(mobile)]
     pub name: String,
     #[cfg(mobile)]
     pub dns: Vec<String>,
+    /// OpenVPN runs it, not xray.
+    #[cfg(mobile)]
+    pub openvpn: bool,
+}
+
+/// What skips the system proxy: the user's list, without what's inside the VPN.
+#[cfg(desktop)]
+pub fn outside(bypass: &[String], networks: &[String]) -> Vec<String> {
+    let inside = |b: &str| {
+        networks
+            .iter()
+            .any(|n| n.starts_with(b.trim_end_matches('*')))
+    };
+    bypass.iter().filter(|b| !inside(b)).cloned().collect()
 }
 
 /// Put the saved app choice and system proxy into effect. False when that
@@ -86,14 +100,6 @@ fn desktop(state: &AppState, live: &mut Live, want: Settings) -> Result<bool, St
         return Ok(false);
     }
     let proxy = want.mode == Mode::Proxy && want.system_proxy;
-    if proxy
-        && live
-            .openvpn_bypass
-            .as_ref()
-            .is_some_and(|b| *b != want.bypass)
-    {
-        return Ok(false);
-    }
     // Either way round, traffic has somewhere to go at every moment.
     if want.mode == Mode::Proxy {
         system_proxy(state, live, &want, proxy)?;
@@ -123,10 +129,7 @@ fn system_proxy(
     on: bool,
 ) -> Result<(), String> {
     let was = state.data.lock().unwrap().proxy_port.is_some();
-    let bypass = match live.openvpn_bypass {
-        Some(_) => live.settings.bypass.clone(),
-        None => want.bypass.clone(),
-    };
+    let bypass = outside(&want.bypass, &live.networks);
     if on == was && (!on || bypass == live.settings.bypass) {
         return Ok(());
     }
@@ -145,6 +148,18 @@ fn system_proxy(
         *system_proxy = on;
     }
     Ok(())
+}
+
+#[cfg(all(test, desktop))]
+#[test]
+fn openvpn_networks_stay_inside() {
+    let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let bypass = list(&["localhost", "10.*", "192.168.*"]);
+    assert_eq!(
+        outside(&bypass, &list(&["10.8.0.0/24"])),
+        ["localhost", "192.168.*"]
+    );
+    assert_eq!(outside(&bypass, &[]), bypass);
 }
 
 #[cfg(mobile)]
@@ -171,6 +186,12 @@ fn phone(state: &AppState, live: &mut Live, mut want: Settings) -> Result<(), Fa
         _ => "all",
     };
     let apps: Vec<String> = want.apps.iter().map(|a| a.id.clone()).collect();
+    if live.openvpn {
+        crate::mobile::change_openvpn(mode, &apps).map_err(Failed::Kept)?;
+        live.settings.mode = want.mode;
+        live.settings.apps = want.apps;
+        return Ok(());
+    }
     // The counts end with this xray.
     crate::usage::collect(state);
     let fd = crate::mobile::reopen(&live.name, live.settings.mtu, &live.dns, mode, &apps)

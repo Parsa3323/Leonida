@@ -1,6 +1,6 @@
 [package]
 name = "leonida"
-version = "0.7.3"
+version = "0.7.4"
 description = "Cross-platform V2Ray, OpenVPN and WireGuard client"
 authors = ["Parsa3323"]
 edition = "2024"

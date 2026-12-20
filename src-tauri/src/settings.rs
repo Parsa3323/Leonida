@@ -51,6 +51,9 @@ pub struct Settings {
     /// Change `mode`, `apps` and the system proxy while connected, without
     /// connecting again.
     pub live_changes: bool,
+    /// Phones: use less when the battery is low, and disconnect and close when
+    /// it's nearly empty.
+    pub battery_saver: bool,
 
     // General
     /// Start with the computer, in the tray.
@@ -59,6 +62,9 @@ pub struct Settings {
     pub auto_connect: bool,
     /// Connect again when the connection drops. The page does this.
     pub reconnect: bool,
+    /// After connecting, load something small through the server, and say so
+    /// when nothing comes back.
+    pub check_server: bool,
     pub on_close: OnClose,
     pub auto_update: bool,
     /// Hours between subscription refreshes, 0 for only on start. The page
@@ -172,9 +178,11 @@ impl Default for Settings {
             dns: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)],
             mtu: 1500,
             live_changes: false,
+            battery_saver: true,
             launch: false,
             auto_connect: false,
             reconnect: false,
+            check_server: true,
             on_close: OnClose::default(),
             auto_update: true,
             refresh_hours: 0,

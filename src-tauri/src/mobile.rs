@@ -52,6 +52,8 @@ struct Start<'a> {
     key_password: &'a str,
     /// Seconds to wait for OpenVPN to connect.
     timeout: u64,
+    /// OpenVPN's apps can change while it's connected.
+    live: bool,
 }
 
 /// Why OpenVPN on the phone didn't connect.
@@ -72,7 +74,7 @@ pub fn openvpn(
     dns: &[String],
     mode: &str,
     apps: &[String],
-    timeout: u64,
+    settings: &crate::settings::Settings,
 ) -> Result<(), OpenvpnError> {
     let vpn = VPN
         .get()
@@ -89,7 +91,8 @@ pub fn openvpn(
             username: &creds.username,
             password: &creds.password,
             key_password: &creds.key_password,
-            timeout,
+            timeout: settings.ovpn_timeout,
+            live: settings.live_changes,
         },
     )
     .map(|_| ())
@@ -137,6 +140,7 @@ pub fn start(
             password: "",
             key_password: "",
             timeout: 0,
+            live: false,
         },
     )
     .map(|s| s.fd)
@@ -185,6 +189,56 @@ pub fn reopen(
     })
 }
 
+/// Other apps in OpenVPN's tunnel, while OpenVPN keeps running. Blocks.
+pub fn change_openvpn(mode: &str, apps: &[String]) -> Result<(), String> {
+    #[derive(Serialize)]
+    struct Change<'a> {
+        mode: &'a str,
+        apps: &'a [String],
+    }
+    let vpn = VPN.get().ok_or("This phone can't make a VPN")?;
+    vpn.run_mobile_plugin::<Started>("change", Change { mode, apps })
+        .map(drop)
+        .map_err(|e| match e {
+            tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => r
+                .message
+                .unwrap_or_else(|| "Android didn't change the VPN".into()),
+            e => e.to_string(),
+        })
+}
+
+/// The battery saver, on or off.
+pub fn battery_saver(on: bool) {
+    #[derive(Serialize)]
+    struct Battery {
+        on: bool,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("battery", Battery { on });
+    }
+}
+
+/// The battery in words while Leonida saves it, or "".
+pub static SAVING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// How the connection is shared: whether the hotspot may use it, and this
+/// device's id, which paired devices name when they use it.
+pub static SHARED: std::sync::Mutex<Option<(bool, String)>> = std::sync::Mutex::new(None);
+
+/// For the connection's notification: twice the paired devices using the
+/// connection, plus one when it's offered on the hotspot.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_leonida_app_Native_sharing(
+    _: jni::JNIEnv,
+    _: jni::objects::JObject,
+) -> jni::sys::jint {
+    let shared = SHARED.lock().unwrap().clone();
+    shared.map_or(0, |(hotspot, me)| {
+        crate::pairing::users(&me).len() as jni::sys::jint * 2 + jni::sys::jint::from(hotspot)
+    })
+}
+
 /// Hear when the VPN ends without Leonida asking: the notification's
 /// Disconnect button, or another VPN taking over.
 fn watch(app: tauri::AppHandle) {
@@ -200,6 +254,9 @@ fn watch(app: tauri::AppHandle) {
         /// the folder with the saved connection.
         #[serde(default)]
         quick: Option<String>,
+        /// Set instead when it starts or stops saving battery.
+        #[serde(default)]
+        saving: Option<String>,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
         let said = match body {
@@ -211,6 +268,11 @@ fn watch(app: tauri::AppHandle) {
         // This runs on Android's main thread, which stopping the VPN waits
         // on, so the clean-up goes elsewhere.
         let app = app.clone();
+        if let Some(words) = said.saving {
+            SAVING.lock().unwrap().clone_from(&words);
+            let _ = tauri::Emitter::emit(&app, "saving", words);
+            return Ok(());
+        }
         std::thread::spawn(move || match said.quick {
             Some(dir) => crate::adopt_quick(&app, std::path::Path::new(&dir)),
             None => crate::vpn_ended(&app, &said.why),
@@ -263,6 +325,79 @@ pub fn shortcut() -> Option<String> {
     }
     VPN.get()
         .and_then(|vpn| vpn.run_mobile_plugin::<Shortcut>("shortcut", ()).ok())
+        .map(|s| s.what)
+        .filter(|w| !w.is_empty())
+}
+
+fn said(e: tauri::plugin::mobile::PluginInvokeError) -> String {
+    match e {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(r) => {
+            r.message.unwrap_or_default()
+        }
+        e => e.to_string(),
+    }
+}
+
+/// What a QR code says, once the camera sees one. Blocks until then, or
+/// until [`stop_scan`].
+pub fn scan() -> Result<String, String> {
+    read_code("scan")
+}
+
+/// What a QR code in a picture says, once one is picked, or "" when none is.
+pub fn scan_image() -> Result<String, String> {
+    read_code("scanImage")
+}
+
+fn read_code(how: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Found {
+        what: String,
+    }
+    let vpn = VPN.get().ok_or("Leonida couldn't open the camera")?;
+    vpn.run_mobile_plugin::<Found>(how, ())
+        .map(|f| f.what)
+        .map_err(said)
+}
+
+pub fn stop_scan() {
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("scanStop", ());
+    }
+}
+
+/// A file opened with Leonida from another app.
+#[derive(Serialize, Deserialize)]
+pub struct Opened {
+    name: String,
+    text: String,
+}
+
+pub fn opened_file() -> Result<Opened, String> {
+    let vpn = VPN.get().ok_or("Leonida couldn't read this file")?;
+    vpn.run_mobile_plugin::<Opened>("openedFile", ())
+        .map_err(said)
+}
+
+/// The server picked in the app, for the widgets and the tile.
+pub fn pick(id: &str) {
+    #[derive(Serialize)]
+    struct Pick<'a> {
+        id: &'a str,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("pick", Pick { id });
+    }
+}
+
+/// The server picked in the servers widget, or in the app before.
+pub fn picked() -> Option<String> {
+    #[derive(Deserialize)]
+    struct Picked {
+        what: String,
+    }
+    VPN.get()
+        .and_then(|vpn| vpn.run_mobile_plugin::<Picked>("picked", ()).ok())
         .map(|s| s.what)
         .filter(|w| !w.is_empty())
 }

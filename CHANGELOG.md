@@ -2,6 +2,27 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.4
+
+- On the phone, Save battery in Settings, under General, is on at first. When the battery is low, going by how long Android says it will last, Leonida uses less. When it's nearly empty, it disconnects, closes and tells you.
+- On the phone, holding Leonida's icon lists your servers, and tapping one connects to it. With no servers yet, it offers ways to add one.
+- On Android 16 and later, the notification becomes a live one while other devices use your connection, over the hotspot or through paired devices.
+- On the phone, the button in the control center connects again, instead of staying at Connecting.
+- On the phone, the profile list keeps scrolling when a pull to refresh turns into a scroll, and while it refreshes.
+- On the phone, swiping the Settings tabs always scrolls them. To slide the highlight to another tab, hold it for a moment first.
+- On the phone, picking a server in the servers widget also picks it in Leonida, and the other way around. While connected, the other servers in the widget are greyed out, as in Leonida.
+- On the phone, .ovpn files can be opened with Leonida from the file manager.
+- On the phone, the QR scanner reads dense and far away codes, light codes on a dark background like the panel's, and the panel's sign-in codes. It also works without Google Play.
+- On the phone, the bars at the top and bottom stay dark when the phone is in light mode.
+- On the phone, holding any server opens a menu with Connect, and the list holds still behind it.
+- Share a server or subscription with a QR code or its link: hold it on the phone, or right-click it on a computer.
+- The QR scanner can read a code from a picture in the gallery.
+- Leonida tells you when it's connected but nothing gets through the server. Check the server in Settings turns this off.
+- The servers widget has a button that tests the servers.
+- On the phone, the list of apps to tunnel loads faster and is bigger, with larger icons.
+- Change apps without reconnecting works with OpenVPN profiles too, on the phone and on Windows and Linux.
+- On the phone, the connection's notification only says Connected and the server. Expanding it shows the time, the speed and Disconnect. Clear all leaves it there, and it comes right back if it's swiped away.
+
 ## 0.7.3
 
 - On the phone, pulling the profile list down also looks for a new version of Leonida.

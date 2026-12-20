@@ -3,13 +3,16 @@ package com.leonida.app
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
-    enableEdgeToEdge()
+    // Leonida is always dark, so its bars are too, also on a light phone.
+    val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+    enableEdgeToEdge(dark, dark)
     super.onCreate(savedInstanceState)
     if (savedInstanceState == null) takeShortcut(intent)
     // The page draws under the status and navigation bars and keeps clear of
@@ -41,12 +44,27 @@ class MainActivity : TauriActivity() {
     takeShortcut(intent)
   }
 
+  // Servers may have been added or removed, and the icon's menu only shows
+  // once Leonida is out of the way.
+  override fun onStop() {
+    super.onStop()
+    Shortcuts.refresh(this)
+  }
+
   // A shortcut from holding Leonida's icon, for the page to act on.
   private fun takeShortcut(intent: android.content.Intent?) {
     shortcut = when (intent?.action) {
-      "com.leonida.app.CONNECT" -> "connect"
-      "com.leonida.app.DISCONNECT_SHORTCUT" -> "disconnect"
-      "com.leonida.app.TEST" -> "test"
+      "com.leonida.app.CONNECT" -> intent.getStringExtra("id")?.let { "connect:$it" } ?: "connect"
+      "com.leonida.app.ADD" -> "add"
+      "com.leonida.app.SCAN" -> "scan"
+      "com.leonida.app.PASTE" -> "paste"
+      // A file opened with Leonida. Coming back to it from recent apps
+      // repeats the intent, which mustn't add the file again.
+      android.content.Intent.ACTION_VIEW -> {
+        if (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        file = intent.data?.takeIf { it.scheme == "content" } ?: return
+        "file"
+      }
       else -> return
     }
     if (intent?.getBooleanExtra(BEHIND, false) == true) stepAside()
@@ -73,6 +91,8 @@ class MainActivity : TauriActivity() {
     @Volatile var ready = false
     /** The shortcut Leonida was opened with, until the page takes it. */
     @Volatile var shortcut: String? = null
+    /** The file opened with Leonida, until the page takes it. */
+    @Volatile var file: android.net.Uri? = null
     /** Set by the widgets and the tile: go back once connected. */
     const val BEHIND = "behind"
   }

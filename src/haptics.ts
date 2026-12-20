@@ -93,7 +93,7 @@ export function tickOnTaps() {
     "click",
     (e) => {
       const el = (e.target as Element | null)?.closest("button, [role=button], [role=menuitem], label, .item");
-      if (!el || el.classList.contains("slider-knob") || el.getAttribute("role") === "switch" || (el as HTMLButtonElement).disabled) return;
+      if (!el || el.classList.contains("slider-knob") || el.getAttribute("role") === "switch" || (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") return;
       // Changing page or Settings tab gets a firmer step. Picking a server,
       // a choice or a menu entry gets a light tap, which phones without crisp
       // haptics skip. Plain buttons, like Add, stay silent.

@@ -71,6 +71,16 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Tests the servers: the same button as in the app's list -->
+        <ImageView
+            android:id="@+id/widget_ping"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/widget_ping"
+            android:padding="10dp"
+            android:src="@drawable/ic_gauge"
+            android:tint="#FF85858B" />
+
         <!-- The button's tap area, bigger than the button itself -->
         <FrameLayout
             android:id="@+id/widget_hit"
@@ -120,7 +130,6 @@
             </ViewFlipper>
         </FrameLayout>
     </LinearLayout>
-
 
     <FrameLayout
         android:layout_width="match_parent"

@@ -3,8 +3,10 @@
 
 use crate::profile::Kind;
 use crate::settings::{Mode, Settings};
-use crate::{engine, read_saved, wireguard, xray};
+use crate::{AppState, engine, ping_set, read_saved, wireguard, xray};
 use std::path::Path;
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager};
 
 /// Gets a connection to the last server ready in `dir`, from the saved
 /// servers and settings: the config xray runs and `quick.json` for the VPN.
@@ -238,4 +240,48 @@ fn clean(name: &str) -> (Option<String>, String) {
             text
         },
     )
+}
+
+/// Leonida itself, once it has opened in this process.
+static APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+
+pub fn app_runs(app: &AppHandle) {
+    *APP.lock().unwrap() = Some(app.clone());
+}
+
+/// How long each server takes to answer, in ms by id, with -1 for no answer.
+fn pings(dir: &Path) -> String {
+    let app = APP.lock().unwrap().clone();
+    let mut set = if let Some(app) = app {
+        tauri::async_runtime::block_on(async { ping_set(&app.state::<AppState>(), None) })
+    } else {
+        let Some(saved) = read_saved(&dir.join("state.json")) else {
+            return "{}".into();
+        };
+        let state = AppState::default();
+        *state.data.lock().unwrap() = saved;
+        tauri::async_runtime::block_on(async { ping_set(&state, None) })
+    };
+    let all = tauri::async_runtime::block_on(async {
+        let mut all = serde_json::Map::new();
+        while let Some(r) = set.join_next().await {
+            if let Ok(p) = r {
+                all.insert(p.id, p.ms.map_or(-1, i64::from).into());
+            }
+        }
+        all
+    });
+    serde_json::Value::from(all).to_string()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_leonida_app_Native_pings(
+    mut env: jni::JNIEnv,
+    _: jni::objects::JObject,
+    dir: jni::objects::JString,
+) -> jni::sys::jstring {
+    let dir: String = env.get_string(&dir).map(String::from).unwrap_or_default();
+    env.new_string(pings(Path::new(&dir)))
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }

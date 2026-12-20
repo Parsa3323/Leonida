@@ -21,6 +21,8 @@ mod panel;
 pub mod profile;
 #[cfg(target_os = "android")]
 mod quick;
+#[cfg(target_os = "android")]
+mod relay;
 mod settings;
 pub mod subscription;
 mod sysproxy;
@@ -135,6 +137,8 @@ struct AppState {
     link: Mutex<Option<String>>,
     /// Where xray tells how many bytes went through the server.
     stats_port: Mutex<Option<u16>>,
+    /// xray's HTTP proxy for this device, on localhost.
+    http_port: Mutex<Option<u16>>,
     /// For changing the connection in use. Taken before any other lock.
     live: Mutex<Option<live::Live>>,
     /// Bytes used on each panel account's servers that the panel hasn't
@@ -609,6 +613,21 @@ async fn ping_all(
     if tunneling(&state) {
         return Ok(());
     }
+    let mut set = ping_set(&state, subscription.as_deref());
+    while let Some(r) = set.join_next().await {
+        // A tunnel came up meanwhile.
+        if tunneling(&state) {
+            break;
+        }
+        if let Ok(p) = r {
+            let _ = on_ping.send(p);
+        }
+    }
+    Ok(())
+}
+
+/// Starts measuring every server, or one subscription's.
+fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSet<Ping> {
     let targets: Vec<_> = state
         .data
         .lock()
@@ -616,10 +635,10 @@ async fn ping_all(
         .profiles
         .iter()
         // "" is the local profiles, the ones in no subscription.
-        .filter(|p| match subscription.as_deref() {
+        .filter(|p| match subscription {
             None => true,
             Some("") => p.subscription_id.is_none(),
-            Some(_) => p.subscription_id == subscription,
+            Some(_) => p.subscription_id.as_deref() == subscription,
         })
         .map(|p| {
             let wg = wireguard::is_link(&p.raw)
@@ -648,16 +667,7 @@ async fn ping_all(
             Ping { id, ms }
         });
     }
-    while let Some(r) = set.join_next().await {
-        // A tunnel came up meanwhile.
-        if tunneling(&state) {
-            break;
-        }
-        if let Ok(p) = r {
-            let _ = on_ping.send(p);
-        }
-    }
-    Ok(())
+    set
 }
 
 /// An error means the tunnel may still be up.
@@ -820,6 +830,7 @@ pub fn adopt_quick(app: &AppHandle, dir: &Path) {
         settings,
         name: quick.name.clone(),
         dns: quick.dns.clone(),
+        openvpn: false,
     });
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -895,6 +906,7 @@ fn start_core(
     let state = app.state::<AppState>();
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
+    *state.http_port.lock().unwrap() = Some(ports.1);
     // Counted for panels with data limits.
     let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
@@ -969,9 +981,12 @@ fn start_core(
             settings: settings.clone(),
             name,
             dns,
+            openvpn: false,
         });
         return Ok((None, true));
     }
+    #[cfg(desktop)]
+    let _ = profile;
     #[cfg(desktop)]
     let live = |rules: Vec<serde_json::Value>| live::Live {
         dir: dir.to_path_buf(),
@@ -979,10 +994,7 @@ fn start_core(
         ports,
         api: stats.filter(|_| settings.live_changes),
         rules,
-        // OpenVPN's comes without a profile.
-        openvpn_bypass: profile
-            .is_none()
-            .then(|| state.data.lock().unwrap().settings.bypass.clone()),
+        networks: Vec::new(),
     };
     #[allow(unreachable_code)]
     if settings.mode != Mode::Proxy {
@@ -1040,6 +1052,10 @@ fn shutdown(state: &AppState) -> Result<(), String> {
         s.stop();
     }
     *state.sharing.lock().unwrap() = None;
+    #[cfg(mobile)]
+    {
+        *mobile::SHARED.lock().unwrap() = None;
+    }
     #[cfg(desktop)]
     if let Some(core) = state.share_core.lock().unwrap().take() {
         core.stop();
@@ -1155,19 +1171,23 @@ async fn connect_openvpn_phone(
             );
         }
         let dns: Vec<String> = settings.dns.iter().map(ToString::to_string).collect();
-        mobile::openvpn(
-            &config,
-            &profile.name,
-            &creds,
-            &dns,
-            mode,
-            &apps,
-            settings.ovpn_timeout,
-        )
-        .map_err(|e| match e {
-            mobile::OpenvpnError::Login { key, message } => ask(key, Some(message)),
-            mobile::OpenvpnError::Other(m) => ConnectError::Other(m),
-        })?;
+        mobile::openvpn(&config, &profile.name, &creds, &dns, mode, &apps, &settings).map_err(
+            |e| match e {
+                mobile::OpenvpnError::Login { key, message } => ask(key, Some(message)),
+                mobile::OpenvpnError::Other(m) => ConnectError::Other(m),
+            },
+        )?;
+        if settings.live_changes
+            && let Ok(dir) = handle.path().app_data_dir()
+        {
+            *state.live.lock().unwrap() = Some(live::Live {
+                dir,
+                settings,
+                name: profile.name,
+                dns,
+                openvpn: true,
+            });
+        }
         let mut warning = None;
         if typed && save {
             warning = credentials::save(&id, &creds)
@@ -1288,13 +1308,13 @@ async fn connect_openvpn(
             let started = openvpn::tunnel(&profile.raw, &dir).and_then(|vpn| {
                 let mut settings = settings;
                 // Inside the VPN, so browsers have to come through it.
-                settings.bypass.retain(|b| {
-                    !vpn.networks
-                        .iter()
-                        .any(|n| n.starts_with(b.trim_end_matches('*')))
-                });
+                settings.bypass = live::outside(&settings.bypass, &vpn.networks);
                 let config = xray::over(&vpn, &settings);
-                start_core(&handle, &dir, config, &settings, None, None)
+                let started = start_core(&handle, &dir, config, &settings, None, None)?;
+                if let Some(live) = state.live.lock().unwrap().as_mut() {
+                    live.networks = vpn.networks;
+                }
+                Ok(started)
             });
             let problem;
             (problem, tunnel) = started.inspect_err(|_| {
@@ -1365,6 +1385,13 @@ fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String
     let launch = settings.launch;
     let before = std::mem::replace(&mut state.data.lock().unwrap().settings, settings);
     state.save();
+    #[cfg(mobile)]
+    {
+        let on = state.data.lock().unwrap().settings.battery_saver;
+        if on != before.battery_saver {
+            std::thread::spawn(move || mobile::battery_saver(on));
+        }
+    }
     if launch != before.launch
         && let Err(e) = autostart::set(launch)
     {
@@ -1448,6 +1475,69 @@ fn update_state(updates: State<updates::Updates>) -> updates::View {
 async fn hotspot_address() -> Option<String> {
     #[cfg(mobile)]
     return tauri::async_runtime::spawn_blocking(mobile::hotspot)
+        .await
+        .ok()
+        .flatten();
+    #[cfg(not(mobile))]
+    None
+}
+
+/// Phones: the battery in words while Leonida saves it, or "".
+#[tauri::command]
+fn saving() -> String {
+    #[cfg(mobile)]
+    return mobile::SAVING.lock().unwrap().clone();
+    #[cfg(not(mobile))]
+    String::new()
+}
+
+/// Phones: what a QR code says, once the camera sees one.
+#[cfg(mobile)]
+#[tauri::command]
+async fn scan_qr() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(mobile::scan)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Phones: what a QR code in a picture from the gallery says.
+#[cfg(mobile)]
+#[tauri::command]
+async fn scan_image() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(mobile::scan_image)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn stop_scan() {
+    let _ = tauri::async_runtime::spawn_blocking(mobile::stop_scan).await;
+}
+
+/// Phones: the file opened with Leonida from another app, once.
+#[cfg(mobile)]
+#[tauri::command]
+async fn opened_file() -> Result<mobile::Opened, String> {
+    tauri::async_runtime::spawn_blocking(mobile::opened_file)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Phones: the server picked in the app, for the widgets and the tile.
+#[tauri::command]
+async fn pick_server(id: String) {
+    #[cfg(mobile)]
+    let _ = tauri::async_runtime::spawn_blocking(move || mobile::pick(&id)).await;
+    #[cfg(not(mobile))]
+    let _ = id;
+}
+
+/// Phones: the server picked in the servers widget.
+#[tauri::command]
+async fn picked_server() -> Option<String> {
+    #[cfg(mobile)]
+    return tauri::async_runtime::spawn_blocking(mobile::picked)
         .await
         .ok()
         .flatten();
@@ -1886,6 +1976,8 @@ async fn connect_inner(
         settings.dns = wireguard::dns_v4(&wg);
     }
     let shared = share_with(&state, profile.panel_no_share, &mut settings);
+    #[cfg(mobile)]
+    let hotspot = settings.share;
     let config = xray::config(&profile.raw, &settings)?;
     let mut server = None;
     if settings.mode != Mode::Proxy {
@@ -1921,6 +2013,11 @@ async fn connect_inner(
     })
     .await
     .map_err(|e| e.to_string())??;
+    #[cfg(mobile)]
+    {
+        let me = state.data.lock().unwrap().pairing.id.clone();
+        *mobile::SHARED.lock().unwrap() = Some((hotspot, me));
+    }
     *state.sharing.lock().unwrap() = shared;
     let status = Status::Connected {
         profile_id: id,
@@ -1929,7 +2026,86 @@ async fn connect_inner(
         tunnel,
     };
     *state.status.lock().unwrap() = status.clone();
+    tauri::async_runtime::spawn(watch_answers(app.clone(), status.clone()));
     Ok(status)
+}
+
+/// What the page says while nothing gets through.
+const SILENT: &str = "Nothing gets through this server. It may be down, or its config may be wrong";
+
+/// xray starts whether or not the server works, so a dead one or a wrong
+/// config looks connected. Load something small through it, and say so if
+/// nothing comes back. Once it works, the note goes and the watching ends.
+async fn watch_answers(app: AppHandle, start: Status) {
+    let Status::Connected { since: began, .. } = start else {
+        return;
+    };
+    let Some(port) = *app.state::<AppState>().http_port.lock().unwrap() else {
+        return;
+    };
+    let Some(client) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
+        .ok()
+        .and_then(|p| {
+            trusting(reqwest::Client::builder())
+                .proxy(p)
+                .timeout(Duration::from_secs(10))
+                .build()
+                .ok()
+        })
+    else {
+        return;
+    };
+    const PAGES: [&str; 2] = [
+        "http://cp.cloudflare.com/generate_204",
+        "http://www.gstatic.com/generate_204",
+    ];
+    let mut told = false;
+    for turn in 0..20 {
+        if turn > 0 {
+            tokio::time::sleep(Duration::from_secs(if told { 15 } else { 1 })).await;
+        }
+        let state = app.state::<AppState>();
+        // Turned off in Settings, maybe just now: what it said goes too.
+        let wanted = state.data.lock().unwrap().settings.check_server;
+        if !wanted && !told {
+            return;
+        }
+        // Both have to fail: a rule or the server can block one of them.
+        let mut works = !wanted;
+        for page in PAGES {
+            if works {
+                break;
+            }
+            works |= client
+                .get(page)
+                .send()
+                .await
+                .is_ok_and(|r| r.status().as_u16() == 204);
+        }
+        let changed = {
+            let mut now = state.status.lock().unwrap();
+            let Status::Connected { since, warning, .. } = &mut *now else {
+                return;
+            };
+            if *since != began {
+                return;
+            }
+            let before = warning.clone();
+            if works && before.as_deref() == Some(SILENT) {
+                *warning = None;
+            } else if !works && before.is_none() {
+                *warning = Some(SILENT.into());
+            }
+            (*warning != before).then(|| now.clone())
+        };
+        if let Some(status) = changed {
+            let _ = app.emit("status", status);
+        }
+        if works {
+            return;
+        }
+        told = true;
+    }
 }
 
 /// Lets paired devices use this connection, if there are any and the
@@ -2075,6 +2251,8 @@ pub fn run() {
                     *app.state::<AppState>().link.lock().unwrap() = Some(u.to_string());
                 }
             }
+            #[cfg(target_os = "android")]
+            quick::app_runs(app.handle());
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
                 let path = dir.join("state.json");
@@ -2159,7 +2337,18 @@ pub fn run() {
             through_device,
             feel,
             hotspot_address,
+            saving,
             take_shortcut,
+            #[cfg(mobile)]
+            scan_qr,
+            #[cfg(mobile)]
+            scan_image,
+            #[cfg(mobile)]
+            stop_scan,
+            #[cfg(mobile)]
+            opened_file,
+            pick_server,
+            picked_server,
             find_phone,
             download_update,
             pause_update,

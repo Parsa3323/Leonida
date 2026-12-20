@@ -10,6 +10,10 @@ export interface Profile {
   host: string | null;
   port: number | null;
   subscription_id: string | null;
+  /** Its share link, or an OpenVPN profile's text. */
+  raw: string;
+  /** The panel doesn't let others use it. */
+  panel_no_share?: boolean;
   /** The icon a panel's owner chose: "flag:de" or a symbol's name. */
   panel_icon?: string;
   /** Goes through this paired device's connection. */
@@ -57,6 +61,10 @@ export interface Settings {
   mtu: number;
   /** Change the app choice and system proxy while connected. */
   live_changes: boolean;
+  /** Phones: the connection as a live update on the lock screen and in the status bar. */
+  battery_saver: boolean;
+  /** Load something small through the server after connecting, to see that it works. */
+  check_server: boolean;
 
   launch: boolean;
   auto_connect: boolean;
@@ -194,7 +202,19 @@ export const api = {
   /** Bring the window back from the tray. */
   showWindow: () => invoke<void>("show_window"),
   /** Phones: the hotspot's address, when it's on. */
+  /** Phones: the battery in words while Leonida saves it, or "". */
+  saving: () => invoke<string>("saving"),
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
+  /** Phones: what a QR code says, once the camera sees one, and the way to stop looking. */
+  scanQr: () => invoke<string>("scan_qr"),
+  /** Phones: a QR code from a picture picked in the gallery. */
+  scanImage: () => invoke<string>("scan_image"),
+  stopScan: () => invoke<void>("stop_scan"),
+  /** Phones: the file opened with Leonida from another app, once. */
+  openedFile: () => invoke<{ name: string; text: string }>("opened_file"),
+  /** Phones: the server picked here, for the widgets and the tile, and the one picked in a widget. */
+  pickServer: (id: string) => invoke<void>("pick_server", { id }),
+  pickedServer: () => invoke<string | null>("picked_server"),
   /** Phones: the shortcut Leonida was opened with from its icon, once. */
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */

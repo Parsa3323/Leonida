@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- The connection's speed as a live update in the status bar -->
+    <!-- The live notification while other devices share the connection -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Installing an update Leonida downloaded, after you tap Install -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -43,10 +43,43 @@
             </intent-filter>
             <!-- Holding Leonida's tile in the control center opens Leonida -->
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" /></intent-filter>
+            <!-- "Open with Leonida" for .ovpn files. By their type, where the file
+                 manager knows it, and by their name, where the address has it.
+                 Most file managers call them plain binary files. -->
+            <intent-filter android:label="Leonida">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-openvpn-profile" />
+                <data android:mimeType="application/openvpn-profile" />
+                <data android:mimeType="application/vnd.openvpn.profile" />
+                <data android:mimeType="application/ovpn" />
+                <data android:mimeType="application/x-ovpn" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter android:label="Leonida">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ovpn" />
+            </intent-filter>
+            <intent-filter android:label="Leonida">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" />
+                <data android:pathPattern=".*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ovpn" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ovpn" />
+            </intent-filter>
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
             
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <service
@@ -65,6 +98,14 @@
         <!-- Only Android's question to allow the VPN, for the widgets and the tile -->
         <activity
             android:name=".Consent"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:exported="false" />
+
+        <!-- Connects or disconnects for the menu of Leonida's icon, without opening Leonida -->
+        <activity
+            android:name=".Go"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:taskAffinity=""

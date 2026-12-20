@@ -1,6 +1,6 @@
-import { startTransition, useEffect, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
-import { step } from "./haptics";
+import { step, press as pickUp } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
@@ -21,11 +21,27 @@ const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").ev
 const isRange = (v: string) => (/^\d+(-\d+)?$/.test(v) ? null : "A number or a range, like 10-20");
 const ipList = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
+/** The apps found last time, shown at once while they're looked up again. */
+let lastApps: AppRule[] | null = null;
+
+/** An app to pick. Phones have hundreds, so only the ones that change draw again. */
+const PickRow = memo(function PickRow({ app, pick }: { app: AppRule; pick: (app: AppRule) => void }) {
+  return (
+    <li className="pick-row">
+      <button className="item" onClick={() => pick(app)}>
+        <AppIcon app={app} />
+        <bdi className="item-name">{app.name}</bdi>
+        <Plus size={16} strokeWidth={1.5} className="add" />
+      </button>
+    </li>
+  );
+});
+
 function AppIcon({ app }: { app: AppRule }) {
   return (
     <span className="app-icon">
       {app.icon ? (
-        <img src={`data:image/png;base64,${app.icon}`} width="20" height="20" alt="" />
+        <img src={`data:image/png;base64,${app.icon}`} width="20" height="20" alt="" decoding="async" />
       ) : (
         <AppWindow size={16} strokeWidth={1.5} />
       )}
@@ -62,19 +78,36 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
     ? MODES.filter((m) => m.mode !== "proxy").map((m) => (m.mode === "all" ? { ...m, about: "Everything on this phone" } : m))
     : MODES;
   const [adding, setAdding] = useState(false);
-  const [installed, setInstalled] = useState<AppRule[] | null>(null);
+  const [installed, setInstalled] = useState<AppRule[] | null>(lastApps);
   const [search, setSearch] = useState("");
+  // Typing stays smooth while a long list catches up.
+  const typed = useDeferredValue(search);
   const file = useRef<HTMLInputElement>(null);
   const chooses = values.mode === "only" || values.mode === "except";
 
-  // Takes a few seconds, so start before it's asked for.
+  // Takes a moment, so start before it's asked for: on a phone as soon as
+  // this page opens.
+  const looked = useRef(false);
   useEffect(() => {
-    if (chooses && !installed) api.listApps().then(setInstalled, () => setInstalled([]));
+    if (looked.current || !(chooses || phone)) return;
+    looked.current = true;
+    api.listApps().then(
+      (list) => {
+        lastApps = list;
+        setInstalled(list);
+      },
+      () => setInstalled((now) => now ?? []),
+    );
   }, [chooses]);
 
+  // Newer and sharper than the icon saved with the choice.
+  const icons = useMemo(() => new Map(installed?.filter((a) => a.icon).map((a) => [a.id, a])), [installed]);
   const chosen = new Set(values.apps.map((a) => a.id));
   const add = (apps: AppRule[]) => set({ apps: [...values.apps, ...apps.filter((a) => !chosen.has(a.id))] });
-  const query = search.trim().toLowerCase();
+  const addNow = useRef(add);
+  addNow.current = add;
+  const pick = useCallback((a: AppRule) => addNow.current([a]), []);
+  const query = typed.trim().toLowerCase();
   const found = (a: AppRule) => `${a.name} ${a.id}`.toLowerCase().includes(query);
   const matches = installed?.filter((a) => !chosen.has(a.id) && found(a));
   const added = query ? values.apps.find(found) : undefined;
@@ -123,7 +156,7 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
             <ul className="list">
               {values.apps.map((a) => (
                 <li className="item app-row" key={a.id}>
-                  <AppIcon app={a} />
+                  <AppIcon app={icons.get(a.id) ?? a} />
                   <bdi className="item-name">{a.name}</bdi>
                   <button
                     className="icon-btn"
@@ -171,15 +204,7 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
               </div>
               <ul className="list picker-list" aria-busy={!matches}>
                 {matches
-                  ? matches.map((a) => (
-                      <li key={a.id}>
-                        <button className="item" onClick={() => add([a])}>
-                          <AppIcon app={a} />
-                          <bdi className="item-name">{a.name}</bdi>
-                          <Plus size={16} strokeWidth={1.5} className="add" />
-                        </button>
-                      </li>
-                    ))
+                  ? matches.map((a) => <PickRow key={a.id} app={a} pick={pick} />)
                   : [0, 1, 2, 3].map((i) => (
                       <li className="item" key={i}>
                         <span className="ping skeleton" />
@@ -206,8 +231,10 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
         {values.live_changes && (
           <p className="hint">
             {phone
-              ? "Apps may reload what they're doing for a moment. OpenVPN profiles still need to reconnect"
-              : "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission"}
+              ? "Apps may reload what they're doing for a moment"
+              : platform === "macos"
+                ? "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission. So do OpenVPN profiles"
+                : "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission"}
           </p>
         )}
       </Group>
@@ -291,7 +318,23 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           value={values.reconnect}
           onChange={(reconnect) => setNow({ reconnect })}
         />
+        <Switch
+          name="Check the server"
+          about="After connecting, loads a tiny page from Cloudflare or Google through it, and tells you if nothing gets through. Not for OpenVPN"
+          value={values.check_server}
+          onChange={(check_server) => setNow({ check_server })}
+        />
       </Group>
+      {phone && (
+        <Group title="Battery">
+          <Switch
+            name="Save battery"
+            about="Leonida uses less when the battery is low. When it's nearly empty, it disconnects, closes and tells you"
+            value={values.battery_saver}
+            onChange={(battery_saver) => setNow({ battery_saver })}
+          />
+        </Group>
+      )}
       {!phone && (
         <Group title="Window and updates">
         <Pick
@@ -707,6 +750,9 @@ function WireGuardPage({ values, set }: Page) {
   );
 }
 
+/** How long a finger rests on the open tab before it picks up the pill, in ms. */
+const HOLD = 220;
+
 interface Props {
   platform: Platform;
   values: Values;
@@ -744,12 +790,40 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const phone = platform === "android";
   /**
    * Phones: the tab highlight is one pill that slides to the open tab, and
-   * dragging it along the row takes it to another one, opened on release.
+   * holding it for a moment and dragging it along the row takes it to another
+   * one, opened on release. Without the hold, a swipe scrolls the row.
    */
   const row = useRef<HTMLDivElement>(null);
-  const [dragTab, setDragTab] = useState<Tab | null>(null);
-  // Where a touch on the open tab began, until it's clear whether it drags the pill or scrolls the page.
-  const press = useRef<{ x: number; y: number } | null>(null);
+  const [dragTab, setDragTabNow] = useState<Tab | null>(null);
+  // Read by the touches themselves, as what's on screen can be a frame behind.
+  const dragAt = useRef<Tab | null>(null);
+  const setDragTab = (t: Tab | null) => {
+    dragAt.current = t;
+    setDragTabNow(t);
+  };
+  /** Counts down while a finger rests on the open tab, until it picks up the pill. */
+  const hold = useRef(0);
+  /** The finger has the pill. */
+  const held = useRef(false);
+  const letGo = () => {
+    clearTimeout(hold.current);
+    held.current = false;
+    swipe.current = null;
+    setDragTab(null);
+  };
+  useEffect(() => {
+    const el = row.current;
+    if (!el || !phone) return;
+    // With the pill in hand, the row stays where it is.
+    const stay = (e: TouchEvent) => {
+      if (held.current && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", stay, { passive: false });
+    return () => {
+      clearTimeout(hold.current);
+      el.removeEventListener("touchmove", stay);
+    };
+  }, [phone]);
   // An up or down swipe on the tab row scrolls the page under it, as if it had started there.
   const swipe = useRef<{ x: number; y: number; dir: "v" | "h" | null } | null>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
@@ -829,52 +903,44 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         onKeyDown={onTabKey}
         ref={row}
         onTouchStart={(e) => {
-          // A sideways drag that starts on the open tab moves its pill. Anything
-          // else scrolls: up and down for the page, sideways for a long row.
-          press.current = null;
+          // Scrolling comes first: up and down for the page, sideways for a
+          // long row. Only a finger that rests on the open tab picks up its pill.
+          letGo();
+          if (e.touches.length > 1) return;
           swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null };
-          if ((e.target as HTMLElement).closest("[data-tab]")?.getAttribute("data-tab") === tab)
-            press.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          if (phone && (e.target as HTMLElement).closest("[data-tab]")?.getAttribute("data-tab") === tab)
+            hold.current = window.setTimeout(() => {
+              held.current = true;
+              pickUp();
+              setDragTab(tab);
+            }, HOLD);
         }}
         onTouchMove={(e) => {
           const s = swipe.current;
-          if (s && !dragTab) {
+          if (s && !held.current) {
             const { clientX: x, clientY: y } = e.touches[0];
-            if (!s.dir && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) >= 8) s.dir = Math.abs(y - s.y) > Math.abs(x - s.x) ? "v" : "h";
+            if (!s.dir && Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) >= 8) {
+              s.dir = Math.abs(y - s.y) > Math.abs(x - s.x) ? "v" : "h";
+              clearTimeout(hold.current);
+            }
             if (s.dir === "v") {
               scroll.current?.scrollBy(0, s.y - y);
               s.y = y;
-              press.current = null;
-              return;
             }
-          }
-          const p = press.current;
-          if (p && !dragTab) {
-            const dx = Math.abs(e.touches[0].clientX - p.x);
-            const dy = Math.abs(e.touches[0].clientY - p.y);
-            if (dx < 8 && dy < 8) return;
-            press.current = null;
-            if (dx > dy) setDragTab(tab);
             return;
           }
-          if (!dragTab) return;
+          if (!dragAt.current) return;
           const t = tabUnder(e.touches[0].clientX);
-          if (t && t !== dragTab) {
+          if (t && t !== dragAt.current) {
             step();
             setDragTab(t);
           }
         }}
         onTouchEnd={() => {
-          if (dragTab && dragTab !== tab) setTab(dragTab);
-          setDragTab(null);
-          press.current = null;
-          swipe.current = null;
+          if (dragAt.current && dragAt.current !== (picked ?? tab)) setTab(dragAt.current);
+          letGo();
         }}
-        onTouchCancel={() => {
-          setDragTab(null);
-          press.current = null;
-          swipe.current = null;
-        }}
+        onTouchCancel={letGo}
       >
         {phone && thumb && <span className={`tabs-thumb ${still ? "still" : ""}`} aria-hidden="true" style={{ transform: `translateX(${thumb.left}px)`, width: thumb.width }} />}
         {tabs.map((t) => (

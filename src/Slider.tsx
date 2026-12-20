@@ -26,7 +26,7 @@ const FLING_SPEED = 1;
 export default function Slider({ on, disabled, pending, refused, label, onChange, threshold = THRESHOLD }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLButtonElement>(null);
-  const start = useRef<{ x: number; from: number } | null>(null);
+  const start = useRef<{ x: number; from: number; finger: number } | null>(null);
   /** Which quarter of the track the knob was last in, to tick as it passes each. */
   const step = useRef(0);
   /** The finger's last few positions, to tell how fast it was moving as it let go. */
@@ -36,12 +36,26 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   /** Set for a frame while the knob jumps into place without sliding. */
   const [instant, setInstant] = useState(false);
 
+  /**
+   * Disconnecting mostly takes a moment, shorter than the knob's own glide.
+   * Only a longer one says so and turns, or both would flash by.
+   */
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (pending !== "off") return setLong(false);
+    const t = window.setTimeout(() => setLong(true), 600);
+    return () => clearTimeout(t);
+  }, [pending]);
+  const working = pending === "on" || (pending === "off" && long);
+
   const max = () => {
     const t = track.current, k = knob.current;
     return t && k ? t.clientWidth - k.offsetWidth - PAD * 2 : 0;
   };
 
   useEffect(() => {
+    // Under a finger it stays with the finger, and settles once let go.
+    if (start.current) return;
     // While connecting, stay put. Once it settles, sync to the real state,
     // so only a failed attempt slides back.
     if (pending) {
@@ -75,17 +89,22 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   }, [on, pending]);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
-    if (disabled || pending) return;
+    // A second finger doesn't take the knob from the first.
+    if (disabled || pending || start.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    start.current = { x: e.clientX, from: offset };
+    // Caught while it still glides, it goes on from where it is, not from
+    // where it was going.
+    const from = new DOMMatrixReadOnly(getComputedStyle(e.currentTarget).transform).m41;
+    setOffset(from);
+    start.current = { x: e.clientX, from, finger: e.pointerId };
     trail.current = [{ x: e.clientX, t: e.timeStamp }];
-    step.current = Math.round((offset / (max() || 1)) * 4);
+    step.current = Math.round((from / (max() || 1)) * 4);
     setDragging(true);
     press();
   };
 
   const move = (e: PointerEvent<HTMLButtonElement>) => {
-    if (!start.current) return;
+    if (start.current?.finger !== e.pointerId) return;
     const next = start.current.from + e.clientX - start.current.x;
     trail.current.push({ x: e.clientX, t: e.timeStamp });
     if (trail.current.length > 6) trail.current.shift();
@@ -102,11 +121,17 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     }
   };
 
-  const up = () => {
-    if (!start.current) return;
+  const up = (e: PointerEvent<HTMLButtonElement>) => {
+    if (start.current?.finger !== e.pointerId) return;
     start.current = null;
     setDragging(false);
     const m = max();
+    // The system took the touch away, or Leonida started connecting by itself
+    // meanwhile: the knob goes where it belongs, and nothing toggles.
+    if (e.type === "pointercancel" || disabled || pending) {
+      setOffset(pending === "on" || (!pending && on) ? m : 0);
+      return;
+    }
     const progress = m ? offset / m : 0;
     // How fast the finger was going over its last moments: a throw on a
     // phone finishes the slide, but only a real one and not from the start.
@@ -152,12 +177,12 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
       <span
         className="slider-label"
         style={
-          pending || refused
+          working || refused
             ? undefined
             : { opacity: on ? progress : 1 - progress, transform: `translateX(${(on ? progress - 1 : progress) * 24}px)` }
         }
       >
-        {label}
+        {pending === "off" && !long ? "" : label}
       </span>
       <button
         ref={knob}
@@ -174,7 +199,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
         onPointerCancel={up}
         onKeyDown={key}
       >
-        {pending ? (
+        {working ? (
           <LoaderCircle size={18} strokeWidth={1.5} className="spin" />
         ) : on ? (
           <ArrowLeft size={18} strokeWidth={1.5} />

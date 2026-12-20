@@ -1,10 +1,10 @@
 import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
-import { cancel as cancelScan, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
@@ -12,6 +12,7 @@ import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
 import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
+import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
 import Tooltip from "./Tooltip";
@@ -263,7 +264,20 @@ export default function App({ initial }: { initial: Initial | null }) {
     })();
   }, []);
 
-  const refreshHours = settings?.refresh_hours ?? 0;
+  /** Phones: the battery in words while Leonida saves it, or "". */
+  const [saving, setSaving] = useState("");
+  useEffect(() => {
+    if (platform !== "android") return;
+    void api.saving().then(setSaving, () => {});
+    const stop = listen<string>("saving", (e) => setSaving(e.payload));
+    return () => void stop.then((f) => f());
+  }, [platform]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("saving", !!saving);
+  }, [!!saving]);
+
+  // Waits for the battery while it's low.
+  const refreshHours = saving ? 0 : (settings?.refresh_hours ?? 0);
   useEffect(() => {
     if (!refreshHours) return;
     const t = setInterval(() => subs.forEach((s) => void refreshSub(s.id, true, true)), refreshHours * 3_600_000);
@@ -285,17 +299,29 @@ export default function App({ initial }: { initial: Initial | null }) {
       void connectTo(id).then((ok) => {
         if (!ok) void api.showWindow();
       });
-    } else if (what === "test") void pingAll();
+    } else if (what.startsWith("connect:")) {
+      const id = what.slice(8);
+      if (!profiles.some((p) => p.id === id)) return setError("This server isn't in Leonida anymore");
+      if (connection.current.state === "connected" && connection.current.profile_id === id) return;
+      setSelected(id);
+      void connectTo(id);
+    } else if (what === "add") {
+      openPage(1);
+      setMenuOpen(true);
+    } else if (what === "scan") void scanQr();
+    else if (what === "paste") choose("text");
+    else if (what === "file") void openFile();
+    else if (what === "test") void pingAll();
     else if (what === "refresh") void Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id))).then(() => pingAll(true));
-    else if (what === "settings") setSettingsOpen(true);
+    else if (what === "settings") openPage(2);
     else if (what === "disconnect" && connection.current.state === "connected") void toggle(false);
   };
   useEffect(() => {
     const stop = listen<string>("tray", (e) => fromTray.current(e.payload));
     return () => void stop.then((f) => f());
   }, []);
-  // Phones: holding Leonida's icon offers Connect, Disconnect and Test
-  // servers, which open Leonida with the shortcut to act on.
+  // Phones: some of what holding Leonida's icon offers opens Leonida, with
+  // the shortcut to act on.
   useEffect(() => {
     if (platform !== "android") return;
     const take = () => {
@@ -307,11 +333,40 @@ export default function App({ initial }: { initial: Initial | null }) {
     // After the first load, which may connect by itself.
     const first = window.setTimeout(take, 1200);
     document.addEventListener("visibilitychange", take);
+    // A file opened from a notification over Leonida, which never left.
+    window.addEventListener("focus", take);
     return () => {
       clearTimeout(first);
       document.removeEventListener("visibilitychange", take);
+      window.removeEventListener("focus", take);
     };
   }, [platform]);
+
+  /**
+   * Phones: the server picked here is also picked in the widgets, and the
+   * other way around. What a widget picked is read first, so opening Leonida
+   * doesn't put its own back.
+   */
+  const [widgetPick, setWidgetPick] = useState<{ id: string | null } | null>(null);
+  const [pickRead, setPickRead] = useState(false);
+  useEffect(() => {
+    if (platform !== "android") return;
+    const read = () => {
+      if (document.visibilityState === "visible") void api.pickedServer().then((id) => setWidgetPick({ id }), () => {});
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [platform]);
+  useEffect(() => {
+    if (!widgetPick || profiles.length === 0) return;
+    if (profiles.some((p) => p.id === widgetPick.id)) setSelected(widgetPick.id);
+    setPickRead(true);
+  }, [widgetPick, profiles.length > 0]);
+  const pickedNow = profiles.find((p) => p.id === (status.state === "connected" ? status.profile_id : selected))?.id;
+  useEffect(() => {
+    if (pickRead && pickedNow) void api.pickServer(pickedNow).catch(() => {});
+  }, [pickRead, pickedNow]);
 
   // The tunnel can end on its own.
   useEffect(() => {
@@ -495,13 +550,13 @@ export default function App({ initial }: { initial: Initial | null }) {
    * The highlight moves at once, and the page follows when it's ready. Quick
    * taps skip the pages in between instead of building each one.
    */
-  const [tabAt, setTabAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (tabAt === pageIndex) setTabAt(null);
-  }, [tabAt, pageIndex]);
+  const [tabNext, setTabNext] = useState<number | null>(null);
+  const [opening, startOpening] = useTransition();
+  // Once nothing is on its way, the tab is always the page that shows.
+  const tabAt = opening ? tabNext : null;
   const openPage = (i: number) => {
-    setTabAt(i);
-    startTransition(() => {
+    setTabNext(i);
+    startOpening(() => {
       if (i === 2) setSettingsOpen(true);
       else {
         setSettingsOpen(false);
@@ -515,16 +570,33 @@ export default function App({ initial }: { initial: Initial | null }) {
    * built and thrown away on the way.
    */
   const [dragAt, setDragAt] = useState<number | null>(null);
+  // Read by the touches themselves. What's on screen can be a frame behind
+  // them, and a quick flick ended before its own drag was drawn.
+  const drag = useRef<number | null>(null);
+  const aim = useRef(pageIndex);
+  aim.current = tabAt ?? pageIndex;
   const dragTabs = (e: React.TouchEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const i = Math.max(0, Math.min(2, Math.floor(((e.touches[0].clientX - box.left) / box.width) * 3)));
-    if (i !== (dragAt ?? pageIndex)) step();
-    if (i !== dragAt) setDragAt(i);
+    const i = Math.max(0, Math.min(2, Math.floor(((e.targetTouches[0].clientX - box.left) / box.width) * 3)));
+    if (i === drag.current) return;
+    if (i !== (drag.current ?? aim.current)) step();
+    drag.current = i;
+    setDragAt(i);
   };
-  const dropTabs = () => {
-    if (dragAt === null) return;
-    if (dragAt !== pageIndex) openPage(dragAt);
+  const dropTabs = (e: React.TouchEvent<HTMLElement>) => {
+    const dragged = drag.current;
+    drag.current = null;
     setDragAt(null);
+    // The phone took the touch away: the highlight goes back.
+    if (e.type !== "touchend") return;
+    // The web view drops the click of a tap that comes right after a slide,
+    // like the slider's, so taps are taken from the touch itself.
+    e.preventDefault();
+    const at = (e.target as Element).closest<HTMLElement>("[data-page]")?.dataset.page;
+    const i = dragged ?? (at ? ["connection", "profiles", "settings"].indexOf(at) : -1);
+    if (i < 0) return;
+    if (dragged === null) step();
+    if (i !== aim.current) openPage(i);
   };
   // Phones show one page at a time, picked from the bar at the bottom.
   /** Settings changed since connecting. */
@@ -568,11 +640,13 @@ export default function App({ initial }: { initial: Initial | null }) {
     await connectTo(id);
   };
 
-  const importText = (text: string, name?: string) =>
+  /** `pick`: it's picked too, and said, as nobody sees it being added. */
+  const importText = (text: string, name?: string, pick = false) =>
     run(async () => {
       const added = await api.importText(text, name);
       setProfiles((list) => [...list, ...added]);
-      setSelected((cur) => cur ?? added[0]?.id ?? null);
+      setSelected((cur) => (pick ? null : cur) ?? added[0]?.id ?? cur);
+      if (pick && added[0]) showToast(`Added ${cleanName(added[0].name).text}`);
       setInput("");
       setSheet(null);
       void pingAll();
@@ -616,6 +690,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [devices, setDevices] = useState<NearbyDevice[]>([]);
   const through = profiles.find((p) => p.paired_device && p.id === (connected ? status.profile_id : null))?.paired_device;
   useEffect(() => {
+    if (saving) return;
     let gone = false;
     const look = () => {
       if (document.visibilityState !== "visible") return;
@@ -631,7 +706,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       gone = true;
       clearInterval(t);
     };
-  }, []);
+  }, [!!saving]);
   /** Paired devices using this one's connection now. */
   const [users, setUsers] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -675,6 +750,17 @@ export default function App({ initial }: { initial: Initial | null }) {
     for (const f of files) await importText(await f.text(), f.name.replace(/\.[^.]+$/, ""));
   };
 
+  /** Phones: a file opened with Leonida from another app. */
+  const openFile = async () => {
+    openPage(1);
+    try {
+      const f = await api.openedFile();
+      await importText(f.text, f.name.replace(/\.[^.]+$/, ""), true);
+    } catch (e) {
+      setError(brief(e));
+    }
+  };
+
   const choose = (what: "text" | "file" | "subscription") => {
     setMenuOpen(false);
     setError(null);
@@ -686,14 +772,15 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   /** Phones: a QR code from the camera, as a subscription link or as profiles. */
-  /** On phones Settings' tabs fold away while its page scrolls down, and come back on the way up. */
+  /** On phones Settings' tabs and Profiles' header fold away while the page scrolls down, and come back on the way up. */
   const [navHidden, setNavHidden] = useState(false);
   useEffect(() => {
     if (platform !== "android") return;
     const last = new WeakMap<EventTarget, number>();
     const onScroll = (e: Event) => {
       const el = e.target as HTMLElement;
-      if (!(el instanceof HTMLElement)) return;
+      // Only the page itself: a list inside it, like the apps, leaves them be.
+      if (!(el instanceof HTMLElement) || (el.id !== "settings-page" && el.id !== "profiles-page")) return;
       const top = el.scrollTop;
       const before = last.get(el) ?? top;
       last.set(el, top);
@@ -742,7 +829,36 @@ export default function App({ initial }: { initial: Initial | null }) {
     };
   };
 
+  /** What a QR code said, from the camera or a picture. */
+  const useCode = async (text: string) => {
+    // A panel's code holds its sign-in link.
+    const ask = readLink(text);
+    if (ask) return openSignIn(ask);
+    // A subscription link opens its sheet to check first; anything else is added.
+    if (/^https?:\/\//i.test(text)) {
+      setInput(text);
+      setSheet("subscription");
+    } else {
+      await importText(text);
+    }
+  };
+
+  /** From the scanner: a picture with a QR code instead of the camera. */
+  const scanPicture = async () => {
+    (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan?.();
+    try {
+      const text = (await api.scanImage()).trim();
+      // Nothing was picked.
+      if (!text) return;
+      success();
+      await useCode(text);
+    } catch (e) {
+      setError(brief(e));
+    }
+  };
+
   const scanQr = async () => {
+    if (scanPhase) return;
     setMenuOpen(false);
     setError(null);
     try {
@@ -755,15 +871,15 @@ export default function App({ initial }: { initial: Initial | null }) {
       const w = window as unknown as { leonidaStopScan?: () => void };
       w.leonidaStopScan = () => {
         w.leonidaStopScan = undefined;
-        void cancelScan().catch(() => {});
+        void api.stopScan().catch(() => {});
       };
       let text: string;
       // Made on the tap, so the phone lets it play once the code is found.
       const chime = foundChime();
       setScanPhase("looking");
       try {
-        // Windowed: the camera shows behind the page, so the frame can sit over it.
-        text = (await scan({ windowed: true, formats: [Format.QRCode] })).content.trim();
+        // The camera shows behind the page, so the frame can sit over it.
+        text = (await api.scanQr()).trim();
       } catch (e) {
         setScanPhase(null);
         throw e;
@@ -780,13 +896,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       chime();
       await new Promise((r) => setTimeout(r, 750));
       setScanPhase(null);
-      // A subscription link opens its sheet to check first; anything else is added.
-      if (/^https?:\/\//i.test(text)) {
-        setInput(text);
-        setSheet("subscription");
-      } else {
-        await importText(text);
-      }
+      await useCode(text);
     } catch (e) {
       // Cancel and back end the scan on purpose: nothing to report.
       const said = typeof e === "object" && e !== null ? JSON.stringify(e) + String((e as { message?: unknown }).message ?? "") : String(e);
@@ -876,6 +986,8 @@ export default function App({ initial }: { initial: Initial | null }) {
     return () => void off.then((f) => f());
   }, []);
   const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
+  /** The server or subscription being shared with another device. */
+  const [sharing, setSharing] = useState<{ title: string; text: string; note: string } | null>(null);
   /** The OpenVPN profile whose connection just dropped. */
   const [lost, setLost] = useState<string | null>(null);
   const lostProfile = lost && !connected ? profiles.find((p) => p.id === lost) : undefined;
@@ -953,9 +1065,43 @@ export default function App({ initial }: { initial: Initial | null }) {
       p?.kind === "openvpn"
         ? [{ label: "Forget saved login", run: () => void run(() => api.forgetLogin(p.id)) }]
         : [];
-    if (p?.subscription_id) return forget;
+    // Phones: every server has something to hold it for.
+    const here = connected && status.profile_id === p?.id;
+    const use: MenuItem[] =
+      p && platform === "android" && !isInfo(p)
+        ? [
+            here
+              ? { label: "Disconnect", disabled: busy || switching !== null, run: () => void toggle(false) }
+              : {
+                  label: "Connect",
+                  disabled: busy || switching !== null,
+                  run: () => {
+                    setSelected(p.id);
+                    void connectTo(p.id);
+                  },
+                },
+          ]
+        : [];
+    // Not what only works here: through a paired device, or a panel that says no.
+    const share: MenuItem[] =
+      p && !isInfo(p) && !p.paired_device && !p.panel_no_share
+        ? [
+            {
+              label: "Share",
+              run: () =>
+                setSharing({
+                  title: `Share ${cleanName(p.name).text}`,
+                  text: p.raw,
+                  note: "Anyone with it can use this server as you",
+                }),
+            },
+          ]
+        : [];
+    if (p?.subscription_id) return [...use, ...share, ...forget];
     if (p) {
       return [
+        ...use,
+        ...share,
         ...forget,
         {
           label: "Remove",
@@ -969,6 +1115,19 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (sid) {
       return [
         { label: "Refresh", disabled: refreshing[sid], run: () => refreshSub(sid, true) },
+        {
+          label: "Share",
+          run: () => {
+            const s = subs.find((x) => x.id === sid);
+            if (!s) return;
+            setSharing({
+              title: `Share ${s.name}`,
+              // A panel account is shared by its sign-in, and its password stays out of it.
+              text: s.panel ? `leonida://login?${new URLSearchParams({ panel: s.url, user: s.panel })}` : s.url,
+              note: s.panel ? "It opens the sign-in in Leonida. They still need the password" : "Anyone with it can use this subscription as you",
+            });
+          },
+        },
         ...(subs.find((s) => s.id === sid)?.panel
           ? [
               {
@@ -992,7 +1151,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching ? " switching" : ""}${refused ? " refused" : ""}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching === "on" ? " switching" : ""}${refused ? " refused" : ""}`}>
       {scanPhase &&
         createPortal(
           <div className={`scan ${scanPhase}`}>
@@ -1002,6 +1161,9 @@ export default function App({ initial }: { initial: Initial | null }) {
             <p className="scan-hint">{scanPhase === "found" ? "Found it" : "Point the camera at a QR code"}</p>
             <button className="scan-cancel" onClick={() => (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan?.()}>
               Cancel
+            </button>
+            <button className="scan-gallery" onClick={() => void scanPicture()}>
+              <Picture size={18} strokeWidth={1.5} /> From gallery
             </button>
           </div>,
           document.body,
@@ -1069,6 +1231,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {sharing && <ShareDialog {...sharing} onClose={() => setSharing(null)} />}
       {removingProfile && (
         <ConfirmDialog
           title={`Remove ${cleanName(removingProfile.name).text}?`}
@@ -1142,7 +1305,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
         <aside className={`control ${current ? "" : "no-profile"}`}>
           <div className="status" role="status">
             <p className="status-label">
@@ -1205,6 +1368,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               }
               onChange={toggle}
             />
+            {connected && saving && <p className="note-warn">Saving battery: {saving}</p>}
             {connected && status.warning && <p className="note-warn">{status.warning}</p>}
           </div>
         </aside>
@@ -1218,7 +1382,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             onChange={changeSettings}
             onReset={() => setResetting(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && !removingProfile && !lostProfile && !signIn && !resetting && setSettingsOpen(false)}
+            onClose={() => !login && !removing && !removingProfile && !sharing && !lostProfile && !signIn && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
@@ -1299,7 +1463,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             />
           </header>
 
-          <div className="scroll" tabIndex={-1} ref={listScroll}>
+          <div className="scroll" id="profiles-page" tabIndex={-1} ref={listScroll}>
           {platform === "android" && <PullIndicator {...pulled} />}
           {phone && !onPhone && <PhoneCard phone={phone} busy={switching !== null} onUse={(u, p) => void usePhone(u, p)} />}
           {devices.filter((d) => d.id !== through).map((d) => (
@@ -1431,7 +1595,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         </main>
       </div>
       {platform === "android" && (
-        <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
+        <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
           <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(dragAt ?? tabAt ?? pageIndex) * 100}%)` }} />
           {(
@@ -1442,7 +1606,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             ] as const
           ).map(([id, label, Icon]) => {
             const index = id === "settings" ? 2 : id === "profiles" ? 1 : 0;
-            const on = (tabAt ?? pageIndex) === index;
+            const on = (dragAt ?? tabAt ?? pageIndex) === index;
             return (
               <button
                 key={id}
@@ -1450,7 +1614,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 data-page={id}
                 aria-selected={on}
                 onClick={() => {
-                  if (!on) openPage(index);
+                  if (index !== aim.current) openPage(index);
                 }}
               >
                 <Icon size={22} strokeWidth={1.5} />

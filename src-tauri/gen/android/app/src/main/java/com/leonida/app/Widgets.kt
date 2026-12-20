@@ -23,6 +23,8 @@ object Outside {
   /** Set while a widget or the tile is connecting, for the spinner. */
   @Volatile var connecting = false
   @Volatile private var shown: String? = null
+  /** The server the servers widget marks, and whether the others are greyed out. */
+  @Volatile private var marked: String? = null
 
   /**
    * Brings every widget and the tile up to date. Called when the VPN starts
@@ -35,22 +37,47 @@ object Outside {
     // The same state again is left alone, so the button doesn't redo its animation.
     val on = LeonidaVpn.isOn()
     val now = "${on}${connecting && !on}${LeonidaVpn.server()}${LeonidaVpn.canQuick(app)}"
+    mark(app, on)
     if (now == shown) return
     shown = now
+    Shortcuts.refresh(app)
     val manager = AppWidgetManager.getInstance(app)
     for ((provider, layout) in listOf(WideWidget::class.java to R.layout.widget_wide, SmallWidget::class.java to R.layout.widget_small, ServersWidget::class.java to R.layout.widget_servers)) {
       val ids = manager.getAppWidgetIds(ComponentName(app, provider))
       if (ids.isNotEmpty()) manager.partiallyUpdateAppWidget(ids, state(app, layout, RemoteViews(app.packageName, layout)))
     }
-    // The servers widget marks the server in use.
-    val lists = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
-    @Suppress("DEPRECATION")
-    if (lists.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(lists, R.id.widget_list)
     try {
       TileService.requestListeningState(app, ComponentName(app, LeonidaTile::class.java))
     } catch (_: Exception) {
       // Not on every phone, and the tile catches up when it's next shown.
     }
+  }
+
+  /**
+   * Shows another server as picked. The widgets themselves aren't drawn
+   * again, so their buttons don't animate.
+   */
+  private fun mark(app: Context, on: Boolean) {
+    val now = "$on ${current(app)}"
+    if (now == marked) return
+    marked = now
+    val manager = AppWidgetManager.getInstance(app)
+    val lists = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
+    @Suppress("DEPRECATION")
+    if (lists.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(lists, R.id.widget_list)
+    val wide = manager.getAppWidgetIds(ComponentName(app, WideWidget::class.java))
+    if (wide.isNotEmpty() && !on) manager.partiallyUpdateAppWidget(wide, RemoteViews(app.packageName, R.layout.widget_wide).also { next(app, it) })
+  }
+
+  /** The wide widget's details while it's not connected: the server its button connects to. */
+  private fun next(context: Context, v: RemoteViews) {
+    val id = picked(context)
+    val s = if (id.isEmpty()) null else try {
+      val list = org.json.JSONArray(Native.servers(LeonidaVpn.quickDir(context) ?: context.applicationInfo.dataDir))
+      (0 until list.length()).map { list.getJSONObject(it) }.find { it.optString("id") == id }
+    } catch (_: Throwable) { null }
+    v.setTextViewText(R.id.widget_more_server, (s?.optString("name") ?: LeonidaVpn.lastServer(context)).ifEmpty { "None yet" })
+    v.setTextViewText(R.id.widget_more_protocol, s?.optString("protocol") ?: protocol(LeonidaVpn.lastSaved(context, "protocol")))
   }
 
   fun views(context: Context, layout: Int): RemoteViews = state(context, layout, RemoteViews(context.packageName, layout))
@@ -75,15 +102,70 @@ object Outside {
       v.setRemoteAdapter(R.id.widget_list, Intent(context, ServersList::class.java))
       v.setEmptyView(R.id.widget_list, R.id.widget_empty)
       v.setPendingIntentTemplate(R.id.widget_list, pick(context))
+      ping(context, v)
     }
     if (layout == R.layout.widget_wide) {
       val base = android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - LeonidaVpn.since())
       v.setChronometer(R.id.widget_more_timer, base, null, on)
       if (!on) v.setTextViewText(R.id.widget_more_timer, "Not connected")
-      v.setTextViewText(R.id.widget_more_server, if (on) LeonidaVpn.server().ifEmpty { "Leonida" } else LeonidaVpn.lastServer(context).ifEmpty { "None yet" })
-      v.setTextViewText(R.id.widget_more_protocol, protocol(LeonidaVpn.lastSaved(context, "protocol")))
+      if (on) {
+        v.setTextViewText(R.id.widget_more_server, LeonidaVpn.server().ifEmpty { "Leonida" })
+        v.setTextViewText(R.id.widget_more_protocol, if (OpenVpn.isOn()) "OpenVPN" else protocol(LeonidaVpn.lastSaved(context, "protocol")))
+      } else next(context, v)
     }
     return v
+  }
+
+  /**
+   * The servers widget's ping button. Like in the app, it's greyed out while it's testing and while connected, as
+   * the tunnel would answer instead of the servers.
+   */
+  private fun ping(context: Context, v: RemoteViews) {
+    v.setInt(R.id.widget_ping, "setImageAlpha", if (LeonidaVpn.isOn() || connecting || busy) 102 else 255)
+    v.setOnClickPendingIntent(R.id.widget_ping, PendingIntent.getBroadcast(context, 21, Intent(context, ServersWidget::class.java).setAction(ServersWidget.TEST),
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+  }
+
+  /** Whether the servers widget is testing the servers. */
+  @Volatile var busy = false
+    private set
+
+  /** Tests the servers for the servers widget. Blocks. */
+  fun test(context: Context) {
+    synchronized(this) {
+      if (busy || LeonidaVpn.isOn()) return
+      busy = true
+    }
+    val app = context.applicationContext
+    try {
+      redraw(app)
+      val found = Native.pings(LeonidaVpn.quickDir(app) ?: app.applicationInfo.dataDir)
+      // Connecting meanwhile makes the times wrong.
+      if (!LeonidaVpn.isOn()) app.getSharedPreferences("quick", Context.MODE_PRIVATE).edit()
+        .putString("pings", found).putLong("pings_at", System.currentTimeMillis()).apply()
+    } catch (_: Throwable) {
+      // The list stays as it was.
+    } finally {
+      busy = false
+      redraw(app)
+    }
+  }
+
+  /** The last times measured, for ten minutes. */
+  fun pings(context: Context): org.json.JSONObject {
+    val saved = context.getSharedPreferences("quick", Context.MODE_PRIVATE)
+    val fresh = System.currentTimeMillis() - saved.getLong("pings_at", 0) in 0..600_000
+    return try { org.json.JSONObject(if (fresh) saved.getString("pings", null) ?: "{}" else "{}") } catch (_: Exception) { org.json.JSONObject() }
+  }
+
+  /** The servers widget's list and ping button, without its power button, which would animate. */
+  private fun redraw(app: Context) {
+    val manager = AppWidgetManager.getInstance(app)
+    val ids = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
+    if (ids.isEmpty()) return
+    manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, R.layout.widget_servers).also { ping(app, it) })
+    @Suppress("DEPRECATION")
+    manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
   }
 
   /** The wide widget, its details shown when it's tall enough for them. */
@@ -101,7 +183,17 @@ object Outside {
     PendingIntent.getBroadcast(context, 16, Intent(context, ServersWidget::class.java).setAction(ServersWidget.PICK),
       PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-  /** The server picked in the servers widget, or else the last one connected to. */
+  /** Picks the server to connect to next, here and in the app. */
+  fun pick(context: Context, id: String) {
+    context.getSharedPreferences("quick", Context.MODE_PRIVATE).edit().putString("picked", id).apply()
+    changed(context)
+  }
+
+  /** The server in use, or the one picked while not connected. */
+  fun current(context: Context): String =
+    if (LeonidaVpn.isOn() && !OpenVpn.isOn()) LeonidaVpn.lastSaved(context, "profile") else picked(context)
+
+  /** The server picked in the app or in the servers widget, or else the last one connected to. */
   fun picked(context: Context): String =
     context.getSharedPreferences("quick", Context.MODE_PRIVATE).getString("picked", null)
       ?: LeonidaVpn.lastSaved(context, "profile")
@@ -147,16 +239,16 @@ class ServersWidget : AppWidgetProvider() {
   }
 
   override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == TEST) {
+      val done = goAsync()
+      Thread { try { Outside.test(context) } finally { done.finish() } }.start()
+      return
+    }
     if (intent.action == PICK) {
-      // Picking a server only marks it: the button connects to it.
+      // Picking a server only marks it: the button connects to it. As in the
+      // app, it can't change while connected.
       val id = intent.getStringExtra("id") ?: return
-      context.getSharedPreferences("quick", Context.MODE_PRIVATE).edit().putString("picked", id).apply()
-      // Only the list changes: the widget itself isn't touched, so its button
-      // doesn't animate. The button reads what was picked when it's tapped.
-      val manager = AppWidgetManager.getInstance(context)
-      val ids = manager.getAppWidgetIds(ComponentName(context, ServersWidget::class.java))
-      @Suppress("DEPRECATION")
-      manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+      if (!LeonidaVpn.isOn()) Outside.pick(context, id)
       return
     }
     super.onReceive(context, intent)
@@ -164,6 +256,7 @@ class ServersWidget : AppWidgetProvider() {
 
   companion object {
     const val PICK = "com.leonida.app.PICK"
+    const val TEST = "com.leonida.app.TEST"
   }
 }
 
@@ -172,6 +265,9 @@ class ServersList : android.widget.RemoteViewsService() {
   override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = object : RemoteViewsFactory {
     private var list = org.json.JSONArray()
     private var current = ""
+    private var on = false
+    private var pings = org.json.JSONObject()
+    private var testing = false
 
     override fun onCreate() {}
     override fun onDestroy() {}
@@ -179,7 +275,10 @@ class ServersList : android.widget.RemoteViewsService() {
     override fun onDataSetChanged() {
       val dir = LeonidaVpn.quickDir(applicationContext) ?: applicationInfo.dataDir
       list = try { org.json.JSONArray(Native.servers(dir)) } catch (_: Throwable) { org.json.JSONArray() }
-      current = Outside.picked(applicationContext)
+      current = Outside.current(applicationContext)
+      on = LeonidaVpn.isOn()
+      pings = Outside.pings(applicationContext)
+      testing = Outside.busy && !on
     }
 
     override fun getCount() = list.length()
@@ -190,20 +289,27 @@ class ServersList : android.widget.RemoteViewsService() {
         return RemoteViews(packageName, R.layout.widget_server_head).apply { setTextViewText(R.id.head, s.optString("head")) }
       }
       val id = s.optString("id")
-      val v = RemoteViews(packageName, R.layout.widget_server_row)
+      // While connected, only the server in use isn't greyed out.
+      val off = on && id != current
+      val v = RemoteViews(packageName, if (off) R.layout.widget_server_row_off else R.layout.widget_server_row)
       v.setTextViewText(R.id.row_name, s.optString("name"))
-      v.setTextViewText(R.id.row_protocol, s.optString("protocol"))
+      // Its time to answer, in the app's colors, or its protocol before a test.
+      val ms = pings.optInt(id, Int.MIN_VALUE)
+      v.setTextViewText(R.id.row_protocol, when { ms == Int.MIN_VALUE -> s.optString("protocol"); ms < 0 -> "Timeout"; else -> "$ms ms" })
+      v.setTextColor(R.id.row_protocol, when { ms == Int.MIN_VALUE -> 0xFF85858B; ms < 0 -> 0xFFE5484D; ms < 300 -> 0xFF4CC38A; else -> 0xFFA1A1A6 }.toInt())
+      v.setViewVisibility(R.id.row_protocol, if (testing) android.view.View.GONE else android.view.View.VISIBLE)
+      v.setViewVisibility(R.id.row_wait, if (testing) android.view.View.VISIBLE else android.view.View.GONE)
       // The same flags as the app, or its globe for a name without one.
       val country = s.optString("country").replace('-', '_')
       val flag = if (country.isEmpty()) 0 else resources.getIdentifier("flag_$country", "drawable", packageName)
       v.setImageViewResource(R.id.row_flag, if (flag != 0) flag else R.drawable.ic_globe)
       v.setInt(R.id.row, "setBackgroundResource", if (id == current) R.drawable.widget_row_on else 0)
-      v.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
+      if (!off) v.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
       return v
     }
 
     override fun getLoadingView(): RemoteViews? = null
-    override fun getViewTypeCount() = 2
+    override fun getViewTypeCount() = 3
     override fun getItemId(position: Int) = position.toLong()
     override fun hasStableIds() = false
   }
@@ -213,6 +319,15 @@ class ServersList : android.widget.RemoteViewsService() {
 object Native {
   init { System.loadLibrary("leonida_lib") }
   external fun servers(dir: String): String
+  /** Every server's time to answer, in ms by id, with -1 for no answer. */
+  external fun pings(dir: String): String
+  /** Stands between a tunnel and OpenVPN. The descriptor for OpenVPN, to close after use, or -1. */
+  external fun relay(tun: Int): Int
+  /** Another tunnel in place of that one. False when OpenVPN ended. */
+  external fun swap(tun: Int): Boolean
+  external fun unrelay()
+  /** Twice the paired devices using the connection, plus one when it's offered on the hotspot. */
+  external fun sharing(): Int
 }
 
 /** The small widget: one button. */

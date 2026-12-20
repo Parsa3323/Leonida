@@ -14,6 +14,8 @@ interface Open {
   items: MenuItem[];
   /** Phones: the box that was pressed, lit up while the menu is open. */
   spot?: DOMRect;
+  /** That box itself, when it's a profile's row. */
+  row?: HTMLElement | null;
 }
 
 /**
@@ -55,6 +57,10 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
   useEffect(() => {
     menuUp = !!open;
     document.documentElement.classList.toggle("menu-up", !!open);
+    // The held row stays at full strength, also one that's greyed out.
+    const row = open?.row;
+    row?.setAttribute("data-held", "");
+    return () => row?.removeAttribute("data-held");
   }, [open]);
   latest.current = itemsFor;
 
@@ -70,9 +76,13 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
               y: Math.max(8, Math.min(y, window.innerHeight - items.length * ROW - 16)),
               items,
               spot,
+              row: isPhone && target instanceof Element ? target.closest<HTMLElement>("[data-profile]") : null,
             }
           : null,
       );
+      // At once, so the page can't scroll between the press and the menu.
+      menuUp = items.length > 0;
+      document.documentElement.classList.toggle("menu-up", menuUp);
       // A long press on a phone lands with one light tap.
       if (items.length && isPhone) tick();
       return items.length > 0;

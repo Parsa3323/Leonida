@@ -40,11 +40,23 @@ class StartArgs {
     var password: String = ""
     var keyPassword: String = ""
     var timeout: Int = 60
+    /** OpenVPN's apps can change while it's connected. */
+    var live: Boolean = false
 }
 
 @InvokeArg
 class WatchArgs {
     lateinit var handler: Channel
+}
+
+@InvokeArg
+class PickArgs {
+    var id: String = ""
+}
+
+@InvokeArg
+class BatteryArgs {
+    var on: Boolean = true
 }
 
 @InvokeArg
@@ -124,50 +136,51 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             val pm = activity.packageManager
             val list = app.tauri.plugin.JSArray()
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            pm.queryIntentActivities(launcher, 0)
-                .map { it.activityInfo.applicationInfo }
-                .distinctBy { it.packageName }
-                .filter { it.packageName != activity.packageName }
-                .filter {
-                    try {
-                        pm.getPackageInfo(it.packageName, PackageManager.GET_PERMISSIONS)
-                            .requestedPermissions?.contains(Manifest.permission.INTERNET) == true
-                    } catch (e: Exception) { false }
-                }
-                .map { it to pm.getApplicationLabel(it).toString() }
-                .sortedBy { it.second.lowercase() }
-                .forEach { (info, label) ->
-                    list.put(JSObject().put("id", info.packageName).put("name", label).put("icon", icon(pm, info)))
-                }
+            // Names and icons come out of each app's own files, so several at once.
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(
+                Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+            )
+            try {
+                pm.queryIntentActivities(launcher, 0)
+                    .map { it.activityInfo.applicationInfo }
+                    .distinctBy { it.packageName }
+                    .filter { it.packageName != activity.packageName }
+                    .map { info ->
+                        pool.submit(java.util.concurrent.Callable {
+                            if (pm.checkPermission(Manifest.permission.INTERNET, info.packageName) != PackageManager.PERMISSION_GRANTED) null
+                            else Triple(info.packageName, pm.getApplicationLabel(info).toString(), icon(pm, info))
+                        })
+                    }
+                    .mapNotNull { try { it.get() } catch (e: Exception) { null } }
+                    .sortedBy { it.second.lowercase() }
+                    .forEach { (id, label, icon) ->
+                        list.put(JSObject().put("id", id).put("name", label).put("icon", icon))
+                    }
+            } finally {
+                pool.shutdown()
+            }
             invoke.resolve(JSObject().put("apps", list))
         }.start()
     }
 
     private fun icon(pm: PackageManager, info: android.content.pm.ApplicationInfo): String? = try {
         val d = pm.getApplicationIcon(info)
-        val bmp = android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888)
+        // Sharp at the size the list shows it.
+        val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bmp)
-        d.setBounds(0, 0, 48, 48)
+        d.setBounds(0, 0, 96, 96)
         d.draw(c)
         val out = java.io.ByteArrayOutputStream()
-        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        // Much smaller than a PNG, so the list arrives sooner.
+        if (Build.VERSION.SDK_INT >= 30) bmp.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 85, out)
+        else bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
         android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     } catch (e: Exception) { null }
 
     /** The phone's own address on its hotspot: a private IPv4 on a hotspot-like interface. */
     @Command
     fun hotspot(invoke: Invoke) {
-        val found = try {
-            java.net.NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") }
-                .sortedBy { n -> if (listOf("ap", "swlan", "softap").any { n.name.startsWith(it) }) 0 else 1 }
-                .flatMap { n -> n.inetAddresses.toList().map { n.name to it } }
-                .firstOrNull { (name, a) ->
-                    a is java.net.Inet4Address && a.isSiteLocalAddress &&
-                        (listOf("ap", "swlan", "softap").any { name.startsWith(it) } || a.hostAddress?.endsWith(".1") == true)
-                }?.second?.hostAddress
-        } catch (e: Exception) { null }
-        invoke.resolve(JSObject().put("address", found))
+        invoke.resolve(JSObject().put("address", LeonidaVpn.hotspot()))
     }
 
     /** Rust hears here when the VPN ends without it asking. */
@@ -176,6 +189,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         val handler = invoke.parseArgs(WatchArgs::class.java).handler
         LeonidaVpn.onStopped = { why -> handler.send(JSObject().put("why", why)) }
         LeonidaVpn.onQuick = { dir -> handler.send(JSObject().put("quick", dir)) }
+        LeonidaVpn.onSaving = { words -> handler.send(JSObject().put("saving", words)) }
         invoke.resolve()
         // Already connected from a widget or the tile before the app opened.
         LeonidaVpn.quickDir()?.let { if (LeonidaVpn.isQuick()) handler.send(JSObject().put("quick", it)) }
@@ -186,6 +200,110 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     fun remember(invoke: Invoke) {
         LeonidaVpn.remember(activity.applicationContext, invoke.parseArgs(RememberArgs::class.java).dir)
         Outside.changed(activity.applicationContext)
+        invoke.resolve()
+    }
+
+    private var webView: android.webkit.WebView? = null
+    private var scanner: Scanner? = null
+
+    override fun load(webView: android.webkit.WebView) {
+        super.load(webView)
+        this.webView = webView
+    }
+
+    /** Waits for the camera to see a QR code. The page shows the frame and asks for the permission. */
+    @Command
+    fun scan(invoke: Invoke) {
+        activity.runOnUiThread {
+            scanner?.cancel()
+            val page = webView ?: return@runOnUiThread invoke.reject("Leonida couldn't open the camera")
+            val s = Scanner(activity, page, { invoke.resolve(JSObject().put("what", it)) }, { invoke.reject(it) })
+            scanner = s
+            try { s.start() } catch (_: Exception) { s.cancel() }
+        }
+    }
+
+    /** A QR code in a picture from the gallery. Nothing picked is an empty answer. */
+    @Command
+    fun scanImage(invoke: Invoke) {
+        val gallery = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+        // Android 13's own picker needs no permission and shows only pictures.
+        val pick = if (Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*") else gallery
+        try {
+            startActivityForResult(invoke, pick, "picked")
+        } catch (_: android.content.ActivityNotFoundException) {
+            try {
+                startActivityForResult(invoke, gallery, "picked")
+            } catch (_: android.content.ActivityNotFoundException) {
+                invoke.reject("There's no gallery to pick from")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun picked(invoke: Invoke, result: ActivityResult) {
+        val uri = result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK }
+            ?: return invoke.resolve(JSObject().put("what", ""))
+        Thread { readPicture(activity, uri, { invoke.resolve(JSObject().put("what", it)) }, { invoke.reject(it) }) }.start()
+    }
+
+    @Command
+    fun scanStop(invoke: Invoke) {
+        activity.runOnUiThread {
+            scanner?.cancel()
+            scanner = null
+            invoke.resolve()
+        }
+    }
+
+    /** The file opened with Leonida from another app, once. */
+    @Command
+    fun openedFile(invoke: Invoke) {
+        val uri = MainActivity.file ?: return invoke.reject("There's no file to open")
+        MainActivity.file = null
+        Thread {
+            try {
+                val files = activity.contentResolver
+                val name = files.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: ""
+                // Profiles are small. Anything bigger is some other file.
+                val most = 2 * 1024 * 1024
+                val bytes = java.io.ByteArrayOutputStream()
+                (files.openInputStream(uri) ?: throw java.io.IOException()).use { from ->
+                    val part = ByteArray(16 * 1024)
+                    while (bytes.size() <= most) {
+                        val n = from.read(part)
+                        if (n < 0) break
+                        bytes.write(part, 0, n)
+                    }
+                }
+                if (bytes.size() > most) return@Thread invoke.reject("This file isn't a VPN profile")
+                invoke.resolve(JSObject().put("name", name).put("text", bytes.toString("UTF-8")))
+            } catch (_: Exception) {
+                invoke.reject("Leonida couldn't read this file")
+            }
+        }.start()
+    }
+
+    /** The server picked in the app, for the widgets and the tile. */
+    @Command
+    fun pick(invoke: Invoke) {
+        val id = invoke.parseArgs(PickArgs::class.java).id
+        val context = activity.applicationContext
+        invoke.resolve()
+        Thread { Outside.pick(context, id) }.start()
+    }
+
+    /** The server picked in the servers widget, or in the app before. */
+    @Command
+    fun picked(invoke: Invoke) {
+        invoke.resolve(JSObject().put("what", Outside.picked(activity.applicationContext)))
+    }
+
+    /** The battery saver, on or off. */
+    @Command
+    fun battery(invoke: Invoke) {
+        LeonidaVpn.setBattery(activity.applicationContext, invoke.parseArgs(BatteryArgs::class.java).on)
         invoke.resolve()
     }
 
@@ -315,6 +433,20 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         }.start()
     }
 
+    /** The same for OpenVPN, which keeps running. */
+    @Command
+    fun change(invoke: Invoke) {
+        val args = invoke.parseArgs(StartArgs::class.java)
+        Thread {
+            try {
+                OpenVpn.change(args.mode, args.apps.toList())
+                invoke.resolve(JSObject().put("fd", -1))
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Android didn't change the VPN")
+            }
+        }.start()
+    }
+
     private fun open(invoke: Invoke) {
         val args = invoke.parseArgs(StartArgs::class.java)
         // The service starts on the main thread, so wait for it elsewhere.
@@ -324,7 +456,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                     OpenVpn.start(
                         activity.applicationContext,
                         OpenVpn.Args(args.openvpn, args.name, args.username, args.password, args.keyPassword,
-                            args.dns.toList(), args.mode, args.apps.toList(), args.timeout)
+                            args.dns.toList(), args.mode, args.apps.toList(), args.timeout, args.live)
                     )
                     -1
                 } else {

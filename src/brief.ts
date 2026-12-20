@@ -9,6 +9,7 @@ export function brief(e: unknown): string {
   const low = s.toLowerCase();
   // What the network or a library said, in plain words.
   const known: [RegExp, string][] = [
+    [/without tls or other encryption/, "This config has no encryption, so it can't connect"],
     [/timed? ?out|deadline/, "Timed out"],
     [/dns|resolve|no such host|name or service not known|nodename/, "Couldn't find the server"],
     [/certificate|tls|ssl|handshake/, "Couldn't connect securely"],

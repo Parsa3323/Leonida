@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
-    <style name="Theme.leonida" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.leonida" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">#0E0E0F</item>
         <item name="android:navigationBarColor">#0E0E0F</item>
         <item name="android:windowLightStatusBar">false</item>

@@ -29,8 +29,20 @@ class LeonidaVpn : VpnService() {
     private var lastRx = 0L
     private var lastTx = 0L
     private var lastAt = 0L
+    private var lastDown = ""
+    private var lastUp = ""
     private var lastStart = 0
     private val lock = Any()
+    private var relayed = false
+    /** Set from when it starts connecting until it ends. */
+    private var front = false
+    private var sharing = ""
+    private var sharedAt = 0L
+    /** The battery in words while Leonida saves it, or "". */
+    private var saving = ""
+    private val power = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = battery()
+    }
     /** Goes up each time it disconnects, so a connection still starting knows to stop. */
     @Volatile private var gen = 0
 
@@ -38,6 +50,9 @@ class LeonidaVpn : VpnService() {
         super.onCreate()
         running = this
         waiting?.complete(this)
+        registerReceiver(power, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+            addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -46,12 +61,13 @@ class LeonidaVpn : VpnService() {
             // The server tapped in the servers widget, or the one picked there.
             val id = intent.getStringExtra("id")
                 ?: getSharedPreferences("quick", Context.MODE_PRIVATE).getString("picked", null) ?: ""
-            // A tap while it's still connecting waits for that.
-            if (Outside.connecting) return START_NOT_STICKY
+            // A tap while it's still connecting waits for that. The tile says
+            // it's connecting before it gets here, so that alone isn't enough:
+            // only a service that's at work already is.
+            if (Outside.connecting && front) return START_NOT_STICKY
             if (isOn()) {
-                val current = lastSaved(this, "profile")
                 // The button, or the server in use picked again: disconnect.
-                if (intent.getStringExtra("id") == null || id == current) {
+                if (intent.getStringExtra("id") == null || isUsing(this, id)) {
                     shut()
                     onStopped?.invoke("")
                     return START_NOT_STICKY
@@ -69,11 +85,17 @@ class LeonidaVpn : VpnService() {
             onStopped?.invoke("")
             return START_NOT_STICKY
         }
+        if (intent?.action == BACK) {
+            // The notification was swiped or cleared away: it stays for as
+            // long as the VPN is on.
+            if (tunnel != null || Outside.connecting) {
+                getSystemService(NotificationManager::class.java).notify(ID, live(lastDown, lastUp))
+            } else stopSelf(startId)
+            return START_NOT_STICKY
+        }
         name = intent?.getStringExtra("name") ?: ""
         since = System.currentTimeMillis()
-        // Connecting from the app: the tile and widgets say so until it's up,
-        // and the servers widget marks the server the app picked.
-        getSharedPreferences("quick", Context.MODE_PRIVATE).edit().remove("picked").apply()
+        // Connecting from the app: the tile and widgets say so until it's up.
         if (tunnel == null) {
             Outside.connecting = true
             Outside.changed(this)
@@ -81,23 +103,22 @@ class LeonidaVpn : VpnService() {
         lastRx = TrafficStats.getUidRxBytes(Process.myUid())
         lastTx = TrafficStats.getUidTxBytes(Process.myUid())
         lastAt = android.os.SystemClock.elapsedRealtime()
-        val notification = live("", "")
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(ID, notification)
-        }
+        toFront()
         ticker.removeCallbacksAndMessages(null)
         ticker.postDelayed(::tick, 1000)
         return START_NOT_STICKY
     }
 
     /**
-     * The connection's notification, kept up to date while connected: the
-     * server, how long, and how fast things move each way. Phones that show
-     * live updates in the status bar and on the lock screen show it there.
+     * The connection's notification. It only says it's connected, and to
+     * what. Expanded, it has how long, how fast things move each way, and the
+     * Disconnect button.
+     *
+     * While other devices share the connection, it's one of Android's live
+     * updates instead: open on the lock screen and at the top of the shade,
+     * and in the status bar.
      */
-    private fun live(down: String, up: String): Notification {
+    private fun live(down: String, upload: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
@@ -115,22 +136,93 @@ class LeonidaVpn : VpnService() {
             this, 1, Intent(this, LeonidaVpn::class.java).setAction(DISCONNECT),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val back = PendingIntent.getService(
+            this, 5, Intent(this, LeonidaVpn::class.java).setAction(BACK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        lastDown = down
+        lastUp = upload
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        val up = tunnel != null
+        val live = up && sharing.isNotEmpty() && Build.VERSION.SDK_INT >= 36
+        val speeds = if (down.isEmpty()) elapsed() else "${elapsed()}    ↓ $down    ↑ $upload"
         b.setSmallIcon(R.drawable.ic_leonida)
-            .setContentTitle(name.ifEmpty { "Connected" })
-            // The time connected leads the text, apart from the name, with the speeds after it.
-            .setContentText(if (down.isEmpty()) "Connected  ·  ${elapsed()}" else "${elapsed()}    ↓ $down    ↑ $up")
+            .setContentTitle(if (!up) "Connecting" else if (live) sharing else "Connected")
+            .setContentText(name)
+            .setStyle(Notification.BigTextStyle().bigText(listOf(name, if (up) speeds else "", if (up && saving.isNotEmpty()) "Saving battery: $saving" else "").filter { it.isNotEmpty() }.joinToString("\n")))
             .setShowWhen(false)
             .setContentIntent(open)
+            // Clear all leaves it alone. Android 14 and up still let it be
+            // swiped away, so then it comes right back.
             .setOngoing(true)
+            .setDeleteIntent(back)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
-        if (Build.VERSION.SDK_INT >= 36) {
-            b.setRequestPromotedOngoing(true)
-            if (down.isNotEmpty()) b.setShortCriticalText("↓ $down")
+        // Shown at once, where Android may otherwise wait ten seconds.
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (live) {
+            b.setVisibility(Notification.VISIBILITY_PUBLIC)
+            // The extra, as the method for it is missing on the first Android 16.
+            b.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            // The status bar has room for about seven letters.
+            b.setShortCriticalText("Sharing")
         }
         return b.build()
+    }
+
+    /** Keeps the service running, with its notification, for as long as it's at work. */
+    private fun toFront() {
+        val notification = live("", "")
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(ID, notification)
+        front = true
+    }
+
+    /** The tunnel opened: the notification says so, and follows the speed from here. */
+    private fun opened() {
+        ticker.removeCallbacksAndMessages(null)
+        ticker.post(::tick)
+        ticker.post(::battery)
+        Outside.changed(this)
+    }
+
+    /** Who the connection is shared with, for the notification, or "". */
+    private fun sharing(): String {
+        // How many paired devices use it, then whether the hotspot may.
+        val shared = try { Native.sharing() } catch (_: Throwable) { return "" }
+        val devices = shared / 2
+        return when {
+            devices == 1 -> "Sharing with 1 device"
+            devices > 1 -> "Sharing with $devices devices"
+            shared % 2 == 1 && hotspot() != null -> "Sharing over the hotspot"
+            else -> ""
+        }
+    }
+
+    /** Looks at the battery, and uses less or closes Leonida when it has to. */
+    private fun battery() {
+        if (tunnel == null) return
+        val now = if (Battery.isOn(this)) Battery.read(this) else null
+        val plan = now?.let { Battery.plan(it, saving.isNotEmpty()) } ?: Battery.Plan.NORMAL
+        // With Android's always-on VPN, closing would cut the internet off or
+        // only start it again.
+        val always = Build.VERSION.SDK_INT >= 29 && (isAlwaysOn || isLockdownEnabled)
+        if (now != null && Battery.mayClose(this, now) && plan == Battery.Plan.CLOSE && !always) {
+            shut()
+            onStopped?.invoke("")
+            Battery.close(applicationContext, now)
+            return
+        }
+        val before = saving
+        saving = if (now == null || plan == Battery.Plan.NORMAL) "" else now.words
+        if (saving == before) return
+        onSaving?.invoke(saving)
+        if (saving.isEmpty() || before.isEmpty()) {
+            // At its new pace from here.
+            ticker.removeCallbacksAndMessages(null)
+            ticker.post(::tick)
+        }
     }
 
     /** How long it's been connected, like 4:05 or 1:02:09. */
@@ -151,8 +243,13 @@ class LeonidaVpn : VpnService() {
         val down = speed((rx - lastRx) / secs)
         val up = speed((tx - lastTx) / secs)
         lastRx = rx; lastTx = tx; lastAt = now
+        if (now - sharedAt >= 5000) {
+            sharedAt = now
+            sharing = sharing()
+        }
         getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
-        ticker.postDelayed(::tick, 1000)
+        // Each update wakes the phone's screen and system a little.
+        ticker.postDelayed(::tick, if (saving.isEmpty()) 1000 else 30_000)
     }
 
     private fun speed(bytesPerSec: Double): String = when {
@@ -181,7 +278,7 @@ class LeonidaVpn : VpnService() {
         val old = tunnel
         tunnel = pfd
         old?.close()
-        Outside.changed(this)
+        opened()
         return pfd.fd
     }
 
@@ -245,8 +342,29 @@ class LeonidaVpn : VpnService() {
         val old = tunnel
         tunnel = pfd
         old?.close()
-        Outside.changed(this)
+        opened()
         return pfd
+    }
+
+    /** OpenVPN's own descriptor for the tunnel that's open, so the tunnel can change under it. */
+    fun relay(): ParcelFileDescriptor = synchronized(lock) {
+        val t = tunnel ?: throw IllegalStateException("The VPN ended")
+        relayed = true
+        val fd = Native.relay(t.fd)
+        if (fd < 0) throw IllegalStateException("Android didn't change the VPN")
+        ParcelFileDescriptor.adoptFd(fd)
+    }
+
+    /** Other apps in OpenVPN's tunnel, while OpenVPN goes on. */
+    fun retun(name: String, t: Tun, mode: String, apps: List<String>) = synchronized(lock) {
+        if (tunnel == null || !relayed) throw IllegalStateException("Leonida isn't connected")
+        if (!Native.swap(tun(name, t, mode, apps).fd)) throw IllegalStateException("Android didn't change the VPN")
+    }
+
+    /** The relay has the tunnel open too, so the VPN only ends with both. */
+    private fun unrelay() {
+        if (relayed) Native.unrelay()
+        relayed = false
     }
 
     /**
@@ -258,14 +376,15 @@ class LeonidaVpn : VpnService() {
         val dir = quickDir(this) ?: applicationInfo.dataDir
         since = System.currentTimeMillis()
         name = lastSaved(this, "name")
-        val notification = live("", "")
-        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(ID, notification)
+        toFront()
         if (isOn()) return
         if (prepare(this) != null) {
             // Android needs the OK for a VPN again: only its own question shows.
             stopForeground(STOP_FOREGROUND_REMOVE)
+            front = false
             stopSelf()
+            Outside.connecting = false
+            Outside.changed(this)
             askConsent()
             return
         }
@@ -336,13 +455,21 @@ class LeonidaVpn : VpnService() {
                 Process.killProcess(quickPid)
                 quickPid = 0
             }
+            unrelay()
             tunnel?.close()
             tunnel = null
         }
         Thread { OpenVpn.stop() }.start()
         ticker.removeCallbacksAndMessages(null)
+        sharing = ""
+        sharedAt = 0
+        if (saving.isNotEmpty()) {
+            saving = ""
+            onSaving?.invoke("")
+        }
         if (!stop) return
         stopForeground(STOP_FOREGROUND_REMOVE)
+        front = false
         // Only if nothing asked to connect again since, or that would end too.
         stopSelf(lastStart)
         Outside.changed(this)
@@ -356,9 +483,13 @@ class LeonidaVpn : VpnService() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(power) } catch (_: Exception) {}
         ticker.removeCallbacksAndMessages(null)
-        tunnel?.close()
-        tunnel = null
+        synchronized(lock) {
+            unrelay()
+            tunnel?.close()
+            tunnel = null
+        }
         if (running === this) running = null
         Outside.connecting = false
         super.onDestroy()
@@ -369,6 +500,7 @@ class LeonidaVpn : VpnService() {
         private const val CHANNEL = "connection"
         private const val ID = 1
         const val DISCONNECT = "com.leonida.app.DISCONNECT"
+        const val BACK = "com.leonida.app.BACK"
         const val QUICK = "com.leonida.app.QUICK"
         private const val PREFS = "quick"
 
@@ -377,6 +509,28 @@ class LeonidaVpn : VpnService() {
 
         /** Told when a widget or the tile connected without the app: the saved connection's folder. */
         @Volatile var onQuick: ((String) -> Unit)? = null
+
+        /** The battery saver, on or off: right away while connected. */
+        fun setBattery(context: Context, on: Boolean) {
+            Battery.set(context, on)
+            running?.let { it.ticker.post { it.battery() } }
+        }
+
+        /** Told when it starts or stops saving battery: the battery in words, or "". */
+        @Volatile var onSaving: ((String) -> Unit)? = null
+
+        /** The phone's own address on its hotspot: a private IPv4 on a hotspot-like interface. */
+        fun hotspot(): String? = try {
+            val names = listOf("ap", "swlan", "softap")
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") }
+                .sortedBy { n -> if (names.any { n.name.startsWith(it) }) 0 else 1 }
+                .flatMap { n -> n.inetAddresses.toList().map { n.name to it } }
+                .firstOrNull { (name, a) ->
+                    a is java.net.Inet4Address && a.isSiteLocalAddress &&
+                        (names.any { name.startsWith(it) } || a.hostAddress?.endsWith(".1") == true)
+                }?.second?.hostAddress
+        } catch (_: Exception) { null }
 
         /** Where the app saved its last connection. */
         fun remember(context: Context, dir: String) {
@@ -428,6 +582,10 @@ class LeonidaVpn : VpnService() {
 
         /** Whether the VPN is up, for the widgets and the tile. */
         fun isOn(): Boolean = running?.tunnel != null
+
+        /** Whether it's connected through this server now. OpenVPN's isn't saved, so it never matches. */
+        fun isUsing(context: Context, id: String): Boolean =
+            isOn() && !OpenVpn.isOn() && lastSaved(context, "profile") == id
 
         /** When it connected, in milliseconds since 1970. */
         fun since(): Long = running?.since ?: System.currentTimeMillis()

@@ -37,11 +37,14 @@ object OpenVpn {
         val apps: List<String>,
         /** Seconds to wait for it to connect. */
         val timeout: Int,
+        /** The apps can change while it's connected. */
+        val live: Boolean,
     )
 
     @Volatile private var process: Process? = null
     @Volatile private var socket: LocalSocket? = null
     @Volatile private var stopping = false
+    @Volatile private var session: Session? = null
 
     /** Starts OpenVPN and waits until it's connected. Throws with why it isn't. */
     fun start(context: Context, args: Args) {
@@ -89,6 +92,7 @@ object OpenVpn {
 
         val connected = CompletableFuture<Unit>()
         val session = Session(vpn, args, connected, remember)
+        this.session = session
         // Nobody would ever connect to the socket if OpenVPN stopped.
         Thread {
             p.waitFor()
@@ -124,6 +128,11 @@ object OpenVpn {
         }
     }
 
+    /** Other apps in the tunnel, without OpenVPN noticing. Throws if it stays as it was. */
+    fun change(mode: String, apps: List<String>) {
+        (session ?: throw IllegalStateException("Leonida isn't connected")).change(mode, apps)
+    }
+
     /** The last line of OpenVPN's log that says what went wrong, after `plain`. */
     private fun why(log: LinkedList<String>, plain: String): String {
         val line = synchronized(log) {
@@ -143,8 +152,11 @@ object OpenVpn {
         return "$plain. ${text.trim()}"
     }
 
+    fun isOn(): Boolean = session != null
+
     fun stop() {
         stopping = true
+        session = null
         val s = socket
         socket = null
         try {
@@ -168,9 +180,30 @@ object OpenVpn {
     ) {
         lateinit var socket: LocalSocket
         val received = LinkedList<FileDescriptor>()
-        val tun = LeonidaVpn.Tun()
+        var tun = LeonidaVpn.Tun()
+        /** What the open tunnel was made from, to make it again with other apps. */
+        private var opened: LeonidaVpn.Tun? = null
+        private var mode = args.mode
+        private var apps = args.apps
         var loginSent = false
         var keySent = false
+
+        @Synchronized
+        fun change(mode: String, apps: List<String>) {
+            val t = opened ?: throw IllegalStateException("Leonida isn't connected")
+            vpn.retun(args.name, t, mode, apps)
+            this.mode = mode
+            this.apps = apps
+        }
+
+        /** The tunnel OpenVPN asked for. Gives what OpenVPN gets. */
+        @Synchronized
+        private fun openTunnel(): ParcelFileDescriptor {
+            val pfd = vpn.tun(args.name, tun, mode, apps)
+            if (!args.live) return pfd
+            opened = tun
+            return vpn.relay()
+        }
 
         fun send(line: String) {
             socket.outputStream.write(line.toByteArray())
@@ -308,12 +341,19 @@ object OpenVpn {
                         throw IllegalStateException("This profile uses a network bridge (tap), which Android can't make. Only tun profiles work on phones")
                     }
                     if (tun.dns.isEmpty()) tun.dns.addAll(args.dns)
-                    val pfd = vpn.tun(args.name, tun, args.mode, args.apps)
+                    val pfd = openTunnel()
                     socket.setFileDescriptorsForSend(arrayOf(pfd.fileDescriptor))
                     send("needok 'OPENTUN' ok\n")
                     socket.setFileDescriptorsForSend(null)
+                    // OpenVPN has its own copy of the relay's end now.
+                    if (args.live) pfd.close()
                     // The next tunnel starts from what OpenVPN tells it then.
-                    tun.dns.clear(); tun.domains.clear(); tun.routes.clear(); tun.routes6.clear()
+                    tun = LeonidaVpn.Tun().also {
+                        it.address = tun.address
+                        it.prefix = tun.prefix
+                        it.address6 = tun.address6
+                        it.mtu = tun.mtu
+                    }
                     return
                 }
                 else -> return
