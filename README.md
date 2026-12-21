@@ -204,6 +204,10 @@ The Android app is signed with its own key, a keystore with the alias `leonida`.
 
 </details>
 
+## Contributing
+
+Bug reports, ideas and fixes are welcome. How to help is in the [contributing guide](CONTRIBUTING.md).
+
 ## Credits
 
 Built with [Tauri](https://tauri.app), [xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0) and [OpenVPN](https://github.com/OpenVPN/openvpn) (GPL 2.0, unmodified).
