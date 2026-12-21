@@ -207,3 +207,7 @@ The Android app is signed with its own key, a keystore with the alias `leonida`.
 ## Credits
 
 Built with [Tauri](https://tauri.app), [xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0) and [OpenVPN](https://github.com/OpenVPN/openvpn) (GPL 2.0, unmodified).
+
+## License
+
+Copyright © 2026 Parsa3323. All rights reserved. You can use the official releases for free, but not copy, change or redistribute Leonida without permission. See [LICENSE](LICENSE). The software it builds on keeps its own licenses.
