@@ -14,26 +14,27 @@
         android:layout_gravity="center"
         android:padding="10dp">
 
-        <ViewFlipper
+        <FrameLayout
             android:id="@+id/widget_button"
             android:layout_width="56dp"
             android:layout_height="56dp"
             android:layout_gravity="center"
             android:contentDescription="@string/shortcut_connect"
-            android:animateFirstView="false"
-            android:inAnimation="@anim/widget_in"
-            android:outAnimation="@anim/widget_out">
+            android:animateLayoutChanges="true"
+            android:background="@drawable/widget_off">
 
             <ImageView
+                android:id="@+id/widget_button_off"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/widget_off"
                 android:importantForAccessibility="no"
                 android:padding="15dp"
                 android:src="@drawable/ic_power"
                 android:tint="#FFEDEDED" />
 
             <ImageView
+                android:id="@+id/widget_button_on"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/widget_on"
@@ -43,9 +44,10 @@
                 android:tint="#FF0E0E0F" />
 
             <FrameLayout
+                android:id="@+id/widget_button_wait"
+                android:visibility="gone"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/widget_off">
+                android:layout_height="match_parent">
 
                 <ProgressBar
                     android:layout_width="26dp"
@@ -54,6 +56,6 @@
                     android:indeterminate="true"
                     android:indeterminateTint="#FFEDEDED" />
             </FrameLayout>
-        </ViewFlipper>
+        </FrameLayout>
     </FrameLayout>
 </FrameLayout>

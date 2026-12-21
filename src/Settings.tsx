@@ -221,6 +221,21 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
         </section>
       )}
 
+      {phone && (
+        <Group title="Without the VPN">
+          <Switch
+            name="Block connections without the VPN"
+            about={
+              chooses
+                ? "Only when all apps go through the tunnel"
+                : "From connecting until you disconnect, nothing gets out around the VPN, even while it drops or changes servers"
+            }
+            value={values.block_outside && !chooses}
+            disabled={chooses}
+            onChange={(block_outside) => setNow({ block_outside })}
+          />
+        </Group>
+      )}
       <Group title="While connected">
         <Switch
           name="Change apps without reconnecting"

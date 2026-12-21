@@ -87,26 +87,27 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:padding="10dp">
-            <ViewFlipper
+            <FrameLayout
                 android:id="@+id/widget_button"
                 android:layout_gravity="center"
                 android:layout_width="50dp"
                 android:layout_height="50dp"
                 android:contentDescription="@string/shortcut_connect"
-                android:animateFirstView="false"
-                android:inAnimation="@anim/widget_in"
-                android:outAnimation="@anim/widget_out">
+                android:animateLayoutChanges="true"
+                android:background="@drawable/widget_off">
 
                 <ImageView
+                    android:id="@+id/widget_button_off"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="@drawable/widget_off"
                     android:importantForAccessibility="no"
                     android:padding="13dp"
                     android:src="@drawable/ic_power"
                     android:tint="#FFEDEDED" />
 
                 <ImageView
+                    android:id="@+id/widget_button_on"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/widget_on"
@@ -116,9 +117,10 @@
                     android:tint="#FF0E0E0F" />
 
                 <FrameLayout
+                    android:id="@+id/widget_button_wait"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/widget_off">
+                    android:layout_height="match_parent">
 
                     <ProgressBar
                         android:layout_width="24dp"
@@ -127,7 +129,7 @@
                         android:indeterminate="true"
                         android:indeterminateTint="#FFEDEDED" />
                 </FrameLayout>
-            </ViewFlipper>
+            </FrameLayout>
         </FrameLayout>
     </LinearLayout>
 
@@ -135,9 +137,10 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="4dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginEnd="4dp"
         android:layout_weight="1">
 
+        <!-- Its scroll bar sits beside the servers, and only shows while it scrolls -->
         <ListView
             android:id="@+id/widget_list"
             android:layout_width="match_parent"
@@ -145,13 +148,20 @@
             android:divider="@null"
             android:dividerHeight="2dp"
             android:listSelector="@android:color/transparent"
-            android:scrollbars="none" />
+            android:fadeScrollbars="true"
+            android:paddingEnd="8dp"
+            android:scrollbarDefaultDelayBeforeFade="300"
+            android:scrollbarSize="3dp"
+            android:scrollbarStyle="outsideOverlay"
+            android:scrollbarThumbVertical="@drawable/widget_scroll"
+            android:scrollbars="vertical" />
 
         <TextView
             android:fontFamily="@font/geist"
             android:id="@+id/widget_empty"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
             android:gravity="center"
             android:text="No servers yet"
             android:textColor="#FF8E8E93"

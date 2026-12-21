@@ -3,9 +3,9 @@ import { RefreshCw } from "lucide-react";
 import { tick } from "./haptics";
 
 /** How far the list has to come down to refresh, and where it rests while it does. */
-const READY = 64;
+const READY = 80;
 /** The most it moves, however far the finger goes. */
-const MOST = 128;
+const MOST = 160;
 
 /**
  * Pulling a list down from its top refreshes it, as on other phone apps.
@@ -97,7 +97,7 @@ export function usePullToRefresh(scroll: RefObject<HTMLElement | null>, run: () 
       // Back up past where it started: the rest of the way scrolls the list.
       el.scrollTop = Math.max(0, 6 - dy);
       // Rubber band: it follows closely at first, then less and less.
-      const next = MOST * (1 - Math.exp(-Math.max(0, dy - 6) / (MOST * 1.6)));
+      const next = MOST * (1 - Math.exp(-Math.max(0, dy - 6) / (MOST * 1.28)));
       if ((pull < READY) !== (next < READY)) tick();
       show(next);
     };

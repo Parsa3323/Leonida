@@ -21,6 +21,7 @@ import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 import { failure, shake, step, success } from "./haptics";
+import { useSwipePages } from "./swipePages";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -272,6 +273,14 @@ export default function App({ initial }: { initial: Initial | null }) {
     const stop = listen<string>("saving", (e) => setSaving(e.payload));
     return () => void stop.then((f) => f());
   }, [platform]);
+  /** Phones: the VPN isn't on, and nothing may go around it. */
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (platform !== "android") return;
+    void api.held().then(setHeld, () => {});
+    const stop = listen<boolean>("held", (e) => setHeld(e.payload));
+    return () => void stop.then((f) => f());
+  }, [platform]);
   useEffect(() => {
     document.documentElement.classList.toggle("saving", !!saving);
   }, [!!saving]);
@@ -467,14 +476,20 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (login && platform !== "android") void api.showWindow();
   }, [!!login]);
   const retry = useRef(0);
-  const toggle = async (on: boolean) => {
+  /** Phones: the internet again, without the VPN. */
+  const unblock = () => {
+    clearTimeout(retry.current);
+    void run(async () => setStatus(await api.disconnect()));
+  };
+  /** `hold`: another connection follows. */
+  const toggle = async (on: boolean, hold = false) => {
     clearTimeout(retry.current);
     if (on && selected) return connectTo(selected);
     setRefused(null);
     setSwitching("off");
     await run(async () => {
       try {
-        setStatus(await api.disconnect());
+        setStatus(await api.disconnect(hold));
       } catch (e) {
         refuse("off");
         throw e;
@@ -583,6 +598,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     drag.current = i;
     setDragAt(i);
   };
+  useSwipePages(tabAt ?? pageIndex, 2, platform === "android", setDragAt, openPage);
   const dropTabs = (e: React.TouchEvent<HTMLElement>) => {
     const dragged = drag.current;
     drag.current = null;
@@ -636,7 +652,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const reconnect = async () => {
     if (!connected) return;
     const id = status.profile_id;
-    await toggle(false);
+    await toggle(false, true);
     await connectTo(id);
   };
 
@@ -775,21 +791,23 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   /** Phones: a QR code from the camera, as a subscription link or as profiles. */
-  /** On phones Settings' tabs and Profiles' header fold away while the page scrolls down, and come back on the way up. */
+  /** On phones Settings' tabs and a subscription's header fold away while the page scrolls down, and come back on the way up. */
   const [navHidden, setNavHidden] = useState(false);
   useEffect(() => {
     if (platform !== "android") return;
-    const last = new WeakMap<EventTarget, number>();
+    // Where the page last turned around, so slow scrolling counts as well.
+    const turned = new WeakMap<EventTarget, { from: number; at: number }>();
     const onScroll = (e: Event) => {
       const el = e.target as HTMLElement;
       // Only the page itself: a list inside it, like the apps, leaves them be.
       if (!(el instanceof HTMLElement) || (el.id !== "settings-page" && el.id !== "profiles-page")) return;
       const top = el.scrollTop;
-      const before = last.get(el) ?? top;
-      last.set(el, top);
+      const was = turned.get(el) ?? { from: top, at: top };
+      const from = (top - was.at) * (was.at - was.from) < 0 ? was.at : was.from;
+      turned.set(el, { from, at: top });
       if (top <= 8) setNavHidden(false);
-      else if (top - before > 6) setNavHidden(true);
-      else if (before - top > 6) setNavHidden(false);
+      else if (top - from > 12) setNavHidden(true);
+      else if (from - top > 12) setNavHidden(false);
     };
     document.addEventListener("scroll", onScroll, true);
     return () => document.removeEventListener("scroll", onScroll, true);
@@ -1375,8 +1393,16 @@ export default function App({ initial }: { initial: Initial | null }) {
                       ? "Slide to connect"
                       : "Choose a profile"
               }
-              onChange={toggle}
+              onChange={(on) => void toggle(on)}
             />
+            {held && !connected && !switching && (
+              <div className="held">
+                <p className="note-warn">Internet blocked until you connect</p>
+                <button className="ghost" disabled={busy} onClick={unblock}>
+                  Unblock
+                </button>
+              </div>
+            )}
             {connected && saving && <p className="note-warn">Saving battery: {saving}</p>}
             {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
           </div>
@@ -1528,7 +1554,17 @@ export default function App({ initial }: { initial: Initial | null }) {
                     className="group-toggle"
                     data-tip={sub ? hostOf(sub.url) : undefined}
                     aria-expanded={open}
-                    onClick={() => setCollapsed((c) => ({ ...c, [key]: open }))}
+                    onClick={(e) => {
+                      // Phones: folded from its header stuck at the top, the
+                      // list goes back to where it starts first.
+                      const group = e.currentTarget.closest<HTMLElement>(".group");
+                      const list = listScroll.current;
+                      if (platform === "android" && open && group && list) {
+                        const above = group.getBoundingClientRect().top + parseFloat(getComputedStyle(group).paddingTop) - list.getBoundingClientRect().top;
+                        if (above < 0) list.scrollTop += above;
+                      }
+                      setCollapsed((c) => ({ ...c, [key]: open }));
+                    }}
                   >
                     <span className="group-name">
                       <span className="group-title">

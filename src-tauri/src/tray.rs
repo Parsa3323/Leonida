@@ -62,7 +62,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "disconnect" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Ok(status) = crate::disconnect(app.clone()).await {
+                    if let Ok(status) = crate::disconnect(None, app.clone()).await {
                         let _ = app.emit("status", status);
                     }
                 });

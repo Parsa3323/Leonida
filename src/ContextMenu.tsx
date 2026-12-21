@@ -11,6 +11,8 @@ export interface MenuItem {
 interface Open {
   x: number;
   y: number;
+  /** Phones: it's above the pressed box, so it grows upwards. */
+  above?: boolean;
   items: MenuItem[];
   /** Phones: the box that was pressed, lit up while the menu is open. */
   spot?: DOMRect;
@@ -20,7 +22,8 @@ interface Open {
 
 /**
  * The box to light up: a profile's row, or a subscription's whole head, its
- * name down to its data left, without the servers under it.
+ * name down to its data left, without the servers under it. It never reaches
+ * into the next row, which may be lit as the selected one.
  */
 function spotFor(target: Element): DOMRect | undefined {
   const row = target.closest("[data-profile]");
@@ -30,9 +33,10 @@ function spotFor(target: Element): DOMRect | undefined {
   const group = head.closest(".group") ?? head;
   const g = group.getBoundingClientRect();
   const list = group.querySelector(":scope > .list");
-  const top = head.getBoundingClientRect().top;
-  const bottom = list ? list.getBoundingClientRect().top : g.bottom;
-  return new DOMRect(g.left, top, g.width, Math.max(0, bottom - top));
+  const { top, bottom: end } = head.getBoundingClientRect();
+  // Stuck at the top, its servers have scrolled under it.
+  const bottom = Math.max(end + 4, list ? list.getBoundingClientRect().top : g.bottom);
+  return new DOMRect(g.left - 4, top - 4, g.width + 8, bottom - top + 4);
 }
 
 /** Phones: how long a press opens the menu, and how far the finger may drift meanwhile. */
@@ -44,6 +48,17 @@ const SLOP = 14;
 let menuUp = false;
 const WIDTH = isPhone ? 220 : 176;
 const ROW = isPhone ? 48 : 32;
+
+/**
+ * Phones: the menu's place for a pressed box, the same wherever the finger
+ * was: under it, along its left edge, or above it when there's no room below.
+ */
+function placeFor(spot: DOMRect, count: number) {
+  const height = count * ROW + 16;
+  const below = spot.bottom + 8;
+  const above = below + height > window.innerHeight - 16;
+  return { x: Math.max(12, spot.left), y: Math.max(8, above ? spot.top - 8 - height : below), above };
+}
 
 /**
  * Replaces the webview's own right-click menu (Edge's on Windows) everywhere.
@@ -74,6 +89,7 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
           ? {
               x: Math.max(8, Math.min(x, window.innerWidth - WIDTH - 8)),
               y: Math.max(8, Math.min(y, window.innerHeight - items.length * ROW - 16)),
+              ...(spot && placeFor(spot, items.length)),
               items,
               spot,
               row: isPhone && target instanceof Element ? target.closest<HTMLElement>("[data-profile]") : null,
@@ -173,12 +189,12 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
         {open.spot && (
           <span
             className="menu-spot"
-            style={{ left: open.spot.left - 4, top: open.spot.top - 4, width: open.spot.width + 8, height: open.spot.height + 8 }}
+            style={{ left: open.spot.left, top: open.spot.top, width: open.spot.width, height: open.spot.height, borderRadius: open.row ? getComputedStyle(open.row).borderRadius : undefined }}
           />
         )}
       </div>
     )}
-    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH }}>
+    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH, transformOrigin: open.above ? "bottom left" : undefined }}>
       {open.items.map((i) => (
         <button
           key={i.label}

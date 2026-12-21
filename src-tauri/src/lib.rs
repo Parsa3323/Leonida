@@ -670,8 +670,10 @@ fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSe
     set
 }
 
-/// An error means the tunnel may still be up.
-fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
+/// An error means the tunnel may still be up. `hold` as for [`shutdown`].
+fn stop_core(state: &AppState, core: Core, hold: bool) -> Result<(), String> {
+    #[cfg(not(mobile))]
+    let _ = hold;
     match core {
         Core::Proxy {
             running,
@@ -686,7 +688,7 @@ fn stop_core(state: &AppState, core: Core) -> Result<(), String> {
             #[cfg(mobile)]
             {
                 engine::TUN_FD.store(-1, Ordering::SeqCst);
-                mobile::stop();
+                mobile::stop(hold);
             }
         }
         Core::Tunnel => {
@@ -784,7 +786,7 @@ pub fn vpn_ended(app: &AppHandle, why: &str) {
     #[cfg(mobile)]
     mobile::ENDED.store(true, Ordering::SeqCst);
     if why.is_empty() {
-        let _ = shutdown(&state);
+        let _ = shutdown(&state, false);
         let _ = app.emit("status", Status::Disconnected);
     } else {
         dropped(app, why);
@@ -855,7 +857,7 @@ fn dropped(app: &AppHandle, why: &str) {
         "Disconnected",
         &format!("{why}. Open Leonida to connect again."),
     );
-    let _ = shutdown(&app.state::<AppState>());
+    let _ = shutdown(&app.state::<AppState>(), true);
     let _ = app.emit("status", Status::Disconnected);
     let _ = app.emit("dropped", why);
     tray::sync(app);
@@ -946,7 +948,7 @@ fn start_core(
         std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
             .map_err(|e| e.to_string())?;
         let running = engine::start(&config_path, &dir.join("xray.log"), dir)
-            .inspect_err(|_| mobile::stop())?;
+            .inspect_err(|_| mobile::stop(true))?;
         // Saved for the widgets and the tile, which connect without the app.
         #[cfg(target_os = "android")]
         {
@@ -1035,18 +1037,20 @@ fn start_core(
     Ok((warning, false))
 }
 
-/// Stop the core and restore the system proxy.
-fn shutdown(state: &AppState) -> Result<(), String> {
+/// Stop the core and restore the system proxy. `hold` when the user didn't ask
+/// for it or another connection follows: a phone that blocks connections
+/// without the VPN goes on blocking them.
+fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     // Waits for a change under way to finish.
     *state.live.lock().unwrap() = None;
     // The counts end with the connection.
     usage::collect(state);
     *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
-    let stopped = core.map_or(Ok(()), |core| stop_core(state, core));
+    let stopped = core.map_or(Ok(()), |core| stop_core(state, core, hold));
     // OpenVPN on a phone runs inside Android's VPN, without a core here.
     #[cfg(mobile)]
-    mobile::stop();
+    mobile::stop(hold);
     let session = state.ovpn.lock().unwrap().take();
     if let Some(s) = session {
         s.stop();
@@ -1121,6 +1125,10 @@ async fn connect(
     let state = app.state::<AppState>();
     state.connecting.store(true, Ordering::SeqCst);
     let result = connect_inner(id, credentials, save, &app).await;
+    #[cfg(mobile)]
+    if result.is_err() {
+        let _ = tauri::async_runtime::spawn_blocking(|| mobile::stop(true)).await;
+    }
     state.connecting.store(false, Ordering::SeqCst);
     tray::sync(&app);
     result
@@ -1318,13 +1326,13 @@ async fn connect_openvpn(
             });
             let problem;
             (problem, tunnel) = started.inspect_err(|_| {
-                let _ = shutdown(&state);
+                let _ = shutdown(&state, true);
             })?;
             warning = problem.or(warning);
         }
         // It may have ended while that started.
         if state.ovpn.lock().unwrap().is_none() {
-            let _ = shutdown(&state);
+            let _ = shutdown(&state, true);
             return Err("OpenVPN stopped right after connecting".into());
         }
         *state.sharing.lock().unwrap() = shared;
@@ -1390,6 +1398,10 @@ fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String
         let on = state.data.lock().unwrap().settings.battery_saver;
         if on != before.battery_saver {
             std::thread::spawn(move || mobile::battery_saver(on));
+        }
+        let on = state.data.lock().unwrap().settings.blocks_outside();
+        if on != before.blocks_outside() {
+            std::thread::spawn(move || mobile::block(on, None));
         }
     }
     if launch != before.launch
@@ -1480,6 +1492,15 @@ async fn hotspot_address() -> Option<String> {
         .flatten();
     #[cfg(not(mobile))]
     None
+}
+
+/// Phones: everything is blocked now, as the VPN isn't on.
+#[tauri::command]
+fn held() -> bool {
+    #[cfg(mobile)]
+    return mobile::HELD.load(Ordering::SeqCst);
+    #[cfg(not(mobile))]
+    false
 }
 
 /// Phones: the battery in words while Leonida saves it, or "".
@@ -1945,9 +1966,16 @@ async fn connect_inner(
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .ok_or("App data folder is unavailable")?;
     let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
+    tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>(), true))
         .await
         .map_err(|e| e.to_string())??;
+    // From here, not only once the server's address is found.
+    #[cfg(mobile)]
+    {
+        let on = settings_of(app).blocks_outside();
+        let name = profile.name.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || mobile::block(on, Some(&name))).await;
+    }
 
     if !online() {
         return Err("No internet connection. Check Wi-Fi or mobile data and try again".into());
@@ -2160,10 +2188,10 @@ fn online() -> bool {
 }
 
 #[tauri::command]
-async fn disconnect(app: AppHandle) -> Result<Status, String> {
+async fn disconnect(hold: Option<bool>, app: AppHandle) -> Result<Status, String> {
     let handle = app.clone();
     let stopped =
-        tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>()))
+        tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>(), hold.unwrap_or(false)))
             .await
             .map_err(|e| e.to_string())?;
     tray::sync(&app);
@@ -2346,6 +2374,7 @@ pub fn run() {
             feel,
             hotspot_address,
             saving,
+            held,
             take_shortcut,
             #[cfg(mobile)]
             scan_qr,
@@ -2415,7 +2444,7 @@ pub fn run() {
             }
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
-                let _ = shutdown(&app.state::<AppState>());
+                let _ = shutdown(&app.state::<AppState>(), false);
                 close_helper(&app.state::<AppState>());
                 // Nobody's using it now, so it's a good time to update.
                 if !app.state::<AppState>().replacing.load(Ordering::SeqCst)

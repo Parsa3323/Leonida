@@ -111,7 +111,7 @@ fn stop(app: &AppHandle, sub: &str, servers: &[i64], blocked: Option<String>) {
         "This server's data allowance is used up. Ask the panel's owner for more".into()
     });
     if in_use {
-        let _ = crate::shutdown(&state);
+        let _ = crate::shutdown(&state, true);
         let _ = app.emit("status", Status::Disconnected);
         crate::tray::sync(app);
         use tauri_plugin_notification::NotificationExt;

@@ -102,7 +102,7 @@ object OpenVpn {
                 connected.completeExceptionally(IllegalStateException(why(log, "OpenVPN stopped before it connected")))
             } else if (!stopping && process === p) {
                 process = null
-                LeonidaVpn.close()
+                LeonidaVpn.close(hold = true)
                 LeonidaVpn.onStopped?.invoke("OpenVPN stopped on its own")
             }
         }.start()

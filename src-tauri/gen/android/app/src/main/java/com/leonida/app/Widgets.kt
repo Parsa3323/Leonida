@@ -30,6 +30,7 @@ object Outside {
    * Brings every widget and the tile up to date. Called when the VPN starts
    * or stops. Only what changed is sent, so the button animates.
    */
+  @Synchronized
   fun changed(context: Context) {
     val app = context.applicationContext
     // The tile, if the control center is open right now, changes at once.
@@ -37,8 +38,11 @@ object Outside {
     // The same state again is left alone, so the button doesn't redo its animation.
     val on = LeonidaVpn.isOn()
     val now = "${on}${connecting && !on}${LeonidaVpn.server()}${LeonidaVpn.canQuick(app)}"
-    mark(app, on)
-    if (now == shown) return
+    val list = mark(app, on)
+    if (now == shown) {
+      if (list) refill(app)
+      return
+    }
     shown = now
     Shortcuts.refresh(app)
     val manager = AppWidgetManager.getInstance(app)
@@ -46,6 +50,7 @@ object Outside {
       val ids = manager.getAppWidgetIds(ComponentName(app, provider))
       if (ids.isNotEmpty()) manager.partiallyUpdateAppWidget(ids, state(app, layout, RemoteViews(app.packageName, layout)))
     }
+    if (list && Build.VERSION.SDK_INT < 31) refill(app)
     try {
       TileService.requestListeningState(app, ComponentName(app, LeonidaTile::class.java))
     } catch (_: Exception) {
@@ -54,19 +59,47 @@ object Outside {
   }
 
   /**
-   * Shows another server as picked. The widgets themselves aren't drawn
-   * again, so their buttons don't animate.
+   * Shows another server as picked in the wide widget. Returns whether the
+   * servers widget's list has to follow.
    */
-  private fun mark(app: Context, on: Boolean) {
+  private fun mark(app: Context, on: Boolean): Boolean {
     val now = "$on ${current(app)}"
-    if (now == marked) return
+    if (now == marked) return false
     marked = now
     val manager = AppWidgetManager.getInstance(app)
-    val lists = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
-    @Suppress("DEPRECATION")
-    if (lists.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(lists, R.id.widget_list)
     val wide = manager.getAppWidgetIds(ComponentName(app, WideWidget::class.java))
     if (wide.isNotEmpty() && !on) manager.partiallyUpdateAppWidget(wide, RemoteViews(app.packageName, R.layout.widget_wide).also { next(app, it) })
+    return true
+  }
+
+  /** The servers widget's list alone, as it is now. */
+  private fun refill(app: Context) {
+    val manager = AppWidgetManager.getInstance(app)
+    val ids = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
+    if (ids.isEmpty()) return
+    if (Build.VERSION.SDK_INT >= 31) manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, R.layout.widget_servers).also { fill(app, it) })
+    else @Suppress("DEPRECATION") manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+  }
+
+  /**
+   * Puts the servers into the widget itself. Newer Android versions send a
+   * list from a service empty first, and with an older state of the rest of
+   * the widget, which flickers. Android takes about 1 MB for a widget, so a
+   * very long list is cut there, as Android would.
+   */
+  @androidx.annotation.RequiresApi(31)
+  private fun fill(context: Context, v: RemoteViews) {
+    val rows = ServerRows(context).apply { load() }
+    fun items(n: Int) = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(3)
+      .apply { for (i in 0 until n) addItem(rows.id(i), rows.at(i)) }.build()
+    var n = rows.count()
+    while (n > 50) {
+      val parcel = android.os.Parcel.obtain()
+      val size = try { RemoteViews(context.packageName, R.layout.widget_servers).apply { setRemoteAdapter(R.id.widget_list, items(n)) }.writeToParcel(parcel, 0); parcel.dataSize() } finally { parcel.recycle() }
+      if (size < 600_000) break
+      n = minOf(n - 1, (n * 550_000L / size).toInt()).coerceAtLeast(50)
+    }
+    v.setRemoteAdapter(R.id.widget_list, items(n))
   }
 
   /** The wide widget's details while it's not connected: the server its button connects to. */
@@ -85,7 +118,10 @@ object Outside {
   private fun state(context: Context, layout: Int, v: RemoteViews): RemoteViews {
     val on = LeonidaVpn.isOn()
     if (on) connecting = false
-    v.setDisplayedChild(R.id.widget_button, if (on) 1 else if (connecting) 2 else 0)
+    // Its three faces fade as they're shown and hidden. Android sends the whole
+    // widget again whenever the list changes, and a face already showing stays still.
+    val face = if (on) R.id.widget_button_on else if (connecting) R.id.widget_button_wait else R.id.widget_button_off
+    for (f in intArrayOf(R.id.widget_button_off, R.id.widget_button_on, R.id.widget_button_wait)) v.setViewVisibility(f, if (f == face) android.view.View.VISIBLE else android.view.View.GONE)
     v.setContentDescription(R.id.widget_button, context.getString(if (on) R.string.shortcut_disconnect else R.string.shortcut_connect))
     v.setOnClickPendingIntent(R.id.widget_hit, toggle(context, on))
     // The circle, and a margin around it, connects; the rest of the widget opens Leonida.
@@ -99,7 +135,8 @@ object Outside {
       v.setTextViewText(R.id.widget_detail, if (on) LeonidaVpn.server().ifEmpty { "Leonida" } else if (connecting) "One moment" else context.getString(R.string.widget_tap_to_connect))
     }
     if (layout == R.layout.widget_servers) {
-      v.setRemoteAdapter(R.id.widget_list, Intent(context, ServersList::class.java))
+      if (Build.VERSION.SDK_INT >= 31) fill(context, v)
+      else @Suppress("DEPRECATION") v.setRemoteAdapter(R.id.widget_list, Intent(context, ServersList::class.java))
       v.setEmptyView(R.id.widget_list, R.id.widget_empty)
       v.setPendingIntentTemplate(R.id.widget_list, pick(context))
       ping(context, v)
@@ -159,13 +196,16 @@ object Outside {
   }
 
   /** The servers widget's list and ping button, without its power button, which would animate. */
+  @Synchronized
   private fun redraw(app: Context) {
     val manager = AppWidgetManager.getInstance(app)
     val ids = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
     if (ids.isEmpty()) return
-    manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, R.layout.widget_servers).also { ping(app, it) })
-    @Suppress("DEPRECATION")
-    manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+    manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, R.layout.widget_servers).also {
+      ping(app, it)
+      if (Build.VERSION.SDK_INT >= 31) fill(app, it)
+    })
+    if (Build.VERSION.SDK_INT < 31) refill(app)
   }
 
   /** The wide widget, its details shown when it's tall enough for them. */
@@ -260,58 +300,72 @@ class ServersWidget : AppWidgetProvider() {
   }
 }
 
-/** The servers in the servers widget's list. */
+/** The servers in the servers widget's list, each as a row. */
+class ServerRows(private val context: Context) {
+  private var list = org.json.JSONArray()
+  private var current = ""
+  private var on = false
+  private var pings = org.json.JSONObject()
+  private var testing = false
+
+  fun load() {
+    val dir = LeonidaVpn.quickDir(context) ?: context.applicationInfo.dataDir
+    list = try { org.json.JSONArray(Native.servers(dir)) } catch (_: Throwable) { org.json.JSONArray() }
+    current = Outside.current(context)
+    on = LeonidaVpn.isOn()
+    pings = Outside.pings(context)
+    testing = Outside.busy && !on
+  }
+
+  fun count() = list.length()
+
+  /** The same for the same server each time, so its row stays as it is. */
+  fun id(position: Int): Long {
+    val s = list.optJSONObject(position) ?: return position.toLong()
+    val name = if (s.has("head")) "head ${s.optString("head")} $position" else s.optString("id")
+    return java.util.UUID.nameUUIDFromBytes(name.toByteArray()).mostSignificantBits
+  }
+
+  fun at(position: Int): RemoteViews {
+    val s = list.optJSONObject(position) ?: return RemoteViews(context.packageName, R.layout.widget_server_row)
+    if (s.has("head")) {
+      return RemoteViews(context.packageName, R.layout.widget_server_head).apply { setTextViewText(R.id.head, s.optString("head")) }
+    }
+    val id = s.optString("id")
+    // While connected, only the server in use isn't greyed out.
+    val off = on && id != current
+    val v = RemoteViews(context.packageName, if (off) R.layout.widget_server_row_off else R.layout.widget_server_row)
+    v.setTextViewText(R.id.row_name, s.optString("name"))
+    // Its time to answer, in the app's colors, or its protocol before a test.
+    val ms = pings.optInt(id, Int.MIN_VALUE)
+    v.setTextViewText(R.id.row_protocol, when { ms == Int.MIN_VALUE -> s.optString("protocol"); ms < 0 -> "Timeout"; else -> "$ms ms" })
+    v.setTextColor(R.id.row_protocol, when { ms == Int.MIN_VALUE -> 0xFF85858B; ms < 0 -> 0xFFE5484D; ms < 300 -> 0xFF4CC38A; else -> 0xFFA1A1A6 }.toInt())
+    v.setViewVisibility(R.id.row_protocol, if (testing) android.view.View.GONE else android.view.View.VISIBLE)
+    v.setViewVisibility(R.id.row_wait, if (testing) android.view.View.VISIBLE else android.view.View.GONE)
+    // The same flags as the app, or its globe for a name without one.
+    val country = s.optString("country").replace('-', '_')
+    val flag = if (country.isEmpty()) 0 else context.resources.getIdentifier("flag_$country", "drawable", context.packageName)
+    v.setImageViewResource(R.id.row_flag, if (flag != 0) flag else R.drawable.ic_globe)
+    v.setInt(R.id.row, "setBackgroundResource", if (id == current) R.drawable.widget_row_on else 0)
+    if (!off) v.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
+    return v
+  }
+}
+
+/** The servers widget's list before Android 12, which asks for its rows. */
 class ServersList : android.widget.RemoteViewsService() {
   override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = object : RemoteViewsFactory {
-    private var list = org.json.JSONArray()
-    private var current = ""
-    private var on = false
-    private var pings = org.json.JSONObject()
-    private var testing = false
+    private val rows = ServerRows(applicationContext)
 
     override fun onCreate() {}
     override fun onDestroy() {}
-
-    override fun onDataSetChanged() {
-      val dir = LeonidaVpn.quickDir(applicationContext) ?: applicationInfo.dataDir
-      list = try { org.json.JSONArray(Native.servers(dir)) } catch (_: Throwable) { org.json.JSONArray() }
-      current = Outside.current(applicationContext)
-      on = LeonidaVpn.isOn()
-      pings = Outside.pings(applicationContext)
-      testing = Outside.busy && !on
-    }
-
-    override fun getCount() = list.length()
-
-    override fun getViewAt(position: Int): RemoteViews {
-      val s = list.optJSONObject(position) ?: return RemoteViews(packageName, R.layout.widget_server_row)
-      if (s.has("head")) {
-        return RemoteViews(packageName, R.layout.widget_server_head).apply { setTextViewText(R.id.head, s.optString("head")) }
-      }
-      val id = s.optString("id")
-      // While connected, only the server in use isn't greyed out.
-      val off = on && id != current
-      val v = RemoteViews(packageName, if (off) R.layout.widget_server_row_off else R.layout.widget_server_row)
-      v.setTextViewText(R.id.row_name, s.optString("name"))
-      // Its time to answer, in the app's colors, or its protocol before a test.
-      val ms = pings.optInt(id, Int.MIN_VALUE)
-      v.setTextViewText(R.id.row_protocol, when { ms == Int.MIN_VALUE -> s.optString("protocol"); ms < 0 -> "Timeout"; else -> "$ms ms" })
-      v.setTextColor(R.id.row_protocol, when { ms == Int.MIN_VALUE -> 0xFF85858B; ms < 0 -> 0xFFE5484D; ms < 300 -> 0xFF4CC38A; else -> 0xFFA1A1A6 }.toInt())
-      v.setViewVisibility(R.id.row_protocol, if (testing) android.view.View.GONE else android.view.View.VISIBLE)
-      v.setViewVisibility(R.id.row_wait, if (testing) android.view.View.VISIBLE else android.view.View.GONE)
-      // The same flags as the app, or its globe for a name without one.
-      val country = s.optString("country").replace('-', '_')
-      val flag = if (country.isEmpty()) 0 else resources.getIdentifier("flag_$country", "drawable", packageName)
-      v.setImageViewResource(R.id.row_flag, if (flag != 0) flag else R.drawable.ic_globe)
-      v.setInt(R.id.row, "setBackgroundResource", if (id == current) R.drawable.widget_row_on else 0)
-      if (!off) v.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
-      return v
-    }
-
+    override fun onDataSetChanged() = rows.load()
+    override fun getCount() = rows.count()
+    override fun getViewAt(position: Int) = rows.at(position)
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount() = 3
-    override fun getItemId(position: Int) = position.toLong()
-    override fun hasStableIds() = false
+    override fun getItemId(position: Int) = rows.id(position)
+    override fun hasStableIds() = true
   }
 }
 

@@ -54,6 +54,9 @@ pub struct Settings {
     /// Phones: use less when the battery is low, and disconnect and close when
     /// it's nearly empty.
     pub battery_saver: bool,
+    /// Phones: from connecting until the user disconnects, apps can't use the
+    /// internet without the VPN, also while it drops or changes servers.
+    pub block_outside: bool,
 
     // General
     /// Start with the computer, in the tray.
@@ -170,6 +173,15 @@ pub struct Settings {
     pub wg_dns: bool,
 }
 
+impl Settings {
+    /// `block_outside` counts. Not while some apps are meant to go without the
+    /// tunnel.
+    #[cfg(any(mobile, test))]
+    pub fn blocks_outside(&self) -> bool {
+        self.block_outside && !matches!(self.mode, Mode::Only | Mode::Except)
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -179,6 +191,7 @@ impl Default for Settings {
             mtu: 1500,
             live_changes: false,
             battery_saver: true,
+            block_outside: false,
             launch: false,
             auto_connect: false,
             reconnect: false,
@@ -256,6 +269,18 @@ mod tests {
         let old: OnClose = serde_json::from_str(r#""connected""#).unwrap();
         assert_eq!(old, OnClose::Tray);
         assert_eq!(Settings::default().on_close, OnClose::Tray);
+    }
+
+    #[test]
+    fn blocks_only_with_every_app_in_the_tunnel() {
+        let with = |mode| Settings {
+            block_outside: true,
+            mode,
+            ..Settings::default()
+        };
+        assert!(with(Mode::All).blocks_outside() && with(Mode::Proxy).blocks_outside());
+        assert!(!with(Mode::Only).blocks_outside() && !with(Mode::Except).blocks_outside());
+        assert!(!Settings::default().blocks_outside());
     }
 
     #[test]

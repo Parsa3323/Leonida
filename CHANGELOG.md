@@ -2,6 +2,14 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.5
+
+- On the phone, Block connections without the VPN in Settings, under Tunnel, keeps apps off the internet from connecting until you disconnect, whenever the VPN itself isn't up, like while it drops or changes servers. It works when all apps go through the tunnel.
+- On the phone, a subscription's name and buttons in Profiles stay at the top while you scroll through its servers. They slide away as you scroll down, and come back as you scroll up.
+- On the phone, swiping sideways on an empty part of a page moves between Connection, Profiles and Settings.
+- On the phone, the servers widget updates without flickering, and shows a scroll bar while you scroll.
+- On the phone, Leonida's servers and logins are left out of Android's backups, and the QR code reader no longer sends usage statistics to Google.
+
 ## 0.7.4
 
 - On the phone, Save battery in Settings, under General, is on at first. When the battery is low, going by how long Android says it will last, Leonida uses less. When it's nearly empty, it disconnects, closes and tells you.

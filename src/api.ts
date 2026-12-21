@@ -63,6 +63,8 @@ export interface Settings {
   live_changes: boolean;
   /** Phones: the connection as a live update on the lock screen and in the status bar. */
   battery_saver: boolean;
+  /** Phones: apps can't use the internet without the VPN, from connecting until disconnecting. */
+  block_outside: boolean;
   /** Load something small through the server after connecting, to see that it works. */
   check_server: boolean;
 
@@ -204,6 +206,8 @@ export const api = {
   /** Phones: the hotspot's address, when it's on. */
   /** Phones: the battery in words while Leonida saves it, or "". */
   saving: () => invoke<string>("saving"),
+  /** Phones: everything is blocked now, as the VPN isn't on. */
+  held: () => invoke<boolean>("held"),
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
   /** Phones: what a QR code says, once the camera sees one, and the way to stop looking. */
   scanQr: () => invoke<string>("scan_qr"),
@@ -235,7 +239,8 @@ export const api = {
   stopSharingWith: (id: string) => invoke<void>("stop_sharing_with", { id }),
   /** A profile through a paired device's connection, to connect to. */
   throughDevice: (d: NearbyDevice) => invoke<Profile>("through_device", { id: d.id, address: d.address, port: d.port, server: d.server ?? "" }),
-  disconnect: () => invoke<Status>("disconnect"),
+  /** `hold`: another connection follows, so what's blocked stays blocked. */
+  disconnect: (hold = false) => invoke<Status>("disconnect", { hold }),
   status: () => invoke<Status>("status"),
 };
 

@@ -73,6 +73,7 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .error, .note-warn { font-size: 13px; line-height: 20px; user-select: text; -webkit-user-select: text; }
 .error { color: var(--danger); }
 .note-warn { color: var(--warn); }
+.held { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .note-slow { font-size: 13px; line-height: 20px; color: var(--text-3); animation: fade 200ms var(--ease); }
 
 .slider {
@@ -497,7 +498,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .pulling > * { will-change: transform; }
 .pull-on > .pull {
   display: grid; place-items: center; position: absolute; top: 0; left: 0; right: 12px; height: 36px;
-  transform: translate3d(0, calc((var(--pull, 0px) - 36px) / 2), 0); opacity: var(--pull-ready, 0); pointer-events: none;
+  transform: translate3d(0, calc((var(--pull, 0px) - 36px) * 0.4), 0); opacity: var(--pull-ready, 0); pointer-events: none;
 }
 .pull-settling > * { transition: transform 380ms var(--ease), opacity 200ms var(--ease); }
 .pull-dot { width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-2); }
@@ -559,6 +560,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .tabs button[aria-selected="true"] { background: none; }
 /* Phones: a row wider than the screen scrolls sideways with a swipe. Holding
    the open tab for a moment first moves its highlight instead. */
+/* Swiping sideways changes page, so the web view only scrolls up and down. */
+.android .control, .android .panel, .android .settings { touch-action: pan-y; }
 .android .tabs { touch-action: pan-x pan-y; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .android .tabs::-webkit-scrollbar { display: none; }
 .android .tabs button { flex: none; }
@@ -655,15 +658,20 @@ button.update:active .update-dot { transform: scale(0.92); }
 }
 .android .settings .scroll { padding-top: 56px; }
 .android.nav-hidden .settings .tabs { transform: translateY(-16px); opacity: 0; pointer-events: none; }
-/* Phones: Profiles' header does the same */
-.android .panel:not(.settings) { position: relative; }
-.android .panel:not(.settings) > .panel-head {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 3; background: var(--bg);
-  transition: transform 240ms var(--ease), opacity 200ms var(--ease);
+/* Phones: a subscription's own header does the same, and stays at the top
+   until its servers end. It's in its place at first, so only one that already
+   stuck slides away: hidden, it would stick out of sight above the list. */
+.android .panel:not(.settings) > .scroll > .group > .group-head {
+  position: sticky; top: 0; z-index: 2; background: var(--bg); transition: top 240ms var(--ease);
 }
-.android .panel:not(.settings) > .scroll { padding-top: 80px; scroll-padding-top: 80px; }
-.android .panel:not(.settings) > .scroll > .pull { top: 80px; }
-.android.nav-hidden .panel:not(.settings) > .panel-head:not(:has(.menu)) { transform: translateY(-16px); opacity: 0; pointer-events: none; }
+.android.nav-hidden .panel:not(.settings) > .scroll > .group > .group-head { top: -72px; }
+/* Stuck, it keeps 8px clear below it. In its place that falls on the usage's
+   own empty top, or on a gap of its own. */
+.android .panel:not(.settings) > .scroll > .group > .group-head::after {
+  content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 8px; background: var(--bg); pointer-events: none;
+}
+.android .panel:not(.settings) > .scroll > .group > .group-head:not(:has(+ .usage)) { margin-bottom: 8px; }
+.android .panel:not(.settings) > .scroll { scroll-padding-top: 64px; }
 /* Phones: "Reconnect to use your changes" sits at the top of the page and
    scrolls with it, opening smoothly when it appears */
 .android .settings .tabs { z-index: 3; }
@@ -700,13 +708,13 @@ button.update:active .update-dot { transform: scale(0.92); }
 @keyframes scan-check { to { opacity: 1; transform: scale(1); } }
 
 /* Phones: a long press opens a menu like Android's own: bigger, rounder,
-   over a light dim, growing from where the finger is */
+   over a light dim, growing from the pressed box */
 .menu-scrim { position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.45); animation: fade-in 160ms var(--ease); }
-/* The pressed box stays lit: the dim is drawn around it */
+/* The pressed box stays lit, filled like a selected server: the dim is drawn around it */
 .menu-scrim.lit { background: none; }
 .menu-spot {
-  position: fixed; border-radius: 16px; pointer-events: none;
-  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(237, 237, 237, 0.16);
+  position: fixed; border-radius: 10px; pointer-events: none; background: rgba(237, 237, 237, 0.09);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
 }
 .android .menu.context { padding: 8px 0; border-radius: 20px; background: #2a2a2d; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); transform-origin: top left; animation: menu-grow 200ms var(--ease); }
 .android .menu.context button { height: 48px; padding: 0 20px; border-radius: 0; font-size: 16px; }

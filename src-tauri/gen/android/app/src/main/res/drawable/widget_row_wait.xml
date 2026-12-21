@@ -1,6 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- In place of a ping while it's measured -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="4dp" />
-    <solid android:color="#1FEDEDED" />
-</shape>
+<!-- In place of a ping while it's measured: the app's own placeholder, with
+     the same light passing over it (.ping.skeleton in styles.css). -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="56dp" android:height="12dp" android:viewportWidth="56" android:viewportHeight="12">
+            <path android:fillColor="#14EDEDED"
+                android:pathData="M4 0h48a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" />
+            <group>
+                <clip-path android:pathData="M4 0h48a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" />
+                <group android:name="light" android:translateX="-28">
+                    <path android:pathData="M-34 0h68v12h-68z">
+                        <aapt:attr name="android:fillColor">
+                            <gradient android:type="linear" android:startX="-34" android:startY="0" android:endX="34" android:endY="0">
+                                <item android:offset="0" android:color="#00EDEDED" />
+                                <item android:offset="0.5" android:color="#21EDEDED" />
+                                <item android:offset="1" android:color="#00EDEDED" />
+                            </gradient>
+                        </aapt:attr>
+                    </path>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="light">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="1400" android:interpolator="@android:anim/linear_interpolator"
+                android:propertyName="translateX" android:repeatCount="infinite" android:repeatMode="restart"
+                android:valueFrom="-28" android:valueTo="84" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

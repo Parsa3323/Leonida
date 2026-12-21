@@ -23,6 +23,11 @@ import java.util.concurrent.TimeUnit
  */
 class LeonidaVpn : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
+    /**
+     * A tunnel that leads nowhere, open whenever the real one isn't while
+     * connections without the VPN are blocked. Changed only under `lock`.
+     */
+    private var held: ParcelFileDescriptor? = null
     private var name = ""
     private var since = 0L
     private val ticker = Handler(Looper.getMainLooper())
@@ -73,7 +78,7 @@ class LeonidaVpn : VpnService() {
                     return START_NOT_STICKY
                 }
                 // Another server: this one ends, and that one starts.
-                shut(stop = false)
+                shut(stop = false, hold = true)
                 onStopped?.invoke("")
             }
             quick(id)
@@ -88,7 +93,7 @@ class LeonidaVpn : VpnService() {
         if (intent?.action == BACK) {
             // The notification was swiped or cleared away: it stays for as
             // long as the VPN is on.
-            if (tunnel != null || Outside.connecting) {
+            if (tunnel != null || held != null || Outside.connecting) {
                 getSystemService(NotificationManager::class.java).notify(ID, live(lastDown, lastUp))
             } else stopSelf(startId)
             return START_NOT_STICKY
@@ -144,12 +149,13 @@ class LeonidaVpn : VpnService() {
         lastUp = upload
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val up = tunnel != null
+        val blocked = !up && held != null && !Outside.connecting
         val live = up && sharing.isNotEmpty() && Build.VERSION.SDK_INT >= 36
         val speeds = if (down.isEmpty()) elapsed() else "${elapsed()}    ↓ $down    ↑ $upload"
         b.setSmallIcon(R.drawable.ic_leonida)
-            .setContentTitle(if (!up) "Connecting" else if (live) sharing else "Connected")
-            .setContentText(name)
-            .setStyle(Notification.BigTextStyle().bigText(listOf(name, if (up) speeds else "", if (up && saving.isNotEmpty()) "Saving battery: $saving" else "").filter { it.isNotEmpty() }.joinToString("\n")))
+            .setContentTitle(if (blocked) "Internet blocked" else if (!up) "Connecting" else if (live) sharing else "Connected")
+            .setContentText(if (blocked) BLOCKED else name)
+            .setStyle(Notification.BigTextStyle().bigText(if (blocked) BLOCKED else listOf(name, if (up) speeds else "", if (up && saving.isNotEmpty()) "Saving battery: $saving" else "").filter { it.isNotEmpty() }.joinToString("\n")))
             .setShowWhen(false)
             .setContentIntent(open)
             // Clear all leaves it alone. Android 14 and up still let it be
@@ -158,7 +164,7 @@ class LeonidaVpn : VpnService() {
             .setDeleteIntent(back)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
-            .addAction(Notification.Action.Builder(null, "Disconnect", stop).build())
+            .addAction(Notification.Action.Builder(null, if (blocked) "Unblock" else "Disconnect", stop).build())
         // Shown at once, where Android may otherwise wait ten seconds.
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         if (live) {
@@ -206,8 +212,9 @@ class LeonidaVpn : VpnService() {
         val now = if (Battery.isOn(this)) Battery.read(this) else null
         val plan = now?.let { Battery.plan(it, saving.isNotEmpty()) } ?: Battery.Plan.NORMAL
         // With Android's always-on VPN, closing would cut the internet off or
-        // only start it again.
-        val always = Build.VERSION.SDK_INT >= 29 && (isAlwaysOn || isLockdownEnabled)
+        // only start it again. While Leonida blocks connections without the
+        // VPN, they wouldn't be blocked anymore.
+        val always = blocks(this) || Build.VERSION.SDK_INT >= 29 && (isAlwaysOn || isLockdownEnabled)
         if (now != null && Battery.mayClose(this, now) && plan == Battery.Plan.CLOSE && !always) {
             shut()
             onStopped?.invoke("")
@@ -258,7 +265,7 @@ class LeonidaVpn : VpnService() {
         else -> String.format("%.0f B/s", bytesPerSec.coerceAtLeast(0.0))
     }
 
-    private fun establish(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int {
+    private fun establish(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int = synchronized(lock) {
         val b = Builder()
             .setSession(name.ifEmpty { "Leonida" })
             .setMtu(mtu)
@@ -278,8 +285,39 @@ class LeonidaVpn : VpnService() {
         val old = tunnel
         tunnel = pfd
         old?.close()
+        letGo()
         opened()
-        return pfd.fd
+        pfd.fd
+    }
+
+    /**
+     * While connections without the VPN are blocked, keeps every app's traffic
+     * from going anywhere until the real tunnel opens. Leonida's own still
+     * reaches the server.
+     */
+    private fun hold() = synchronized(lock) {
+        if (tunnel != null || held != null || !blocks(this)) return@synchronized
+        held = try {
+            Builder()
+                .setSession("Leonida")
+                .addAddress("172.19.83.2", 30)
+                .addRoute("0.0.0.0", 0)
+                .addAddress("fdfe:4c45:4f4e::2", 126)
+                .addRoute("::", 0)
+                .addDnsServer("172.19.83.1")
+                .addDisallowedApplication(packageName)
+                .also { if (Build.VERSION.SDK_INT >= 29) it.setMetered(false) }
+                .establish()
+        } catch (_: Exception) { null }
+        if (held != null) onHeld?.invoke(true)
+    }
+
+    /** The real tunnel is open, or the user wants the internet back without it. */
+    private fun letGo() {
+        val old = held ?: return
+        held = null
+        old.close()
+        onHeld?.invoke(false)
     }
 
     private fun again(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int = synchronized(lock) {
@@ -321,7 +359,7 @@ class LeonidaVpn : VpnService() {
     }
 
     /** OpenVPN's tunnel. The descriptor stays open here too, for as long as it's in use. */
-    fun tun(name: String, t: Tun, mode: String, apps: List<String>): ParcelFileDescriptor {
+    fun tun(name: String, t: Tun, mode: String, apps: List<String>): ParcelFileDescriptor = synchronized(lock) {
         val b = Builder().setSession(name.ifEmpty { "Leonida" }).setMtu(t.mtu).setBlocking(false)
         if (t.address.isNotEmpty()) b.addAddress(t.address, t.prefix)
         t.address6?.let { b.addAddress(it.first, it.second) }
@@ -334,6 +372,12 @@ class LeonidaVpn : VpnService() {
             }
         }
         for ((net, len) in t.routes6) try { b.addRoute(net, len) } catch (_: IllegalArgumentException) {}
+        // A server can ask for only some addresses. The rest would go around the
+        // tunnel, so while that's blocked they go in too.
+        if (blocks(this)) {
+            if (t.address.isNotEmpty() && t.routes.none { it.second == 0 }) b.addRoute("0.0.0.0", 0)
+            if (t.address6 != null && t.routes6.none { it.second == 0 }) b.addRoute("::", 0)
+        }
         for (d in t.dns) try { b.addDnsServer(d) } catch (_: IllegalArgumentException) {}
         for (d in t.domains) b.addSearchDomain(d)
         only(b, mode, apps)
@@ -342,8 +386,9 @@ class LeonidaVpn : VpnService() {
         val old = tunnel
         tunnel = pfd
         old?.close()
+        letGo()
         opened()
-        return pfd
+        pfd
     }
 
     /** OpenVPN's own descriptor for the tunnel that's open, so the tunnel can change under it. */
@@ -389,6 +434,7 @@ class LeonidaVpn : VpnService() {
             return
         }
         Outside.connecting = true
+        hold()
         Outside.changed(this)
         val my = gen
         Thread {
@@ -426,7 +472,7 @@ class LeonidaVpn : VpnService() {
             } catch (e: Throwable) {
                 if (gen != my) return@Thread
                 Outside.connecting = false
-                shut()
+                shut(hold = true)
                 val why = e.message ?: "Leonida couldn't connect"
                 ticker.post { android.widget.Toast.makeText(applicationContext, why, android.widget.Toast.LENGTH_LONG).show() }
             }
@@ -446,8 +492,18 @@ class LeonidaVpn : VpnService() {
 
     private external fun startXray(fd: Int, dir: String): Int
 
-    private fun shut(stop: Boolean = true) {
+    /**
+     * Ends the connection. With `hold`, it wasn't the user who ended it, or
+     * another one follows: if connections without the VPN are blocked, they
+     * stay blocked from this very moment.
+     */
+    private fun shut(stop: Boolean = true, hold: Boolean = false) {
         synchronized(lock) {
+            val old = tunnel
+            tunnel = null
+            // Opened before the old one closes, so nothing gets out in between.
+            if (hold && old != null) hold()
+            if (!hold || !blocks(this)) letGo()
             gen++
             Outside.connecting = false
             // xray started for a widget or the tile ends with the tunnel.
@@ -456,8 +512,7 @@ class LeonidaVpn : VpnService() {
                 quickPid = 0
             }
             unrelay()
-            tunnel?.close()
-            tunnel = null
+            old?.close()
         }
         Thread { OpenVpn.stop() }.start()
         ticker.removeCallbacksAndMessages(null)
@@ -468,6 +523,12 @@ class LeonidaVpn : VpnService() {
             onSaving?.invoke("")
         }
         if (!stop) return
+        if (held != null) {
+            // Still at work: the notification says so, with the way out.
+            getSystemService(NotificationManager::class.java).notify(ID, live("", ""))
+            Outside.changed(this)
+            return
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         front = false
         // Only if nothing asked to connect again since, or that would end too.
@@ -489,6 +550,7 @@ class LeonidaVpn : VpnService() {
             unrelay()
             tunnel?.close()
             tunnel = null
+            letGo()
         }
         if (running === this) running = null
         Outside.connecting = false
@@ -503,6 +565,23 @@ class LeonidaVpn : VpnService() {
         const val BACK = "com.leonida.app.BACK"
         const val QUICK = "com.leonida.app.QUICK"
         private const val PREFS = "quick"
+        private const val BLOCKED = "Nothing goes around the VPN. Connect again, or unblock to use the internet without it"
+
+        /** Whether apps may only use the internet through the VPN, from connecting until the user disconnects. */
+        fun blocks(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("block", false)
+
+        /** Turns that on or off. Off, a block in place ends right away. */
+        fun setBlock(context: Context, on: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("block", on).apply()
+            if (on) return
+            running?.let { it.ticker.post { if (it.tunnel == null && it.held != null && !Outside.connecting) it.shut() } }
+        }
+
+        /** Told when everything is blocked because the VPN isn't on, and when that ends. */
+        @Volatile var onHeld: ((Boolean) -> Unit)? = null
+
+        fun isHeld(): Boolean = running?.held != null
 
         /** xray started for a widget or the tile, until the tunnel ends. */
         @Volatile private var quickPid = 0
@@ -565,6 +644,9 @@ class LeonidaVpn : VpnService() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
             val service = future.get(5, TimeUnit.SECONDS)
             waiting = null
+            // Here rather than once it starts, so a late start can't block
+            // after the user already disconnected.
+            service.hold()
             return service
         }
 
@@ -576,8 +658,9 @@ class LeonidaVpn : VpnService() {
         fun reopen(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
             (running ?: throw IllegalStateException("Leonida isn't connected")).again(name, mtu, dns, mode, apps)
 
-        fun close() {
-            running?.shut()
+        /** `hold`: the user didn't ask for it, or another connection follows. */
+        fun close(hold: Boolean = false) {
+            running?.shut(hold = hold)
         }
 
         /** Whether the VPN is up, for the widgets and the tile. */

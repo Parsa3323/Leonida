@@ -26,11 +26,11 @@ function Row({ name, about, id, error, tall, children }: Base & {
   );
 }
 
-export function Switch({ name, about, value, onChange }: Base & { value: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ name, about, value, disabled, onChange }: Base & { value: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
   return (
     <Row name={name} about={about} id={id}>
-      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} onClick={() => (toggled(!value), onChange(!value))} />
+      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} disabled={disabled} onClick={() => (toggled(!value), onChange(!value))} />
     </Row>
   );
 }

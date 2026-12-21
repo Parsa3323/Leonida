@@ -218,6 +218,23 @@ pub fn battery_saver(on: bool) {
     }
 }
 
+/// Whether apps may only use the internet through the VPN. With a server's
+/// name, connecting to it starts, so they're blocked from now on. Blocks.
+pub fn block(on: bool, name: Option<&str>) {
+    #[derive(Serialize)]
+    struct Block<'a> {
+        on: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<&'a str>,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("block", Block { on, name });
+    }
+}
+
+/// Everything is blocked now, as the VPN isn't on.
+pub static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The battery in words while Leonida saves it, or "".
 pub static SAVING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
@@ -257,6 +274,9 @@ fn watch(app: tauri::AppHandle) {
         /// Set instead when it starts or stops saving battery.
         #[serde(default)]
         saving: Option<String>,
+        /// Set instead when it starts or stops blocking everything.
+        #[serde(default)]
+        held: Option<bool>,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
         let said = match body {
@@ -271,6 +291,11 @@ fn watch(app: tauri::AppHandle) {
         if let Some(words) = said.saving {
             SAVING.lock().unwrap().clone_from(&words);
             let _ = tauri::Emitter::emit(&app, "saving", words);
+            return Ok(());
+        }
+        if let Some(on) = said.held {
+            HELD.store(on, std::sync::atomic::Ordering::SeqCst);
+            let _ = tauri::Emitter::emit(&app, "held", on);
             return Ok(());
         }
         std::thread::spawn(move || match said.quick {
@@ -497,14 +522,19 @@ pub fn install(path: &std::path::Path) -> Result<(), String> {
     })
 }
 
-/// Close the VPN. Fine if it isn't open.
-pub fn stop() {
+/// Close the VPN. Fine if it isn't open. `hold` when the user didn't ask for
+/// it or another connection follows, so blocked connections stay blocked.
+pub fn stop(hold: bool) {
+    #[derive(Serialize)]
+    struct Stop {
+        hold: bool,
+    }
     // Android already ended it, and a new connection may be starting there.
     if ENDED.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     if let Some(vpn) = VPN.get() {
-        let _ = vpn.run_mobile_plugin::<serde_json::Value>("stop", ());
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("stop", Stop { hold });
     }
 }
 

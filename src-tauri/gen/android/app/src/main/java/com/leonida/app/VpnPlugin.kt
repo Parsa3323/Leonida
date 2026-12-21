@@ -60,6 +60,18 @@ class BatteryArgs {
 }
 
 @InvokeArg
+class BlockArgs {
+    var on: Boolean = false
+    /** Set when connecting to it: blocks from now on. */
+    var name: String? = null
+}
+
+@InvokeArg
+class StopArgs {
+    var hold: Boolean = false
+}
+
+@InvokeArg
 class NotifyArgs {
     var title: String = ""
     var body: String = ""
@@ -190,7 +202,9 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         LeonidaVpn.onStopped = { why -> handler.send(JSObject().put("why", why)) }
         LeonidaVpn.onQuick = { dir -> handler.send(JSObject().put("quick", dir)) }
         LeonidaVpn.onSaving = { words -> handler.send(JSObject().put("saving", words)) }
+        LeonidaVpn.onHeld = { on -> handler.send(JSObject().put("held", on)) }
         invoke.resolve()
+        if (LeonidaVpn.isHeld()) handler.send(JSObject().put("held", true))
         // Already connected from a widget or the tile before the app opened.
         LeonidaVpn.quickDir()?.let { if (LeonidaVpn.isQuick()) handler.send(JSObject().put("quick", it)) }
     }
@@ -305,6 +319,21 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     fun battery(invoke: Invoke) {
         LeonidaVpn.setBattery(activity.applicationContext, invoke.parseArgs(BatteryArgs::class.java).on)
         invoke.resolve()
+    }
+
+    /** Whether apps may use the internet without the VPN, and with a name, connecting to it starts now. */
+    @Command
+    fun block(invoke: Invoke) {
+        val args = invoke.parseArgs(BlockArgs::class.java)
+        val context = activity.applicationContext
+        LeonidaVpn.setBlock(context, args.on)
+        val name = args.name
+        // Without Android's OK for a VPN yet, it asks a moment later.
+        if (!args.on || name == null || VpnService.prepare(activity) != null) return invoke.resolve()
+        Thread {
+            try { LeonidaVpn.service(context, name) } catch (_: Exception) {}
+            invoke.resolve()
+        }.start()
     }
 
     /** A notification that the connection ended, which opens Leonida. */
@@ -500,16 +529,16 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         if (!rich) {
             // Phones without crisp haptics get plain vibrations instead, and
             // only where they mean something: none for tapping a button, a
-            // short one for steps like changing tabs, a long one where the
+            // tiny one for steps like changing tabs, a longer one where the
             // slider commits and a shorter one once connected.
             when (kind) {
                 "tap" -> {}
-                "thud" -> buzz(longArrayOf(400))
-                "success" -> buzz(longArrayOf(200))
-                "failure" -> buzz(longArrayOf(150, 100, 150))
+                "thud" -> buzz(longArrayOf(100))
+                "success" -> buzz(longArrayOf(60))
+                "failure" -> buzz(longArrayOf(50, 90, 50))
                 // Two short ones: a tick for every swing would blur together.
-                "shake" -> buzz(longArrayOf(80, 90, 80))
-                else -> buzz(longArrayOf(25))
+                "shake" -> buzz(longArrayOf(35, 90, 35))
+                else -> buzz(longArrayOf(15))
             }
             return
         }
@@ -552,17 +581,19 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         v.vibrate(comp.compose())
     }
 
-    /** A plain vibration: on, off, on... in milliseconds. */
+    /** A plain vibration: on, off, on... in milliseconds. At half strength, where the phone can. */
     @Suppress("DEPRECATION")
     private fun buzz(pattern: LongArray) {
         val timings = longArrayOf(0) + pattern
-        if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
+        if (Build.VERSION.SDK_INT >= 26 && vibrator.hasAmplitudeControl())
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, IntArray(timings.size) { if (it % 2 == 1) 128 else 0 }, -1))
+        else if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
         else vibrator.vibrate(timings, -1)
     }
 
     @Command
     fun stop(invoke: Invoke) {
-        LeonidaVpn.close()
+        LeonidaVpn.close(invoke.parseArgs(StopArgs::class.java).hold)
         invoke.resolve()
     }
 }

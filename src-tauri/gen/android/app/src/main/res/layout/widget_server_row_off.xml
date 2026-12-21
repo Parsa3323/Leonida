@@ -41,12 +41,15 @@
         android:textColor="#FF85858B"
         android:textSize="13sp" />
 
-    <ImageView
+    <!-- A progress bar, as only those move by themselves in a widget -->
+    <ProgressBar
+        style="@android:style/Widget.ProgressBar"
         android:id="@+id/row_wait"
         android:layout_width="56dp"
         android:layout_height="12dp"
         android:layout_marginStart="12dp"
         android:importantForAccessibility="no"
-        android:src="@drawable/widget_row_wait"
+        android:indeterminateDrawable="@drawable/widget_row_wait"
+        android:indeterminateOnly="true"
         android:visibility="gone" />
 </LinearLayout>
