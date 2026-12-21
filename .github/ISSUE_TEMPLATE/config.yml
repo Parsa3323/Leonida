@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Read the docs
+    url: https://leonidaclient.cv/docs/
+    about: How to add servers, connect, use the phone app and run Leonida Panel.
+  - name: Report a security problem
+    url: https://github.com/Parsa3323/Leonida/security/advisories/new
+    about: Privately, so it can be fixed before others know about it.

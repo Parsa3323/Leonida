@@ -1,0 +1,80 @@
+name: Something doesn't work
+description: Report a bug in Leonida or Leonida Panel
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Leave out server addresses, share links, subscription links, passwords and keys, also from logs and screenshots.
+        Found a security problem? [Report it privately](https://github.com/Parsa3323/Leonida/security/advisories/new) instead.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where does it happen?
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+        - Leonida Panel
+        - Website
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Leonida's version
+      description: Please try the newest release first, as it may be fixed there.
+      placeholder: "0.7.5"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: The version of Windows, macOS, Linux or Android, and the phone's model. For the panel, how it's installed.
+      placeholder: Windows 11, or Android 16 on a Pixel 9
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: What kind of server?
+      options:
+        - It has nothing to do with the server
+        - V2Ray (VLESS, VMess, Trojan or Shadowsocks)
+        - WireGuard
+        - OpenVPN
+        - Several kinds
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Say what you expected as well, and copy the error's words if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated?
+      placeholder: |
+        1. Open Profiles
+        2. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots or a recording help. Check them for private details first.
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send it
+      options:
+        - label: There's no server address, link, password or key in here
+          required: true
+        - label: I looked for the same problem in the open issues
+          required: true
