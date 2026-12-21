@@ -2190,10 +2190,11 @@ fn online() -> bool {
 #[tauri::command]
 async fn disconnect(hold: Option<bool>, app: AppHandle) -> Result<Status, String> {
     let handle = app.clone();
-    let stopped =
-        tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>(), hold.unwrap_or(false)))
-            .await
-            .map_err(|e| e.to_string())?;
+    let stopped = tauri::async_runtime::spawn_blocking(move || {
+        shutdown(&handle.state::<AppState>(), hold.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     tray::sync(&app);
     let h = app.clone();
     tauri::async_runtime::spawn(async move { usage::report(&h).await });
