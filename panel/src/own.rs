@@ -223,6 +223,12 @@ pub struct OwnState {
     status: Mutex<Status>,
 }
 
+impl OwnState {
+    pub fn running(&self) -> bool {
+        self.status.lock().unwrap().running
+    }
+}
+
 #[derive(Default, Clone)]
 struct Status {
     version: Option<String>,
@@ -1295,6 +1301,44 @@ async fn self_signed(name: &str) -> Result<(String, String)> {
             .unwrap_or_default()
     };
     Ok((join("certificate"), join("key")))
+}
+
+/// Makes an inbound on a free port of `ports`, for a smart server.
+pub async fn create(
+    app: &crate::App,
+    name: &str,
+    ports: std::ops::RangeInclusive<u16>,
+    spec: Spec,
+) -> Result<i64> {
+    if app.db.lock().unwrap().settings().host().is_empty() {
+        return Err(bad("Write the panel's address in Settings first"));
+    }
+    let spec = prepare(spec, None).await?;
+    let taken: Vec<u16> = {
+        let db = app.db.lock().unwrap();
+        db.tunnels()?.iter().map(|t| t.port).collect()
+    };
+    let (from, count) = (*ports.start(), u32::from(ports.end() - ports.start()) + 1);
+    for _ in 0..40 {
+        let mut r = [0; 4];
+        let _ = getrandom::fill(&mut r);
+        let port = from + (u32::from_le_bytes(r) % count) as u16;
+        if taken.contains(&port) || check_port(app, port, &spec, None).await.is_err() {
+            continue;
+        }
+        test_with(app, i64::MAX, port, &spec).await?;
+        let server =
+            app.db
+                .lock()
+                .unwrap()
+                .add_own_inbound(name.trim(), &api_address(), port, &spec)?;
+        sync_links(app)?;
+        app.own.wake.notify_one();
+        return Ok(server);
+    }
+    Err(bad(
+        "Every port tried is in use. Give it more to choose from",
+    ))
 }
 
 async fn check_port(app: &crate::App, port: u16, spec: &Spec, own: Option<i64>) -> Result<()> {

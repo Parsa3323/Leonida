@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SearchBox, { isMac, type Go } from "./Search";
-import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound, Shield, Layers } from "lucide-react";
+import { Check, ChevronDown, Search as SearchIcon, Minus, ClipboardPaste, Copy, FileUp, Link2, LogOut, Pencil, Plus, Power, RefreshCw, SquareCheck, Trash2, Server as ServerIcon, Settings2, Share2, Users, X, Network, KeyRound, Shield, Layers, Package, Workflow } from "lucide-react";
 import QRCode from "qrcode";
 import {
   api,
@@ -36,15 +36,19 @@ import {
   type Server,
   type ServerInput,
   type Status,
+  type Pack,
+  serversOf,
   type User,
   type UserInput,
 } from "./api";
 import DatePicker from "./DatePicker";
 import Setup from "./Setup";
+import AutomationPage from "./Automation";
+import PacksPage, { PackIcon } from "./Packs";
 import UpdateButton, { BuildNumber } from "./Update";
 import { IconPicker, ServerIcon as IconOf } from "./ServerIcon";
 
-function Mark({ size = 16 }: { size?: number }) {
+export function Mark({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="24 20 208 208" fill="currentColor" aria-hidden="true">
       <path d="M48 112a80 80 0 0 1 160 0v54a16 16 0 0 1-4.7 11.3l-39.64 39.66A8 8 0 0 1 150 211.3V164h22a12 12 0 0 0 12-12v-6a18 18 0 0 0-18-18H90a18 18 0 0 0-18 18v6a12 12 0 0 0 12 12h22v47.3a8 8 0 0 1-13.66 5.66L52.7 177.3A16 16 0 0 1 48 166z" />
@@ -52,8 +56,8 @@ function Mark({ size = 16 }: { size?: number }) {
   );
 }
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const ICON = { size: 16, strokeWidth: 1.5 } as const;
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** The bar along the top: fills while a request is out, finishes when it's back. */
 function LoadingBar() {
@@ -105,7 +109,7 @@ function Gate() {
   return <Panel onSignedOut={load} />;
 }
 
-function useSubmit(run: () => Promise<void>) {
+export function useSubmit(run: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (e?: React.FormEvent) => {
@@ -156,13 +160,14 @@ function Login({ name, onDone }: { name: string; onDone: () => void }) {
 
 // The panel
 
-type Page = "users" | "servers" | "xray" | "vpn" | "settings";
-type Guard = <T>(f: () => Promise<T>) => Promise<T>;
+type Page = "users" | "servers" | "packs" | "automation" | "xray" | "vpn" | "settings";
+export type Guard = <T>(f: () => Promise<T>) => Promise<T>;
 
 function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const [page, setPage] = useState<Page>("users");
   const [users, setUsers] = useState<User[] | null>(null);
   const [servers, setServers] = useState<Server[] | null>(null);
+  const [packs, setPacks] = useState<Pack[]>([]);
   const [settings, setSettings] = useState<PanelSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -182,7 +187,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const go = (g: Go) => {
     if (g.to === "sign-out") return setSigningOut(true);
     if (g.to === "page") return setPage(g.page), setWant(null);
-    setPage(g.to === "user" || g.to === "new-user" ? "users" : "servers");
+    setPage(g.to === "user" || g.to === "new-user" ? "users" : g.to === "pack" ? "packs" : g.to === "server" && servers?.find((s) => s.id === g.id)?.smart ? "automation" : "servers");
     setWant((w) => ({ ...g, n: (w?.n ?? 0) + 1 }));
   };
 
@@ -200,7 +205,8 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   );
   const reload = useCallback(async () => {
     try {
-      const [u, s, st] = await guard(() => Promise.all([api.users(), api.servers(), api.settings()]));
+      const [u, s, p, st] = await guard(() => Promise.all([api.users(), api.servers(), api.packs(), api.settings()]));
+      setPacks(p);
       setUsers(u);
       setServers(s);
       setSettings(st);
@@ -213,9 +219,12 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
   const address = settings?.address || window.location.origin;
   const mode = settings?.mode ?? "both";
   const hosting = mode !== "middle";
+  const plain = useMemo(() => servers?.filter((s) => !s.smart), [servers]);
   const nav: { id: Page; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: "users", label: "Users", icon: <Users {...ICON} />, count: users?.length },
-    { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: servers?.length },
+    { id: "packs", label: "Packs", icon: <Package {...ICON} />, count: packs.length },
+    { id: "servers", label: "Servers", icon: <ServerIcon {...ICON} />, count: plain?.length },
+    { id: "automation", label: "Automation", icon: <Workflow {...ICON} />, count: servers?.filter((s) => s.smart).length },
     ...(hosting
       ? [
           { id: "xray" as const, label: "Xray", icon: <Network {...ICON} /> },
@@ -254,13 +263,15 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         <BuildNumber />
       </aside>
       <main className="panel">
-        {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
-        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={servers} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
+        {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} packs={packs} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
+        {page === "packs" && servers && users && <PacksPage key={`packs ${want?.to === "pack" ? want.n : ""}`} open={want?.to === "pack" ? want.id : null} packs={packs} servers={servers} users={users} guard={guard} reload={reload} error={error} />}
+        {page === "servers" && servers && <ServersPage key="servers" want={want} servers={plain!} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
+        {page === "automation" && servers && <AutomationPage key="automation" open={want?.to === "server" ? want : null} servers={servers} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
         {page === "xray" && hosting && <XrayPage key="xray" guard={guard} reload={reload} />}
         {page === "vpn" && hosting && <VpnPage key="vpn" guard={guard} reload={reload} />}
         {page === "settings" && settings && <SettingsPage key="settings" settings={settings} guard={guard} onSaved={(v) => (setSettings(v), void reload())} />}
       </main>
-      {searching && <SearchBox users={users ?? []} servers={servers ?? []} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
+      {searching && <SearchBox users={users ?? []} servers={servers ?? []} packs={packs} hosting={hosting} onGo={go} onClose={() => setSearching(false)} />}
       {signingOut && (
         <Confirm
           title="Sign out?"
@@ -329,7 +340,7 @@ interface MenuAction {
 }
 
 /** A row's right-click menu, where it was opened. */
-function RowMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuAction[]; onClose: () => void }) {
+export function RowMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuAction[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {
@@ -405,7 +416,7 @@ function expiryText(u: User): { text: string; tone: "" | "warn" | "off" } {
   return { text: d === 1 ? "1 day left" : `${d} days left`, tone: d <= 3 ? "warn" : "" };
 }
 
-function UsersPage({ want, users, servers, address, counting, outside, guard, reload, error }: { outside: boolean; want: (Go & { n: number }) | null; users: User[]; servers: Server[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
+function UsersPage({ want, users, servers, packs, address, counting, outside, guard, reload, error }: { outside: boolean; want: (Go & { n: number }) | null; users: User[]; servers: Server[]; packs: Pack[]; address: string; counting: Counting; guard: Guard; reload: () => Promise<void>; error: string | null }) {
   const [editing, setEditing] = useState<User | "new" | null>(null);
   useEffect(() => {
     if (want?.to === "new-user") setEditing("new");
@@ -425,7 +436,7 @@ function UsersPage({ want, users, servers, address, counting, outside, guard, re
     sel.clear();
     await reload();
   };
-  const turn = (u: User, enabled: boolean) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers, data_limit: u.data_limit });
+  const turn = (u: User, enabled: boolean) => api.updateUser(u.id, { username: u.username, note: u.note, enabled, expire: u.expire, servers: u.servers, packs: u.packs, data_limit: u.data_limit });
   const names = (list: User[]) => (list.length === 1 ? list[0].username : `${list.length} users`);
   const askTurn = (list: User[], enabled: boolean, after: () => Promise<void>) =>
     setAsk({
@@ -485,7 +496,7 @@ function UsersPage({ want, users, servers, address, counting, outside, guard, re
                         {u.note && <small>{u.note}</small>}
                       </span>
                       <span className={`item-usage with-ring ${u.data_limit && u.used >= u.data_limit ? "off" : ""}`}>{usageText(u.used, u.data_limit)}<UsageRing used={u.used} limit={u.data_limit} /></span>
-                      <span className="item-meta">{u.servers.length === 1 ? "1 server" : `${u.servers.length} servers`}</span>
+                      <span className="item-meta">{((n) => (n === 1 ? "1 server" : `${n} servers`))(serversOf(u, packs).size)}</span>
                       <span className={`item-end ${ex.tone}`}>{ex.text}</span>
                     </button>
                     <button className="icon-btn" aria-label={`Share sign-in for ${u.username}`} title="Share sign-in" disabled={sel.on} onClick={() => setSharing({ username: u.username, userId: u.id })}>
@@ -503,6 +514,7 @@ function UsersPage({ want, users, servers, address, counting, outside, guard, re
         <UserDialog
           user={editing === "new" ? null : editing}
           servers={servers}
+          packs={packs}
           users={users}
           counting={counting}
           outside={outside}
@@ -582,6 +594,169 @@ function UsersPage({ want, users, servers, address, counting, outside, guard, re
         />
       )}
     </>
+  );
+}
+
+/** The ways to add a server, in the Servers page's menu and the flow editor's. */
+function AddItems({ hosting, relaying, onHost, onChoose, onLink }: { hosting: boolean; relaying: boolean; onHost: (what: "xray" | "wireguard" | "openvpn") => void; onChoose: (what: "text" | "file") => void; onLink: () => void }) {
+  return (
+    <>
+              {hosting && (
+                <>
+                  <button role="menuitem" onClick={() => onHost("xray")}>
+                    <Network {...ICON} />
+                    <span>
+                      Xray inbound
+                      <small>VLESS, VMess, Trojan and more, run here</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => onHost("wireguard")}>
+                    <Shield {...ICON} />
+                    <span>
+                      WireGuard
+                      <small>Run here, a key for each person</small>
+                    </span>
+                  </button>
+                  <button role="menuitem" onClick={() => onHost("openvpn")}>
+                    <KeyRound {...ICON} />
+                    <span>
+                      OpenVPN
+                      <small>Run here, a login for each person</small>
+                    </span>
+                  </button>
+                </>
+              )}
+              {relaying && (
+                <>
+              <button role="menuitem" onClick={() => onChoose("file")}>
+                <FileUp {...ICON} />
+                <span>
+                  File
+                  <small>.ovpn, WireGuard .conf or .txt</small>
+                </span>
+              </button>
+              <button role="menuitem" onClick={() => onChoose("text")}>
+                <ClipboardPaste {...ICON} />
+                <span>
+                  Paste
+                  <small>Share or subscription links, or config text</small>
+                </span>
+              </button>
+              <button role="menuitem" onClick={() => onLink()}>
+                <Link2 {...ICON} />
+                <span>
+                  Another panel
+                  <small>An account there for each person you give it</small>
+                </span>
+              </button>
+                </>
+              )}
+    </>
+  );
+}
+
+/** Adds a server from inside a flow, the same ways as on the Servers page. */
+export function AddServer({ hosting, relaying, guard, reload, onAdded }: { hosting: boolean; relaying: boolean; guard: Guard; reload: () => Promise<void>; onAdded: (ids: number[]) => void }) {
+  const [menu, setMenu] = useState(false);
+  const [what, setWhat] = useState<{ is: "text" | "panel" } | { is: "xray"; info: OwnInfo } | { is: "wireguard" | "openvpn"; info: TunnelInfo } | null>(null);
+  const [input, setInput] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: Event) => !wrap.current?.contains(e.target as Node) && setMenu(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setMenu(false));
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [menu]);
+  const done = async (ids: number[]) => {
+    setWhat(null);
+    await reload();
+    onAdded(ids);
+  };
+  const addAll = async (found: { name: string; config: string }[]) => {
+    if (!found.length) return setNote("No share links or OpenVPN profile in that");
+    setNote(null);
+    const ids: number[] = [];
+    const failed: string[] = [];
+    for (const s of found) {
+      try {
+        ids.push((await guard(() => api.addServer(s.name, s.config))).id);
+      } catch (e) {
+        failed.push(`${s.name}: ${errorText(e)}`);
+      }
+    }
+    if (failed.length) setNote(failed.join(". "));
+    await done(ids);
+  };
+  const host = async (is: "xray" | "wireguard" | "openvpn") => {
+    setMenu(false);
+    setNote(null);
+    try {
+      if (is === "xray") setWhat({ is, info: await guard(() => api.own()) });
+      else setWhat({ is, info: await guard(() => api.tunnels()) });
+    } catch (e) {
+      setNote(errorText(e));
+    }
+  };
+  const found = readServers(input);
+  return (
+    <div className="menu-wrap flow-add" ref={wrap}>
+      <button type="button" className={`ghost ${menu ? "active" : ""}`} aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+        <Plus {...ICON} /> Add a new server
+      </button>
+      {menu && (
+        <div className="menu" role="menu">
+          <AddItems
+            hosting={hosting}
+            relaying={relaying}
+            onHost={(w) => void host(w)}
+            onChoose={(w) => {
+              setMenu(false);
+              setNote(null);
+              if (w === "file") file.current?.click();
+              else (setInput(""), setWhat({ is: "text" }));
+            }}
+            onLink={() => (setMenu(false), setNote(null), setWhat({ is: "panel" }))}
+          />
+        </div>
+      )}
+      {note && <p className="error">{note}</p>}
+      <input
+        ref={file}
+        type="file"
+        accept=".ovpn,.conf,.txt,.json"
+        multiple
+        hidden
+        onChange={async (e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          await addAll((await Promise.all(files.map(async (f) => readServers(await f.text(), f.name)))).flat());
+        }}
+      />
+      {what && createPortal(
+        <>
+          {what.is === "text" && (
+            <Dialog title="Paste servers" onClose={() => setWhat(null)} onSubmit={(e) => (e.preventDefault(), void addAll(found))}>
+              <textarea className="field" rows={6} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Share or subscription links, one per line, or an .ovpn or WireGuard file's text" autoFocus spellCheck={false} />
+              <div className="import-actions">
+                <button type="button" className="ghost" onClick={() => setWhat(null)}>Cancel</button>
+                <button className="primary" disabled={!found.length}>{found.length > 1 ? `Add ${found.length} servers` : "Add server"}</button>
+              </div>
+            </Dialog>
+          )}
+          {what.is === "panel" && <RemoteDialog onClose={() => setWhat(null)} onSave={async (name, remote) => done([(await guard(() => api.addRemote(name, remote))).id])} />}
+          {what.is === "xray" && <InboundDialog info={what.info} inbound={null} onClose={() => setWhat(null)} onSave={async (i) => done([(await guard(() => api.addInbound(i))).id])} />}
+          {(what.is === "wireguard" || what.is === "openvpn") && <TunnelDialog info={what.info} tunnel={null} kind={what.is} onClose={() => setWhat(null)} onSave={async (t) => done([(await guard(() => api.addTunnel(t))).id])} />}
+        </>,
+        document.body,
+      )}
+    </div>
   );
 }
 
@@ -709,57 +884,7 @@ function ServersPage({ want, servers, counting, relaying, hosting, guard, reload
           </button>
           {menuOpen && (
             <div className="menu" role="menu">
-              {hosting && (
-                <>
-                  <button role="menuitem" onClick={() => void host("xray")}>
-                    <Network {...ICON} />
-                    <span>
-                      Xray inbound
-                      <small>VLESS, VMess, Trojan and more, run here</small>
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => void host("wireguard")}>
-                    <Shield {...ICON} />
-                    <span>
-                      WireGuard
-                      <small>Run here, a key for each person</small>
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => void host("openvpn")}>
-                    <KeyRound {...ICON} />
-                    <span>
-                      OpenVPN
-                      <small>Run here, a login for each person</small>
-                    </span>
-                  </button>
-                </>
-              )}
-              {hosting && relaying && <hr className="menu-sep" />}
-              {relaying && (
-                <>
-              <button role="menuitem" onClick={() => choose("file")}>
-                <FileUp {...ICON} />
-                <span>
-                  File
-                  <small>.ovpn, WireGuard .conf or .txt</small>
-                </span>
-              </button>
-              <button role="menuitem" onClick={() => choose("text")}>
-                <ClipboardPaste {...ICON} />
-                <span>
-                  Paste
-                  <small>Share or subscription links, or config text</small>
-                </span>
-              </button>
-              <button role="menuitem" onClick={() => (setMenuOpen(false), setNote(null), setLinking(true))}>
-                <Link2 {...ICON} />
-                <span>
-                  Another panel
-                  <small>An account there for each person you give it</small>
-                </span>
-              </button>
-                </>
-              )}
+              <AddItems hosting={hosting} relaying={relaying} onHost={(what) => void host(what)} onChoose={choose} onLink={() => (setMenuOpen(false), setNote(null), setLinking(true))} />
             </div>
           )}
         </div>
@@ -940,7 +1065,7 @@ function summary(s: InboundSpec) {
   return [nameOf(s.protocol), nameOf(s.transport), s.security === "none" ? "" : nameOf(s.security), s.flow ? "Vision" : ""].filter(Boolean).join(" · ");
 }
 
-const BLANK: InboundSpec = {
+export const BLANK: InboundSpec = {
   protocol: "vless", transport: "raw", security: "reality", flow: "", method: "", server_key: "", header: "none",
   path: "", host: "", service_name: "", multi_mode: false, xhttp_mode: "auto", seed: "", sni: "", alpn: "",
   fingerprint: "chrome", cert: "", key: "", cert_file: "", key_file: "", pin: false, target: "", server_names: "",
@@ -949,7 +1074,7 @@ const BLANK: InboundSpec = {
 };
 
 /** Common setups, to start from: each fills in the form, and anything in it can still change. */
-const PRESETS: { name: string; about: string; spec: Partial<InboundSpec> }[] = [
+export const PRESETS: { name: string; about: string; spec: Partial<InboundSpec> }[] = [
   { name: "VLESS Reality Vision", about: "The best choice for most people. Looks like a visit to a big website, and needs no domain or certificate", spec: { protocol: "vless", transport: "raw", security: "reality", flow: "xtls-rprx-vision" } },
   { name: "VLESS XHTTP Reality", about: "Like Reality Vision, split over HTTP requests, which some networks block less", spec: { protocol: "vless", transport: "xhttp", security: "reality" } },
   { name: "VLESS gRPC Reality", about: "Reality over gRPC, for networks that throttle long connections", spec: { protocol: "vless", transport: "grpc", security: "reality" } },
@@ -966,7 +1091,7 @@ const PRESETS: { name: string; about: string; spec: Partial<InboundSpec> }[] = [
 ];
 
 /** A row of choices, one of them picked. */
-function Chips({ label, value, options, onChange, names = nameOf }: { label: string; value: string; options: string[]; onChange: (v: string) => void; names?: (v: string) => string }) {
+export function Chips({ label, value, options, onChange, names = nameOf }: { label: string; value: string; options: string[]; onChange: (v: string) => void; names?: (v: string) => string }) {
   return (
     <div className="label">
       {label}
@@ -2104,7 +2229,7 @@ function useEscape(f: () => void, over = false) {
   }, [f, over]);
 }
 
-function Dialog({ title, onClose, children, onSubmit, over = false, size }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; over?: boolean; size?: "xl" }) {
+export function Dialog({ title, onClose, children, onSubmit, over = false, size }: { title: string; onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void; over?: boolean; size?: "xl" }) {
   useEscape(onClose, over);
   const Box = onSubmit ? "form" : "div";
   const box = (
@@ -2135,7 +2260,7 @@ function Dialog({ title, onClose, children, onSubmit, over = false, size }: { ti
   return over ? createPortal(box, document.body) : box;
 }
 
-function Confirm({ title, text, action, danger = true, onCancel, onConfirm }: { title: string; text: string; action: string; danger?: boolean; onCancel: () => void; onConfirm: () => void }) {
+export function Confirm({ title, text, action, danger = true, onCancel, onConfirm }: { title: string; text: string; action: string; danger?: boolean; onCancel: () => void; onConfirm: () => void }) {
   useEscape(onCancel);
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
@@ -2218,6 +2343,7 @@ function usageText(used: number, limit: number | null) {
 function UserDialog({
   user,
   servers,
+  packs,
   users,
   counting,
   outside,
@@ -2231,6 +2357,7 @@ function UserDialog({
   user: User | null;
   outside: boolean;
   servers: Server[];
+  packs: Pack[];
   users: User[];
   counting: Counting;
   /** Adds servers only this person gets, and gives their ids. */
@@ -2248,9 +2375,13 @@ function UserDialog({
   const [enabled, setEnabled] = useState(user?.enabled ?? true);
   const [ends, setEnds] = useState(toDate(user?.expire ?? null));
   const [limit, setLimit] = useState(limitToGb(user?.data_limit ?? null));
-  const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : servers.filter((s) => !s.single).map((s) => s.id)));
+  const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : packs.length ? [] : servers.filter((s) => !s.single).map((s) => s.id)));
+  // With packs, someone new starts with the only one there is, or none.
+  const [theirs, setTheirs] = useState<number[]>(user ? user.packs : packs.length === 1 ? [packs[0].id] : []);
+  const all = serversOf({ servers: [...chosen], packs: theirs }, packs);
+  const packOf = (s: Server) => packs.find((p) => theirs.includes(p.id) && p.servers.includes(s.id));
   /** Who else has a one-person server. */
-  const holder = (s: Server) => (s.single ? users.find((u) => u.id !== user?.id && u.servers.includes(s.id))?.username : undefined);
+  const holder = (s: Server) => (s.single ? users.find((u) => u.id !== user?.id && serversOf(u, packs).has(s.id))?.username : undefined);
   const [own, setOwn] = useState<string | null>(null);
   const [loginFor, setLoginFor] = useState<Server | null>(null);
   const [ownError, setOwnError] = useState<string | null>(null);
@@ -2274,7 +2405,7 @@ function UserDialog({
       return n;
     });
   const { busy, error, submit } = useSubmit(() =>
-    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen], data_limit: limitFromGb(limit) ?? null }, user?.id),
+    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen], packs: theirs, data_limit: limitFromGb(limit) ?? null }, user?.id),
   );
 
   return (
@@ -2301,7 +2432,7 @@ function UserDialog({
         <DatePicker value={ends} onChange={setEnds} empty="No end" />
       </label>
       <LimitField label="Data limit" hint="On all their servers together" value={limit} onChange={setLimit} used={user?.used} onReset={user ? () => onReset(user) : undefined} />
-      {limitFromGb(limit) && servers.some((s) => chosen.has(s.id) && !s.remote && !(counting === "server" && s.api && canCount(s.config))) ? (
+      {limitFromGb(limit) && servers.some((s) => all.has(s.id) && !s.remote && !(counting === "server" && s.api && canCount(s.config))) ? (
         <small className="limit-note">{counting === "server" ? "Some of their servers have no xray API set, so their Leonida counts the data there" : "Counted by their Leonida, so a changed copy can report less than it uses"}</small>
       ) : null}
       <div className="switch-row">
@@ -2311,21 +2442,41 @@ function UserDialog({
         </span>
         <button type="button" className="switch" role="switch" aria-checked={enabled} aria-labelledby="user-on" onClick={() => setEnabled((v) => !v)} />
       </div>
+      {packs.length > 0 && (
+        <div className="label">
+          <span className="pick-head">
+            Packs <small>{theirs.length} of {packs.length}</small>
+          </span>
+          <ul className="list pick-list" aria-label="Packs">
+            {packs.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="item" role="checkbox" aria-checked={theirs.includes(p.id)} onClick={() => setTheirs((t) => (t.includes(p.id) ? t.filter((x) => x !== p.id) : [...t, p.id]))}>
+                  <span className="tick"><Check size={12} strokeWidth={3} /></span>
+                  <span className="item-icon"><PackIcon icon={p.icon} /></span>
+                  <span className="item-name"><bdi>{p.name}</bdi></span>
+                  <span className="item-meta">{p.servers.length === 1 ? "1 server" : `${p.servers.length} servers`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="label">
         <span className="pick-head">
-          Servers <small>{chosen.size} of {servers.length}</small>
+          Servers <small>{all.size} of {servers.length}</small>
         </span>
         <ul className={`list pick-list ${servers.some((s) => s.single && hasOpenVpnLogin(s)) ? "with-login" : ""}`} aria-label="Servers">
           {servers.map((s) => {
             const taken = holder(s);
+            const pack = packOf(s);
             return (
               <li key={s.id} className={s.single && hasOpenVpnLogin(s) ? "has-login" : undefined}>
                 <button
                   type="button"
                   className="item"
                   role="checkbox"
-                  aria-checked={chosen.has(s.id)}
-                  disabled={!!taken}
+                  aria-checked={all.has(s.id)}
+                  disabled={!!taken || !!pack}
                   onClick={() => toggle(s.id)}
                   onContextMenu={(e) => {
                     if (!s.single || !hasOpenVpnLogin(s)) return;
@@ -2338,7 +2489,7 @@ function UserDialog({
                     <bdi>{s.name}</bdi>
                     {s.single && <small>{taken ? `Only for ${taken}` : "For one person"}</small>}
                   </span>
-                  <span className="item-meta">{serverKind(s)}</span>
+                  <span className="item-meta">{pack ? `In ${pack.name}` : serverKind(s)}</span>
                 </button>
                 {s.single && hasOpenVpnLogin(s) && (
                   <button type="button" className="icon-btn row-login" aria-label={`${s.name} login`} data-tip="OpenVPN login" onClick={() => setLoginFor(s)}>
@@ -2427,7 +2578,7 @@ const loginInput = (l: LoginInput | null) =>
     : { login_username: "", login_password: "", key_password: "", ask_login: false };
 
 /** What a server's whole input is, from what's saved, to change one part of it. */
-const inputOf = (s: Server): ServerInput => ({
+export const inputOf = (s: Server): ServerInput => ({
   name: s.name,
   config: s.config,
   data_limit: s.data_limit,
@@ -2748,14 +2899,26 @@ function RemoteDialog({ onClose, onSave }: { onClose: () => void; onSave: (name:
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+/** Copies text, on plain HTTP too, where browsers leave the clipboard out. */
+async function copy(text: string) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.style.position = "fixed";
+  document.body.append(box);
+  box.select();
+  document.execCommand("copy");
+  box.remove();
+}
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
       className="ghost"
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
+        void copy(text).then(() => {
           setDone(true);
           setTimeout(() => setDone(false), 1500);
         });
@@ -2814,7 +2977,7 @@ function SubLink({ userId, address, guard }: { userId: number; address: string; 
     <div className="sub-link">
       <span className="sub-head">
         Subscription link
-        <small>For other V2Ray apps, like v2rayNG, Hiddify or Streisand. It carries their share-link servers, not OpenVPN or WireGuard files, and shows their data and end date</small>
+        <small>For other V2Ray apps, like v2rayNG, Hiddify or Streisand. In a browser, the same link opens a page with their OpenVPN and WireGuard files to download, their data and end date</small>
       </span>
       {error ? <p className="error">{error}</p> : <code className="link">{url || "Loading"}</code>}
       <div className="import-actions">

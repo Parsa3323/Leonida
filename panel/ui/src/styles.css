@@ -224,6 +224,8 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .pick-list { max-height: 204px; overflow-y: auto; }
 .pick-list .item { height: 40px; min-height: 40px; }
 .pick-head { display: flex; justify-content: space-between; }
+.pick-all { margin: -4px -8px; padding: 4px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
+.pick-all:hover { color: var(--text); background: var(--raised); }
 .pick-list .item:disabled { opacity: 0.45; cursor: default; }
 .pick-list .item:disabled:hover { background: none; }
 .own-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
@@ -282,6 +284,15 @@ input[type="date"].field:not(:valid), input[type="date"].field[data-empty] { col
 .bulk-count { flex: 1; min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* The calendar: a lifted surface like the menus */
+.field.select { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; color: var(--text); cursor: pointer; }
+.field.select span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field.select svg { flex: none; color: var(--text-3); }
+.field.select[aria-expanded="true"] { background: #38383c; }
+.select-menu { position: fixed; right: auto; z-index: 30; overflow-y: auto; }
+.select-menu button { align-items: center; min-height: 36px; font-size: 14px; line-height: 20px; }
+.select-menu bdi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.select-menu svg { margin: 0; }
+.select-menu small { display: block; padding: 8px 12px 4px; }
 .date-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
 .date-field svg { flex: none; color: var(--text-3); }
 .date-field.placeholder span { color: var(--text-3); }
@@ -534,7 +545,7 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 .mode-card small { font-size: 12px; line-height: 16px; color: var(--text-3); }
 .mode-note { padding: 12px 12px 4px; font-size: 12px; line-height: 16px; color: var(--text-3); }
 @media (max-width: 720px) { .mode-switch { grid-template-columns: 1fr; } .mode-card { min-height: 0; } }
-.menu-sep { height: 1px; margin: 4px 8px; border: 0; background: var(--line); }
+
 .mode-group { position: relative; }
 .mode-progress { position: absolute; top: 0; left: 12px; right: 12px; height: 2px; overflow: hidden; border-radius: 1px; background: var(--line); }
 .mode-progress::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 1px; background: var(--text-2); animation: mode-progress 900ms var(--ease) infinite; }
@@ -548,3 +559,112 @@ pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #19191
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
 .tabs button:focus-visible { outline: 2px solid var(--text-3); outline-offset: -2px; }
+
+/* A smart server's flow: blocks joined by lines */
+.flow { position: fixed; inset: 0; z-index: 11; display: flex; flex-direction: column; background: var(--bg); animation: fade 160ms var(--ease); }
+.flow-head { flex: none; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; background: var(--side); }
+.flow-head h1 { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-dirty { flex: none; margin-right: 4px; font-size: 13px; }
+.flow-error { flex: none; padding: 8px 24px; background: var(--side); }
+.flow-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.flow-canvas {
+  position: relative; flex: 1; min-width: 0; overflow: clip; cursor: grab; touch-action: none; user-select: none;
+  background-image: radial-gradient(circle, rgba(237, 237, 237, 0.1) 1px, transparent 1px);
+}
+.flow-canvas.panning { cursor: grabbing; }
+.flow-space { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.flow-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.flow-lines path { fill: none; }
+.flow-lines .line { stroke: #55555b; stroke-width: 2; transition: stroke 160ms var(--ease); }
+.flow-lines .hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+.flow-lines g:hover .line, .flow-lines g.on .line, .flow-lines .pulled { stroke: var(--text); }
+.flow-lines .pulled { pointer-events: none; }
+.flow-cut { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 12px; display: grid; place-items: center; background: var(--text); color: #000; }
+.flow-block {
+  position: absolute; width: 232px; border-radius: 12px; background: var(--raised); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+  cursor: grab; touch-action: none; transition: background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.flow-block:hover { background: #2a2a2d; }
+.flow-block.start { border-radius: 30px 12px 12px 30px; }
+.flow-block.selected, .flow-block.target { background: #36363a; }
+.flow-block.wrong { box-shadow: 0 0 0 2px var(--danger); }
+.flow-title { display: flex; align-items: center; gap: 12px; width: 100%; height: 60px; padding: 0 16px; border-radius: inherit; text-align: left; cursor: inherit; }
+.flow-title:not(:disabled):active { opacity: 1; }
+.flow-title > svg { flex: none; color: var(--text-2); }
+.flow-title > span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; font-weight: 500; }
+.flow-title small { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-title > .flow-ran { color: var(--accent); }
+.flow-out { position: relative; height: 28px; padding: 0 20px; line-height: 28px; text-align: right; font-size: 12px; color: var(--text-2); }
+/* As large as a finger needs, with a small knob drawn in the middle */
+.flow-port { position: absolute; right: -16px; top: 50%; width: 32px; height: 28px; margin-top: -14px; display: grid; place-items: center; cursor: crosshair; touch-action: none; }
+.flow-knob { width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; background: #55555b; color: var(--text); transition: background-color 160ms var(--ease), color 160ms var(--ease); }
+.flow-port.joined .flow-knob { width: 10px; height: 10px; border-radius: 5px; }
+.flow-port:hover .flow-knob { background: var(--text); color: #000; }
+.flow-in { position: absolute; left: -5px; top: 25px; width: 10px; height: 10px; border-radius: 5px; background: #55555b; }
+.flow-menu { right: auto; width: 264px; max-height: calc(100% - 16px); overflow-y: auto; cursor: default; }
+.flow-zoom { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; padding: 4px; border-radius: 12px; background: var(--side); cursor: default; }
+.flow-zoom span { width: 40px; text-align: center; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.flow-last { position: absolute; right: 12px; bottom: 12px; max-width: min(400px, calc(100% - 220px)); padding: 8px 12px; border-radius: 12px; background: var(--side); font-size: 13px; color: var(--text-2); cursor: default; }
+.flow-side.dialog { flex: none; width: 340px; max-height: none; padding: 20px; border-radius: 0; box-shadow: none; animation: rise 200ms var(--ease); }
+.flow-side .limit-note { margin-top: -8px; }
+.flow-blocks.flow-side { width: 264px; gap: 16px; user-select: none; }
+.flow-blocks section { display: flex; flex-direction: column; gap: 4px; }
+.flow-blocks h3 { padding-bottom: 4px; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--text-2); }
+.flow-blocks section button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: 12px; background: var(--raised); text-align: left; cursor: grab; transition: background-color 160ms var(--ease); }
+.flow-blocks section button:not(:disabled):hover { background: #2a2a2d; }
+.flow-blocks section button:disabled { cursor: default; }
+.flow-blocks section svg { flex: none; color: var(--text-2); }
+.flow-blocks section span { display: flex; flex-direction: column; font-size: 13px; font-weight: 500; }
+.flow-blocks section small { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--text-2); }
+.flow-carried { position: fixed; z-index: 3; pointer-events: none; background: #2a2a2d; }
+.flow-number { position: relative; display: block; }
+.flow-number .field { padding-right: 68px; font-variant-numeric: tabular-nums; }
+.flow-number small { position: absolute; right: 12px; top: 12px; pointer-events: none; }
+.flow-servers { max-height: 220px; margin: 0 -8px; }
+.flow-servers .item { padding: 0 8px; font-size: 14px; color: var(--text); }
+.flow-servers .item > small { flex: none; }
+.flow-side .label > .flow-add { align-self: flex-start; }
+.flow-add .menu { left: 0; right: auto; }
+.flow-add .error { margin-top: 8px; }
+.flow-more { align-self: flex-start; }
+.flow-ask { display: flex; flex-direction: column; gap: 16px; }
+.flow-ask + .flow-ask { padding-top: 16px; border-top: 1px solid var(--line); }
+.flow-ask-head { display: flex; align-items: center; gap: 4px; }
+.flow-next { padding-top: 16px; border-top: 1px solid var(--line); }
+.smart-starts { display: flex; flex-direction: column; gap: 2px; margin: 0 -12px; }
+.smart-starts legend { padding: 0 12px 4px; font-size: 13px; color: var(--text-2); }
+.dialog .smart-starts .choice { flex-direction: row; align-items: center; gap: 12px; font-size: 14px; color: var(--text); }
+@media (max-width: 760px) {
+  .flow-side.dialog { position: absolute; inset: auto 0 0; z-index: 2; width: auto; max-height: 60%; border-radius: 16px 16px 0 0; }
+  .flow-head .ghost, .flow-head .primary { padding: 0 8px; }
+  .flow-head .ghost > span { display: none; }
+  .flow-blocks.flow-side { width: auto; }
+  .flow-dirty { display: none; }
+}
+
+/* What people see when they open their subscription link in a browser */
+.sub-page { max-width: 608px; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 40px; }
+.sub-page header, .sub-page section { display: flex; flex-direction: column; gap: 16px; }
+.sub-page h1 { font-size: 24px; line-height: 32px; font-weight: 500; overflow-wrap: anywhere; }
+.sub-page h2 { font-size: 16px; line-height: 24px; font-weight: 500; }
+.sub-page h2 + .muted { margin-top: -12px; }
+.sub-facts { display: flex; flex-wrap: wrap; gap: 16px 40px; }
+.sub-facts dt { font-size: 13px; color: var(--text-3); }
+.sub-facts dd { font-variant-numeric: tabular-nums; }
+.sub-page .sub-qr { align-self: flex-start; background: #fff; }
+.sub-names { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--text-2); }
+.sub-names li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sub-files { display: flex; flex-direction: column; gap: 8px; }
+.sub-files > li { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--side); }
+.sub-file { display: flex; align-items: center; gap: 12px; }
+.sub-file bdi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sub-login { display: flex; flex-direction: column; gap: 8px; }
+.sub-login div { display: flex; align-items: center; gap: 12px; }
+.sub-login dt { flex: none; width: 96px; color: var(--text-3); }
+.sub-login dd { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.sub-foot { font-size: 13px; color: var(--text-3); }
+@media (max-width: 480px) {
+  .sub-page { padding: 24px 16px; }
+  .sub-page .share { flex-direction: column; }
+  .sub-login dt { width: 72px; }
+}

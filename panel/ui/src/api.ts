@@ -49,6 +49,62 @@ export interface Server {
   relay_ports: number[];
   /** Settings send every server through the panel. */
   relay_all: boolean;
+  /** It follows a flow of other servers. */
+  smart: boolean;
+}
+
+/** A server in a flow: one of the panel's, or the one a "Make a server" block keeps. */
+export type ServerRef = number | { made: string };
+
+export type Ask =
+  | { test: "answers"; servers: ServerRef[]; not: boolean }
+  | { test: "ping"; servers: ServerRef[]; op: "under" | "over"; ms: number }
+  | { test: "unreachable"; servers: ServerRef[]; people: number; minutes: number }
+  | { test: "time"; from: string; to: string }
+  | { test: "device"; device: "phone" | "computer" }
+  | { test: "data"; op: "under" | "over"; gb: number };
+export type AskKind = Ask["test"];
+
+export type Block =
+  | { type: "connected" }
+  | { type: "every"; minutes: number }
+  | { type: "connect"; servers: ServerRef[]; how: "fastest" | "listed" | "random" }
+  | { type: "if"; match: "all" | "any"; asks: Ask[] }
+  | { type: "repeat"; times: number }
+  | { type: "wait"; seconds: number }
+  | { type: "tell"; text: string }
+  | { type: "make"; name: string; like: number | null; spec: InboundSpec; from: number; to: number; people: number; minutes: number };
+
+export type FlowNode = Block & { id: string; x: number; y: number };
+
+export interface Flow {
+  nodes: FlowNode[];
+  /** Lines from a block's way out to another block. */
+  edges: { from: string; out: string; to: string }[];
+}
+
+/** How the timed part of a flow went last. */
+export interface FlowRun {
+  at: number;
+  path: string[];
+  notes: string[];
+}
+
+export interface SmartInfo {
+  flow: Flow;
+  /** The server each "Make a server" block keeps now. */
+  made: Record<string, number>;
+  last: FlowRun | null;
+}
+
+/** What's wrong with a flow, and in which block. */
+export class FlowError extends Error {
+  constructor(
+    message: string,
+    public node: string | null,
+  ) {
+    super(message);
+  }
 }
 
 /** Everything about an inbound on the panel's own xray. Fields that don't
@@ -232,6 +288,7 @@ export interface RemoteInput {
 
 /** What a server is: the other panel's name, or its link's protocol. */
 export function serverKind(s: Server): string {
+  if (s.smart) return "Smart";
   if (s.remote) return PANELS.find((p) => p.id === s.remote?.kind)?.name ?? "Panel";
   return protocolOf(s.config);
 }
@@ -262,9 +319,27 @@ export interface User {
   enabled: boolean;
   /** Unix seconds, or null for no end. */
   expire: number | null;
+  /** The ones given to them, without those in their packs. */
   servers: number[];
+  packs: number[];
   data_limit: number | null;
   used: number;
+}
+
+/** Servers given to people together. */
+export interface Pack {
+  id: number;
+  name: string;
+  icon: string;
+  servers: number[];
+  users: number[];
+}
+
+export type PackInput = Omit<Pack, "id">;
+
+/** Every server in someone's list, those from their packs too. */
+export function serversOf(u: { servers: number[]; packs: number[] }, packs: Pack[]) {
+  return new Set([...u.servers, ...packs.filter((p) => u.packs.includes(p.id)).flatMap((p) => p.servers)]);
 }
 
 export interface UserInput {
@@ -274,6 +349,7 @@ export interface UserInput {
   enabled: boolean;
   expire: number | null;
   servers: number[];
+  packs: number[];
   data_limit: number | null;
 }
 
@@ -345,6 +421,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith("/login")) throw new SignedOut(data.error ?? "Sign in again");
+  if (!res.ok && "node" in data) throw new FlowError(data.error, data.node);
   if (!res.ok) throw new Error(data.error ?? `The panel answered ${res.status}`);
   return data as T;
 }
@@ -366,7 +443,15 @@ export const api = {
   addRemote: (name: string, remote: RemoteInput) => call<{ id: number }>("POST", "/servers", { name, remote }),
   updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
+  smart: (id: number) => call<SmartInfo>("GET", `/smart/${id}`),
+  addSmart: (name: string, icon: string) => call<{ id: number }>("POST", "/smart", { name, icon }),
+  saveSmart: (id: number, flow: Flow) => call("PUT", `/smart/${id}`, { flow }),
+  runSmart: (id: number) => call<{ last: FlowRun | null }>("POST", `/smart/${id}/run`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),
+  packs: () => call<Pack[]>("GET", "/packs"),
+  addPack: (p: PackInput) => call<{ id: number }>("POST", "/packs", p),
+  updatePack: (id: number, p: PackInput) => call("PUT", `/packs/${id}`, p),
+  removePack: (id: number) => call("DELETE", `/packs/${id}`),
   users: () => call<User[]>("GET", "/users"),
   addUser: (u: UserInput) => call<{ id: number }>("POST", "/users", u),
   updateUser: (id: number, u: UserInput) => call("PUT", `/users/${id}`, u),
@@ -390,6 +475,11 @@ export const api = {
   addKey: (name: string, can_write: boolean) => call<{ id: number; key: string }>("POST", "/keys", { name, can_write }),
   removeKey: (id: number) => call("DELETE", `/keys/${id}`),
 };
+
+/** Whether other V2Ray apps can use a server, from a subscription link. */
+export function forV2Ray(s: Server) {
+  return !!s.smart || !!s.remote || /^(vless|vmess|trojan|ss|hysteria2|hy2|tuic|wireguard):\/\/\S+$/i.test(s.config.trim());
+}
 
 /** The kind of server, read from its link or profile. */
 export function protocolOf(config: string): string {

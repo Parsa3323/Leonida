@@ -169,6 +169,23 @@ pub fn target(config: &str) -> Option<(String, u16)> {
         .or_else(|| remote(config).map(|(h, p, _)| (h, p)))
 }
 
+/// Whether a server talks over UDP, where a plain connect says nothing.
+pub fn over_udp(config: &str) -> bool {
+    let c = config.trim().to_ascii_lowercase();
+    ["hysteria2://", "hy2://", "tuic://", "wireguard://", "wg://"]
+        .iter()
+        .any(|p| c.starts_with(p))
+        || ["type=kcp", "type=mkcp", "type=quic"]
+            .iter()
+            .any(|t| c.contains(t))
+        || endpoint(config).is_some()
+        || remote(config).is_some_and(|(_, _, proto)| {
+            proto.map_or(!c.lines().any(|l| l.trim().starts_with("proto tcp")), |p| {
+                !p.to_ascii_lowercase().starts_with("tcp")
+            })
+        })
+}
+
 /// How a relay's address is kept: "host port".
 pub fn key((host, port): &(String, u16)) -> String {
     format!("{host} {port}")

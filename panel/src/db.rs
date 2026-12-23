@@ -1,6 +1,7 @@
 //! The panel's data: one owner, their servers, and the users who get them.
 //! Everything lives in one SQLite file.
 
+use crate::flow::{Flow, Ref};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,6 +49,8 @@ pub struct Server {
     pub relay_ports: Vec<u16>,
     /// Settings send every server through the panel.
     pub relay_all: bool,
+    /// It follows a flow of other servers.
+    pub smart: bool,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -114,6 +117,10 @@ pub struct GivenServer {
     pub icon: String,
     /// People reach it through the panel.
     pub relay: bool,
+    /// Given to the person itself, not only through a smart server.
+    pub direct: bool,
+    /// A smart server's flow, or none.
+    pub flow: Option<Flow>,
 }
 
 #[derive(Serialize)]
@@ -124,7 +131,9 @@ pub struct User {
     pub enabled: bool,
     /// Unix seconds, or none for no end.
     pub expire: Option<i64>,
+    /// The ones given to them, without those in their packs.
     pub servers: Vec<i64>,
+    pub packs: Vec<i64>,
     /// Bytes they may use in all, or none for no limit.
     pub data_limit: Option<i64>,
     pub used: i64,
@@ -141,8 +150,52 @@ pub struct UserInput {
     pub expire: Option<i64>,
     #[serde(default)]
     pub servers: Vec<i64>,
+    /// Left out to keep the ones they have, as scripts from before packs do.
+    #[serde(default)]
+    pub packs: Option<Vec<i64>>,
     #[serde(default)]
     pub data_limit: Option<i64>,
+}
+
+/// Servers given to people together. A change to it reaches everyone with it.
+#[derive(Serialize)]
+pub struct Pack {
+    pub id: i64,
+    pub name: String,
+    pub icon: String,
+    pub servers: Vec<i64>,
+    /// Who has it.
+    pub users: Vec<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct PackInput {
+    pub name: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub servers: Vec<i64>,
+    /// Left out to keep who has it.
+    #[serde(default)]
+    pub users: Option<Vec<i64>>,
+}
+
+/// Gives someone a pack. The servers in it they had on their own now come
+/// from the pack, so taking one out of the pack takes it from them too.
+fn give_pack(t: &rusqlite::Transaction, user: i64, pack: i64) -> rusqlite::Result<()> {
+    let new = t.execute(
+        "INSERT OR IGNORE INTO user_packs (user_id, pack_id)
+         SELECT u.id, p.id FROM users u, packs p WHERE u.id = ?1 AND p.id = ?2",
+        [user, pack],
+    )?;
+    if new > 0 {
+        t.execute(
+            "DELETE FROM user_servers WHERE user_id = ?1 AND server_id IN
+               (SELECT server_id FROM pack_servers WHERE pack_id = ?2)",
+            [user, pack],
+        )?;
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -349,6 +402,55 @@ impl Db {
                  created INTEGER NOT NULL,
                  last_used INTEGER
              );
+             CREATE TABLE IF NOT EXISTS smart_members (
+                 smart_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 PRIMARY KEY (smart_id, server_id)
+             );
+             CREATE TABLE IF NOT EXISTS smart_made (
+                 smart_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 node TEXT NOT NULL,
+                 server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 made INTEGER NOT NULL,
+                 PRIMARY KEY (smart_id, node)
+             );
+             CREATE TABLE IF NOT EXISTS reach (
+                 server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                 ms INTEGER,
+                 at INTEGER NOT NULL,
+                 PRIMARY KEY (server_id, user_id)
+             );
+             CREATE TABLE IF NOT EXISTS packs (
+                 id INTEGER PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 icon TEXT NOT NULL DEFAULT ''
+             );
+             CREATE TABLE IF NOT EXISTS pack_servers (
+                 pack_id INTEGER NOT NULL REFERENCES packs(id) ON DELETE CASCADE,
+                 server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+                 PRIMARY KEY (pack_id, server_id)
+             );
+             CREATE TABLE IF NOT EXISTS user_packs (
+                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                 pack_id INTEGER NOT NULL REFERENCES packs(id) ON DELETE CASCADE,
+                 PRIMARY KEY (user_id, pack_id)
+             );
+             -- Views are made again each time, as an update can change them.
+             DROP VIEW IF EXISTS given;
+             DROP VIEW IF EXISTS held;
+             -- The servers in everyone's list: their own and their packs'.
+             CREATE VIEW held AS
+                 SELECT user_id, server_id FROM user_servers
+                 UNION
+                 SELECT u.user_id, p.server_id FROM user_packs u
+                 JOIN pack_servers p ON p.pack_id = u.pack_id;
+             -- Those in their smart servers too.
+             CREATE VIEW given AS
+                 SELECT user_id, server_id FROM held
+                 UNION
+                 SELECT h.user_id, m.server_id FROM held h
+                 JOIN smart_members m ON m.smart_id = h.server_id;
              INSERT OR IGNORE INTO settings (id, name, address) VALUES (1, 'Leonida Panel', '');",
         )?;
         // Columns added after the first version.
@@ -377,6 +479,7 @@ impl Db {
             ("settings", "mode", "TEXT NOT NULL DEFAULT 'both'"),
             ("settings", "own_host", "TEXT NOT NULL DEFAULT ''"),
             ("users", "sub", "TEXT"),
+            ("servers", "flow", "TEXT NOT NULL DEFAULT ''"),
             ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
             ("settings", "own_core", "TEXT NOT NULL DEFAULT ''"),
         ] {
@@ -507,14 +610,14 @@ impl Db {
     pub fn servers(&self) -> rusqlite::Result<Vec<Server>> {
         let mut q = self.0.prepare(
             "SELECT s.id, s.name, s.config,
-                    (SELECT COUNT(*) FROM user_servers u WHERE u.server_id = s.id),
+                    (SELECT COUNT(*) FROM given u WHERE u.server_id = s.id),
                     s.data_limit, s.used, s.login_username, s.login_password != '',
                     s.key_password != '', s.updates, s.api, s.inbound, s.single, s.remote,
                     s.ask_login, s.icon,
                     (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
                     (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay,
                     (SELECT GROUP_CONCAT(p.port) FROM relay_ports p WHERE p.server_id = s.id),
-                    (SELECT relay_all FROM settings)
+                    (SELECT relay_all FROM settings), s.flow != ''
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -552,6 +655,7 @@ impl Db {
                     p
                 },
                 relay_all: r.get::<_, Option<bool>>(20)?.unwrap_or(false),
+                smart: r.get(21)?,
             })
         })?
         .collect()
@@ -627,6 +731,156 @@ impl Db {
         Ok(self.0.execute("DELETE FROM servers WHERE id = ?1", [id])? > 0)
     }
 
+    // Smart servers
+
+    pub fn add_smart(&self, name: &str, icon: &str, flow: &Flow) -> rusqlite::Result<i64> {
+        self.0.execute(
+            "INSERT INTO servers (name, config, created, icon, flow) VALUES (?1, '', ?2, ?3, ?4)",
+            params![
+                name,
+                now(),
+                icon,
+                serde_json::to_string(flow).unwrap_or_default()
+            ],
+        )?;
+        Ok(self.0.last_insert_rowid())
+    }
+
+    pub fn flow(&self, id: i64) -> Option<Flow> {
+        let text: String = self
+            .0
+            .query_row("SELECT flow FROM servers WHERE id = ?1", [id], |r| r.get(0))
+            .ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    pub fn flows(&self) -> rusqlite::Result<Vec<(i64, Flow)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT id, flow FROM servers WHERE flow != ''")?;
+        let rows: Vec<(i64, String)> = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(id, f)| Some((id, serde_json::from_str(&f).ok()?)))
+            .collect())
+    }
+
+    /// The servers a smart server's blocks keep: by block, the server and
+    /// when it was made.
+    pub fn made(&self, smart: i64) -> rusqlite::Result<HashMap<String, (i64, i64)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT node, server_id, made FROM smart_made WHERE smart_id = ?1")?;
+        q.query_map([smart], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+            .collect()
+    }
+
+    /// The servers people get with a flow.
+    fn members(&self, smart: i64, flow: &Flow) -> rusqlite::Result<Vec<(i64, String)>> {
+        let made = self
+            .made(smart)?
+            .into_iter()
+            .map(|(n, (s, _))| (n, s))
+            .collect();
+        Ok(flow
+            .for_apps(&made)
+            .nodes
+            .iter()
+            .flat_map(|n| {
+                n.kind.servers().into_iter().filter_map(|r| match r {
+                    Ref::Id(s) => Some((s, n.id.clone())),
+                    Ref::Made { .. } => None,
+                })
+            })
+            .collect())
+    }
+
+    pub fn set_flow(&mut self, id: i64, flow: &Flow) -> rusqlite::Result<()> {
+        let members = self.members(id, flow)?;
+        let t = self.0.transaction()?;
+        t.execute(
+            "UPDATE servers SET flow = ?2 WHERE id = ?1",
+            params![id, serde_json::to_string(flow).unwrap_or_default()],
+        )?;
+        t.execute("DELETE FROM smart_members WHERE smart_id = ?1", [id])?;
+        for (s, _) in members {
+            t.execute(
+                "INSERT OR IGNORE INTO smart_members (smart_id, server_id)
+                 SELECT ?1, id FROM servers WHERE id = ?2 AND flow = ''",
+                params![id, s],
+            )?;
+        }
+        // With a one-person server in it, it's for one person too.
+        t.execute(
+            "UPDATE servers SET single = EXISTS (SELECT 1 FROM smart_members m
+                 JOIN servers s ON s.id = m.server_id WHERE m.smart_id = ?1 AND s.single = 1)
+             WHERE id = ?1",
+            [id],
+        )?;
+        t.commit()
+    }
+
+    pub fn set_made(&mut self, smart: i64, node: &str, server: i64) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT INTO smart_made (smart_id, node, server_id, made) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (smart_id, node) DO UPDATE SET server_id = ?3, made = ?4",
+            params![smart, node, server, now()],
+        )?;
+        match self.flow(smart) {
+            Some(flow) => self.set_flow(smart, &flow),
+            None => Ok(()),
+        }
+    }
+
+    /// A one-person server that this flow would give to more people, and
+    /// the block it's in.
+    pub fn single_shared(
+        &self,
+        smart: i64,
+        flow: &Flow,
+    ) -> rusqlite::Result<Option<(String, String)>> {
+        for (server, node) in self.members(smart, flow)? {
+            let shared: Option<String> = self
+                .0
+                .query_row(
+                    "SELECT s.name FROM servers s WHERE s.id = ?1 AND s.single = 1 AND
+                       (SELECT COUNT(*) FROM (
+                          SELECT user_id FROM held WHERE server_id = ?2
+                          UNION SELECT user_id FROM given WHERE server_id = ?1)) > 1",
+                    params![server, smart],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(name) = shared {
+                return Ok(Some((name, node)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether someone's app reached a server, the last time it tried.
+    pub fn note_reach(&self, server: i64, user: i64, ms: Option<u32>) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO reach (server_id, user_id, ms, at) VALUES (?1, ?2, ?3, ?4)",
+            params![server, user, ms, now()],
+        )?;
+        Ok(())
+    }
+
+    /// True when at least `people` couldn't reach a server lately, and more
+    /// couldn't than could.
+    pub fn unreachable(&self, server: i64, people: u32, minutes: u32) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT COUNT(*) FILTER (WHERE ms IS NULL) >= ?2
+                AND COUNT(*) FILTER (WHERE ms IS NULL) > COUNT(ms)
+             FROM reach WHERE server_id = ?1 AND at > ?3",
+            params![server, people, now() - i64::from(minutes) * 60],
+            |r| r.get(0),
+        )
+    }
+
     // Other panels
 
     /// How the panel reaches the other panel a server is, if it is one.
@@ -700,7 +954,7 @@ impl Db {
             |r| r.get(0),
         )?;
         let mut q = self.0.prepare(
-            "SELECT p.id, p.username, p.enabled, p.expire FROM user_servers u
+            "SELECT p.id, p.username, p.enabled, p.expire FROM given u
              JOIN users p ON p.id = u.user_id WHERE u.server_id = ?1",
         )?;
         let rows: Vec<(i64, String, bool, Option<i64>)> = q
@@ -796,6 +1050,7 @@ impl Db {
                     enabled: r.get(3)?,
                     expire: r.get(4)?,
                     servers: Vec::new(),
+                    packs: Vec::new(),
                     data_limit: r.get(5)?,
                     used: r.get(6)?,
                 })
@@ -812,7 +1067,121 @@ impl Db {
                 user.servers.push(s);
             }
         }
+        for p in self.packs()? {
+            for user in users.iter_mut().filter(|u| p.users.contains(&u.id)) {
+                user.packs.push(p.id);
+            }
+        }
         Ok(users)
+    }
+
+    // Packs
+
+    pub fn packs(&self) -> rusqlite::Result<Vec<Pack>> {
+        let ids = |sql: &str, id: i64| -> rusqlite::Result<Vec<i64>> {
+            self.0
+                .prepare_cached(sql)?
+                .query_map([id], |r| r.get(0))?
+                .collect()
+        };
+        let mut q = self
+            .0
+            .prepare("SELECT id, name, icon FROM packs ORDER BY name COLLATE NOCASE")?;
+        let mut packs: Vec<Pack> = q
+            .query_map([], |r| {
+                Ok(Pack {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    icon: r.get(2)?,
+                    servers: Vec::new(),
+                    users: Vec::new(),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        for p in &mut packs {
+            p.servers = ids(
+                "SELECT server_id FROM pack_servers WHERE pack_id = ?1",
+                p.id,
+            )?;
+            p.users = ids("SELECT user_id FROM user_packs WHERE pack_id = ?1", p.id)?;
+        }
+        Ok(packs)
+    }
+
+    /// Adds the pack when `id` is none. Gives none when it's gone.
+    pub fn save_pack(&mut self, id: Option<i64>, p: &PackInput) -> rusqlite::Result<Option<i64>> {
+        let t = self.0.transaction()?;
+        let id = match id {
+            Some(id) => {
+                let found = t.execute(
+                    "UPDATE packs SET name = ?2, icon = ?3 WHERE id = ?1",
+                    params![id, p.name, p.icon],
+                )?;
+                if found == 0 {
+                    return Ok(None);
+                }
+                t.execute("DELETE FROM pack_servers WHERE pack_id = ?1", [id])?;
+                id
+            }
+            None => {
+                t.execute(
+                    "INSERT INTO packs (name, icon) VALUES (?1, ?2)",
+                    params![p.name, p.icon],
+                )?;
+                t.last_insert_rowid()
+            }
+        };
+        for s in &p.servers {
+            t.execute(
+                "INSERT OR IGNORE INTO pack_servers (pack_id, server_id)
+                 SELECT ?1, id FROM servers WHERE id = ?2",
+                [id, *s],
+            )?;
+        }
+        if let Some(users) = &p.users {
+            let had: Vec<i64> = t
+                .prepare("SELECT user_id FROM user_packs WHERE pack_id = ?1")?
+                .query_map([id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for u in had.iter().filter(|u| !users.contains(u)) {
+                t.execute(
+                    "DELETE FROM user_packs WHERE pack_id = ?1 AND user_id = ?2",
+                    [id, *u],
+                )?;
+            }
+            for u in users {
+                give_pack(&t, *u, id)?;
+            }
+        }
+        t.commit()?;
+        Ok(Some(id))
+    }
+
+    pub fn remove_pack(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.0.execute("DELETE FROM packs WHERE id = ?1", [id])? > 0)
+    }
+
+    /// The name of a one-person server among these.
+    pub fn single_among(&self, servers: &[i64]) -> rusqlite::Result<Option<String>> {
+        let all = self.servers()?;
+        let found = all
+            .into_iter()
+            .find(|s| s.single && servers.contains(&s.id));
+        Ok(found.map(|s| s.name))
+    }
+
+    /// The servers in the packs someone has, or in these instead.
+    pub fn in_packs(&self, user: Option<i64>, packs: Option<&[i64]>) -> rusqlite::Result<Vec<i64>> {
+        let theirs = |p: &Pack| match packs {
+            Some(ids) => ids.contains(&p.id),
+            None => user.is_some_and(|u| p.users.contains(&u)),
+        };
+        let all = self.packs()?;
+        Ok(all
+            .into_iter()
+            .filter(theirs)
+            .flat_map(|p| p.servers)
+            .collect())
     }
 
     /// A one-person server among `servers` that someone other than `user`
@@ -822,12 +1191,23 @@ impl Db {
         user: Option<i64>,
         servers: &[i64],
     ) -> rusqlite::Result<Option<(String, String)>> {
+        // Those inside smart servers count as well.
+        let mut all = servers.to_vec();
+        let mut q = self
+            .0
+            .prepare("SELECT server_id FROM smart_members WHERE smart_id = ?1")?;
         for s in servers {
+            all.extend(
+                q.query_map([s], |r| r.get::<_, i64>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?,
+            );
+        }
+        for s in all {
             let taken: Option<(String, String)> = self
                 .0
                 .query_row(
                     "SELECT s.name, p.username FROM servers s
-                     JOIN user_servers u ON u.server_id = s.id
+                     JOIN given u ON u.server_id = s.id
                      JOIN users p ON p.id = u.user_id
                      WHERE s.id = ?1 AND s.single = 1 AND u.user_id != ?2",
                     params![s, user.unwrap_or(-1)],
@@ -892,6 +1272,21 @@ impl Db {
                  SELECT ?1, id FROM servers WHERE id = ?2",
                 params![id, s],
             )?;
+        }
+        if let Some(packs) = &u.packs {
+            let had: Vec<i64> = t
+                .prepare("SELECT pack_id FROM user_packs WHERE user_id = ?1")?
+                .query_map([id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for p in had.iter().filter(|p| !packs.contains(p)) {
+                t.execute(
+                    "DELETE FROM user_packs WHERE user_id = ?1 AND pack_id = ?2",
+                    [id, *p],
+                )?;
+            }
+            for p in packs {
+                give_pack(&t, id, *p)?;
+            }
         }
         t.commit()?;
         Ok(id)
@@ -982,9 +1377,11 @@ impl Db {
                     s.login_username, s.login_password, s.key_password, s.updates,
                     s.ask_login, s.icon, (SELECT mode FROM settings) != 'host' AND (s.relay != 0 OR ((SELECT relay_all FROM settings) != 0
                         AND s.id NOT IN (SELECT server_id FROM own_inbounds)
-                        AND s.id NOT IN (SELECT server_id FROM tunnels)))
+                        AND s.id NOT IN (SELECT server_id FROM tunnels))),
+                    EXISTS (SELECT 1 FROM held d WHERE d.user_id = u.user_id AND d.server_id = s.id),
+                    s.flow
              FROM servers s
-             JOIN user_servers u ON u.server_id = s.id
+             JOIN given u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
              WHERE u.user_id = ?1 AND (s.data_limit IS NULL OR s.used < s.data_limit)
                AND (s.remote = '' OR COALESCE(r.sub, '') != '')
@@ -1020,6 +1417,8 @@ impl Db {
                 updates: r.get(6)?,
                 icon: r.get(8)?,
                 relay: r.get(9)?,
+                direct: r.get(10)?,
+                flow: serde_json::from_str(&r.get::<_, String>(11)?).ok(),
             })
         })?
         .collect()
@@ -1107,7 +1506,7 @@ impl Db {
     pub fn assigned(&self, user: i64) -> rusqlite::Result<Vec<i64>> {
         let mut q = self
             .0
-            .prepare("SELECT server_id FROM user_servers WHERE user_id = ?1")?;
+            .prepare("SELECT server_id FROM given WHERE user_id = ?1")?;
         q.query_map([user], |r| r.get(0))?.collect()
     }
 
@@ -1169,7 +1568,7 @@ impl Db {
             })?
             .collect::<rusqlite::Result<_>>()?;
         let mut q = self.0.prepare(
-            "SELECT u.user_id FROM user_servers u JOIN users p ON p.id = u.user_id
+            "SELECT u.user_id FROM given u JOIN users p ON p.id = u.user_id
              WHERE u.server_id = ?1 AND p.enabled = 1
                AND (p.expire IS NULL OR p.expire > ?2)",
         )?;
@@ -1635,7 +2034,7 @@ impl Db {
             return Ok(Vec::new());
         }
         let mut q = self.0.prepare(
-            "SELECT p.id, p.username FROM user_servers u JOIN users p ON p.id = u.user_id
+            "SELECT p.id, p.username FROM given u JOIN users p ON p.id = u.user_id
              WHERE u.server_id = ?1 AND p.enabled = 1
                AND (p.expire IS NULL OR p.expire > ?2)
              ORDER BY p.id",
@@ -1700,11 +2099,92 @@ impl Db {
         q.query_map([], |r| r.get(0))?.collect()
     }
 
+    /// When a user's access ends, in Unix seconds, or none for no end.
+    pub fn user_expire(&self, user: i64) -> rusqlite::Result<Option<i64>> {
+        self.0
+            .query_row("SELECT expire FROM users WHERE id = ?1", [user], |r| {
+                r.get(0)
+            })
+    }
+
     /// A user's name.
     pub fn username(&self, user: i64) -> rusqlite::Result<String> {
         self.0
             .query_row("SELECT username FROM users WHERE id = ?1", [user], |r| {
                 r.get(0)
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pack(servers: &[i64], users: Option<Vec<i64>>) -> PackInput {
+        PackInput {
+            name: "Basic".into(),
+            icon: String::new(),
+            servers: servers.to_vec(),
+            users,
+        }
+    }
+
+    fn ids(db: &Db, user: i64) -> Vec<i64> {
+        let mut v: Vec<i64> = db
+            .servers_of(user)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn packs_give_their_servers() {
+        let mut db = Db::open(Path::new(":memory:")).unwrap();
+        // 1 and 2 are plain, 3 is a smart server with 2 in it.
+        db.0.execute_batch(
+            "INSERT INTO servers (id, name, config, created) VALUES
+               (1, 'A', 'x', 0), (2, 'B', 'x', 0), (3, 'Auto', '', 0);
+             UPDATE servers SET flow = '{}' WHERE id = 3;
+             INSERT INTO smart_members VALUES (3, 2);",
+        )
+        .unwrap();
+        let mut user = UserInput {
+            username: "sam".into(),
+            password: None,
+            note: String::new(),
+            enabled: true,
+            expire: None,
+            servers: vec![1],
+            packs: None,
+            data_limit: None,
+        };
+        let sam = db.save_user(None, &user, Some("h")).unwrap();
+        assert_eq!(ids(&db, sam), [1]);
+
+        // A smart server brings what's in it, and 1 now comes from the pack.
+        let p = db.save_pack(None, &pack(&[1, 3], Some(vec![sam])));
+        let p = p.unwrap().unwrap();
+        assert_eq!(ids(&db, sam), [1, 2, 3]);
+        assert!(db.users().unwrap()[0].servers.is_empty());
+
+        // Saving someone without naming packs keeps theirs.
+        user.servers = vec![];
+        db.save_user(Some(sam), &user, None).unwrap();
+        assert_eq!(db.users().unwrap()[0].packs, [p]);
+
+        // A change reaches them, and who has it stays when left out.
+        db.save_pack(Some(p), &pack(&[2], None)).unwrap();
+        assert_eq!(ids(&db, sam), [2]);
+        // On another panel, someone gets an account through a pack too.
+        assert_eq!(db.remote_wants(2).unwrap()[0].0, sam);
+
+        user.packs = Some(vec![]);
+        db.save_user(Some(sam), &user, None).unwrap();
+        assert!(ids(&db, sam).is_empty());
+        assert!(db.remote_wants(2).unwrap().is_empty());
+        assert!(db.save_pack(Some(99), &pack(&[1], None)).unwrap().is_none());
     }
 }

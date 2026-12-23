@@ -15,9 +15,11 @@
 
 mod counting;
 mod db;
+mod flow;
 mod own;
 mod relay;
 mod remote;
+mod smart;
 mod tunnels;
 mod update;
 mod xray;
@@ -30,7 +32,7 @@ use axum::{
     routing::{get, post, put},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
-use db::{Db, ServerExtra, Settings, Table, UserInput, Who};
+use db::{Db, PackInput, ServerExtra, Settings, Table, UserInput, Who};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -67,6 +69,8 @@ struct App {
     tunnels: tunnels::TunnelState,
     /// The servers people reach through the panel.
     relay: relay::RelayState,
+    /// Smart servers' timed parts.
+    smart: smart::SmartState,
     /// Requests made with each API key this minute, to keep a runaway script
     /// from swamping the panel.
     key_hits: Mutex<HashMap<i64, (u32, Instant)>>,
@@ -741,6 +745,18 @@ async fn update_server(
     if let Some(old) = old {
         return update_remote(&app, id, s, old).await;
     }
+    // A smart server is its flow, which its own page changes.
+    if app.db.lock().unwrap().flow(id).is_some() {
+        let mut x = ServerExtra {
+            icon: check_icon(&s.extra.icon)?,
+            updates: s.extra.updates,
+            ..Default::default()
+        };
+        let db = app.db.lock().unwrap();
+        x.single = db.servers()?.iter().any(|v| v.id == id && v.single);
+        db.update_server(id, s.name.trim(), "", &x)?;
+        return Ok(Json(json!({})));
+    }
     // The panel's own xray runs it: its link and API are the panel's to set.
     let own = app
         .db
@@ -896,6 +912,12 @@ async fn remove_server(
     _: Owner,
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
+    drop_server(&app, id).await?;
+    Ok(Json(json!({})))
+}
+
+/// Takes a server away, with what the panel set up for it elsewhere.
+async fn drop_server(app: &App, id: i64) -> Result<()> {
     let (gone, other) = {
         let db = app.db.lock().unwrap();
         let gone = db.servers()?.into_iter().find(|s| s.id == id);
@@ -920,7 +942,7 @@ async fn remove_server(
     if let Some(s) = gone.filter(|s| !s.api.is_empty()) {
         tokio::spawn(counting::forget(s.api, s.config, s.inbound, s.id));
     }
-    Ok(Json(json!({})))
+    Ok(())
 }
 
 /// Count a user's or server's data from nothing again.
@@ -964,7 +986,13 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
         }
         None => None,
     };
-    if let Some((server, who)) = app.db.lock().unwrap().single_taken(id, &u.servers)? {
+    let taken = {
+        let db = app.db.lock().unwrap();
+        let mut all = u.servers.clone();
+        all.extend(db.in_packs(id, u.packs.as_deref())?);
+        db.single_taken(id, &all)?
+    };
+    if let Some((server, who)) = taken {
         return Err(fail(
             StatusCode::CONFLICT,
             &format!("{server} is for one person, and {who} has it"),
@@ -1011,6 +1039,60 @@ async fn remove_user(
     Path(id): Path<i64>,
 ) -> Result<Json<Value>> {
     app.db.lock().unwrap().remove_user(id)?;
+    app.changed();
+    Ok(Json(json!({})))
+}
+
+// Packs
+
+async fn list_packs(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> {
+    Ok(Json(json!(app.db.lock().unwrap().packs()?)))
+}
+
+fn save_pack(app: &App, id: Option<i64>, mut p: PackInput) -> Result<Json<Value>> {
+    if !valid_name(&p.name) {
+        return Err(fail(StatusCode::BAD_REQUEST, "Give the pack a name"));
+    }
+    p.name = p.name.trim().to_string();
+    p.icon = check_icon(&p.icon)?;
+    let mut db = app.db.lock().unwrap();
+    if let Some(server) = db.single_among(&p.servers)? {
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            &format!("{server} is for one person, so it can't be in a pack"),
+        ));
+    }
+    let Some(id) = db.save_pack(id, &p)? else {
+        return Err(fail(StatusCode::NOT_FOUND, "That pack is gone"));
+    };
+    drop(db);
+    app.changed();
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn add_pack(
+    State(app): State<Shared>,
+    _: Owner,
+    Json(p): Json<PackInput>,
+) -> Result<Json<Value>> {
+    save_pack(&app, None, p)
+}
+
+async fn update_pack(
+    State(app): State<Shared>,
+    _: Owner,
+    Path(id): Path<i64>,
+    Json(p): Json<PackInput>,
+) -> Result<Json<Value>> {
+    save_pack(&app, Some(id), p)
+}
+
+async fn remove_pack(
+    State(app): State<Shared>,
+    _: Owner,
+    Path(id): Path<i64>,
+) -> Result<Json<Value>> {
+    app.db.lock().unwrap().remove_pack(id)?;
     app.changed();
     Ok(Json(json!({})))
 }
@@ -1297,6 +1379,109 @@ async fn relay_sub(
     r
 }
 
+/// A subscription link, by who opens it: apps get the list, and browsers,
+/// which ask for a page, get one with the files that apps can't use.
+async fn open_sub(
+    state: State<Shared>,
+    path: Path<String>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
+    let accept = headers.get(header::ACCEPT).and_then(|v| v.to_str().ok());
+    let mut r = if accept.is_some_and(|a| a.contains("text/html")) {
+        ui(uri).await
+    } else {
+        subscription(state, path).await
+    };
+    r.headers_mut()
+        .insert(header::VARY, http::HeaderValue::from_static("accept"));
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-store"),
+    );
+    r
+}
+
+/// What a subscription link's page shows.
+async fn sub_page(State(app): State<Shared>, Path(token): Path<String>) -> Result<Response> {
+    let db = app.db.lock().unwrap();
+    let user = Some(&token)
+        .filter(|t| t.len() == 36 && t.chars().all(|c| c.is_ascii_hexdigit()))
+        .and_then(|t| db.sub_user(t));
+    let Some(id) = user else {
+        return Err(fail(
+            StatusCode::NOT_FOUND,
+            "This link doesn't work anymore. Ask for a new one",
+        ));
+    };
+    let allowance = db.allowance(id)?;
+    let settings = db.settings();
+    let host = relay_host(&settings);
+    let off = match db.active_user(id) {
+        None => Some("This account has ended or is turned off. Ask whoever gave you this link"),
+        Some(_) => allowance.blocked,
+    };
+    let mut servers = Vec::new();
+    for s in if off.is_some() {
+        Vec::new()
+    } else {
+        db.servers_of(id)?
+    } {
+        // The servers in a smart server are in the list themselves.
+        if s.flow.is_some() {
+            continue;
+        }
+        let mut v = json!({ "name": s.name, "icon": s.icon, "way": "link" });
+        let own = personal(&db, s.id, id, &s.name);
+        let config = own.as_ref().map_or(&s.config, |(c, _)| c);
+        if db.is_remote(s.id) || is_share_link(config) {
+            servers.push(v);
+            continue;
+        }
+        if is_subscription(config) {
+            v["way"] = json!("leonida");
+            servers.push(v);
+            continue;
+        }
+        let login = match own.as_ref() {
+            Some((_, l)) => l.clone().map(|(u, p)| (u, p, String::new())),
+            None => s.login.clone(),
+        };
+        let ovpn = !config.contains("[Interface]");
+        let config = if s.relay {
+            through_panel(&db, s.id, config.clone(), &host)
+        } else {
+            config.clone()
+        };
+        v["way"] = json!("file");
+        v["asks"] = json!(ovpn && login.is_none() && wants_login(&config));
+        v["file"] = json!({ "ext": if ovpn { "ovpn" } else { "conf" }, "text": config });
+        if let Some((username, password, key_password)) = login {
+            v["login"] =
+                json!({ "username": username, "password": password, "key_password": key_password });
+        }
+        servers.push(v);
+    }
+    let expire: Option<i64> = db.user_expire(id)?;
+    let body = Json(json!({
+        "panel": settings.name,
+        "username": db.username(id)?,
+        "off": off,
+        "used": allowance.used,
+        "limit": allowance.limit,
+        "expire": expire,
+        "servers": servers,
+    }));
+    Ok(([(header::CACHE_CONTROL, "no-store")], body).into_response())
+}
+
+/// Whether an OpenVPN profile asks for a login, with none written in it.
+fn wants_login(config: &str) -> bool {
+    config
+        .lines()
+        .any(|l| l.split('#').next().unwrap_or("").trim() == "auth-user-pass")
+}
+
 /// A user's servers as a subscription, like Marzban's: base64 of one share
 /// link a line, with their data and end date in the headers V2Ray apps read.
 async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> Response {
@@ -1323,6 +1508,10 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
         let host = relay_host(&db.settings());
         if active.is_some() && allowance.blocked.is_none() {
             for s in db.servers_of(id).unwrap_or_default() {
+                // Other apps can't follow a flow, so they get its servers.
+                if s.flow.is_some() {
+                    continue;
+                }
                 if db.is_remote(s.id) {
                     if s.relay {
                         moved.push((s.id, s.config));
@@ -1470,12 +1659,20 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         db.user_key(id)?
     };
     // Used up: no servers until the owner gives more.
-    let servers: Vec<Value> = if allowance.blocked.is_some() {
+    let theirs = if allowance.blocked.is_some() {
         Vec::new()
     } else {
         db.servers_of(id)?
+    };
+    let mut flows = Vec::new();
+    let all: Vec<(bool, Value)> = theirs
             .into_iter()
-            .map(|s| {
+            .filter_map(|mut s| {
+                if let Some(flow) = s.flow.take() {
+                    flows.push((flow, s));
+                    return None;
+                }
+                let direct = s.direct;
                 let own = personal(&db, s.id, id, &s.name);
                 let config = if let Some((c, _)) = &own {
                     c.clone()
@@ -1502,15 +1699,60 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
                 if let Some((_, Some((username, password)))) = own {
                     v["login"] = json!({ "username": username, "password": password, "key_password": "" });
                 }
-                v
+                Some((direct, v))
             })
-            .collect()
+            .collect();
+    // Versions of Leonida from before a feature don't say they know it. Those
+    // show a server at this address as a note, so it tells them to update.
+    let knows = |what: &str| {
+        let can = headers.get("x-leonida-can").and_then(|v| v.to_str().ok());
+        can.is_some_and(|c| c.split(',').any(|c| c.trim() == what))
     };
+    let mut notes = Vec::new();
+    if !knows("smart") {
+        for (_, s) in flows.drain(..) {
+            notes.push(json!({
+                "id": s.id,
+                "name": format!("Update Leonida to use {}", s.name),
+                "config": "vless://00000000-0000-0000-0000-000000000000@1.1.1.1:443?security=none&type=tcp#Update",
+                "updates": s.updates,
+                "share": false,
+            }));
+        }
+    }
+    // A smart server brings the servers in its flow with it. They're only in
+    // the person's own list when they were given them as well.
+    let smart: Vec<Value> = flows
+        .into_iter()
+        .map(|(flow, s)| {
+            let made = db.made(s.id).unwrap_or_default().into_iter().map(|(n, (m, _))| (n, m)).collect();
+            let flow = flow.for_apps(&made);
+            let used: Vec<i64> = flow
+                .nodes
+                .iter()
+                .flat_map(|n| n.kind.servers())
+                .filter_map(|r| flow::resolve(&r, &made))
+                .collect();
+            let inside: Vec<&Value> = all
+                .iter()
+                .map(|(_, v)| v)
+                .filter(|v| v["id"].as_i64().is_some_and(|i| used.contains(&i)))
+                .collect();
+            json!({ "id": s.id, "name": s.name, "icon": s.icon, "updates": s.updates, "share": share, "flow": flow, "servers": inside })
+        })
+        .collect();
+    let servers: Vec<&Value> = all
+        .iter()
+        .filter(|(direct, _)| *direct)
+        .map(|(_, v)| v)
+        .chain(&notes)
+        .collect();
     Ok(Json(json!({
         "name": db.settings().name,
         "username": username,
         "expire": expire,
         "servers": servers,
+        "smart": smart,
         "used": allowance.used,
         "limit": allowance.limit,
         "blocked": allowance.blocked,
@@ -1739,6 +1981,7 @@ async fn main() {
         own: own::OwnState::default(),
         tunnels: tunnels::TunnelState::default(),
         relay: relay::RelayState::default(),
+        smart: smart::SmartState::default(),
         key_hits: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
@@ -1747,6 +1990,7 @@ async fn main() {
     tokio::spawn(own::run(app.clone()));
     tokio::spawn(tunnels::run(app.clone()));
     tokio::spawn(relay::run(app.clone()));
+    tokio::spawn(smart::run(app.clone()));
 
     let api = Router::new()
         .route("/status", get(status))
@@ -1763,12 +2007,19 @@ async fn main() {
         .route("/servers/{id}", put(update_server).delete(remove_server))
         .route("/users", get(list_users).post(add_user))
         .route("/users/{id}", put(update_user).delete(remove_user))
+        .route("/packs", get(list_packs).post(add_pack))
+        .route("/packs/{id}", put(update_pack).delete(remove_pack))
+        .route("/sub/{token}", get(sub_page))
         .route("/client/login", post(client_login))
         .route("/client/servers", get(client_servers))
         .route("/client/password", post(client_password))
         .route("/client/usage", post(client_usage))
         .route("/{kind}/{id}/reset", post(reset_usage))
         .route("/client/logout", post(client_logout))
+        .route("/client/reach", post(smart::report))
+        .route("/smart", post(smart::add))
+        .route("/smart/{id}", get(smart::get).put(smart::update))
+        .route("/smart/{id}/run", post(smart::try_now))
         .route("/users/{id}/sub", get(user_sub))
         .route("/users/{id}/sub/renew", post(renew_sub))
         .route("/keys", get(list_keys).post(add_key))
@@ -1788,7 +2039,7 @@ async fn main() {
 
     let router = Router::new()
         .nest("/api", api)
-        .route("/sub/{token}", get(subscription))
+        .route("/sub/{token}", get(open_sub))
         .route("/sub/{token}/relay/{server}", get(relay_sub))
         .fallback(ui)
         .with_state(app);

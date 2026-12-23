@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ClipboardPaste, FileUp, LogOut, Search as SearchIcon, Server as ServerIcon, Settings2, User as UserIcon, UserPlus, Users, Network } from "lucide-react";
-import { daysLeft, formatBytes, serverKind, type Server, type User } from "./api";
+import { ArrowRight, ClipboardPaste, FileUp, LogOut, Search as SearchIcon, Server as ServerIcon, Settings2, User as UserIcon, UserPlus, Users, Network, Package, Workflow } from "lucide-react";
+import { daysLeft, formatBytes, serversOf, serverKind, type Pack, type Server, type User } from "./api";
 
 const ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** What a chosen result asks the panel to do. */
 export type Go =
-  | { to: "page"; page: "users" | "servers" | "xray" | "settings" }
+  | { to: "page"; page: "users" | "servers" | "packs" | "automation" | "xray" | "settings" }
   | { to: "user"; id: number }
   | { to: "server"; id: number }
+  | { to: "pack"; id: number }
   | { to: "new-user" }
   | { to: "paste-servers" }
   | { to: "file-servers" }
@@ -42,7 +43,7 @@ function score(query: string, text: string): number {
   return i === q.length ? 20 : 0;
 }
 
-export default function SearchBox({ users, servers, hosting, onGo, onClose }: { users: User[]; servers: Server[]; hosting: boolean; onGo: (g: Go) => void; onClose: () => void }) {
+export default function SearchBox({ users, servers, packs, hosting, onGo, onClose }: { users: User[]; servers: Server[]; packs: Pack[]; hosting: boolean; onGo: (g: Go) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
@@ -50,7 +51,9 @@ export default function SearchBox({ users, servers, hosting, onGo, onClose }: { 
   const all = useMemo<Result[]>(() => {
     const out: Result[] = [
       { key: "p-users", group: "Go to", title: "Users", icon: <Users {...ICON} />, go: { to: "page", page: "users" } },
+      { key: "p-packs", group: "Go to", title: "Packs", words: "bundle group servers", icon: <Package {...ICON} />, go: { to: "page", page: "packs" } },
       { key: "p-servers", group: "Go to", title: "Servers", icon: <ServerIcon {...ICON} />, go: { to: "page", page: "servers" } },
+      { key: "p-automation", group: "Go to", title: "Automation", words: "smart server flow blocks", icon: <Workflow {...ICON} />, go: { to: "page", page: "automation" } },
       ...(hosting ? [{ key: "p-xray", group: "Go to", title: "Xray", words: "inbound reality vless vmess trojan own", icon: <Network {...ICON} />, go: { to: "page" as const, page: "xray" as const } }] : []),
       { key: "p-settings", group: "Go to", title: "Settings", words: "name address limit counting password", icon: <Settings2 {...ICON} />, go: { to: "page", page: "settings" } },
       { key: "a-user", group: "Actions", title: "Add user", words: "new account person", icon: <UserPlus {...ICON} />, go: { to: "new-user" } },
@@ -67,15 +70,26 @@ export default function SearchBox({ users, servers, hosting, onGo, onClose }: { 
         group: "Users",
         title: u.username,
         sub: [u.note, used, state].filter(Boolean).join(" · "),
-        words: `${u.note} ${servers.filter((s) => u.servers.includes(s.id)).map((s) => s.name).join(" ")}`,
+        words: `${u.note} ${servers.filter((s) => serversOf(u, packs).has(s.id)).map((s) => s.name).join(" ")} ${packs.filter((p) => u.packs.includes(p.id)).map((p) => p.name).join(" ")}`,
         icon: <UserIcon {...ICON} />,
         go: { to: "user", id: u.id },
+      });
+    }
+    for (const p of packs) {
+      out.push({
+        key: `k-${p.id}`,
+        group: "Packs",
+        title: p.name,
+        sub: `${p.servers.length === 1 ? "1 server" : `${p.servers.length} servers`} · ${p.users.length === 1 ? "1 user" : `${p.users.length} users`}`,
+        words: "pack",
+        icon: <Package {...ICON} />,
+        go: { to: "pack", id: p.id },
       });
     }
     for (const s of servers) {
       out.push({
         key: `s-${s.id}`,
-        group: "Servers",
+        group: s.smart ? "Automation" : "Servers",
         title: s.name,
         sub: `${serverKind(s)} · ${s.users === 1 ? "1 user" : `${s.users} users`}`,
         words: serverKind(s),
@@ -84,7 +98,7 @@ export default function SearchBox({ users, servers, hosting, onGo, onClose }: { 
       });
     }
     return out;
-  }, [users, servers]);
+  }, [users, servers, packs]);
 
   const shown = useMemo(() => {
     const q = query.trim();
