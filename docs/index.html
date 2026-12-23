@@ -98,6 +98,7 @@
         <li><a href="#panel-xray">Servers it runs itself</a></li>
         <li><a href="#panel-vpn">WireGuard and OpenVPN servers</a></li>
         <li><a href="#panel-smart">Smart servers</a></li>
+        <li><a href="#panel-packs">Packs</a></li>
         <li><a href="#panel-sub">Subscription links</a></li>
         <li><a href="#panel-api">The API</a></li>
         <li><a href="#panel-care">Looking after it</a></li>
@@ -1056,6 +1057,24 @@ docker logs panel</code></pre>
         <p>A version from before smart servers shows a note under the panel's name instead, like <b>Update Leonida to use Streaming</b>. Later versions show a server they can't use yet in the list, marked <b>Needs update</b>. In other V2Ray apps, a person's <a href="#panel-sub">subscription link</a> has only the servers you gave them directly.</p>
       </section>
 
+      <section id="panel-packs">
+        <h2>Packs</h2>
+        <p>A pack is a set of servers you give to people together, so you don't tick each server for every user. Smart servers can be in a pack too.</p>
+        <ol class="steps">
+          <li>On the <b>Servers</b> page, open the <b>Packs</b> tab and click <b>Pack</b>.</li>
+          <li>Give it a name and an icon, and tick its servers and smart servers. <b>All</b> ticks a whole list.</li>
+          <li>Under <b>Who has it</b>, tick the people who get it, then click <b>Add pack</b>. You can also tick packs in a user's window.</li>
+        </ol>
+        <figure class="shot">
+          <img src="../img/panel-pack.png" width="1200" height="720" alt="The New pack window, with two servers and a smart server ticked, and the list of people who can have it" loading="lazy">
+        </figure>
+        <p>When you change a pack, everyone who has it gets the change at their app's next refresh. Someone can have several packs, and servers of their own on top. In their window, servers from a pack are ticked and show which pack they're in.</p>
+        <figure class="shot">
+          <img src="../img/panel-user-packs.png" width="1200" height="720" alt="A user's window with the Basic pack ticked, and its three servers marked as In Basic" loading="lazy">
+        </figure>
+        <p>When you give someone a pack, servers in it that they already had count as the pack's. So when you take the pack away, those go too. A server for one person can't be in a pack. Removing a pack takes its servers from the people who had them through it, and leaves the servers themselves.</p>
+      </section>
+
       <section id="panel-sub">
         <h2>Subscription links</h2>
         <p>People who use another V2Ray app, like v2rayNG, Hiddify, Streisand or NekoBox, can have a subscription link instead of signing in. The share window, from the share icon next to a user, shows it under <b>Subscription link</b>. It looks like <code>https://panel.example.com/sub/&hellip;</code>.</p>
@@ -1087,12 +1106,15 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
           <thead><tr><th>Request</th><th>What it does</th></tr></thead>
           <tbody>
             <tr><td><code>GET /api/users</code></td><td>Every user, with their servers, data used and end date</td></tr>
-            <tr><td><code>POST /api/users</code></td><td>Makes a user. <code>expire</code> is a Unix time in seconds or <code>null</code>, <code>data_limit</code> is bytes or <code>null</code>, <code>servers</code> are server ids. Answers with its <code>id</code></td></tr>
-            <tr><td><code>PUT /api/users/{id}</code></td><td>Changes a user. Leave <code>password</code> out to keep theirs</td></tr>
+            <tr><td><code>POST /api/users</code></td><td>Makes a user. <code>expire</code> is a Unix time in seconds or <code>null</code>, <code>data_limit</code> is bytes or <code>null</code>, <code>servers</code> are server ids and <code>packs</code> are pack ids. Answers with its <code>id</code></td></tr>
+            <tr><td><code>PUT /api/users/{id}</code></td><td>Changes a user. Leave <code>password</code> or <code>packs</code> out to keep theirs</td></tr>
             <tr><td><code>DELETE /api/users/{id}</code></td><td>Removes a user</td></tr>
             <tr><td><code>POST /api/users/{id}/reset</code></td><td>Counts their data from nothing again</td></tr>
             <tr><td><code>GET /api/users/{id}/sub</code></td><td>Their <a href="#panel-sub">subscription link</a>, as <code>url</code></td></tr>
             <tr><td><code>POST /api/users/{id}/sub/renew</code></td><td>A new subscription link. The old one stops working</td></tr>
+            <tr><td><code>GET /api/packs</code></td><td>Every pack, with its servers and who has it</td></tr>
+            <tr><td><code>POST /api/packs</code></td><td>Makes a pack from <code>name</code>, <code>servers</code> and <code>users</code>, as ids</td></tr>
+            <tr><td><code>PUT /api/packs/{id}</code>, <code>DELETE</code></td><td>Changes or removes a pack. Leave <code>users</code> out to keep who has it</td></tr>
             <tr><td><code>GET /api/servers</code></td><td>Every server</td></tr>
             <tr><td><code>POST /api/servers</code></td><td>Adds a server from <code>name</code> and <code>config</code>, a share link or profile</td></tr>
             <tr><td><code>PUT /api/servers/{id}</code>, <code>DELETE</code></td><td>Changes or removes a server</td></tr>
