@@ -2,6 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.7.6
+
+- Smart servers in Leonida Panel: people see one server, and a flow you draw on the new Automation page decides which one they get. Join blocks for connecting, ifs, repeats, waits and messages, with pings measured on each person's own device. A panel that hosts servers can also make a new one by itself when people's apps can't reach the old one. Older versions of Leonida tell people to update.
+- Packs in Leonida Panel: put servers and smart servers together on the new Packs page, then give people the pack instead of ticking each server. When you change a pack, everyone who has it gets the change.
+- A user's subscription link from Leonida Panel opens a page in a browser, with their data and end date, a QR code for V2Ray apps, and their OpenVPN and WireGuard files to download. V2Ray apps read the same link as before.
+- On the phone, a page no longer gets stuck halfway when a palm or another finger touches the screen during a swipe.
+
 ## 0.7.5
 
 - On the phone, Block connections without the VPN in Settings, under Tunnel, keeps apps off the internet from connecting until you disconnect, whenever the VPN itself isn't up, like while it drops or changes servers. It works when all apps go through the tunnel.

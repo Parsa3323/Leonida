@@ -87,7 +87,7 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 - They sign in from Leonida with **Add → Panel account**, or with the panel's sign-in link or QR code
 - Their list stays up to date, and they see their account and change their password in Leonida
 - Data limits for a user, a server or the whole panel. One device per account
-- A subscription link per user for other V2Ray apps
+- A subscription link per user for other V2Ray apps. In a browser, the same link opens a page with their data, end date and OpenVPN and WireGuard files to download
 
 ### Servers from elsewhere
 
@@ -95,6 +95,7 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 - Already run Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui? Add it with **Add → Another panel**, and each person gets their own account there, turned off, ended and counted with their account here
 - **Through the panel**: people connect to the panel and it passes their traffic on, so their apps never reach the server's own address. Works for V2Ray, OpenVPN, WireGuard, subscriptions and other panels
 - An icon or country flag for each server, shown in Leonida
+- **Packs**: put servers and smart servers together on the **Packs** page and give people the pack. Change it once, and everyone who has it gets the change
 
 ### Servers it runs itself
 
@@ -103,6 +104,16 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 - **WireGuard and OpenVPN** servers, with their network, encryption and connection settings
 - Each person gets their own key or login, counted and cut off with their account
 - More than one VPN server? Run a panel on each and add them to your main panel
+
+### Smart servers
+
+- One server in people's list, with a flow behind it that decides which server they get. Make one on the panel's **Automation** page
+- Draw the flow by dragging blocks in and joining them: Connect, If, Repeat, Wait and Show a message
+- An If can ask whether a server answers, its ping, the time, the device or the data left. Leonida measures from the person's own device, so everyone gets what works for them
+- Every few minutes, the panel can check whether people's apps reach a server, and make a new one on another port when they can't
+- Versions of Leonida from before smart servers tell people to update
+
+<img src="docs/panel-smart.png" alt="The flow editor, with the list of blocks on the left and blocks joined by lines">
 
 ### For scripts
 
