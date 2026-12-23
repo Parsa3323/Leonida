@@ -43,6 +43,9 @@ pub struct Profile {
     /// Goes through this paired device's connection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paired_device: Option<String>,
+    /// A panel's smart server: its flow, and the servers in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Box<crate::smart::Smart>>,
 }
 
 /// Decode base64 in any of the common alphabets, padded or not.
@@ -95,6 +98,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             panel_updates: false,
             panel_no_share: false,
             paired_device: None,
+            smart: None,
             panel_icon: None,
         });
     }
@@ -163,6 +167,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             panel_updates: false,
             panel_no_share: false,
             paired_device: None,
+            smart: None,
             panel_icon: None,
         });
     }
@@ -197,6 +202,7 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         panel_updates: false,
         panel_no_share: false,
         paired_device: None,
+        smart: None,
         panel_icon: None,
     })
 }

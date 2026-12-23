@@ -32,7 +32,7 @@ function formatUptime(ms: number) {
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
-    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard" }[p.protocol] ?? p.protocol);
+    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Smart", newer: "Needs update" }[p.protocol] ?? p.protocol);
 
 /** Settings that can change on the connection in use. */
 const LIVE = new Set<string>(["mode", "apps", "system_proxy", "bypass", "live_changes"]);
@@ -462,12 +462,13 @@ export default function App({ initial }: { initial: Initial | null }) {
   const currentSub = subs.find((s) => s.id === current?.subscription_id);
 
   const [switching, setSwitching] = useState<null | "on" | "off">(null);
-  // Connecting longer than this is slow. OpenVPN takes longer than the others.
+  // Connecting longer than this is slow. OpenVPN takes longer than the others,
+  // and a smart server may try several.
   const [slow, setSlow] = useState(false);
   const [connectingKind, setConnectingKind] = useState<string | null>(null);
   useEffect(() => {
     if (switching !== "on") return setSlow(false);
-    const t = window.setTimeout(() => setSlow(true), connectingKind === "openvpn" ? 15000 : 8000);
+    const t = window.setTimeout(() => setSlow(true), connectingKind === "smart" ? 30000 : connectingKind === "openvpn" ? 15000 : 8000);
     return () => clearTimeout(t);
   }, [switching, connectingKind]);
   const [login, setLogin] = useState<(LoginRequest & { id: string }) | null>(null);
@@ -502,7 +503,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const connectTo = async (id: string, credentials: Credentials | null = null, save = false, auto = false) => {
     clearTimeout(retry.current);
     setLogin(null);
-    setConnectingKind(profiles.find((p) => p.id === id)?.kind ?? null);
+    const to = profiles.find((p) => p.id === id);
+    setConnectingKind(to?.smart ? "smart" : (to?.kind ?? null));
     setRefused(null);
     setSwitching("on");
     let done = false;
@@ -1023,9 +1025,15 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   const rows: [string, React.ReactNode][] = [
     ["Protocol", current ? protocolLabel(current) : "—"],
-    ["Server", current?.host ?? "—"],
-    ["Port", current?.port ?? "—"],
-    ["Latency", current ? <PingValue ms={pings[current.id]} pending={isPinging(current)} /> : "—"],
+    ...((current?.smart
+      ? [["Server", <bdi>{(connected && status.via && cleanName(status.via).text) || "Picked when you connect"}</bdi>]]
+      : current?.protocol === "newer"
+        ? [["Server", "Update Leonida to use it"]]
+        : [
+          ["Server", current?.host ?? "—"],
+          ["Port", current?.port ?? "—"],
+        ]) as [string, React.ReactNode][]),
+    ["Latency", current && current.protocol !== "newer" ? <PingValue ms={pings[current.id]} pending={isPinging(current)} /> : "—"],
   ];
   if (current && settings) {
     rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
@@ -1059,7 +1067,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           <Flag country={country} icon={p.panel_icon} />
           <bdi className="item-name">{text}</bdi>
           <span className="item-protocol">{protocolLabel(p)}</span>
-          <PingValue ms={pings[p.id]} pending={isPinging(p)} />
+          {p.protocol !== "newer" && <PingValue ms={pings[p.id]} pending={isPinging(p)} />}
         </button>
       </li>
     );
@@ -1109,9 +1117,9 @@ export default function App({ initial }: { initial: Initial | null }) {
                 },
           ]
         : [];
-    // Not what only works here: through a paired device, or a panel that says no.
+    // Not what only works here: through a paired device, a smart server, or a panel that says no.
     const share: MenuItem[] =
-      p && !isInfo(p) && !p.paired_device && !p.panel_no_share
+      p && !isInfo(p) && !p.paired_device && !p.panel_no_share && !p.smart && p.protocol !== "newer"
         ? [
             {
               label: "Share",

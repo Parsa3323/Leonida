@@ -11,6 +11,9 @@ mod autostart;
 mod child;
 mod credentials;
 mod engine;
+#[path = "../../panel/src/flow.rs"]
+#[allow(dead_code)]
+mod flow;
 mod live;
 #[cfg(mobile)]
 mod mobile;
@@ -24,6 +27,7 @@ mod quick;
 #[cfg(target_os = "android")]
 mod relay;
 mod settings;
+mod smart;
 pub mod subscription;
 mod sysproxy;
 mod theme;
@@ -86,6 +90,8 @@ pub enum Status {
         warning: Option<String>,
         /// All of this computer's traffic passes xray.
         tunnel: bool,
+        /// The server a smart server picked, by name.
+        via: Option<String>,
     },
 }
 
@@ -121,6 +127,8 @@ enum Core {
 struct AppState {
     data: Mutex<Saved>,
     status: Mutex<Status>,
+    /// The server in use when a smart server picked it.
+    via: Mutex<Option<Profile>>,
     path: Mutex<Option<PathBuf>>,
     core: Mutex<Option<Core>>,
     helper: Mutex<Option<tunnel::Helper>>,
@@ -306,6 +314,42 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
     })
 }
 
+/// The profiles a panel's server stands for: one, or every server in a
+/// subscription link, like one Marzban makes for each user.
+async fn panel_profiles(
+    s: panel::Server,
+    user_agent: &str,
+    mut next: impl FnMut() -> String,
+    logins: &mut Vec<(String, Credentials)>,
+) -> Result<Vec<Profile>, String> {
+    // Every server in it shows, and counts toward this panel server.
+    if subscription::is_link(&s.config) {
+        let fetched = subscription::fetch(s.config.trim(), user_agent.trim())
+            .await
+            .map_err(|e| format!("{}: {e}", s.name))?;
+        let mut found = profile::parse_many(&fetched.body, next).unwrap_or_default();
+        for p in &mut found {
+            p.panel_server = s.id;
+            p.panel_updates = s.updates;
+            p.panel_no_share = !s.share;
+            p.panel_icon = s.icon.clone();
+        }
+        return Ok(found);
+    }
+    let Ok(mut p) = profile::parse(&s.config, next()) else {
+        return Ok(Vec::new());
+    };
+    p.name = s.name;
+    p.panel_server = s.id;
+    p.panel_updates = s.updates;
+    p.panel_no_share = !s.share;
+    p.panel_icon = s.icon;
+    if let Some(login) = s.login {
+        logins.push((p.raw.clone(), login));
+    }
+    Ok(vec![p])
+}
+
 async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest, String> {
     let token = panel::token(id).ok_or("Sign in to this panel again")?;
     let account = panel::account(address, &token).await.map_err(|e| match e {
@@ -318,35 +362,69 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
     let mut profiles: Vec<Profile> = Vec::new();
     let mut failed = None;
     for s in account.servers {
-        // A subscription link, like one Marzban makes for each user: every
-        // server in it shows, and counts toward this panel server.
-        if subscription::is_link(&s.config) {
-            match subscription::fetch(s.config.trim(), user_agent.trim()).await {
-                Ok(fetched) => {
-                    for mut p in profile::parse_many(&fetched.body, &mut next).unwrap_or_default() {
-                        p.panel_server = s.id;
-                        p.panel_updates = s.updates;
-                        p.panel_no_share = !s.share;
-                        p.panel_no_share = !s.share;
-                        p.panel_icon = s.icon.clone();
-                        profiles.push(p);
-                    }
-                }
-                Err(e) => failed = Some(format!("{}: {e}", s.name)),
-            }
-            continue;
+        match panel_profiles(s, &user_agent, &mut next, &mut logins).await {
+            Ok(found) => profiles.extend(found),
+            Err(e) => failed = Some(e),
         }
-        let Ok(mut p) = profile::parse(&s.config, next()) else {
+    }
+    for given in account.smart {
+        let read = serde_json::from_value::<panel::SmartServer>(given.clone());
+        let Some(s) = read.ok().filter(|s| s.flow.known()) else {
+            // It shows, and says to update when someone connects to it.
+            let text = |key: &str| given[key].as_str().map(str::to_string);
+            profiles.push(Profile {
+                id: next(),
+                name: text("name").unwrap_or_else(|| "New server".into()),
+                kind: profile::Kind::V2ray,
+                protocol: NEWER.into(),
+                host: None,
+                port: None,
+                subscription_id: None,
+                raw: format!("smart://{}", given["id"]),
+                panel_server: None,
+                panel_updates: false,
+                panel_icon: text("icon"),
+                panel_no_share: true,
+                paired_device: None,
+                smart: None,
+            });
             continue;
         };
-        p.name = s.name;
-        p.panel_server = s.id;
-        p.panel_updates = s.updates;
-        p.panel_icon = s.icon;
-        if let Some(login) = s.login {
-            logins.push((p.raw.clone(), login));
+        let mut members = Vec::new();
+        for m in s.servers {
+            match panel_profiles(m, &user_agent, &mut next, &mut logins).await {
+                Ok(found) => members.extend(found),
+                Err(e) => failed = Some(e),
+            }
         }
-        profiles.push(p);
+        // The same each time, as an OpenVPN login is saved under it.
+        let mut seen = std::collections::HashMap::new();
+        for m in &mut members {
+            let server = m.panel_server.unwrap_or_default();
+            let n = seen.entry(server).or_insert(0);
+            m.id = format!("{id}-{server}-{n}");
+            m.subscription_id = Some(id.to_string());
+            *n += 1;
+        }
+        profiles.push(Profile {
+            id: next(),
+            name: s.name,
+            kind: profile::Kind::V2ray,
+            protocol: "smart".into(),
+            host: None,
+            port: None,
+            subscription_id: None,
+            raw: format!("smart://{}", s.id),
+            panel_server: None,
+            panel_updates: s.updates,
+            panel_icon: s.icon,
+            panel_no_share: !s.share,
+            paired_device: None,
+            smart: Some(Box::new(smart::Smart {
+                flow: s.flow,
+                members,
+            })),
+        });
     }
     // Keep the last list rather than empty it when a subscription is down.
     if let (true, Some(why)) = (profiles.is_empty(), failed) {
@@ -406,7 +484,11 @@ async fn sync_subscription(
             p.subscription_id.as_deref() != Some(&id)
                 || (Some(&p.id) == connected.as_ref() && !profiles.iter().any(|n| n.id == p.id))
         });
-        for p in &profiles {
+        let inside = profiles
+            .iter()
+            .filter_map(|p| p.smart.as_ref())
+            .flat_map(|s| &s.members);
+        for p in profiles.iter().chain(inside) {
             if let Some((_, c)) = fetched.logins.iter().find(|(raw, _)| *raw == p.raw) {
                 logins.push((p.id.clone(), c.clone()));
             }
@@ -628,7 +710,7 @@ async fn ping_all(
 
 /// Starts measuring every server, or one subscription's.
 fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSet<Ping> {
-    let targets: Vec<_> = state
+    let targets: Vec<Profile> = state
         .data
         .lock()
         .unwrap()
@@ -640,34 +722,44 @@ fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSe
             Some("") => p.subscription_id.is_none(),
             Some(_) => p.subscription_id.as_deref() == subscription,
         })
-        .map(|p| {
-            let wg = wireguard::is_link(&p.raw)
-                .then(|| wireguard::parse_link(&p.raw).ok())
-                .flatten();
-            (p.id.clone(), p.host.clone(), p.port, wg)
-        })
+        .cloned()
         .collect();
     let wait = Duration::from_secs(state.data.lock().unwrap().settings.ping_secs.clamp(1, 30));
     let mut set = tokio::task::JoinSet::new();
-    for (id, host, port, wg) in targets {
+    for p in targets {
         set.spawn(async move {
-            let ms = match (host, port) {
-                // UDP, so a handshake rather than a connect.
-                _ if wg.is_some() => wireguard::ping(wg.as_ref().unwrap(), wait).await,
-                (Some(h), Some(p)) => {
-                    let start = Instant::now();
-                    let conn = tokio::net::TcpStream::connect((h.as_str(), p));
-                    match tokio::time::timeout(wait, conn).await {
-                        Ok(Ok(_)) => Some(start.elapsed().as_millis().min(u32::MAX as u128) as u32),
-                        _ => None,
+            let ms = match &p.smart {
+                // The best of the servers it picks from.
+                Some(smart) => {
+                    let mut all = tokio::task::JoinSet::new();
+                    for m in smart.members.clone() {
+                        all.spawn(async move { ping_one(&m, wait).await });
                     }
+                    all.join_all().await.into_iter().flatten().min()
                 }
-                _ => None,
+                None => ping_one(&p, wait).await,
             };
-            Ping { id, ms }
+            Ping { id: p.id, ms }
         });
     }
     set
+}
+
+/// How long a server takes to answer, in milliseconds.
+async fn ping_one(p: &Profile, wait: Duration) -> Option<u32> {
+    // UDP, so a handshake rather than a connect.
+    if wireguard::is_link(&p.raw)
+        && let Ok(wg) = wireguard::parse_link(&p.raw)
+    {
+        return wireguard::ping(&wg, wait).await;
+    }
+    let (host, port) = (p.host.as_deref()?, p.port?);
+    let start = Instant::now();
+    let conn = tokio::net::TcpStream::connect((host, port));
+    match tokio::time::timeout(wait, conn).await {
+        Ok(Ok(_)) => Some(start.elapsed().as_millis().min(u32::MAX as u128) as u32),
+        _ => None,
+    }
 }
 
 /// An error means the tunnel may still be up. `hold` as for [`shutdown`].
@@ -838,11 +930,19 @@ pub fn adopt_quick(app: &AppHandle, dir: &Path) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or_default();
+    let via = quick.via.and_then(|id| {
+        let d = state.data.lock().unwrap();
+        let smart = d.profiles.iter().find(|p| p.id == quick.profile)?;
+        let members = &smart.smart.as_ref()?.members;
+        members.iter().find(|m| m.id == id).cloned()
+    });
+    *state.via.lock().unwrap() = via.clone();
     let status = Status::Connected {
         profile_id: quick.profile,
         since,
         warning: None,
         tunnel: true,
+        via: via.map(|p| p.name),
     };
     *state.status.lock().unwrap() = status.clone();
     let _ = app.emit("status", status);
@@ -954,6 +1054,7 @@ fn start_core(
         {
             let quick = engine::Quick {
                 profile: profile.map(|p| p.id.clone()).unwrap_or_default(),
+                via: state.via.lock().unwrap().as_ref().map(|p| p.id.clone()),
                 protocol: profile.map(|p| p.protocol.clone()).unwrap_or_default(),
                 name: name.clone(),
                 mtu: settings.mtu,
@@ -1045,6 +1146,7 @@ fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     *state.live.lock().unwrap() = None;
     // The counts end with the connection.
     usage::collect(state);
+    *state.via.lock().unwrap() = None;
     *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
     let stopped = core.map_or(Ok(()), |core| stop_core(state, core, hold));
@@ -1209,6 +1311,7 @@ async fn connect_openvpn_phone(
             since: now_ms(),
             warning,
             tunnel: true,
+            via: None,
         };
         *state.status.lock().unwrap() = status.clone();
         Ok(status)
@@ -1341,6 +1444,7 @@ async fn connect_openvpn(
             since: now_ms(),
             warning,
             tunnel,
+            via: None,
         };
         *state.status.lock().unwrap() = status.clone();
         Ok(status)
@@ -1942,6 +2046,30 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// The protocol of a panel's server that this version can't use yet.
+const NEWER: &str = "newer";
+const NEEDS_UPDATE: &str = "This server needs a newer version of Leonida. Update the app to use it";
+
+/// What a smart server says when it ran out of servers to try.
+const NONE_WORK: &str =
+    "None of this server's servers work from here right now. Try again in a few minutes";
+
+/// Bytes left on an account, or none without a limit.
+fn left_of(s: &Subscription) -> Option<u64> {
+    let total = s.total.filter(|t| *t > 0)?;
+    Some(total.saturating_sub(s.upload.unwrap_or(0) + s.download.unwrap_or(0)))
+}
+
+/// The server a smart server picked, under the smart server's name.
+fn shown_as(member: Profile, smart: &Profile) -> Profile {
+    Profile {
+        id: smart.id.clone(),
+        name: smart.name.clone(),
+        panel_no_share: member.panel_no_share || smart.panel_no_share,
+        ..member
+    }
+}
+
 async fn connect_inner(
     id: String,
     credentials: Option<Credentials>,
@@ -1949,22 +2077,110 @@ async fn connect_inner(
     app: &AppHandle,
 ) -> Result<Status, ConnectError> {
     let state = app.state::<AppState>();
-    let profile = state
-        .data
-        .lock()
-        .unwrap()
-        .profiles
-        .iter()
-        .find(|p| p.id == id)
-        .cloned()
-        .ok_or("Profile not found")?;
-    let dir = state
-        .path
-        .lock()
-        .unwrap()
-        .as_ref()
+    let find = || {
+        let d = state.data.lock().unwrap();
+        d.profiles.iter().find(|p| p.id == id).cloned()
+    };
+    let mut profile = find().ok_or("Profile not found")?;
+    if profile.protocol == NEWER {
+        return Err(NEEDS_UPDATE.into());
+    }
+    if profile.smart.is_none() {
+        return connect_profile(profile, None, credentials, save, app).await;
+    }
+    make_way(app, &profile.name).await?;
+    let dir = data_dir(&state)?;
+    let mut again = true;
+    let mut dead = std::collections::HashSet::new();
+    loop {
+        let Some(smart) = profile.smart.clone() else {
+            return Err(NONE_WORK.into());
+        };
+        let account = {
+            let d = state.data.lock().unwrap();
+            d.subscriptions
+                .iter()
+                .find(|s| profile.subscription_id.as_ref() == Some(&s.id))
+                .cloned()
+        };
+        let mut run = smart::Run::new(
+            &smart,
+            settings_of(app),
+            dir.clone(),
+            account.as_ref().and_then(left_of),
+            Some(app),
+            Duration::from_secs(120),
+        );
+        run.dead = std::mem::take(&mut dead);
+        let done = run.go().await;
+        dead = done.dead;
+        let result = match done.chosen {
+            Some(smart::Chosen {
+                member,
+                status: Some(mut status),
+            }) => {
+                if let Status::Connected {
+                    profile_id, via, ..
+                } = &mut status
+                {
+                    *profile_id = profile.id.clone();
+                    *via = Some(member.name.clone());
+                }
+                *state.via.lock().unwrap() = Some(member);
+                *state.status.lock().unwrap() = status.clone();
+                Some(Ok(status))
+            }
+            Some(smart::Chosen { member, .. }) => {
+                let shown = shown_as(member.clone(), &profile);
+                Some(connect_profile(shown, Some(member), None, false, app).await)
+            }
+            None => None,
+        };
+        if let Some(a) = &account
+            && !done.reach.is_empty()
+        {
+            let (id, url) = (a.id.clone(), a.url.clone());
+            let proxy = result
+                .is_some()
+                .then(|| *state.http_port.lock().unwrap())
+                .flatten();
+            let tell = async move {
+                if let Some(token) = panel::token(&id) {
+                    panel::reach(&url, &token, &done.reach, proxy).await;
+                }
+            };
+            tauri::async_runtime::spawn(tell);
+        }
+        if let Some(result) = result {
+            return result;
+        }
+        // The panel may have made a new server since this list came.
+        let before = serde_json::to_string(&smart).unwrap_or_default();
+        if again && let Some(a) = account {
+            again = false;
+            let news = sync_subscription(&state, a.id, a.url, a.panel);
+            let _ = tokio::time::timeout(Duration::from_secs(10), news).await;
+            if let Some(p) = find()
+                && serde_json::to_string(&p.smart).unwrap_or_default() != before
+            {
+                profile = p;
+                continue;
+            }
+        }
+        return Err(done.told.unwrap_or_else(|| NONE_WORK.into()).into());
+    }
+}
+
+fn data_dir(state: &AppState) -> Result<PathBuf, ConnectError> {
+    let path = state.path.lock().unwrap();
+    path.as_ref()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .ok_or("App data folder is unavailable")?;
+        .ok_or("App data folder is unavailable".into())
+}
+
+/// Ends the connection in use, for another to `name`, and checks there's
+/// internet to make it with.
+async fn make_way(app: &AppHandle, name: &str) -> Result<(), ConnectError> {
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || shutdown(&handle.state::<AppState>(), true))
         .await
@@ -1973,13 +2189,31 @@ async fn connect_inner(
     #[cfg(mobile)]
     {
         let on = settings_of(app).blocks_outside();
-        let name = profile.name.clone();
+        let name = name.to_string();
         let _ = tauri::async_runtime::spawn_blocking(move || mobile::block(on, Some(&name))).await;
     }
-
+    #[cfg(not(mobile))]
+    let _ = name;
     if !online() {
         return Err("No internet connection. Check Wi-Fi or mobile data and try again".into());
     }
+    Ok(())
+}
+
+/// Connects to a server. `via` is the one a smart server picked, when
+/// `profile` is that one under the smart server's name.
+async fn connect_profile(
+    profile: Profile,
+    via: Option<Profile>,
+    credentials: Option<Credentials>,
+    save: bool,
+    app: &AppHandle,
+) -> Result<Status, ConnectError> {
+    let state = app.state::<AppState>();
+    let id = profile.id.clone();
+    let dir = data_dir(&state)?;
+    make_way(app, &profile.name).await?;
+    *state.via.lock().unwrap() = via.clone();
     let settings = settings_of(app);
     if cfg!(desktop)
         && settings.mode == Mode::Only
@@ -2052,6 +2286,7 @@ async fn connect_inner(
         since: now_ms(),
         warning,
         tunnel,
+        via: via.map(|p| p.name),
     };
     *state.status.lock().unwrap() = status.clone();
     tauri::async_runtime::spawn(watch_answers(app.clone(), status.clone()));
@@ -2060,6 +2295,12 @@ async fn connect_inner(
 
 /// What the page says while nothing gets through.
 const SILENT: &str = "Nothing gets through this server. It may be down, or its config may be wrong";
+
+/// Small pages that answer 204, to see whether a server works.
+const PAGES: [&str; 2] = [
+    "http://cp.cloudflare.com/generate_204",
+    "http://www.gstatic.com/generate_204",
+];
 
 /// xray starts whether or not the server works, so a dead one or a wrong
 /// config looks connected. Load something small through it, and say so if
@@ -2083,10 +2324,6 @@ async fn watch_answers(app: AppHandle, start: Status) {
     else {
         return;
     };
-    const PAGES: [&str; 2] = [
-        "http://cp.cloudflare.com/generate_204",
-        "http://www.gstatic.com/generate_204",
-    ];
     let mut told = false;
     for turn in 0..20 {
         if turn > 0 {

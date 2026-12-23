@@ -29,10 +29,11 @@ pub fn collect(state: &AppState) {
         Status::Disconnected => return,
     };
     let key = {
+        // Through a smart server, the one it picked.
+        let via = state.via.lock().unwrap().clone();
         let d = state.data.lock().unwrap();
-        d.profiles
-            .iter()
-            .find(|p| p.id == profile_id)
+        via.as_ref()
+            .or_else(|| d.profiles.iter().find(|p| p.id == profile_id))
             .and_then(|p| Some((p.subscription_id.clone()?, p.panel_server?)))
     };
     if let Some(key) = key {
@@ -100,11 +101,17 @@ fn stop(app: &AppHandle, sub: &str, servers: &[i64], blocked: Option<String>) {
         Status::Disconnected => None,
     };
     let in_use = profile_id.is_some_and(|id| {
+        let via = state.via.lock().unwrap().clone();
         let d = state.data.lock().unwrap();
         d.profiles.iter().any(|p| {
             p.id == id
                 && p.subscription_id.as_deref() == Some(sub)
-                && (blocked.is_some() || p.panel_server.is_some_and(|s| servers.contains(&s)))
+                && (blocked.is_some()
+                    || via
+                        .as_ref()
+                        .unwrap_or(p)
+                        .panel_server
+                        .is_some_and(|s| servers.contains(&s)))
         })
     });
     let why = blocked.unwrap_or_else(|| {

@@ -18,6 +18,8 @@ export interface Profile {
   panel_icon?: string;
   /** Goes through this paired device's connection. */
   paired_device?: string;
+  /** Set on a panel's smart server, whose `protocol` is "smart". */
+  smart?: { members: Profile[] };
 }
 
 export interface Subscription {
@@ -43,7 +45,7 @@ export interface Snapshot {
 
 export type Status =
   | { state: "disconnected" }
-  | { state: "connected"; profile_id: string; since: number; warning: string | null; tunnel: boolean };
+  | { state: "connected"; profile_id: string; since: number; warning: string | null; tunnel: boolean; via: string | null };
 
 export type TunnelMode = "proxy" | "all" | "only" | "except";
 

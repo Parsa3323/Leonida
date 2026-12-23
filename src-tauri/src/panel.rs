@@ -46,6 +46,21 @@ pub struct Server {
     pub icon: Option<String>,
 }
 
+/// A smart server, with the servers its flow picks from.
+#[derive(Deserialize)]
+pub struct SmartServer {
+    pub id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub updates: bool,
+    #[serde(default = "allowed")]
+    pub share: bool,
+    pub flow: crate::flow::Flow,
+    pub servers: Vec<Server>,
+}
+
 #[derive(Deserialize)]
 pub struct Account {
     /// The panel's name, shown as the list's name.
@@ -53,6 +68,10 @@ pub struct Account {
     /// Unix seconds.
     pub expire: Option<u64>,
     pub servers: Vec<Server>,
+    /// Servers that follow a flow, each a [`SmartServer`] unless a newer panel
+    /// put something in it this version doesn't know. Older ones leave it out.
+    #[serde(default)]
+    pub smart: Vec<serde_json::Value>,
     /// Bytes used, and the most this account may use.
     #[serde(default)]
     pub used: Option<u64>,
@@ -132,6 +151,8 @@ pub async fn account(address: &str, token: &str) -> Result<Account, Failed> {
     let res = client()
         .map_err(Failed::Other)?
         .get(format!("{address}/api/client/servers"))
+        // What this version knows, so the panel can say to update for the rest.
+        .header("x-leonida-can", "smart")
         .bearer_auth(token)
         .send()
         .await
@@ -207,6 +228,38 @@ pub async fn report(address: &str, token: &str, used: &[(i64, u64)]) -> Result<R
         return Err(Failed::Other(format!("The panel answered {status}")));
     }
     Ok(res.json().await.unwrap_or_default())
+}
+
+/// Tells the panel which of its servers this device could reach, so it can
+/// replace one that's blocked. Best effort, and through the connection at
+/// `proxy` when the panel can't be reached without it.
+pub async fn reach(address: &str, token: &str, tried: &[(i64, Option<u32>)], proxy: Option<u16>) {
+    let tried: Vec<_> = tried
+        .iter()
+        .map(|(server, ms)| serde_json::json!({ "server": server, "ms": ms }))
+        .collect();
+    let body = serde_json::json!({ "tried": tried }).to_string();
+    let through = proxy
+        .and_then(|p| reqwest::Proxy::all(format!("http://127.0.0.1:{p}")).ok())
+        .and_then(|p| {
+            crate::trusting(reqwest::Client::builder())
+                .proxy(p)
+                .timeout(Duration::from_secs(20))
+                .build()
+                .ok()
+        });
+    for c in [client().ok(), through].into_iter().flatten() {
+        let sent = c
+            .post(format!("{address}/api/client/reach"))
+            .bearer_auth(token)
+            .header("content-type", "application/json")
+            .body(body.clone())
+            .send()
+            .await;
+        if sent.is_ok() {
+            return;
+        }
+    }
 }
 
 /// Ends the session on the panel too. Best effort: the token is forgotten

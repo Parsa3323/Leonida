@@ -307,6 +307,9 @@ fn plain(last: &str) -> String {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Quick {
     pub profile: String,
+    /// The server a smart server picked, by its id in there.
+    #[serde(default)]
+    pub via: Option<String>,
     #[serde(default)]
     pub protocol: String,
     pub name: String,

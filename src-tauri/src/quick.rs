@@ -34,7 +34,38 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     if profile.kind == Kind::Openvpn {
         return Err("OpenVPN servers connect from Leonida, for their login".into());
     }
+    if profile.protocol == crate::NEWER {
+        return Err(crate::NEEDS_UPDATE.into());
+    }
     let mut settings = saved.settings.clone();
+    // A smart server picks one of its servers first, the same way as in the
+    // app. Nothing is connected while it does, and nothing opens.
+    let mut via = None;
+    let picked;
+    let profile = if let Some(smart) = &profile.smart {
+        let left = saved
+            .subscriptions
+            .iter()
+            .find(|s| profile.subscription_id.as_ref() == Some(&s.id))
+            .and_then(crate::left_of);
+        let run = crate::smart::Run::new(
+            smart,
+            settings.clone(),
+            dir.to_path_buf(),
+            left,
+            None,
+            std::time::Duration::from_secs(60),
+        );
+        let done = tauri::async_runtime::block_on(run.go());
+        let Some(chosen) = done.chosen else {
+            return Err(done.told.unwrap_or_else(|| crate::NONE_WORK.into()));
+        };
+        via = Some(chosen.member.id.clone());
+        picked = crate::shown_as(chosen.member, profile);
+        &picked
+    } else {
+        profile
+    };
     if settings.wg_dns
         && let Ok(wg) = wireguard::parse_link(&profile.raw)
         && !wireguard::dns_v4(&wg).is_empty()
@@ -88,6 +119,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let quick = engine::Quick {
         profile: profile.id.clone(),
+        via,
         protocol: profile.protocol.clone(),
         name: profile.name.clone(),
         mtu: settings.mtu,
@@ -161,6 +193,8 @@ fn servers(dir: &Path) -> String {
                 "trojan" => "Trojan",
                 "ss" => "Shadowsocks",
                 "wireguard" => "WireGuard",
+                "smart" => "Smart",
+                crate::NEWER => "Needs update",
                 other => other,
             }
             .to_string()
