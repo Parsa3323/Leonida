@@ -212,6 +212,10 @@ Bug reports, ideas and fixes are welcome. How to help is in the [contributing gu
 
 Built with [Tauri](https://tauri.app), [xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0) and [OpenVPN](https://github.com/OpenVPN/openvpn) (GPL 2.0, unmodified).
 
+## Accessibility
+
+What works with a keyboard, a screen reader or less motion, and what doesn't yet, is on the [accessibility page](ACCESSIBILITY.md).
+
 ## Security
 
 Found a security problem? Please report it privately, as described in the [security policy](SECURITY.md).
