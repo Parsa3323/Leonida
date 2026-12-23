@@ -97,6 +97,7 @@
         <li><a href="#panel-others">Marzban and other panels</a></li>
         <li><a href="#panel-xray">Servers it runs itself</a></li>
         <li><a href="#panel-vpn">WireGuard and OpenVPN servers</a></li>
+        <li><a href="#panel-smart">Smart servers</a></li>
         <li><a href="#panel-sub">Subscription links</a></li>
         <li><a href="#panel-api">The API</a></li>
         <li><a href="#panel-care">Looking after it</a></li>
@@ -1014,6 +1015,45 @@ docker logs panel</code></pre>
           <div><dt>Advanced</dt><dd>For OpenVPN: more lines for the server's config and for everyone's profile. Options that would run programs, or that the panel sets itself, aren't allowed.</dd></div>
         </dl>
         <p>Click a server to change it: people keep their keys and logins, and their apps get the change at their next refresh. Removing it here, or its server on the Servers page, takes it away from everyone. The port must be open on the machine's firewall, for UDP or for TCP with OpenVPN over TCP: with Docker, pick one of the published ports, 20000 to 20099. An OpenVPN server's log is a click away on the page.</p>
+      </section>
+
+      <section id="panel-smart">
+        <h2>Smart servers</h2>
+        <p>A smart server is one server in people's list with a flow behind it. You draw the flow on the panel's <b>Automation</b> page by joining blocks, and it decides which of your servers each person gets. It can also have the panel do things by itself, like making a new server when people can't reach the old one.</p>
+        <figure class="shot">
+          <img src="../img/panel-smart.png" width="1200" height="720" alt="The flow editor, with the list of blocks on the left and two rows of joined blocks: one for when someone connects, and one that runs every few minutes" loading="lazy">
+          <figcaption>A flow that makes a new server when people can't reach the others</figcaption>
+        </figure>
+        <h3>Make one</h3>
+        <ol class="steps">
+          <li>Open <b>Automation</b> and click <b>Smart server</b>. Give it a name and an icon, and choose what its flow starts from.</li>
+          <li>Click each <b>Connect</b> block and tick its servers. <b>Add a new server</b> there has the same choices as <b>Add</b> on the Servers page.</li>
+          <li>Drag more blocks in from <b>Blocks</b>, or click them. Join two by dragging from the dot on a block's right side to the next block. Click a line to remove it.</li>
+          <li>Click <b>Save</b>, then give the smart server to people in their window, like any server. They don't need the servers inside it as well.</li>
+        </ol>
+        <figure class="shot">
+          <img src="../img/panel-smart-new.png" width="1200" height="720" alt="The New smart server window with a name, an icon and three flows to start from" loading="lazy">
+          <figcaption>A new smart server</figcaption>
+        </figure>
+        <h3>Blocks</h3>
+        <dl class="rows">
+          <div><dt>When someone connects</dt><dd>Where every flow starts. What follows runs in the person's app.</dd></div>
+          <div><dt>Connect</dt><dd>Tries the servers you ticked, the fastest first, in your order or in any order, until one works. When none does, the flow goes on from <b>None work</b>.</dd></div>
+          <div><dt>Show a message</dt><dd>What Leonida says when nothing worked.</dd></div>
+          <div><dt>Every few minutes</dt><dd>What follows runs on the panel, whether anyone is connecting or not. <b>Run now</b> does it once right away.</dd></div>
+          <div><dt>Make a server</dt><dd>Runs a server on this panel, on a random port in the range you give, and keeps it. When people's apps can't reach it, the panel makes another in its place. It leaves one that works alone. Only on a panel that hosts servers.</dd></div>
+          <div><dt>If</dt><dd>Asks one or more things and goes on from <b>Yes</b> or <b>No</b>: whether a server answers, its ping, and for people connecting, the time of day, phone or computer, and the data they have left. On the panel, whether people can't reach a server.</dd></div>
+          <div><dt>Repeat and Wait</dt><dd>Does the blocks after <b>Each time</b> again, and pauses between them.</dd></div>
+        </dl>
+        <figure class="shot">
+          <img src="../img/panel-smart-if.png" width="1200" height="720" alt="An If block's settings, asking whether at least one person couldn't reach Frankfurt or Amsterdam in the last 30 minutes" loading="lazy">
+          <figcaption>An If that goes by what people's apps say</figcaption>
+        </figure>
+        <h3>Where pings come from</h3>
+        <p>From the person's own device, each time they connect, so everyone gets what works on their network. The panel can't see from where it is whether a server is blocked for people. Their apps tell it which servers they couldn't reach once they're online, and <b>People can't reach a server</b> goes by that.</p>
+        <p>A new port or new keys help when those are blocked. They don't when the machine's whole address is, so keep a server somewhere else in the flow too.</p>
+        <h3>Older versions of Leonida</h3>
+        <p>A version from before smart servers shows a note under the panel's name instead, like <b>Update Leonida to use Streaming</b>. Later versions show a server they can't use yet in the list, marked <b>Needs update</b>. In other V2Ray apps, a person's <a href="#panel-sub">subscription link</a> has only the servers you gave them directly.</p>
       </section>
 
       <section id="panel-sub">
