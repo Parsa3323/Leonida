@@ -27,7 +27,9 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
   useEffect(() => {
     const app = document.querySelector<HTMLElement>(".app");
     if (!on || !app) return;
-    let from: { x: number; y: number } | null = null;
+    let from: { x: number; y: number; id: number } | null = null;
+    /** What the finger went down on. */
+    let held: EventTarget | null = null;
     let swiping = false;
     let next: number | null = null;
     let trail: { x: number; t: number }[] = [];
@@ -40,31 +42,55 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
       page?.style.removeProperty("transform");
       page?.style.removeProperty("transition");
     };
+    /** The finger being followed, if this event is about it. */
+    const finger = (e: TouchEvent) => [...e.changedTouches].find((t) => t.identifier === from?.id);
+    // Followed on what it went down on, not on the page: when that leaves the
+    // page meanwhile, like as another page opens, only it still hears the finger.
+    const follow = (t: EventTarget) => {
+      held = t;
+      t.addEventListener("touchmove", move as EventListener, { passive: true });
+      t.addEventListener("touchend", up as EventListener);
+      t.addEventListener("touchcancel", up as EventListener);
+    };
+    const leave = () => {
+      from = null;
+      held?.removeEventListener("touchmove", move as EventListener);
+      held?.removeEventListener("touchend", up as EventListener);
+      held?.removeEventListener("touchcancel", up as EventListener);
+      held = null;
+    };
+
     const down = (e: TouchEvent) => {
       const t = e.target as Element;
-      swiping = false;
+      // The next finger can land before the last one lifts, swiping quickly.
+      // That swipe ends there, and this finger starts its own.
+      const quick = swiping;
+      if (swiping) finish(false);
+      leave();
       next = null;
       trail = [];
-      from =
-        e.touches.length === 1 && app.contains(t) && !t.closest(TAKEN) && !document.querySelector(".backdrop, .menu, .scan") && !scrollsSideways(t)
-          ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-          : null;
+      if (e.touches.length > 1 && !quick) return;
+      if (!app.contains(t) || t.closest(TAKEN) || document.querySelector(".backdrop, .menu, .scan") || scrollsSideways(t)) return;
+      const { clientX: x, clientY: y, identifier: id } = e.changedTouches[0];
+      from = { x, y, id };
+      follow(t);
     };
     const move = (e: TouchEvent) => {
-      if (!from) return;
-      const dx = e.touches[0].clientX - from.x;
-      const dy = Math.abs(e.touches[0].clientY - from.y);
+      const t = finger(e);
+      if (!from || !t) return;
+      const dx = t.clientX - from.x;
+      const dy = Math.abs(t.clientY - from.y);
       if (!swiping) {
         // Mostly up or down is a scroll, and stays one.
-        if (dy > 10 && dy > Math.abs(dx) / 1.5) from = null;
+        if (dy > 10 && dy > Math.abs(dx) / 1.5) return leave();
         // Holding a server opened its menu.
-        if (document.documentElement.classList.contains("menu-up")) from = null;
-        if (!from || Math.abs(dx) < 12) return;
+        if (document.documentElement.classList.contains("menu-up")) return leave();
+        if (Math.abs(dx) < 12) return;
         swiping = true;
         rest();
         page = [...app.querySelectorAll<HTMLElement>(".settings, .control, .panel")].find((p) => p.offsetParent !== null || p.clientHeight > 0) ?? null;
       }
-      trail.push({ x: e.touches[0].clientX, t: e.timeStamp });
+      trail.push({ x: t.clientX, t: e.timeStamp });
       if (trail.length > 6) trail.shift();
       const { at, last, aim } = now.current;
       const i = at + (dx < 0 ? 1 : -1);
@@ -80,13 +106,18 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
       aim(to);
     };
     const up = (e: TouchEvent) => {
-      if (!from || !swiping) return void (from = null);
+      if (!finger(e)) return;
+      if (swiping) finish(e.type === "touchcancel");
+      leave();
+    };
+    /** The swipe is over: its page opens, or this one goes back in place. */
+    const finish = (off: boolean) => {
+      if (!from) return;
       const { at, last, aim, open } = now.current;
       const end = trail[trail.length - 1];
       const start = trail.find((p) => end.t - p.t <= 80);
       const speed = start && end.t > start.t ? (end.x - start.x) / (end.t - start.t) : 0;
       const dx = end.x - from.x;
-      from = null;
       swiping = false;
       let to = next;
       // A quick flick is enough too, and one back the other way calls it off.
@@ -98,7 +129,7 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
           step();
         }
       }
-      if (e.type === "touchcancel") to = null;
+      if (off) to = null;
       aim(null);
       if (to !== null) open(to);
       // Out of pages, it glides back in its own time.
@@ -111,16 +142,11 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
       timer = window.setTimeout(rest, ms + 20);
     };
     document.addEventListener("touchstart", down, { passive: true });
-    document.addEventListener("touchmove", move, { passive: true });
-    document.addEventListener("touchend", up);
-    document.addEventListener("touchcancel", up);
     return () => {
-      clearTimeout(timer);
+      if (swiping) now.current.aim(null);
+      leave();
       rest();
       document.removeEventListener("touchstart", down);
-      document.removeEventListener("touchmove", move);
-      document.removeEventListener("touchend", up);
-      document.removeEventListener("touchcancel", up);
     };
   }, [on]);
 }
