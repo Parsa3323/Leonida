@@ -39,17 +39,27 @@
   const os = /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "macOS" : /Linux|X11/.test(ua) ? "Linux" : "Windows";
   // The button downloads this system's installer itself, from the newest
   // release. The release workflow names them after the version.
-  const v = "0.7.5";
-  const file = {
+  const names = (v) => ({
     Windows: `Leonida_${v}_x64-setup.exe`,
     macOS: `Leonida_${v}_universal.dmg`,
     Linux: `Leonida_${v}_amd64.AppImage`,
     Android: `Leonida-${v}-android.apk`,
-  }[os];
-  const direct = `https://github.com/Parsa3323/Leonida/releases/download/v${v}/${file}`;
+  })[os];
+  const point = (v) => {
+    const direct = `https://github.com/Parsa3323/Leonida/releases/download/v${v}/${names(v)}`;
+    document.getElementById("download").href = direct;
+    document.getElementById("download-top").href = direct;
+  };
+  point("0.7.5");
+  // A newer release counts once this system's installer is on it.
+  fetch("https://api.github.com/repos/Parsa3323/Leonida/releases/latest")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((r) => {
+      const v = r?.tag_name?.match(/^v(\d+\.\d+\.\d+)$/)?.[1];
+      if (v && r.assets.some((a) => a.name === names(v))) point(v);
+    })
+    .catch(() => {});
   document.getElementById("download").textContent = `Download for ${os}`;
-  document.getElementById("download").href = direct;
-  document.getElementById("download-top").href = direct;
   document.getElementById("other").textContent =
     os === "Windows" ? "macOS, Linux and Android" : os === "macOS" ? "Windows, Linux and Android" : os === "Linux" ? "Windows, macOS and Android" : "Windows, macOS and Linux";
 

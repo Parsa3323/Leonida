@@ -1007,7 +1007,7 @@ docker logs panel</code></pre>
         </ol>
         <dl class="rows">
           <div><dt>WireGuard</dt><dd>Fast, and built into Linux. Each person gets their own key pair, and a preshared key on top unless you turn it off. Leonida gets it as a <code>wireguard://</code> link, and so does a subscription link, so other V2Ray apps can use it too. If the machine's kernel has no WireGuard, the panel runs wireguard-go instead. WireGuard is easy for firewalls to spot, so use it where it isn't blocked.</dd></div>
-          <div><dt>OpenVPN</dt><dd>Works nearly everywhere, over UDP or TCP. Everyone gets the same profile, and signs in with their panel username and a password the panel made for them, which Leonida fills in by itself. The panel checks each sign-in through OpenVPN's management socket, so a login stops working the moment its account does. OpenVPN needs Leonida: subscription links leave it out.</dd></div>
+          <div><dt>OpenVPN</dt><dd>Works nearly everywhere, over UDP or TCP. Everyone gets the same profile, and signs in with their panel username and a password the panel made for them, which Leonida fills in by itself. The panel checks each sign-in through OpenVPN's management socket, so a login stops working the moment its account does. V2Ray apps can't use OpenVPN, so people without Leonida download its file from the page their <a href="#panel-sub">subscription link</a> opens in a browser.</dd></div>
           <div><dt>Network</dt><dd>The addresses people get, like <code>10.66.1.0/24</code>, picked for you when left empty. The server takes the first one, and a /24 fits 253 people. Name servers, whether all traffic goes through it or only some networks, and whether people can reach each other's devices.</dd></div>
           <div><dt>Encryption</dt><dd>For OpenVPN: the data ciphers it offers, in your order, the message check, tls-crypt (which hides the handshake from scanners), tls-auth or neither, and the lowest TLS version.</dd></div>
           <div><dt>People</dt><dd>For OpenVPN: whether one person may connect from several devices at once, and the most people at once.</dd></div>
@@ -1072,19 +1072,61 @@ docker logs panel</code></pre>
         <figure class="shot">
           <img src="../img/panel-user-packs.png" width="1200" height="720" alt="A user's window with the Basic pack ticked, and its three servers marked as In Basic" loading="lazy">
         </figure>
+        <h3>Packs with OpenVPN in them</h3>
+        <p>You can mix every kind of server in one pack. Leonida uses them all. V2Ray apps can't use OpenVPN or WireGuard files, so the pack's window tells you how many of its servers that is. People with those apps download them by opening their <a href="#panel-sub">subscription link</a> in a browser, so you still send them one link.</p>
+        <figure class="shot">
+          <img src="../img/panel-pack-note.png" width="1200" height="720" alt="A pack's window with a note that V2Ray apps can't use some of its servers" loading="lazy">
+        </figure>
+        <h3>Good to know</h3>
         <p>When you give someone a pack, servers in it that they already had count as the pack's. So when you take the pack away, those go too. A server for one person can't be in a pack. Removing a pack takes its servers from the people who had them through it, and leaves the servers themselves.</p>
       </section>
 
       <section id="panel-sub">
         <h2>Subscription links</h2>
-        <p>People who use another V2Ray app, like v2rayNG, Hiddify, Streisand or NekoBox, can have a subscription link instead of signing in. The share window, from the share icon next to a user, shows it under <b>Subscription link</b>. It looks like <code>https://panel.example.com/sub/&hellip;</code>.</p>
+        <p>Each user has one subscription link, for people who don't use Leonida. It looks like <code>https://panel.example.com/sub/&hellip;</code>, and what it does depends on where it's opened:</p>
+        <dl class="rows">
+          <div><dt>In a V2Ray app</dt><dd>v2rayNG, Hiddify, Streisand, NekoBox and others read it as a list of servers.</dd></div>
+          <div><dt>In a browser</dt><dd>It opens a page made for that person, where they can also download the servers V2Ray apps can't use.</dd></div>
+        </dl>
+        <ol class="steps">
+          <li>Set <b>Address</b> in Settings to the panel's HTTPS address. Links start with it.</li>
+          <li>On the <b>Users</b> page, click the share icon next to someone.</li>
+          <li>Under <b>Subscription link</b>, click <b>Copy subscription link</b> and send it to them.</li>
+        </ol>
+        <figure class="shot">
+          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window, with the subscription link at the bottom and buttons to make a new link and copy it" loading="lazy">
+        </figure>
+        <h3>The page</h3>
+        <figure class="shot">
+          <img src="../img/panel-sub.png" width="840" height="1068" alt="The page a subscription link opens: the data used and end date, a QR code and link for V2Ray apps, and download buttons for OpenVPN and WireGuard servers with their logins" loading="lazy">
+          <figcaption>What someone sees when they open their link in a browser</figcaption>
+        </figure>
+        <dl class="rows">
+          <div><dt>At the top</dt><dd>Your panel's name, their username, the data they used and when their access ends.</dd></div>
+          <div><dt>V2Ray apps</dt><dd>A QR code to scan from the app, the link to copy, and the names of the servers the app gets.</dd></div>
+          <div><dt>OpenVPN and WireGuard</dt><dd>A <b>Download</b> button for each server that comes as a file. An OpenVPN server's username and password are under it, ready to copy. They open the file in the OpenVPN or WireGuard app, or in Leonida. If you chose that people type their own login for a server, the page says so and shows none.</dd></div>
+          <div><dt>Only in Leonida</dt><dd>A server that's itself a subscription link from elsewhere works by signing in to Leonida, so the page names it here.</dd></div>
+        </dl>
+        <p>The page always shows how things are now. A file someone downloaded stays as it was, so if you change that server, they download it again.</p>
+        <h3>Which servers go where</h3>
+        <table>
+          <thead><tr><th>Server</th><th>V2Ray apps</th><th>The page</th><th>Leonida</th></tr></thead>
+          <tbody>
+            <tr><td>VLESS, VMess, Trojan, Shadowsocks, Hysteria 2 and TUIC links</td><td>Yes</td><td>In the V2Ray list</td><td>Yes</td></tr>
+            <tr><td>WireGuard servers the panel runs, and WireGuard links</td><td>Yes</td><td>In the V2Ray list</td><td>Yes</td></tr>
+            <tr><td>Accounts on Marzban and other panels</td><td>Yes, their share links</td><td>In the V2Ray list</td><td>Yes</td></tr>
+            <tr><td>OpenVPN, run by the panel or from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
+            <tr><td>WireGuard files from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
+            <tr><td><a href="#panel-smart">Smart servers</a></td><td>The servers inside, without the flow</td><td>The same</td><td>Yes, with the flow</td></tr>
+          </tbody>
+        </table>
+        <h3>Good to know</h3>
         <ul class="list">
-          <li>It carries the person's servers that are share links (VLESS, VMess, Trojan, Shadowsocks, Hysteria 2, TUIC and WireGuard links), with their own key on servers the panel counts. It also carries the share links from the person's accounts on other panels, Leonida Panels on your VPN servers included, read when the app refreshes. OpenVPN profiles and WireGuard files only work in Leonida.</li>
-          <li>Apps show the data used, the limit and the end date from it, and refresh it every 12 hours.</li>
-          <li>When an account is turned off, ends or reaches a limit, the link gives an empty list, so the servers leave the app at its next refresh. Keys the panel took off stop working at once.</li>
-          <li>Anyone with the link gets the servers. If it's shared too far, <b>New link</b> makes another, and the old one stops working.</li>
+          <li>On servers the panel counts, each person's link carries their own key.</li>
+          <li>V2Ray apps show the data used, the limit and the end date from the link, and refresh it every 12 hours.</li>
+          <li>When an account is turned off, ends or reaches a limit, apps get an empty list at their next refresh, and the page says why. Keys the panel took off stop working at once.</li>
+          <li>Anyone with the link gets the servers, and the page shows OpenVPN logins, so people should keep it to themselves. If it's shared too far, <b>New link</b> makes another, and the old one stops working. It doesn't take back files or keys someone already saved.</li>
         </ul>
-        <p>Links start with the address in Settings, so set it to the panel's HTTPS address.</p>
       </section>
 
       <section id="panel-api">
