@@ -50,7 +50,7 @@
     document.getElementById("download").href = direct;
     document.getElementById("download-top").href = direct;
   };
-  point("0.7.5");
+  point("0.7.6");
   // A newer release counts once this system's installer is on it.
   fetch("https://api.github.com/repos/Parsa3323/Leonida/releases/latest")
     .then((r) => (r.ok ? r.json() : null))
