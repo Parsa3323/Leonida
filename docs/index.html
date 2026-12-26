@@ -73,6 +73,7 @@
         <li><a href="#a-pages">The three pages</a></li>
         <li><a href="#a-connect">Connect on a phone</a></li>
         <li><a href="#a-notify">Notifications</a></li>
+        <li><a href="#a-assistants">Assistants and routines</a></li>
         <li><a href="#a-apps">Choosing apps</a></li>
         <li><a href="#a-hotspot">Share over the hotspot</a></li>
         <li><a href="#a-updates">Updates on Android</a></li>
@@ -219,7 +220,7 @@
         </figure>
         <p>While connected, the left side shows the protocol, server, port, latency and what the tunnel covers. For subscription servers it adds the data and days left.</p>
         <h3>Latency</h3>
-        <p>Every server is tested when Leonida opens. Press <b>Test</b> to test them all again. A number in green is the round trip in milliseconds. <b>Timeout</b> means the server didn't answer in time; you can change how long Leonida waits in <a href="#s-general">General</a>.</p>
+        <p>Every server is tested when Leonida opens. Press <b>Test</b> to test them all again. The fastest servers then come first, unless <b>Sort by ping</b> is off in <a href="#s-general">General</a>. A number in green is the round trip in milliseconds. <b>Timeout</b> means the server didn't answer in time; you can change how long Leonida waits in <a href="#s-general">General</a>.</p>
         <p>When all apps go through the tunnel, Leonida skips the test, because every answer would come back through the tunnel itself.</p>
         <h3>When a connection drops</h3>
         <dl class="rows">
@@ -252,6 +253,8 @@
           <div><dt>All but some apps</dt><dd>Everything uses the tunnel except the apps you pick.</dd></div>
         </dl>
         <p>Every choice but Browsers needs admin permission, asked once each time you open Leonida.</p>
+        <h3>What stays inside</h3>
+        <p>With All apps, site names are looked up inside the tunnel, and IPv6 goes into it or nowhere. With Browsers, only what follows the system proxy is covered, so other apps and calls in a browser (WebRTC) can go around it. On a computer, if the connection drops, traffic goes out without the VPN until you connect again. If Leonida crashes, it clears up what was left running the next time it opens.</p>
         <h3>Choosing apps</h3>
         <p>Press <b>Add</b> to search the apps installed on your computer, or <b>Browse</b> to pick a program file. Apps are recognized by their program name, so a chosen app also covers its helper processes with the same name.</p>
         <aside class="note">
@@ -356,6 +359,12 @@
         <p>Swiping Leonida away from recent apps doesn't disconnect: the VPN keeps running, and opening Leonida again shows it connected. <b>Add</b> has <b>QR code</b>, which scans a subscription link, share links or a panel's sign-in code with the camera, also offline and without Google Play. <b>From gallery</b>, at the bottom, reads a code from a picture. Tap an <code>.ovpn</code> file in your file manager and choose Leonida to add it. Each subscription and Local has its own test button. Hold a server for a menu with <b>Connect</b> and <b>Share</b>. Hold Leonida's icon to see your servers with their flags, starting with the one you used last, and tap one to connect to it without opening Leonida. OpenVPN servers open Leonida, as they may need a login. While you're connected, <b>Disconnect</b> comes first. With no servers yet, there's <b>Add server</b>, <b>Scan QR code</b> and <b>Paste a link</b> instead. Phones show four or five entries there. Two home screen widgets show whether Leonida is connected, the wide one with the server and how long, and a <b>quick settings tile</b> does the same. Their button connects to the last server or disconnects right there, without opening Leonida. Both widgets can be resized, and the wide one made taller shows the server, the time connected and the protocol. A third widget lists your servers with their flags: tap one to pick it, then its button connects to it. The small button next to it tests the servers. Android's backups leave Leonida out, so your servers and logins stay on the phone. While you're connected, there's no test. What you pick there is also picked in Leonida, and the other way around. While you're connected, the other servers are greyed out. Only the circle and the space just around it connect, and tapping anywhere else on a widget opens Leonida. Widgets connect even when Leonida isn't running. Holding the tile opens Leonida.</p>
       </section>
 
+      <section id="a-assistants">
+        <h2>Assistants and routines</h2>
+        <p>Assistants on the phone can connect and disconnect Leonida, say whether it's on, and pick a server by its name or country, without opening Leonida. It needs Android 16 or newer and an assistant that Android allows to use apps. Gemini only does this for apps from Google Play, where Leonida isn't yet.</p>
+        <p>On Samsung phones, add Leonida to a routine in <b>Modes and Routines</b>: connect, disconnect, or connect to one server.</p>
+      </section>
+
       <section id="a-apps">
         <h2>Choosing apps</h2>
         <p>In Settings, under <a href="#s-tunnel">Tunnel</a>, choose what goes through Leonida on the phone.</p>
@@ -455,6 +464,7 @@
           <div><dt>Refresh subscriptions <span class="default">On start</span></dt><dd>Or every hour, 6 hours, 12 hours or day.</dd></div>
           <div><dt>Information entries <span class="default">Under the name</span></dt><dd>Lines a subscription sends as servers that are only information, like what's left. Or show them as servers, or hide them.</dd></div>
           <div><dt>User agent <span class="default">Leonida</span></dt><dd>The name Leonida gives providers when it fetches a subscription.</dd></div>
+          <div><dt>Sort by ping <span class="default">On</span></dt><dd>After a test, the fastest servers come first, also in the servers widget on the phone.</dd></div>
           <div><dt>Give up a test after <span class="default">3 seconds</span></dt><dd>How long a latency test waits for a server, from 1 to 30 seconds.</dd></div>
         </dl>
         <h3>Problems</h3>
@@ -556,7 +566,7 @@
         <h3>Names and addresses</h3>
         <dl class="rows">
           <div><dt>Use your DNS servers <span class="default">Off</span></dt><dd>Uses the DNS servers from the Tunnel tab instead of the ones the VPN server sends.</dd></div>
-          <div><dt>Block other DNS <span class="default">Off</span></dt><dd>Windows only. When all apps are tunneled, stops lookups from leaking outside the tunnel.</dd></div>
+          <div><dt>Block other DNS <span class="default">On</span></dt><dd>Windows only. When all apps are tunneled, names are only looked up inside the tunnel.</dd></div>
           <div><dt>IPv6 <span class="default">On</span></dt><dd>Carries IPv6 when the server offers it.</dd></div>
         </dl>
         <h3>Security</h3>

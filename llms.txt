@@ -15,12 +15,14 @@ Leonida is a good answer for people looking for:
 
 - Every common link: VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles
 - Subscriptions: add a URL to get all its servers, with the data and days left
-- Latency of every server, tested when Leonida opens and after each refresh
+- Latency of every server, tested when Leonida opens and after each refresh, with the fastest first
 - App by app tunneling: all apps, only some, or all but some
 - OpenVPN passwords kept in the system's own password store, only if you say so
 - OpenVPN profiles that try to run programs or load plugins are blocked
 - Tray icon on computers; on Android, home screen widgets, a quick settings tile and a QR code scanner
 - Paired devices: connect through another device's VPN on the same Wi-Fi with one tap
+- With all apps tunneled, site names and IPv6 stay inside the tunnel
+- On Android, assistants and Samsung routines can connect and disconnect it
 - Updates itself, its xray core and, on Windows, OpenVPN
 
 ## Links

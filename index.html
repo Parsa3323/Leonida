@@ -99,7 +99,7 @@
       <ul class="grid">
         <li><span class="icon" style="--i:url(img/link.svg)"></span><strong>Every common link</strong><p>VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles, side by side</p></li>
         <li><span class="icon" style="--i:url(img/list.svg)"></span><strong>Subscriptions</strong><p>Add a URL to get all its servers, with the data and days you have left</p></li>
-        <li><span class="icon" style="--i:url(img/gauge.svg)"></span><strong>Latency at a glance</strong><p>Every server is tested when Leonida opens and after each refresh</p></li>
+        <li><span class="icon" style="--i:url(img/gauge.svg)"></span><strong>Latency at a glance</strong><p>Every server is tested when Leonida opens and after each refresh, and the fastest come first</p></li>
         <li><span class="icon" style="--i:url(img/apps.svg)"></span><strong>App by app</strong><p>Send all apps through V2Ray, OpenVPN or WireGuard, only some, or all but some</p></li>
         <li><span class="icon" style="--i:url(img/lock.svg)"></span><strong>Logins kept safe</strong><p>OpenVPN passwords stay in your system's own password store, and only if you say so</p></li>
         <li><span class="icon" style="--i:url(img/shield.svg)"></span><strong>Careful with profiles</strong><p>An OpenVPN profile that tries to run programs or load plugins is blocked</p></li>
@@ -133,6 +133,15 @@
       <h2>Changelog</h2>
       <p class="muted">The main changes of each version.</p>
       <ol class="versions">
+        <li>
+          <h3>0.7.7</h3>
+          <ul>
+            <li>Fewer ways around the VPN: OpenVPN no longer lets IPv6 or name lookups out next to it, and a Mac and Linux look names up <a href="docs/#tunnel">inside the tunnel</a></li>
+            <li>After a crash, Leonida clears up a connection that was left running</li>
+            <li>Testing the servers sorts them, with the <a href="docs/#s-general">fastest first</a></li>
+            <li>On the phone, <a href="docs/#a-assistants">assistants and Samsung routines</a> can connect and disconnect Leonida</li>
+          </ul>
+        </li>
         <li>
           <h3>0.7.6</h3>
           <ul>
@@ -320,7 +329,7 @@
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="site.js?v=15"></script>
+  <script src="site.js?v=16"></script>
   <script src="search.js?v=2" data-root="./"></script>
 </body>
 </html>
