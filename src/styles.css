@@ -482,10 +482,10 @@ button.update:active .update-dot { transform: scale(0.92); }
 .update-pill {
   margin-left: auto; height: 32px; border-radius: 16px; display: flex; justify-content: center; overflow: hidden;
   background: #fff; color: #000; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
-  animation: pop 300ms var(--ease); transition: width 320ms var(--ease), transform 160ms var(--ease);
+  animation: pop 300ms var(--ease); transition: width 320ms var(--ease), transform 160ms var(--ease), background 160ms var(--ease);
 }
 .update-pill:empty { display: none; }
-.update-pill:has(button:active) { transform: scale(0.95); opacity: 0.7; }
+.update-pill:has(button:active) { transform: scale(0.98); background: #dcdce0; }
 .update-pill-in {
   flex: none; height: 32px; padding: 0 14px 0 10px; display: flex; align-items: center; gap: 6px; white-space: nowrap;
   color: inherit; font: inherit; background: none;
@@ -695,8 +695,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .menu.pick button, .android .menu.context button { height: 44px; }
 .android .setting:not(.tall) .field { height: 40px; }
 .android .field { border-radius: 10px; }
-.android .update-pill, .android .update-pill-in { height: 40px; }
-.android .update-pill { border-radius: 20px; }
+.android .update-pill, .android .update-pill-in { height: 34px; }
+.android .update-pill { border-radius: 17px; }
 
 /* QR found: the camera is gone, the page dims, and the frame closes in on a check */
 .scan-frame { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
