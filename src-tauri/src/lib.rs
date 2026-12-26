@@ -17,6 +17,8 @@ mod flow;
 mod live;
 #[cfg(mobile)]
 mod mobile;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod names;
 mod nearby;
 mod openvpn;
 mod pairing;
@@ -2547,9 +2549,13 @@ pub fn run() {
                     state.save();
                 }
                 std::thread::spawn(move || {
-                    sysproxy::clean_up(left.unwrap_or(http), left.is_some())
+                    // First, as an xray still behind the proxy keeps it on.
+                    #[cfg(all(unix, desktop))]
+                    engine::end_leftover(&dir);
+                    sysproxy::clean_up(left.unwrap_or(http), left.is_some());
+                    openvpn::end_leftover(&dir);
+                    openvpn::install_on_start(&dir)
                 });
-                std::thread::spawn(move || openvpn::install_on_start(&dir));
             }
             if let Err(e) = tray::create(app.handle()) {
                 eprintln!("No tray icon: {e}");

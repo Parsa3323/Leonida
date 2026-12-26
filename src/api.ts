@@ -117,7 +117,7 @@ export interface Settings {
   ovpn_protocol: string;
   ovpn_timeout: number;
   ovpn_dns: boolean;
-  ovpn_block_dns: boolean;
+  ovpn_only_dns: boolean;
   ovpn_ipv6: boolean;
   ovpn_tls: string;
   ovpn_old_ciphers: boolean;

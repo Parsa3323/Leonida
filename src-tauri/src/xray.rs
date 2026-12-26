@@ -430,12 +430,29 @@ fn around(proxy: Value, s: &Settings) -> Value {
 
 /// The config for a share link.
 pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
-    if crate::wireguard::is_link(raw_link) {
-        let wg = crate::wireguard::parse_link(raw_link)?;
-        return Ok(around(crate::wireguard::outbound(&wg, settings), settings));
+    let proxy = if crate::wireguard::is_link(raw_link) {
+        crate::wireguard::outbound(&crate::wireguard::parse_link(raw_link)?, settings)
+    } else {
+        outbound(&parse_link(raw_link)?, settings)?
+    };
+    let mut c = around(proxy, settings);
+    // To compare addresses xray looks every site up, which mustn't happen at
+    // the system's own name servers.
+    if settings.domain_strategy != "AsIs" {
+        look_up(&mut c, over_tcp(settings));
     }
-    let link = parse_link(raw_link)?;
-    Ok(around(outbound(&link, settings)?, settings))
+    Ok(c)
+}
+
+/// The user's name servers, asked over TCP, which every server carries.
+fn over_tcp(settings: &Settings) -> Vec<String> {
+    let defaults = Settings::default().dns;
+    let dns = if settings.dns.is_empty() {
+        &defaults
+    } else {
+        &settings.dns
+    };
+    dns.iter().map(|ip| format!("tcp://{ip}")).collect()
 }
 
 /// The config for an OpenVPN tunnel that's up and takes only what's sent out
@@ -587,8 +604,12 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
             "autoSystemRoutingTable": ["0.0.0.0/0", "::/0"],
             "autoOutboundsInterface": "auto",
         });
-        // The system's own name servers can give false addresses.
+        // The system's own name servers can give false addresses. The helper
+        // sees to it that they aren't asked, see `names`.
         inbound["sniffing"] = json!({ "enabled": true, "destOverride": ["http", "tls", "quic"] });
+        if cfg!(target_os = "linux") {
+            inbound["settings"]["name"] = json!("leonida0");
+        }
     }
     if let Some(l) = config["inbounds"].as_array_mut() {
         l.push(inbound);
@@ -608,8 +629,7 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
         }));
     }
     if config.get("dns").is_none() {
-        let servers = dns.iter().map(|ip| format!("tcp://{ip}")).collect();
-        look_up(config, servers);
+        look_up(config, over_tcp(settings));
     }
     // Windows looks names up on behalf of apps, so this can't be per app.
     let names =
@@ -766,7 +786,9 @@ mod tests {
             "fragment"
         );
         assert_eq!(c["inbounds"][2]["port"], 10810);
-        assert_eq!(c["routing"]["rules"][0]["outboundTag"], "block");
+        // Looked up inside, as addresses are compared too.
+        assert_eq!(c["routing"]["rules"][0]["inboundTag"][0], "names");
+        assert_eq!(c["routing"]["rules"][1]["outboundTag"], "block");
         // This flow can't be shared.
         let c = super::config(
             "vless://id@h.example:443?security=reality&flow=xtls-rprx-vision#x",

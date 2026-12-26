@@ -142,8 +142,8 @@ pub struct Settings {
     pub ovpn_timeout: u64,
     /// Use `dns` rather than the server's.
     pub ovpn_dns: bool,
-    /// Windows only.
-    pub ovpn_block_dns: bool,
+    /// Windows only: with all apps tunneled, only ask name servers inside.
+    pub ovpn_only_dns: bool,
     pub ovpn_ipv6: bool,
     /// `1.0`, `1.2`, `1.3` or empty.
     pub ovpn_tls: String,
@@ -241,7 +241,7 @@ impl Default for Settings {
             ovpn_protocol: String::new(),
             ovpn_timeout: 60,
             ovpn_dns: false,
-            ovpn_block_dns: false,
+            ovpn_only_dns: true,
             ovpn_ipv6: true,
             ovpn_tls: String::new(),
             ovpn_old_ciphers: false,

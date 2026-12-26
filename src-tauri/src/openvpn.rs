@@ -385,11 +385,77 @@ pub fn for_phone(config: &str, s: &Settings) -> Result<String, String> {
     Ok(out)
 }
 
+/// An address for the tunnel's IPv6, until the server sends its own. Ahead of
+/// the profile, so one in there counts instead.
+const OWN_IPV6: &str = "ifconfig-ipv6 fd4c:454f:4e49::2/64 fd4c:454f:4e49::1\n";
+
+/// Whether this computer can have IPv6 on a tunnel. Where it's turned off,
+/// nothing leaks and OpenVPN would fail to set it.
+fn has_ipv6() -> bool {
+    #[cfg(windows)]
+    {
+        use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
+        let off: u32 = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters")
+            .and_then(|k| k.get_value("DisabledComponents"))
+            .unwrap_or(0);
+        // Off on network adapters, or on tunnels.
+        off & 0x11 == 0
+    }
+    #[cfg(target_os = "linux")]
+    {
+        ["all", "default"].iter().all(|which| {
+            std::fs::read_to_string(format!("/proc/sys/net/ipv6/conf/{which}/disable_ipv6"))
+                .is_ok_and(|v| v.trim() == "0")
+        })
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        cfg!(target_os = "macos")
+    }
+}
+
+/// OpenVPN has the system use the tunnel's name servers by itself, on a Mac
+/// or Linux since 2.7.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn sets_dns() -> bool {
+    installed_version().is_some_and(|v| (v.0, v.1) >= (2, 7))
+}
+
+/// Whether nobody named a name server for the tunnel, so the system would go
+/// on asking its own around it.
+fn no_dns(config: &str, log: &str) -> bool {
+    let names = |options: Vec<&str>| {
+        options.iter().any(|o| {
+            let words: Vec<&str> = o.split_whitespace().collect();
+            matches!(
+                words.as_slice(),
+                ["dhcp-option", "DNS" | "DNS6", ..] | ["dns", "server", ..]
+            )
+        })
+    };
+    // A long list comes in more than one message.
+    let pushed = log
+        .lines()
+        .filter_map(|l| l.split_once("PUSH_REPLY,"))
+        .flat_map(|(_, o)| o.trim_end().trim_end_matches('\'').split(','));
+    !names(config.lines().collect()) && !names(pushed.collect())
+}
+
 /// The user's settings as OpenVPN options.
 pub fn options(s: &Settings, routes: Routes) -> Result<String, String> {
     let mut o: Vec<String> = Vec::new();
     match routes {
         Routes::Profile => {}
+        Routes::All if has_ipv6() => {
+            // To a server without IPv6 it ends there, rather than going
+            // around the tunnel.
+            o.push("redirect-gateway def1 ipv6".into());
+            if !s.ovpn_ipv6 {
+                o.push("block-ipv6".into());
+            }
+        }
+        // Android keeps in what the tunnel has no addresses for.
         Routes::All => o.push("redirect-gateway def1".into()),
         Routes::Leonida => o.extend([
             "route-nopull".into(),
@@ -418,7 +484,7 @@ pub fn options(s: &Settings, routes: Routes) -> Result<String, String> {
             o.push("pull-filter ignore \"dns \"".into());
             o.extend(s.dns.iter().map(|ip| format!("dhcp-option DNS {ip}")));
         }
-        if s.ovpn_block_dns && cfg!(windows) {
+        if routes == Routes::All && s.ovpn_only_dns && cfg!(windows) {
             o.push("block-outside-dns".into());
         }
     }
@@ -581,6 +647,9 @@ pub fn tunnel(config: &str, data: &Path) -> Result<Tunnel, String> {
 pub fn routes(s: &Settings) -> Routes {
     match s.mode {
         _ if s.ovpn_routes => Routes::Profile,
+        // Before 2.7 names would still be looked up around the tunnel.
+        #[cfg(target_os = "linux")]
+        Mode::All if !sets_dns() => Routes::Leonida,
         Mode::All if !s.live_changes || cfg!(target_os = "macos") => Routes::All,
         _ if cfg!(target_os = "macos") => Routes::Profile,
         _ => Routes::Leonida,
@@ -708,8 +777,11 @@ impl From<String> for StartError {
     }
 }
 
-/// Start OpenVPN as admin.
-fn spawn_elevated(bin: &Path, args: &[String]) -> Result<(), String> {
+/// Start OpenVPN as admin. `all`: all traffic goes through it, and so should
+/// name lookups.
+fn spawn_elevated(bin: &Path, args: &[String], all: bool) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = all;
     #[cfg(windows)]
     {
         let list = args
@@ -736,6 +808,11 @@ fn spawn_elevated(bin: &Path, args: &[String]) -> Result<(), String> {
             .chain(["--daemon".to_string()])
             .collect::<Vec<_>>()
             .join(" ");
+        let line = if all && sets_dns() {
+            format!("{} && {line} {UPDOWN_ARGS}", updown_setup())
+        } else {
+            line
+        };
         let script = format!(
             "do shell script \"{}\" with administrator privileges",
             line.replace('\\', "\\\\").replace('"', "\\\"")
@@ -762,6 +839,22 @@ fn spawn_elevated(bin: &Path, args: &[String]) -> Result<(), String> {
     }
     let _ = quote_sh; // only used on macOS
     Ok(())
+}
+
+/// OpenVPN's own script that has a Mac use the tunnel's name servers. The
+/// OpenVPN in the app was built without a place for it, so it's put where only
+/// admins can change it.
+#[cfg(target_os = "macos")]
+const UPDOWN_ARGS: &str = "--script-security 2 --dns-updown /var/run/leonida/dns-updown";
+
+#[cfg(target_os = "macos")]
+fn updown_setup() -> String {
+    use base64::Engine;
+    let script = base64::engine::general_purpose::STANDARD
+        .encode(include_str!("dns-updown-macos.sh").replace('\r', ""));
+    format!(
+        "umask 022 && mkdir -p /var/run/leonida && echo {script} | base64 -D > /var/run/leonida/dns-updown && chmod 755 /var/run/leonida/dns-updown"
+    )
 }
 
 /// A running tunnel. Its management connection stays open so OpenVPN can ask
@@ -946,8 +1039,11 @@ pub fn start(
     }
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let config_path = data.join("profile.ovpn");
-    let text = runnable(config, routes) + "\n" + &options;
-    std::fs::write(&config_path, text).map_err(|e| e.to_string())?;
+    let mut text = runnable(config, routes) + "\n" + &options;
+    if routes == Routes::All && has_ipv6() {
+        text = format!("{OWN_IPV6}{}", text.trim_start_matches('\u{feff}'));
+    }
+    std::fs::write(&config_path, &text).map_err(|e| e.to_string())?;
     let log = data.join("openvpn.log");
     let _ = std::fs::remove_file(&log);
     let mut args: Vec<String> = vec![
@@ -966,7 +1062,7 @@ pub fn start(
     if !settings.ovpn_old_ciphers {
         args.extend(legacy_args(config));
     }
-    spawn_elevated(&bin, &args)?;
+    spawn_elevated(&bin, &args, routes == Routes::All)?;
 
     // OpenVPN opens its management port within a moment of starting.
     let opened = Instant::now();
@@ -984,7 +1080,45 @@ pub fn start(
         .lines()
         .filter(|l| l.split_whitespace().next() == Some("remote"))
         .count();
-    let session = handshake(stream, creds, servers, settings.ovpn_timeout, &log, on_exit);
+    // Without a name server from the server, it starts over with the user's.
+    let with_dns = || {
+        let said = std::fs::read(&log).unwrap_or_default();
+        if routes != Routes::All || !no_dns(&text, &String::from_utf8_lossy(&said)) {
+            return false;
+        }
+        let defaults = Settings::default().dns;
+        let dns = if settings.dns.is_empty() {
+            &defaults
+        } else {
+            &settings.dns
+        };
+        let lines: String = dns
+            .iter()
+            .map(|ip| format!("dhcp-option DNS {ip}\n"))
+            .collect();
+        std::fs::write(&config_path, format!("{text}{lines}")).is_ok()
+    };
+    let mark = data.join(RUNNING);
+    let _ = std::fs::write(&mark, "");
+    let ended = {
+        let mark = mark.clone();
+        move || {
+            let _ = std::fs::remove_file(mark);
+            on_exit();
+        }
+    };
+    let session = handshake(
+        stream,
+        creds,
+        servers,
+        settings.ovpn_timeout,
+        &log,
+        with_dns,
+        ended,
+    );
+    if session.is_err() {
+        let _ = std::fs::remove_file(&mark);
+    }
     // It holds the private key, and OpenVPN has read it by now.
     let _ = std::fs::remove_file(&config_path);
     session
@@ -998,8 +1132,10 @@ fn handshake(
     servers: usize,
     secs: u64,
     log: &Path,
+    start_over: impl FnOnce() -> bool,
     on_exit: impl FnOnce() + Send + 'static,
 ) -> Result<Session, StartError> {
+    let mut start_over = Some(start_over);
     stream
         .set_read_timeout(Some(Duration::from_millis(500)))
         .map_err(|e| e.to_string())?;
@@ -1012,7 +1148,7 @@ fn handshake(
         .write_all(b"state on\nstate\n")
         .map_err(|e| e.to_string())?;
 
-    let deadline = Instant::now() + Duration::from_secs(secs.max(5));
+    let mut deadline = Instant::now() + Duration::from_secs(secs.max(5));
     let mut tries = 0;
     let mut answered = false;
     let mut heard = Instant::now();
@@ -1062,6 +1198,8 @@ fn handshake(
             return Err(failed("OpenVPN stopped with an error", log));
         } else if line.contains("password entered, but not yet verified") {
             answered = true;
+        } else if line.contains(",RECONNECTING,SIGHUP,") {
+            // Asked to, below.
         } else if line.starts_with(">STATE:") && line.contains(",RECONNECTING,") {
             // With more servers listed in the profile, let it try the next.
             tries += 1;
@@ -1070,6 +1208,12 @@ fn handshake(
                 return Err(StartError::Other(retry_reason(&line).into()));
             }
         } else if line.contains(",CONNECTED,") {
+            if start_over.take().is_some_and(|f| f()) {
+                // Reads its config again, and keeps this connection.
+                let _ = control.write_all(b"signal SIGHUP\n");
+                deadline = Instant::now() + Duration::from_secs(secs.max(5));
+                continue;
+            }
             break;
         }
     }
@@ -1111,6 +1255,21 @@ fn handshake(
         on_exit();
     });
     Ok(session)
+}
+
+/// There while OpenVPN runs for this Leonida.
+const RUNNING: &str = "openvpn.on";
+
+/// A Leonida that crashed leaves OpenVPN connected, with nothing to show it or
+/// turn it off.
+pub fn end_leftover(data: &Path) {
+    let mark = data.join(RUNNING);
+    if mark.exists() {
+        if is_running() {
+            stop_leftover();
+        }
+        let _ = std::fs::remove_file(mark);
+    }
 }
 
 /// Stop an OpenVPN left over from a run that crashed.
@@ -1208,7 +1367,7 @@ mod tests {
             key_password: "k".into(),
             ..Default::default()
         };
-        let session = handshake(client, creds, 1, 60, Path::new("none"), || {});
+        let session = handshake(client, creds, 1, 60, Path::new("none"), || false, || {});
         assert!(session.is_ok());
         drop(session);
         drop(fake);
@@ -1321,13 +1480,33 @@ mod tests {
         assert!(answer(">PASSWORD:Need 'Auth' password", &sneaky).is_none());
     }
 
+    #[test]
+    fn all_of_it_stays_in() {
+        let s = Settings::default();
+        let all = options(&s, Routes::All).unwrap();
+        assert_eq!(all.contains("redirect-gateway def1 ipv6"), has_ipv6());
+        assert_eq!(all.contains("block-outside-dns"), cfg!(windows));
+        for routes in [Routes::Profile, Routes::Leonida] {
+            let o = options(&s, routes).unwrap();
+            assert!(!o.contains("redirect-gateway") && !o.contains("block-outside-dns"));
+        }
+        let push = |o: &str| format!("x PUSH: Received control message: 'PUSH_REPLY,{o}'\r\n");
+        assert!(no_dns("client\n", &push("ping 20,dhcp-option DOMAIN a.b")));
+        assert!(!no_dns("client\n", &push("dhcp-option DNS 10.1.0.1")));
+        assert!(!no_dns("client\n", &push("dns server 0 address 10.1.0.1")));
+        assert!(!no_dns("dhcp-option DNS 9.9.9.9\n", &push("ping 20")));
+        // In the first of two messages.
+        let two = push("dhcp-option DNS 10.1.0.1,push-continuation 2") + &push("ping 20");
+        assert!(!no_dns("client\n", &two));
+    }
+
     /// OpenVPN itself reads every option, and only misses the certificate.
     #[test]
     #[ignore = "needs OpenVPN installed"]
     fn openvpn_accepts_the_options() {
         let all = Settings {
             ovpn_dns: true,
-            ovpn_block_dns: true,
+            ovpn_only_dns: true,
             ovpn_ipv6: false,
             ovpn_old_ciphers: true,
             ovpn_old_certs: true,
@@ -1374,6 +1553,66 @@ mod tests {
         }
     }
 
+    /// A real client and server that make no network adapter, so without admin.
+    /// The server names no name server. LEONIDA_TEST_VPN is a folder with their
+    /// `s.ovpn` and `c.ovpn`.
+    #[test]
+    #[ignore]
+    fn starts_over_with_dns() {
+        let dir = PathBuf::from(std::env::var("LEONIDA_TEST_VPN").unwrap());
+        let log = dir.join("test.log");
+        let _ = std::fs::remove_file(&log);
+        let run = |args: &[&str]| {
+            cmd(find_binary().unwrap().to_str().unwrap())
+                .current_dir(&dir)
+                .args(args)
+                .spawn()
+                .unwrap()
+        };
+        let own = std::fs::read_to_string(dir.join("c.ovpn")).unwrap();
+        std::fs::write(dir.join("test.ovpn"), &own).unwrap();
+        let mut server = run(&["--config", "s.ovpn"]);
+        std::thread::sleep(Duration::from_secs(1));
+        let mut client = run(&[
+            "--config",
+            "test.ovpn",
+            "--management",
+            "127.0.0.1",
+            "7598",
+            "--management-query-passwords",
+            "--log",
+            "test.log",
+        ]);
+        std::thread::sleep(Duration::from_secs(1));
+        let said = || String::from_utf8_lossy(&std::fs::read(&log).unwrap()).into_owned();
+        let session = handshake(
+            TcpStream::connect("127.0.0.1:7598").unwrap(),
+            Credentials::default(),
+            1,
+            30,
+            &log,
+            || {
+                assert!(no_dns(&own, &said()));
+                let more = format!("{own}\ndhcp-option DNS 1.1.1.1\n");
+                std::fs::write(dir.join("test.ovpn"), more).is_ok()
+            },
+            || {},
+        );
+        let up = said().matches("Initialization Sequence Completed").count();
+        let alive = session.as_ref().is_ok_and(|s| s.is_alive());
+        if let Ok(s) = session {
+            s.stop();
+        }
+        let ended = matches!(client.wait(), Ok(s) if s.success());
+        let _ = server.kill();
+        let _ = server.wait();
+        assert!(
+            alive && ended && up == 2,
+            "{alive} {ended} {up}\n{}",
+            said()
+        );
+    }
+
     /// Runs the real OpenVPN against an encrypted key, without admin:
     /// `cargo test -- --ignored`, with the path in LEONIDA_TEST_OVPN.
     #[test]
@@ -1397,7 +1636,7 @@ mod tests {
                 key_password: key_password.into(),
                 ..Default::default()
             };
-            let result = handshake(stream, creds, 1, 60, &log, || {});
+            let result = handshake(stream, creds, 1, 60, &log, || false, || {});
             let _ = child.kill();
             let _ = child.wait();
             match result {

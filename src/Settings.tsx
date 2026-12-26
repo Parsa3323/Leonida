@@ -656,9 +656,9 @@ function OpenVpnPage({ values, platform, set }: Page) {
         {platform === "windows" && (
           <Switch
             name="Block other DNS"
-            about="When all apps are tunneled"
-            value={values.ovpn_block_dns}
-            onChange={(ovpn_block_dns) => set({ ovpn_block_dns })}
+            about="With all apps tunneled, names are only looked up inside the tunnel"
+            value={values.ovpn_only_dns}
+            onChange={(ovpn_only_dns) => set({ ovpn_only_dns })}
           />
         )}
         <Switch name="IPv6" value={values.ovpn_ipv6} onChange={(ovpn_ipv6) => set({ ovpn_ipv6 })} />

@@ -6,6 +6,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - On the phone, Leonida can be used by assistants: they can connect, disconnect, say whether it's on and pick a server by name or country, without opening Leonida. It needs Android 16 or newer and an assistant that Android allows to use apps. Gemini only does this for apps Google accepted from Google Play, which Leonida isn't on yet.
 - On Samsung phones, routines can connect, disconnect or connect to a server.
+- Fewer ways around the VPN: OpenVPN no longer lets IPv6 or name lookups out next to it, and on a Mac and Linux names are looked up inside the tunnel instead of at your router. After a crash, Leonida clears up a connection that was left running.
 - Testing the servers now sorts them, with the fastest first, on computers and phones and in the servers widget. Sort by ping in Settings, General turns it off.
 - On a computer, the tabs in Settings scroll sideways when the window is narrow, and opening the last one no longer pushes the whole window along.
 

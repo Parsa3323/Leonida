@@ -221,6 +221,8 @@ fn helper(port: u16, token: &str) -> std::io::Result<()> {
     child::heed_ctrl_c();
     let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     writeln!(stream, "{token}")?;
+    // Left by a helper that was killed.
+    names_back();
     let mut core: Option<Core> = None;
     for line in BufReader::new(stream.try_clone()?).lines() {
         let Ok(line) = line else { break };
@@ -244,6 +246,12 @@ fn helper(port: u16, token: &str) -> std::io::Result<()> {
         c.stop();
     }
     Ok(())
+}
+
+/// Have the system ask its own name servers again.
+fn names_back() {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    crate::names::back();
 }
 
 struct Core {
@@ -303,6 +311,7 @@ impl Core {
             }
             drop(tx);
             if wanted.swap(false, Ordering::SeqCst) {
+                names_back();
                 let _ = writeln!(notify, "ended {error}");
             }
         });
@@ -312,6 +321,13 @@ impl Core {
             let left = until.saturating_duration_since(Instant::now());
             match lines.recv_timeout(left) {
                 Ok(l) if l.contains("Xray") && l.trim_end().ends_with(" started") => {
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    if let Err(e) = crate::names::point() {
+                        core.stop();
+                        return Err(format!(
+                            "Leonida couldn't keep name lookups inside the tunnel. {e}"
+                        ));
+                    }
                     return Ok(core);
                 }
                 Ok(l) if l.trim().is_empty() => {}
@@ -331,6 +347,7 @@ impl Core {
     /// False if xray is still running.
     fn stop(&mut self) -> bool {
         self.wanted.store(false, Ordering::SeqCst);
+        names_back();
         // Asked, xray takes its routes away. Killed, it leaves them, and with
         // nothing behind them the PC has no internet.
         child::ask_to_end(&mut self.child);
@@ -424,6 +441,76 @@ mod tests {
         ));
         std::thread::sleep(Duration::from_secs(1));
         assert!(!up());
+    }
+
+    /// Names are looked up inside the tunnel, and as before once it's gone,
+    /// whether it was stopped or killed. Needs root and tcpdump, with xray next
+    /// to the test program.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    #[ignore = "needs root, and changes the system's DNS"]
+    fn names_stay_inside() {
+        let sh = |line: &str| {
+            let out = Command::new("sh").args(["-c", line]).output().unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let outside = sh(if cfg!(target_os = "macos") {
+            "route -n get default | awk '/interface:/ {print $2}'"
+        } else {
+            "ip route show default | sed 's/.* dev //; s/ .*//' | head -1"
+        });
+        let look_up = |name: &str| {
+            sh(&if cfg!(target_os = "macos") {
+                format!("dscacheutil -q host -a name {name}")
+            } else {
+                format!("getent ahosts {name}")
+            })
+        };
+        // Whether a lookup is seen on the way out, around the tunnel.
+        let leaks = |n: u32| {
+            let mut dump = Command::new("tcpdump")
+                .args(["-n", "-l", "-i", &outside, "udp port 53"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            let name = format!("leonida-{n}-{}.example.com", std::process::id());
+            look_up(&name);
+            std::thread::sleep(Duration::from_secs(2));
+            let _ = Command::new("kill").arg(dump.id().to_string()).status();
+            let _ = dump.wait();
+            let seen = std::io::read_to_string(dump.stdout.take().unwrap()).unwrap();
+            seen.contains(&name)
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let settings = crate::settings::Settings::default();
+        let mut config = crate::xray::config("socks://127.0.0.1:9#t", &settings).unwrap();
+        // Straight out, in place of a server.
+        config["outbounds"][0] = serde_json::json!({ "tag": "proxy", "protocol": "freedom" });
+        crate::xray::tunnel(&mut config, &settings, None);
+        let start = || {
+            let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            Core::start(&config.to_string(), notify).unwrap()
+        };
+
+        assert!(leaks(1), "nothing seen on {outside} without a tunnel");
+        let mut core = start();
+        let found = look_up("one.one.one.one");
+        let leaked = leaks(2);
+        assert!(core.stop());
+        assert!(
+            found.contains("1.1.1.1") || found.contains("1.0.0.1"),
+            "{found}"
+        );
+        assert!(!leaked, "a lookup went around the tunnel");
+        assert!(leaks(3), "the system's DNS didn't come back");
+
+        let mut core = start();
+        let _ = core.child.kill();
+        let _ = core.child.wait();
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(leaks(4), "the system's DNS didn't come back after a crash");
     }
 
     /// Leonida's and the helper's side together, without admin or xray.

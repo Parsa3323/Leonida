@@ -213,6 +213,30 @@ impl Running {
     }
 }
 
+/// End what a Leonida that crashed left running. Windows does that by itself.
+#[cfg(all(unix, desktop))]
+pub fn end_leftover(data: &Path) {
+    for config in [data.join("xray.json"), data.join("paired.json")] {
+        let file = config.with_extension("pid");
+        let Ok(pid) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let _ = std::fs::remove_file(&file);
+        // The number may be another program's by now.
+        let ours = pid.parse::<u32>().is_ok()
+            && Command::new("ps")
+                .args(["-p", &pid, "-o", "args="])
+                .output()
+                .is_ok_and(|o| {
+                    String::from_utf8_lossy(&o.stdout).contains(&*config.to_string_lossy())
+                });
+        if ours {
+            let _ = Command::new("kill").arg(&pid).status();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+}
+
 /// Start xray with the given config file. Waits briefly so a bad config
 /// fails here, with xray's own message, rather than silently.
 pub fn start(config: &Path, log: &Path, data: &Path) -> Result<Running, String> {
@@ -267,6 +291,8 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
     }
     let mut child = spawned?;
     child::tie(&child);
+    #[cfg(all(unix, desktop))]
+    let _ = std::fs::write(config.with_extension("pid"), child.id().to_string());
     std::thread::sleep(Duration::from_millis(600));
     if let Ok(Some(status)) = child.try_wait() {
         let out = std::fs::read_to_string(log).unwrap_or_default();

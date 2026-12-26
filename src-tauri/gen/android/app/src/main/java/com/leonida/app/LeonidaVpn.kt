@@ -374,11 +374,17 @@ class LeonidaVpn : VpnService() {
         for ((net, len) in t.routes6) try { b.addRoute(net, len) } catch (_: IllegalArgumentException) {}
         // A server can ask for only some addresses. The rest would go around the
         // tunnel, so while that's blocked they go in too.
+        val all4 = t.routes.any { it.second == 0 } || t.routes.count { it.second == 1 } == 2
+        val all6 = t.routes6.any { it.second == 0 }
         if (blocks(this)) {
             if (t.address.isNotEmpty() && t.routes.none { it.second == 0 }) b.addRoute("0.0.0.0", 0)
-            if (t.address6 != null && t.routes6.none { it.second == 0 }) b.addRoute("::", 0)
         }
-        for (d in t.dns) try { b.addDnsServer(d) } catch (_: IllegalArgumentException) {}
+        // With an IPv6 address but only some of its routes, the rest of IPv6
+        // would go around a tunnel that's meant to take everything.
+        if (t.address6 != null && !all6 && (all4 || blocks(this))) b.addRoute("::", 0)
+        // Without an address of its own Android keeps IPv6 in, but not if the
+        // tunnel names an IPv6 server.
+        for (d in t.dns) if (t.address6 != null || ':' !in d) try { b.addDnsServer(d) } catch (_: IllegalArgumentException) {}
         for (d in t.domains) b.addSearchDomain(d)
         only(b, mode, apps)
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)

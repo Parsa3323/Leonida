@@ -1,0 +1,75 @@
+name: Leak test
+
+# Opens a real tunnel on Linux and a Mac, and watches the network for name
+# lookups that go around it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - src-tauri/src/names.rs
+      - src-tauri/src/tunnel.rs
+      - src-tauri/src/xray.rs
+      - .github/workflows/leaks.yml
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    name: Names stay in the tunnel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { name: macos, os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf tcpdump
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/fetch-xray.mjs --target ${{ matrix.target }}
+      - name: Lint and test
+        working-directory: src-tauri
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Look for leaks
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          leaks() {
+            sudo "$bin" --ignored --exact tunnel::tests::names_stay_inside --nocapture > leaks.log 2>&1 && return
+            cat leaks.log
+            echo "::error title=$1::$(grep -A3 panicked leaks.log | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          }
+          bin=$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -1)
+          cp binaries/xray-${{ matrix.target }} "$(dirname "$bin")/xray"
+          leaks "With the system's own DNS"
+          if [ "$RUNNER_OS" = Linux ]; then
+            # As on Debian, where programs ask the network's server themselves.
+            server=$(resolvectl dns | grep -oE '([0-9]+\.){3}[0-9]+' | head -1)
+            sudo systemctl stop systemd-resolved.socket systemd-resolved 2>/dev/null || true
+            sudo systemctl mask systemd-resolved
+            sudo rm -f /etc/resolv.conf
+            echo "nameserver $server" | sudo tee /etc/resolv.conf
+            leaks "Without systemd-resolved"
+          fi
