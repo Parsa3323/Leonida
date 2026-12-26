@@ -4,6 +4,8 @@ name: Leak test
 # lookups that go around it.
 on:
   workflow_dispatch:
+  # A release starts with it.
+  workflow_call:
   push:
     branches: [main]
     paths:

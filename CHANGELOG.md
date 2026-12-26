@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.7.7
 
 - On the phone, Leonida can be used by assistants: they can connect, disconnect, say whether it's on and pick a server by name or country, without opening Leonida. It needs Android 16 or newer and an assistant that Android allows to use apps. Gemini only does this for apps Google accepted from Google Play, which Leonida isn't on yet.
 - On Samsung phones, routines can connect, disconnect or connect to a server.

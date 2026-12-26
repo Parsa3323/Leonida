@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.2.0 to build signed installers for every system and
-# publish them, with the latest.json file Leonida's updater reads. The README
+# Push a tag like v0.2.0 to run the leak test and, if it passes, build signed
+# installers for every system and publish them, with the latest.json file Leonida's updater reads. The README
 # explains the signing key this needs.
 
 on:
@@ -17,8 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  leaks:
+    name: Leak test
+    permissions:
+      contents: read
+    uses: ./.github/workflows/leaks.yml
+
   prepare:
     name: Draft the release
+    needs: leaks
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.draft.outputs.id }}
@@ -213,3 +220,25 @@ jobs:
           node scripts/plain-update-links.mjs assets.json latest.json "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/"
           gh release upload "$GITHUB_REF_NAME" latest.json --clobber
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true
+
+  site:
+    name: Update the website
+    # The website's text for this version waits on a branch like site-v0.2.0.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting="origin/site-$GITHUB_REF_NAME"
+          git rev-parse -q --verify "$waiting" || { echo "Nothing is waiting"; exit 0; }
+          git push origin "$waiting:refs/heads/site"
+          # A push from a workflow doesn't publish the site by itself.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          git push origin --delete "site-$GITHUB_REF_NAME"
