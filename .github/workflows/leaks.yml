@@ -48,9 +48,15 @@ jobs:
       - run: node scripts/fetch-xray.mjs --target ${{ matrix.target }}
       - name: Lint and test
         working-directory: src-tauri
+        shell: bash
         run: |
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+          check() {
+            "$@" 2>&1 | tee check.log && return
+            echo "::error title=$1 $2::$(grep -A6 -E '^error|panicked' check.log | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          }
+          check cargo clippy --all-targets -- -D warnings
+          check cargo test
       - name: Look for leaks
         working-directory: src-tauri
         shell: bash
