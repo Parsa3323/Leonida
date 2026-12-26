@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- On a computer, opening the last tab in Settings no longer pushes the whole window sideways.
+
 ## 0.7.6
 
 - Smart servers in Leonida Panel: people see one server, and a flow you draw on the new Automation page decides which one they get. Join blocks for connecting, ifs, repeats, waits and messages, with pings measured on each person's own device. A panel that hosts servers can also make a new one by itself when people's apps can't reach the old one. Older versions of Leonida tell people to update.

@@ -860,8 +860,9 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shown}"]`);
     if (b) {
       setThumb({ left: b.offsetLeft, width: b.offsetWidth });
-      // Keep the highlighted tab in view when the row is wider than the screen.
-      b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      // Keep the highlighted tab in view when a phone's row is wider than its screen.
+      // Elsewhere the row wraps, and scrolling to a tab would drag the whole window along.
+      if (phone) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     }
   }, [shown]);
   const tabUnder = (x: number) => {
