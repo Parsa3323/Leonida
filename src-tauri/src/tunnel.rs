@@ -463,10 +463,11 @@ mod tests {
             sh(&if cfg!(target_os = "macos") {
                 format!("dscacheutil -q host -a name {name}")
             } else {
-                format!("getent ahosts {name}")
+                // The second asks systemd-resolved directly, where there is one.
+                format!("getent ahosts {name}; resolvectl query {name} 2>/dev/null")
             })
         };
-        // Whether a lookup is seen on the way out, around the tunnel.
+        // The lookups seen on the way out, around the tunnel.
         let leaks = |n: u32| {
             let mut dump = Command::new("tcpdump")
                 .args(["-n", "-l", "-i", &outside, "udp port 53"])
@@ -481,7 +482,8 @@ mod tests {
             let _ = Command::new("kill").arg(dump.id().to_string()).status();
             let _ = dump.wait();
             let seen = std::io::read_to_string(dump.stdout.take().unwrap()).unwrap();
-            seen.contains(&name)
+            let ours: Vec<_> = seen.lines().filter(|l| l.contains(&name)).collect();
+            ours.join("\n")
         };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let settings = crate::settings::Settings::default();
@@ -494,7 +496,10 @@ mod tests {
             Core::start(&config.to_string(), notify).unwrap()
         };
 
-        assert!(leaks(1), "nothing seen on {outside} without a tunnel");
+        assert!(
+            !leaks(1).is_empty(),
+            "nothing seen on {outside} without a tunnel"
+        );
         let mut core = start();
         let found = look_up("one.one.one.one");
         let leaked = leaks(2);
@@ -503,14 +508,17 @@ mod tests {
             found.contains("1.1.1.1") || found.contains("1.0.0.1"),
             "{found}"
         );
-        assert!(!leaked, "a lookup went around the tunnel");
-        assert!(leaks(3), "the system's DNS didn't come back");
+        assert!(leaked.is_empty(), "went around the tunnel: {leaked}");
+        assert!(!leaks(3).is_empty(), "the system's DNS didn't come back");
 
         let mut core = start();
         let _ = core.child.kill();
         let _ = core.child.wait();
         std::thread::sleep(Duration::from_secs(2));
-        assert!(leaks(4), "the system's DNS didn't come back after a crash");
+        assert!(
+            !leaks(4).is_empty(),
+            "the system's DNS didn't come back after a crash"
+        );
     }
 
     /// Leonida's and the helper's side together, without admin or xray.

@@ -1,7 +1,7 @@
 //! On a Mac or Linux the system asks its own name servers, often the router,
 //! which is reached around the tunnel. While Leonida's tunnel is up, its admin
 //! helper has the system ask one inside it instead. Windows does this with its
-//! network adapters, and OpenVPN's own tunnels by themselves.
+//! network adapters, and OpenVPN on a Mac by itself.
 
 use std::process::{Command, Stdio};
 
@@ -45,24 +45,11 @@ mod imp {
         Ok(())
     }
 
-    /// Whether programs that read the file end up at systemd-resolved.
-    fn reads_resolved() -> bool {
-        let text = std::fs::read_to_string(FILE).unwrap_or_default();
-        let servers: Vec<_> = text
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("nameserver"))
-            .map(str::trim)
-            .collect();
-        !servers.is_empty()
-            && servers
-                .iter()
-                .all(|s| ["127.0.0.53", "127.0.0.54"].contains(s))
-    }
-
     pub fn point() -> Result<(), String> {
-        if resolved().is_ok() && reads_resolved() {
-            return Ok(());
-        }
+        // For programs that ask it directly. The file is needed as well: it
+        // lists the network's own domain, and a name that isn't found is tried
+        // again with that added, which systemd-resolved sends to the router.
+        let _ = resolved();
         // Laid over the file rather than written into it, so whatever manages
         // it can't change it meanwhile, and a restart takes it away.
         let dir = std::path::Path::new("/run/leonida");

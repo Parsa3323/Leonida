@@ -415,9 +415,8 @@ fn has_ipv6() -> bool {
     }
 }
 
-/// OpenVPN has the system use the tunnel's name servers by itself, on a Mac
-/// or Linux since 2.7.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// OpenVPN has a Mac use the tunnel's name servers by itself since 2.7.
+#[cfg(target_os = "macos")]
 fn sets_dns() -> bool {
     installed_version().is_some_and(|v| (v.0, v.1) >= (2, 7))
 }
@@ -647,9 +646,8 @@ pub fn tunnel(config: &str, data: &Path) -> Result<Tunnel, String> {
 pub fn routes(s: &Settings) -> Routes {
     match s.mode {
         _ if s.ovpn_routes => Routes::Profile,
-        // Before 2.7 names would still be looked up around the tunnel.
-        #[cfg(target_os = "linux")]
-        Mode::All if !sets_dns() => Routes::Leonida,
+        // OpenVPN alone doesn't keep every name inside there, see `names`.
+        Mode::All if cfg!(target_os = "linux") => Routes::Leonida,
         Mode::All if !s.live_changes || cfg!(target_os = "macos") => Routes::All,
         _ if cfg!(target_os = "macos") => Routes::Profile,
         _ => Routes::Leonida,
@@ -1379,12 +1377,11 @@ mod tests {
             mode: Mode::All,
             ..Settings::default()
         };
-        // An OpenVPN on Linux that can't set DNS leaves it all to Leonida.
-        #[cfg(target_os = "linux")]
-        let all = sets_dns();
-        #[cfg(not(target_os = "linux"))]
-        let all = true;
-        let first = if all { Routes::All } else { Routes::Leonida };
+        let first = if cfg!(target_os = "linux") {
+            Routes::Leonida
+        } else {
+            Routes::All
+        };
         assert!(routes(&s) == first);
         s.live_changes = true;
         let later = if cfg!(target_os = "macos") {
