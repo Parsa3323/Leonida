@@ -474,6 +474,7 @@ class LeonidaVpn : VpnService() {
                 Outside.connecting = false
                 shut(hold = true)
                 val why = e.message ?: "Leonida couldn't connect"
+                problem = why
                 ticker.post { android.widget.Toast.makeText(applicationContext, why, android.widget.Toast.LENGTH_LONG).show() }
             }
         }.start()
@@ -585,6 +586,9 @@ class LeonidaVpn : VpnService() {
 
         /** xray started for a widget or the tile, until the tunnel ends. */
         @Volatile private var quickPid = 0
+
+        /** Why connecting without the app last failed, for an assistant that asked for it. */
+        @Volatile var problem: String? = null
 
         /** Told when a widget or the tile connected without the app: the saved connection's folder. */
         @Volatile var onQuick: ((String) -> Unit)? = null

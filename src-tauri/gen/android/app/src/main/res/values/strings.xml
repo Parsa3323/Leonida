@@ -10,5 +10,6 @@
     <string name="widget_servers_description">Your servers, to connect to one with a tap, and a button to connect or disconnect</string>
     <string name="widget_small_description">One button that connects or disconnects Leonida</string>
     <string name="widget_ping">Test the servers</string>
+    <string name="assistant_description">Connect or disconnect the VPN, and switch between your servers</string>
     <string name="tile_off">Off</string>
 </resources>

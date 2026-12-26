@@ -17,6 +17,10 @@ import android.os.Bundle
  * What holding Leonida's icon offers: the saved servers, which connect with a
  * tap without opening Leonida, and Disconnect while connected. With no
  * servers yet, the ways to add one.
+ *
+ * Samsung's routines, which Bixby can start, offer the same list. Connect and
+ * Disconnect are always at the end of it for them, past what the icon's menu
+ * has room for.
  */
 object Shortcuts {
   /** Phones show four or five of them. */
@@ -45,21 +49,23 @@ object Shortcuts {
     val servers = (0 until saved.length()).map { saved.getJSONObject(it) }.filter { it.has("id") }
 
     val items = mutableListOf<Item>()
+    val always = mutableListOf<Item>()
     if (servers.isEmpty()) {
       items += Item("add", "Add server", R.drawable.ic_add, page(context, "com.leonida.app.ADD"))
       items += Item("scan", "Scan QR code", R.drawable.ic_scan, page(context, "com.leonida.app.SCAN"))
       items += Item("paste", "Paste a link", R.drawable.ic_paste, page(context, "com.leonida.app.PASTE"))
     } else {
-      if (LeonidaVpn.isOn()) {
-        items += Item("disconnect", context.getString(R.string.shortcut_disconnect), R.drawable.ic_power_off,
-          Intent(context, Go::class.java).setAction(Go.DISCONNECT))
-      }
+      always += Item("connect", context.getString(R.string.shortcut_connect), R.drawable.ic_power,
+        Intent(context, Go::class.java).setAction(Go.CONNECT))
+      val disconnect = Item("disconnect", context.getString(R.string.shortcut_disconnect), R.drawable.ic_power_off,
+        Intent(context, Go::class.java).setAction(Go.DISCONNECT))
+      if (LeonidaVpn.isOn()) items += disconnect else always += disconnect
       // The one used last comes first, then the order in the app.
       val last = LeonidaVpn.lastSaved(context, "profile")
       for (s in servers.sortedBy { it.optString("id") != last }) items += server(context, s)
     }
-    val most = minOf(MOST, manager.maxShortcutCountPerActivity)
-    val show = items.take(most)
+    val most = minOf(MOST, manager.maxShortcutCountPerActivity - always.size)
+    val show = items.take(most) + always
     val now = show.joinToString("\n") { "${it.id} ${it.label} ${it.icon}" }
 
     // One kept on the home screen stops working once its server is gone.
@@ -119,7 +125,8 @@ object Shortcuts {
 class Go : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val id = intent?.getStringExtra("id")
+    // Without a server, the one picked or used last.
+    val id = intent?.getStringExtra("id") ?: if (LeonidaVpn.isOn()) null else Outside.picked(this).ifEmpty { null }
     when (intent?.action) {
       DISCONNECT -> if (LeonidaVpn.isOn()) startService(Intent(this, LeonidaVpn::class.java).setAction(LeonidaVpn.DISCONNECT))
       // The server in use already: it stays connected.
