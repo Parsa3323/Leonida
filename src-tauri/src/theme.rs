@@ -98,7 +98,7 @@ fn set_icon(shortcut: &Path, exe: &Path, icon: &Path) {
         .status();
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

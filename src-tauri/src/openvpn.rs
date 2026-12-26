@@ -828,7 +828,7 @@ fn spawn_elevated(bin: &Path, args: &[String], all: bool) -> Result<(), String> 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let out = cmd("pkexec")
-            .arg(&bin)
+            .arg(bin)
             .args(args)
             .arg("--daemon")
             .output()
