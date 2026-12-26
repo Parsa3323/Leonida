@@ -861,6 +861,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     if (b) {
       setThumb({ left: b.offsetLeft, width: b.offsetWidth });
       // Keep the highlighted tab in view when the row is wider than the screen.
+      stopGlide();
       b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     }
   }, [shown]);
@@ -868,9 +869,42 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const fade = () => {
     const el = row.current;
     if (!el || phone) return;
-    el.toggleAttribute("data-before", el.scrollLeft > 1);
-    el.toggleAttribute("data-after", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    const left = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    el.style.setProperty("--before", `${Math.min(32, el.scrollLeft)}px`);
+    el.style.setProperty("--after", `${Math.min(32, Math.max(0, left))}px`);
   };
+  // A mouse wheel moves in big steps, so the row glides to where they add up to.
+  const glide = useRef<{ to: number; frame: number } | null>(null);
+  const stopGlide = () => {
+    if (glide.current) cancelAnimationFrame(glide.current.frame);
+    glide.current = null;
+  };
+  const wheel = (by: number) => {
+    const el = row.current!;
+    const to = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, (glide.current?.to ?? el.scrollLeft) + by));
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      el.scrollLeft = to;
+      return;
+    }
+    if (glide.current) {
+      glide.current.to = to;
+      return;
+    }
+    let at = el.scrollLeft;
+    let last = performance.now();
+    const move = (now: number) => {
+      const g = glide.current;
+      if (!g) return;
+      at += (g.to - at) * (1 - Math.exp(-Math.max(0, now - last) / 80));
+      last = now;
+      const there = Math.abs(g.to - at) < 0.5;
+      el.scrollLeft = there ? g.to : at;
+      if (there) glide.current = null;
+      else g.frame = requestAnimationFrame(move);
+    };
+    glide.current = { to, frame: requestAnimationFrame(move) };
+  };
+  useEffect(() => stopGlide, []);
   useEffect(() => {
     fade();
     addEventListener("resize", fade);
@@ -932,7 +966,9 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         onScroll={fade}
         onWheel={(e) => {
           // A plain mouse wheel only turns up and down.
-          if (!phone && !e.deltaX && !e.shiftKey) row.current?.scrollBy(e.deltaY, 0);
+          if (phone) return;
+          if (e.deltaX || e.shiftKey) stopGlide();
+          else wheel(e.deltaMode ? e.deltaY * 16 : e.deltaY);
         }}
         onTouchStart={(e) => {
           // Scrolling comes first: up and down for the page, sideways for a

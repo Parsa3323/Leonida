@@ -255,8 +255,6 @@ button.update:active .update-dot { transform: scale(0.92); }
   mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
 }
 .app:not(.android) .tabs::-webkit-scrollbar { display: none; }
-.app:not(.android) .tabs[data-before] { --before: 32px; }
-.app:not(.android) .tabs[data-after] { --after: 32px; }
 .app:not(.android) .tabs button { flex: none; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 4px 12px; }
 .setting-text { display: flex; flex-direction: column; min-width: 0; }
