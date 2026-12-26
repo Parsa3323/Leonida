@@ -284,6 +284,19 @@ pub fn app_runs(app: &AppHandle) {
 }
 
 /// How long each server takes to answer, in ms by id, with -1 for no answer.
+/// Whether the servers widget puts the fastest servers first.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_leonida_app_Native_sorts(
+    mut env: jni::JNIEnv,
+    _: jni::objects::JObject,
+    dir: jni::objects::JString,
+) -> jni::sys::jboolean {
+    let dir: String = env.get_string(&dir).map(String::from).unwrap_or_default();
+    read_saved(&Path::new(&dir).join("state.json"))
+        .is_none_or(|s| s.settings.sort_by_ping)
+        .into()
+}
+
 fn pings(dir: &Path) -> String {
     let app = APP.lock().unwrap().clone();
     let mut set = if let Some(app) = app {

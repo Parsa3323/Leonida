@@ -81,6 +81,9 @@ pub struct Settings {
     pub user_agent: String,
     /// Seconds before a test counts as a timeout.
     pub ping_secs: u64,
+    /// Put the fastest servers first after a test. The page and the servers
+    /// widget do this, and the saved order stays as it is.
+    pub sort_by_ping: bool,
 
     // Proxy
     pub system_proxy: bool,
@@ -202,6 +205,7 @@ impl Default for Settings {
             info_entries: "notes".into(),
             user_agent: String::new(),
             ping_secs: 3,
+            sort_by_ping: true,
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
                 .map(String::from)

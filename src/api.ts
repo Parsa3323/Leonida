@@ -79,6 +79,7 @@ export interface Settings {
   info_entries: "notes" | "servers" | "hidden";
   user_agent: string;
   ping_secs: number;
+  sort_by_ping: boolean;
 
   system_proxy: boolean;
   bypass: string[];

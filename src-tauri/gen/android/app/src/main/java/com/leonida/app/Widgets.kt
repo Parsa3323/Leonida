@@ -188,6 +188,10 @@ object Outside {
     }
   }
 
+  /** The last times measured, however old, to sort by. */
+  fun lastPings(context: Context): org.json.JSONObject =
+    try { org.json.JSONObject(context.getSharedPreferences("quick", Context.MODE_PRIVATE).getString("pings", null) ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+
   /** The last times measured, for ten minutes. */
   fun pings(context: Context): org.json.JSONObject {
     val saved = context.getSharedPreferences("quick", Context.MODE_PRIVATE)
@@ -315,7 +319,17 @@ class ServerRows(private val context: Context) {
     on = LeonidaVpn.isOn()
     pings = Outside.pings(context)
     testing = Outside.busy && !on
+    // As in the app: by the last test, however old, and only once a test is
+    // over, so rows don't move while it runs.
+    val times = Outside.lastPings(context)
+    if (times.length() > 0 && try { Native.sorts(dir) } catch (_: Throwable) { false }) {
+      val rows = (0 until list.length()).map { list.getJSONObject(it) }
+      list = org.json.JSONArray(rows.sortedBy { rank(times.optInt(it.optString("id"), Int.MIN_VALUE)) })
+    }
   }
+
+  /** The fastest first, then the ones not tested, then the ones that didn't answer. */
+  private fun rank(ms: Int): Int = if (ms >= 0) ms else if (ms == Int.MIN_VALUE) Int.MAX_VALUE - 1 else Int.MAX_VALUE
 
   fun count() = list.length()
 
@@ -375,6 +389,8 @@ object Native {
   external fun servers(dir: String): String
   /** Every server's time to answer, in ms by id, with -1 for no answer. */
   external fun pings(dir: String): String
+  /** Whether Settings says to put the fastest servers first. */
+  external fun sorts(dir: String): Boolean
   /** Stands between a tunnel and OpenVPN. The descriptor for OpenVPN, to close after use, or -1. */
   external fun relay(tun: Int): Int
   /** Another tunnel in place of that one. False when OpenVPN ended. */

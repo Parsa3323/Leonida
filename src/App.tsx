@@ -102,6 +102,15 @@ function savedPings(): PingMap {
   }
 }
 
+/** The fastest first, then the ones not tested, then the ones that timed out. The rest keep their order. */
+function byPing(items: Profile[], pings: PingMap) {
+  const rank = (p: Profile) => pings[p.id] ?? (pings[p.id] === null ? Infinity : Number.MAX_VALUE);
+  return [...items].sort((a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    return x === y ? 0 : x - y;
+  });
+}
+
 /** The server to start with: the last one, or the first. */
 function lastUsed(profiles: Profile[]) {
   const last = localStorage.getItem("last");
@@ -124,6 +133,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   settingsNow.current = settings;
   const [pings, setPings] = useState<PingMap>(savedPings);
   const [pinging, setPinging] = useState(false);
+  const sortedBy = useRef(pings);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
@@ -1046,9 +1056,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   }
 
   const manual = profiles.filter((p) => !p.subscription_id);
+  // Sorted by the last finished test: while one runs, rows stay where they are.
+  if (!pinging && !Object.values(pingingSubs).some(Boolean)) sortedBy.current = pings;
+  const order = (items: Profile[]) => (settings?.sort_by_ping ? byPing(items, sortedBy.current) : items);
   const groups: { sub: Subscription | null; items: Profile[] }[] = [
-    ...(manual.length ? [{ sub: null, items: manual }] : []),
-    ...subs.map((s) => ({ sub: s, items: profiles.filter((p) => p.subscription_id === s.id && !isInfo(p)) })),
+    ...(manual.length ? [{ sub: null, items: order(manual) }] : []),
+    ...subs.map((s) => ({ sub: s, items: order(profiles.filter((p) => p.subscription_id === s.id && !isInfo(p))) })),
   ];
 
   const renderItem = (p: Profile) => {

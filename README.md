@@ -24,7 +24,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/login.svg" alt="" width="20" align="top">&nbsp; **Panel accounts.** Sign in with a username from a Leonida Panel, and get the servers its owner chose for you
 
-<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Latency at a glance.** Every server is tested when Leonida opens and after each refresh
+<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Latency at a glance.** Every server is tested when Leonida opens and after each refresh, and the fastest come first
 
 <img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; **App by app.** Send all apps through V2Ray, OpenVPN or WireGuard, only some, or all but some
 

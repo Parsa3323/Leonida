@@ -409,6 +409,12 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           unit="seconds"
           onChange={(ping_secs) => setNow({ ping_secs })}
         />
+        <Switch
+          name="Sort by ping"
+          about="After a test, the fastest servers come first"
+          value={values.sort_by_ping}
+          onChange={(sort_by_ping) => setNow({ sort_by_ping })}
+        />
       </Group>
       <Group title="Problems">
         <Pick
