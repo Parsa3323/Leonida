@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- On a computer, opening the last tab in Settings no longer pushes the whole window sideways.
+- On a computer, the tabs in Settings scroll sideways when the window is narrow, and opening the last one no longer pushes the whole window along.
 
 ## 0.7.6
 

@@ -860,11 +860,22 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     const b = row.current?.querySelector<HTMLElement>(`[data-tab="${shown}"]`);
     if (b) {
       setThumb({ left: b.offsetLeft, width: b.offsetWidth });
-      // Keep the highlighted tab in view when a phone's row is wider than its screen.
-      // Elsewhere the row wraps, and scrolling to a tab would drag the whole window along.
-      if (phone) b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      // Keep the highlighted tab in view when the row is wider than the screen.
+      b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     }
   }, [shown]);
+  // On a computer the row scrolls by itself too, and fades out where more tabs wait.
+  const fade = () => {
+    const el = row.current;
+    if (!el || phone) return;
+    el.toggleAttribute("data-before", el.scrollLeft > 1);
+    el.toggleAttribute("data-after", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
+  useEffect(() => {
+    fade();
+    addEventListener("resize", fade);
+    return () => removeEventListener("resize", fade);
+  }, []);
   const tabUnder = (x: number) => {
     const box = row.current!.getBoundingClientRect();
     const b = document.elementFromPoint(x, box.top + box.height / 2)?.closest<HTMLElement>("[data-tab]");
@@ -893,7 +904,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     if (!step) return;
     const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
     setTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
+    document.getElementById(`tab-${next}`)?.focus({ preventScroll: true });
   };
 
   const staleBar = (
@@ -918,6 +929,11 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         role="tablist"
         onKeyDown={onTabKey}
         ref={row}
+        onScroll={fade}
+        onWheel={(e) => {
+          // A plain mouse wheel only turns up and down.
+          if (!phone && !e.deltaX && !e.shiftKey) row.current?.scrollBy(e.deltaY, 0);
+        }}
         onTouchStart={(e) => {
           // Scrolling comes first: up and down for the page, sideways for a
           // long row. Only a finger that rests on the open tab picks up its pill.

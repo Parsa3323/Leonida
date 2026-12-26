@@ -248,12 +248,16 @@ button.update:active .update-dot { transform: scale(0.92); }
 .tabs button { height: 32px; padding: 0 12px; border-radius: 8px; color: var(--text-2); }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
-/* All eight fit the window as it opens. A smaller one puts the rest on a second line. */
-.app:not(.android) .tabs { flex-wrap: wrap; }
-@media (max-width: 980px) {
-  .app:not(.android) .tabs { gap: 4px 0; padding: 0 16px 16px; }
-  .app:not(.android) .tabs button { padding: 0 8px; }
+/* In a narrow window the row scrolls sideways on its own. The space on top is for the focus ring. */
+.app:not(.android) .tabs {
+  --before: 0px; --after: 0px; margin-top: -4px; padding-top: 4px; overflow: auto hidden; scroll-padding: 0 40px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
 }
+.app:not(.android) .tabs::-webkit-scrollbar { display: none; }
+.app:not(.android) .tabs[data-before] { --before: 32px; }
+.app:not(.android) .tabs[data-after] { --after: 32px; }
+.app:not(.android) .tabs button { flex: none; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 4px 12px; }
 .setting-text { display: flex; flex-direction: column; min-width: 0; }
 .setting-text small { font-size: 12px; line-height: 16px; color: var(--text-3); }
