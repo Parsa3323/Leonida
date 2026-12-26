@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - src-tauri/src/names.rs
+      - src-tauri/src/openvpn.rs
       - src-tauri/src/tunnel.rs
       - src-tauri/src/xray.rs
       - .github/workflows/leaks.yml
@@ -58,6 +59,7 @@ jobs:
           check cargo clippy --all-targets -- -D warnings
           check cargo test
       - name: Look for leaks
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         shell: bash
         run: |

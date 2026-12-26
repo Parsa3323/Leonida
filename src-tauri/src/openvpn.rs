@@ -1379,7 +1379,13 @@ mod tests {
             mode: Mode::All,
             ..Settings::default()
         };
-        assert!(routes(&s) == Routes::All);
+        // An OpenVPN on Linux that can't set DNS leaves it all to Leonida.
+        #[cfg(target_os = "linux")]
+        let all = sets_dns();
+        #[cfg(not(target_os = "linux"))]
+        let all = true;
+        let first = if all { Routes::All } else { Routes::Leonida };
+        assert!(routes(&s) == first);
         s.live_changes = true;
         let later = if cfg!(target_os = "macos") {
             Routes::All
