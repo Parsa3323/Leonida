@@ -1,4 +1,4 @@
-import { toggled } from "./haptics";
+import { isPhone, toggled } from "./haptics";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
@@ -49,8 +49,17 @@ export function Pick<T extends Option>({ name, about, value, options, onChange }
 
   useEffect(() => {
     if (!open) return;
-    menu.current?.querySelector<HTMLElement>("[aria-checked=true], button")?.focus();
-    menu.current?.scrollIntoView({ block: "nearest" });
+    const list = menu.current;
+    const button = wrap.current?.getBoundingClientRect();
+    list?.querySelector<HTMLElement>("[aria-checked=true], button")?.focus({ preventScroll: isPhone });
+    // Phones: it opens upwards when it would end up behind the bar at the bottom.
+    if (isPhone && list && button) {
+      const up = button.bottom + 8 + list.offsetHeight > window.innerHeight - 104 && button.top - 8 - list.offsetHeight > 120;
+      list.classList.toggle("up", up);
+      const checked = list.querySelector<HTMLElement>("[aria-checked=true]");
+      if (checked) list.scrollTop = checked.offsetTop - list.clientHeight / 2 + checked.offsetHeight / 2;
+      if (!up) list.closest(".scroll")?.scrollBy({ top: Math.max(0, button.bottom + 8 + list.offsetHeight - (window.innerHeight - 104)), behavior: "smooth" });
+    } else list?.scrollIntoView({ block: "nearest" });
     const away = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
@@ -88,6 +97,7 @@ export function Pick<T extends Option>({ name, about, value, options, onChange }
           <span id={`${id}v`}>{options.find(([v]) => v === value)?.[1] ?? value}</span>
           <ChevronDown size={16} strokeWidth={1.5} className={`chev ${open ? "up" : ""}`} />
         </button>
+        {open && isPhone && <div className="menu-catch" onClick={close} />}
         {open && (
           <div className="menu pick" role="menu" aria-labelledby={id} ref={menu}>
             {options.map(([v, label]) => (

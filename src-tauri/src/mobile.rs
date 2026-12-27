@@ -207,6 +207,18 @@ pub fn change_openvpn(mode: &str, apps: &[String]) -> Result<(), String> {
         })
 }
 
+/// Bytes received and sent, only ever growing.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Traffic {
+    down: i64,
+    up: i64,
+}
+
+/// What Leonida has carried so far. Blocks.
+pub fn traffic() -> Option<Traffic> {
+    VPN.get()?.run_mobile_plugin("traffic", ()).ok()
+}
+
 /// The battery saver, on or off.
 pub fn battery_saver(on: bool) {
     #[derive(Serialize)]

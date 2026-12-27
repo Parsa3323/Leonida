@@ -1,61 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The small widget: one button that connects or disconnects. -->
+<!-- The small widget: one button that connects or disconnects. Home screens give it a cell that's
+     rarely a square, so it's drawn as one picture in the middle and the rest stays see-through. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg">
-
-    <!-- The button's tap area, bigger than the button itself -->
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/widget_face"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_small_face" />
+    <FrameLayout
+        android:id="@+id/widget_button_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="invisible">
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_small_wait" />
+        <ProgressBar
+            style="@android:style/Widget.ProgressBar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/widget_small_run"
+            android:indeterminateDuration="1400"
+            android:indeterminateOnly="true"
+            android:interpolator="@android:anim/linear_interpolator" />
+    </FrameLayout>
+    <!-- The button's tap area, a little bigger than the button itself -->
     <FrameLayout
         android:id="@+id/widget_hit"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:padding="10dp">
-
+        android:layout_width="74dp"
+        android:layout_height="74dp"
+        android:layout_gravity="center">
         <FrameLayout
             android:id="@+id/widget_button"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_gravity="center"
-            android:contentDescription="@string/shortcut_connect"
-            android:animateLayoutChanges="true"
-            android:background="@drawable/widget_off">
-
-            <ImageView
-                android:id="@+id/widget_button_off"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:importantForAccessibility="no"
-                android:padding="15dp"
-                android:src="@drawable/ic_power"
-                android:tint="#FFEDEDED" />
-
-            <ImageView
-                android:id="@+id/widget_button_on"
-                android:visibility="gone"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/widget_on"
-                android:importantForAccessibility="no"
-                android:padding="15dp"
-                android:src="@drawable/ic_power"
-                android:tint="#FF0E0E0F" />
-
-            <FrameLayout
-                android:id="@+id/widget_button_wait"
-                android:visibility="gone"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <ProgressBar
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:layout_gravity="center"
-                    android:indeterminate="true"
-                    android:indeterminateTint="#FFEDEDED" />
-            </FrameLayout>
-        </FrameLayout>
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/shortcut_connect" />
     </FrameLayout>
 </FrameLayout>

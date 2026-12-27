@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Covers the small widget's still lines while connecting, behind the running ones -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#FF1C1C1E" android:fillType="evenOdd" android:pathData="M6,50a44,44 0,1 1,88 0a44,44 0,1 1,-88 0zM17,50a33,33 0,1 0,66 0a33,33 0,1 0,-66 0z" />
+</vector>

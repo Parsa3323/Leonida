@@ -1,9 +1,11 @@
 import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
+import { arrive, makeRoom } from "./arrive";
+import PhoneHome from "./PhoneHome";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, Plus, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
@@ -346,7 +348,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     const take = () => {
       if (document.visibilityState !== "visible") return;
       // A widget or the tile may have connected while Leonida was away.
-      void api.status().then(setStatus, () => {});
+      // One that was asked before a slide says what was true before it.
+      const asked = turns.current;
+      void api.status().then((s) => asked === turns.current && setStatus(s), () => {});
       void api.takeShortcut().then((what) => what && fromTray.current(what), () => {});
     };
     // After the first load, which may connect by itself.
@@ -436,11 +440,13 @@ export default function App({ initial }: { initial: Initial | null }) {
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError(null);
+    turns.current++;
     try {
       await fn();
     } catch (e) {
       setError(brief(e));
     } finally {
+      turns.current++;
       setBusy(false);
     }
   }
@@ -488,6 +494,8 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (login && platform !== "android") void api.showWindow();
   }, [!!login]);
   const retry = useRef(0);
+  /** Counts connects and disconnects, as each starts and ends. */
+  const turns = useRef(0);
   /** Phones: the internet again, without the VPN. */
   const unblock = () => {
     clearTimeout(retry.current);
@@ -1057,6 +1065,62 @@ export default function App({ initial }: { initial: Initial | null }) {
     ...subs.map((s) => ({ sub: s, items: order(profiles.filter((p) => p.subscription_id === s.id && !isInfo(p))) })),
   ];
 
+  const formHeight = useRef(0);
+  useLayoutEffect(() => {
+    if (platform === "android" && listScroll.current) formHeight.current = makeRoom(listScroll.current, formHeight.current);
+  }, [platform, sheet]);
+  const known = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    const before = known.current;
+    known.current = new Set([...subs.map((s) => s.id), ...profiles.filter((p) => !p.subscription_id).map((p) => p.id)]);
+    if (platform !== "android" || !before || !listScroll.current) return;
+    const fresh = (id: string) => !before.has(id);
+    arrive(listScroll.current, subs.map((s) => s.id).filter(fresh), profiles.filter((p) => !p.subscription_id).map((p) => p.id).filter(fresh));
+  }, [platform, subs, profiles]);
+
+  /** What "Add" offers. */
+  const addItems = (
+    <>
+      <button role="menuitem" onClick={() => choose("subscription")}>
+        <Link2 size={16} strokeWidth={1.5} />
+        <span>
+          Subscription
+          <small>Link from your provider</small>
+        </span>
+      </button>
+      <button role="menuitem" onClick={() => openSignIn({ address: "", username: "" })}>
+        <LogIn size={16} strokeWidth={1.5} />
+        <span>
+          Panel account
+          <small>Sign in with a username</small>
+        </span>
+      </button>
+      <button role="menuitem" onClick={() => choose("file")}>
+        <FileUp size={16} strokeWidth={1.5} />
+        <span>
+          File
+          <small>.ovpn, WireGuard .conf or .txt</small>
+        </span>
+      </button>
+      <button role="menuitem" onClick={() => choose("text")}>
+        <ClipboardPaste size={16} strokeWidth={1.5} />
+        <span>
+          Paste
+          <small>Share links or config text</small>
+        </span>
+      </button>
+      {platform === "android" && (
+        <button role="menuitem" onClick={() => void scanQr()}>
+          <QrCode size={16} strokeWidth={1.5} />
+          <span>
+            QR code
+            <small>Scan a link with the camera</small>
+          </span>
+        </button>
+      )}
+    </>
+  );
+
   const renderItem = (p: Profile) => {
     const { country, text } = cleanName(p.name);
     const address = p.host ? `${p.host}${p.port ? `:${p.port}` : ""}` : undefined;
@@ -1348,6 +1412,25 @@ export default function App({ initial }: { initial: Initial | null }) {
       )}
       <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
         <aside className={`control ${current ? "" : "no-profile"}`}>
+          {platform === "android" ? (
+            <PhoneHome
+              connected={connected}
+              pending={switching}
+              time={connected ? formatUptime(now - status.since) : ""}
+              live={pageIndex === 0}
+              slower={!!saving}
+              server={
+                current
+                  ? { name: cleanName(current.name).text, country: cleanName(current.name).country, icon: current.panel_icon, from: currentSub ? subTitle(currentSub) : "" }
+                  : null
+              }
+              any={profiles.length > 0}
+              main={["Latency", ...(currentSub ? ["Data left", "Expires"] : ["Protocol", "Covers"])].flatMap((k) => rows.filter((row) => row[0] === k))}
+              rows={rows}
+              onServers={() => openPage(1)}
+            />
+          ) : (
+            <>
           <div className="status" role="status">
             <p className="status-label">
               {connected ? "Connected for" : "Your connection"}
@@ -1366,7 +1449,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               <circle className="node" cx="6" cy="50" r="5" />
             </svg>
             <li>
-              <span>{platform === "android" ? "This phone" : "This computer"}</span>
+              <span>This computer</span>
             </li>
             <li>
               <bdi>{current ? cleanName(current.name).text : "No profile selected"}</bdi>
@@ -1382,6 +1465,8 @@ export default function App({ initial }: { initial: Initial | null }) {
               </div>
             ))}
           </dl>
+            </>
+          )}
 
           <div className="connect">
             {error && <p className="error connect-error">{error}</p>}
@@ -1417,7 +1502,6 @@ export default function App({ initial }: { initial: Initial | null }) {
                 </button>
               </div>
             )}
-            {connected && saving && <p className="note-warn">Saving battery: {saving}</p>}
             {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
           </div>
         </aside>
@@ -1455,49 +1539,30 @@ export default function App({ initial }: { initial: Initial | null }) {
               </button>
             )}
             <div className="menu-wrap" ref={menuRef}>
-              <button className={`ghost ${menuOpen ? "active" : ""}`} onClick={() => setMenuOpen((v) => !v)}>
-                Add <ChevronDown size={16} strokeWidth={1.5} className={`chev ${menuOpen ? "up" : ""}`} />
-              </button>
-              {menuOpen && (
-                <div className="menu" role="menu">
-                  <button role="menuitem" onClick={() => choose("subscription")}>
-                    <Link2 size={16} strokeWidth={1.5} />
-                    <span>
-                      Subscription
-                      <small>Link from your provider</small>
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => openSignIn({ address: "", username: "" })}>
-                    <LogIn size={16} strokeWidth={1.5} />
-                    <span>
-                      Panel account
-                      <small>Sign in with a username</small>
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => choose("file")}>
-                    <FileUp size={16} strokeWidth={1.5} />
-                    <span>
-                      File
-                      <small>.ovpn, WireGuard .conf or .txt</small>
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => choose("text")}>
-                    <ClipboardPaste size={16} strokeWidth={1.5} />
-                    <span>
-                      Paste
-                      <small>Share links or config text</small>
-                    </span>
-                  </button>
-                  {platform === "android" && (
-                    <button role="menuitem" onClick={() => void scanQr()}>
-                      <QrCode size={16} strokeWidth={1.5} />
-                      <span>
-                        QR code
-                        <small>Scan a link with the camera</small>
-                      </span>
+              {platform === "android" ? (
+                <>
+                  <div className={`menu-catch blur ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
+                  {/* One shape: the circle itself opens into the menu, and closes back into it. */}
+                  <div className={`add-menu ${menuOpen ? "open" : ""}`}>
+                    <div role="menu" inert={!menuOpen}>
+                      {addItems}
+                    </div>
+                    <button className="add-btn" aria-label="Add" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+                      <Plus size={22} strokeWidth={1.75} />
                     </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <button className={`ghost ${menuOpen ? "active" : ""}`} onClick={() => setMenuOpen((v) => !v)}>
+                    Add <ChevronDown size={16} strokeWidth={1.5} className={`chev ${menuOpen ? "up" : ""}`} />
+                  </button>
+                  {menuOpen && (
+                    <div className="menu" role="menu">
+                      {addItems}
+                    </div>
                   )}
-                </div>
+                </>
               )}
             </div>
             <input
@@ -1592,7 +1657,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                       )}
                       {sub && !notRefreshed[sub.id] && (
                         <small>
-                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}Updated {timeAgo(sub.updated_at, now)}
+                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && refreshing[sub.id] ? "Refreshing" : `Updated ${timeAgo(sub.updated_at, now)}`}
                         </small>
                       )}
                     </span>
@@ -1607,7 +1672,17 @@ export default function App({ initial }: { initial: Initial | null }) {
                       <Gauge size={16} strokeWidth={1.5} />
                     </button>
                   )}
-                  {sub && (
+                  {/* Phones: the rest is in the menu that holding the name opens too. */}
+                  {sub && platform === "android" && (
+                    <button
+                      className="icon-btn"
+                      aria-label={`More for ${sub.name}`}
+                      onClick={(e) => e.currentTarget.parentElement?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))}
+                    >
+                      <EllipsisVertical size={16} strokeWidth={1.5} />
+                    </button>
+                  )}
+                  {sub && platform !== "android" && (
                     <>
                       <button
                         className="icon-btn"
@@ -1653,6 +1728,8 @@ export default function App({ initial }: { initial: Initial | null }) {
           </div>
         </main>
       </div>
+      {/* Phones: a tap beside or just above the bar isn't for the server behind it. */}
+      {platform === "android" && pageIndex !== 0 && <div className="pages-guard" aria-hidden="true" />}
       {platform === "android" && (
         <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isPhone, tick } from "./haptics";
 
 export interface MenuItem {
@@ -18,6 +18,33 @@ interface Open {
   spot?: DOMRect;
   /** That box itself, when it's a profile's row. */
   row?: HTMLElement | null;
+  /** What to lift out of the blurred page: the row, or a subscription's head and its data. */
+  lift: Element[];
+}
+
+/** Phones: the pressed box again, sharp, above the blurred page. */
+function Lifted({ spot, parts, radius }: { spot: DOMRect; parts: Element[]; radius?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const copies = parts.map((el) => {
+      const at = el.getBoundingClientRect();
+      let copy = el.cloneNode(true) as HTMLElement;
+      copy.style.cssText += `;position:absolute;left:${at.left - spot.left}px;top:${at.top - spot.top}px;width:${at.width}px;height:${at.height}px;margin:0;transform:none;transition:none;opacity:1`;
+      // Inside the same parents as on the page, as boxes that aren't there,
+      // so every style still applies.
+      for (let p = el.parentElement; p && !p.matches(".app"); p = p.parentElement) {
+        const around = p.cloneNode(false) as HTMLElement;
+        around.style.cssText = "display:contents";
+        around.append(copy);
+        copy = around;
+      }
+      copy.removeAttribute("id");
+      copy.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+      return copy;
+    });
+    box.current?.replaceChildren(...copies);
+  }, [spot, parts]);
+  return <div ref={box} className="menu-spot" aria-hidden="true" inert style={{ left: spot.left, top: spot.top, width: spot.width, height: spot.height, borderRadius: radius }} />;
 }
 
 /**
@@ -37,6 +64,14 @@ function spotFor(target: Element): DOMRect | undefined {
   // Stuck at the top, its servers have scrolled under it.
   const bottom = Math.max(end + 4, list ? list.getBoundingClientRect().top : g.bottom);
   return new DOMRect(g.left - 4, top - 4, g.width + 8, bottom - top + 4);
+}
+
+function partsOf(target: Element): Element[] {
+  const row = target.closest("[data-profile]");
+  if (row) return [row];
+  const head = target.closest("[data-sub]");
+  const data = head?.parentElement?.querySelector(":scope > .usage");
+  return [head, data].filter((e): e is Element => !!e);
 }
 
 /** Phones: how long a press opens the menu, and how far the finger may drift meanwhile. */
@@ -92,6 +127,7 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
               ...(spot && placeFor(spot, items.length)),
               items,
               spot,
+              lift: spot && target instanceof Element ? partsOf(target) : [],
               row: isPhone && target instanceof Element ? target.closest<HTMLElement>("[data-profile]") : null,
             }
           : null,
@@ -107,8 +143,8 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
     const show = (e: MouseEvent) => {
       e.preventDefault();
       // Phones time their own long press, which allows a finger that drifts a
-      // little. Fields keep the system's, which also selects text.
-      if (isPhone && !typing(e.target)) return;
+      // little. A More button asks for the menu itself. Fields keep the system's, which also selects text.
+      if (isPhone && e.isTrusted && !typing(e.target)) return;
       openAt(e.target, e.clientX, e.clientY);
     };
     let hold: { x: number; y: number; timer: number } | null = null;
@@ -187,14 +223,11 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
     {isPhone && (
       <div className={`menu-scrim ${open.spot ? "lit" : ""}`} onClick={() => setOpen(null)}>
         {open.spot && (
-          <span
-            className="menu-spot"
-            style={{ left: open.spot.left, top: open.spot.top, width: open.spot.width, height: open.spot.height, borderRadius: open.row ? getComputedStyle(open.row).borderRadius : undefined }}
-          />
+          <Lifted spot={open.spot} parts={open.lift} radius={open.row ? getComputedStyle(open.row).borderRadius : undefined} />
         )}
       </div>
     )}
-    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH, transformOrigin: open.above ? "bottom left" : undefined }}>
+    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH }}>
       {open.items.map((i) => (
         <button
           key={i.label}

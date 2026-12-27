@@ -7,58 +7,74 @@
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="20dp"
-    android:paddingEnd="14dp">
-
+    android:paddingTop="4dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="4dp">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp">
-
+        android:orientation="horizontal">
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="28dp"
+            android:layout_height="21dp"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_leonida" />
-
+            android:scaleType="fitCenter"
+            android:src="@drawable/flag_de" />
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
             android:layout_weight="1"
             android:orientation="vertical">
-
             <TextView
-                android:fontFamily="@font/geist"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Connected  12:48"
-                android:textColor="#FFEDEDED"
-                android:textSize="15sp" />
-
-            <TextView
-                android:fontFamily="@font/geist"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/geist_medium"
+                android:maxLines="1"
                 android:text="Frankfurt"
-                android:textColor="#FF8E8E93"
-                android:textSize="13sp" />
+                android:textColor="#FFEDEDED"
+                android:textSize="16sp"
+                />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/geist"
+                    android:maxLines="1"
+                    android:text="@string/widget_on"
+                    android:textColor="#FFA1A1A6"
+                    android:textSize="13sp"
+                    />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/geist"
+                    android:maxLines="1"
+                    android:text="12:48"
+                    android:textColor="#FFA1A1A6"
+                    android:textSize="13sp"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
         </LinearLayout>
-
+        <!-- The button's tap area, bigger than the button itself -->
         <FrameLayout
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:background="@drawable/widget_on">
-
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:padding="10dp">
             <ImageView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:padding="13dp"
-                android:src="@drawable/ic_power"
-                android:tint="#FF0E0E0F" />
+                android:src="@drawable/widget_power_on" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

@@ -46,7 +46,7 @@ object Outside {
     shown = now
     Shortcuts.refresh(app)
     val manager = AppWidgetManager.getInstance(app)
-    for ((provider, layout) in listOf(WideWidget::class.java to R.layout.widget_wide, SmallWidget::class.java to R.layout.widget_small, ServersWidget::class.java to R.layout.widget_servers)) {
+    for ((provider, layout) in listOf(WideWidget::class.java to R.layout.widget_wide, MediumWidget::class.java to R.layout.widget_medium, SmallWidget::class.java to R.layout.widget_small, ServersWidget::class.java to R.layout.widget_servers)) {
       val ids = manager.getAppWidgetIds(ComponentName(app, provider))
       if (ids.isNotEmpty()) manager.partiallyUpdateAppWidget(ids, state(app, layout, RemoteViews(app.packageName, layout)))
     }
@@ -59,7 +59,7 @@ object Outside {
   }
 
   /**
-   * Shows another server as picked in the wide widget. Returns whether the
+   * Shows another server as picked in the widgets that name it. Returns whether the
    * servers widget's list has to follow.
    */
   private fun mark(app: Context, on: Boolean): Boolean {
@@ -67,8 +67,10 @@ object Outside {
     if (now == marked) return false
     marked = now
     val manager = AppWidgetManager.getInstance(app)
-    val wide = manager.getAppWidgetIds(ComponentName(app, WideWidget::class.java))
-    if (wide.isNotEmpty() && !on) manager.partiallyUpdateAppWidget(wide, RemoteViews(app.packageName, R.layout.widget_wide).also { next(app, it) })
+    if (!on) for ((provider, layout) in listOf(WideWidget::class.java to R.layout.widget_wide, MediumWidget::class.java to R.layout.widget_medium, ServersWidget::class.java to R.layout.widget_servers)) {
+      val ids = manager.getAppWidgetIds(ComponentName(app, provider))
+      if (ids.isNotEmpty()) manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, layout).also { server(app, it, layout) })
+    }
     return true
   }
 
@@ -102,26 +104,51 @@ object Outside {
     v.setRemoteAdapter(R.id.widget_list, items(n))
   }
 
-  /** The wide widget's details while it's not connected: the server its button connects to. */
-  private fun next(context: Context, v: RemoteViews) {
-    val id = picked(context)
-    val s = if (id.isEmpty()) null else try {
+  /** The server in use, or the one the button connects to: its flag and name, and in the wide widget what else there is to know. */
+  private fun server(context: Context, v: RemoteViews, layout: Int) {
+    val on = LeonidaVpn.isOn()
+    val id = current(context)
+    val name = if (on) LeonidaVpn.server() else ""
+    var from = ""
+    var s: org.json.JSONObject? = null
+    try {
       val list = org.json.JSONArray(Native.servers(LeonidaVpn.quickDir(context) ?: context.applicationInfo.dataDir))
-      (0 until list.length()).map { list.getJSONObject(it) }.find { it.optString("id") == id }
-    } catch (_: Throwable) { null }
-    v.setTextViewText(R.id.widget_more_server, (s?.optString("name") ?: LeonidaVpn.lastServer(context)).ifEmpty { "None yet" })
-    v.setTextViewText(R.id.widget_more_protocol, s?.optString("protocol") ?: protocol(LeonidaVpn.lastSaved(context, "protocol")))
+      for (i in 0 until list.length()) {
+        val row = list.getJSONObject(i)
+        if (row.has("head")) { from = row.optString("head"); continue }
+        // OpenVPN's connection is only known by its name.
+        if (if (on && OpenVpn.isOn()) row.optString("name") == name else row.optString("id") == id) { s = row; break }
+      }
+    } catch (_: Throwable) {}
+    v.setTextViewText(R.id.widget_title, name.ifEmpty { s?.optString("name") ?: LeonidaVpn.lastServer(context) }.ifEmpty { "No server yet" })
+    v.setImageViewResource(R.id.widget_flag, if (s == null) R.drawable.ic_leonida else flag(context, s.optString("country")))
+    if (layout != R.layout.widget_wide) return
+    val ms = pings(context).optInt(s?.optString("id") ?: "", Int.MIN_VALUE)
+    v.setTextViewText(R.id.widget_more_latency, ping(ms).ifEmpty { "Not tested" })
+    v.setTextColor(R.id.widget_more_latency, if (ms == Int.MIN_VALUE) 0xFFEDEDED.toInt() else color(ms))
+    v.setTextViewText(R.id.widget_more_protocol, if (on && OpenVpn.isOn()) "OpenVPN" else s?.optString("protocol")?.ifEmpty { null } ?: protocol(LeonidaVpn.lastSaved(context, "protocol")))
+    v.setTextViewText(R.id.widget_more_from, if (s == null) "Unknown" else from.ifEmpty { "Local" })
   }
+
+  /** The same flags as the app, or its globe for a name without one. */
+  fun flag(context: Context, country: String): Int {
+    val code = country.replace('-', '_')
+    val flag = if (code.isEmpty()) 0 else context.resources.getIdentifier("flag_$code", "drawable", context.packageName)
+    return if (flag != 0) flag else R.drawable.ic_globe
+  }
+
+  /** A server's time to answer in words, or "" before a test, and its color, as in the app. */
+  fun ping(ms: Int): String = when { ms == Int.MIN_VALUE -> ""; ms < 0 -> "Timeout"; else -> "$ms ms" }
+  fun color(ms: Int): Int = when { ms < 0 -> 0xFFE5484D; ms < 300 -> 0xFF4CC38A; else -> 0xFFA1A1A6 }.toInt()
 
   fun views(context: Context, layout: Int): RemoteViews = state(context, layout, RemoteViews(context.packageName, layout))
 
   private fun state(context: Context, layout: Int, v: RemoteViews): RemoteViews {
     val on = LeonidaVpn.isOn()
     if (on) connecting = false
-    // Its three faces fade as they're shown and hidden. Android sends the whole
-    // widget again whenever the list changes, and a face already showing stays still.
-    val face = if (on) R.id.widget_button_on else if (connecting) R.id.widget_button_wait else R.id.widget_button_off
-    for (f in intArrayOf(R.id.widget_button_off, R.id.widget_button_on, R.id.widget_button_wait)) v.setViewVisibility(f, if (f == face) android.view.View.VISIBLE else android.view.View.GONE)
+    // Android sends the whole widget again whenever the list changes: a face that stays the same doesn't fade again. Disabled is its connected look.
+    v.setBoolean(R.id.widget_face, "setEnabled", !on)
+    v.setViewVisibility(R.id.widget_button_wait, if (connecting) android.view.View.VISIBLE else android.view.View.INVISIBLE)
     v.setContentDescription(R.id.widget_button, context.getString(if (on) R.string.shortcut_disconnect else R.string.shortcut_connect))
     v.setOnClickPendingIntent(R.id.widget_hit, toggle(context, on))
     // The circle, and a margin around it, connects; the rest of the widget opens Leonida.
@@ -131,8 +158,8 @@ object Outside {
       val base = android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - LeonidaVpn.since())
       v.setViewVisibility(R.id.widget_timer, if (on) android.view.View.VISIBLE else android.view.View.GONE)
       v.setChronometer(R.id.widget_timer, base, null, on)
-      v.setTextViewText(R.id.widget_title, if (connecting && !on) "Connecting" else context.getString(if (on) R.string.widget_on else R.string.widget_off))
-      v.setTextViewText(R.id.widget_detail, if (on) LeonidaVpn.server().ifEmpty { "Leonida" } else if (connecting) "One moment" else context.getString(R.string.widget_tap_to_connect))
+      v.setTextViewText(R.id.widget_detail, if (connecting && !on) "Connecting" else context.getString(if (on) R.string.widget_on else R.string.widget_off))
+      server(context, v, layout)
     }
     if (layout == R.layout.widget_servers) {
       if (Build.VERSION.SDK_INT >= 31) fill(context, v)
@@ -140,15 +167,6 @@ object Outside {
       v.setEmptyView(R.id.widget_list, R.id.widget_empty)
       v.setPendingIntentTemplate(R.id.widget_list, pick(context))
       ping(context, v)
-    }
-    if (layout == R.layout.widget_wide) {
-      val base = android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - LeonidaVpn.since())
-      v.setChronometer(R.id.widget_more_timer, base, null, on)
-      if (!on) v.setTextViewText(R.id.widget_more_timer, "Not connected")
-      if (on) {
-        v.setTextViewText(R.id.widget_more_server, LeonidaVpn.server().ifEmpty { "Leonida" })
-        v.setTextViewText(R.id.widget_more_protocol, if (OpenVpn.isOn()) "OpenVPN" else protocol(LeonidaVpn.lastSaved(context, "protocol")))
-      } else next(context, v)
     }
     return v
   }
@@ -204,6 +222,8 @@ object Outside {
   private fun redraw(app: Context) {
     val manager = AppWidgetManager.getInstance(app)
     val ids = manager.getAppWidgetIds(ComponentName(app, ServersWidget::class.java))
+    val wide = manager.getAppWidgetIds(ComponentName(app, WideWidget::class.java))
+    if (wide.isNotEmpty() && !busy) manager.partiallyUpdateAppWidget(wide, RemoteViews(app.packageName, R.layout.widget_wide).also { server(app, it, R.layout.widget_wide) })
     if (ids.isEmpty()) return
     manager.partiallyUpdateAppWidget(ids, RemoteViews(app.packageName, R.layout.widget_servers).also {
       ping(app, it)
@@ -273,6 +293,13 @@ class WideWidget : AppWidgetProvider() {
 
   override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) {
     Outside.full(context, manager, id)
+  }
+}
+
+/** The middle widget: the server, its state and the button, on a square. */
+class MediumWidget : AppWidgetProvider() {
+  override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    manager.updateAppWidget(ids, Outside.views(context, R.layout.widget_medium))
   }
 }
 
@@ -350,16 +377,13 @@ class ServerRows(private val context: Context) {
     val off = on && id != current
     val v = RemoteViews(context.packageName, if (off) R.layout.widget_server_row_off else R.layout.widget_server_row)
     v.setTextViewText(R.id.row_name, s.optString("name"))
-    // Its time to answer, in the app's colors, or its protocol before a test.
+    v.setTextViewText(R.id.row_protocol, s.optString("protocol"))
     val ms = pings.optInt(id, Int.MIN_VALUE)
-    v.setTextViewText(R.id.row_protocol, when { ms == Int.MIN_VALUE -> s.optString("protocol"); ms < 0 -> "Timeout"; else -> "$ms ms" })
-    v.setTextColor(R.id.row_protocol, when { ms == Int.MIN_VALUE -> 0xFF85858B; ms < 0 -> 0xFFE5484D; ms < 300 -> 0xFF4CC38A; else -> 0xFFA1A1A6 }.toInt())
-    v.setViewVisibility(R.id.row_protocol, if (testing) android.view.View.GONE else android.view.View.VISIBLE)
+    v.setTextViewText(R.id.row_ping, Outside.ping(ms))
+    v.setTextColor(R.id.row_ping, Outside.color(ms))
+    v.setViewVisibility(R.id.row_ping, if (testing) android.view.View.GONE else android.view.View.VISIBLE)
     v.setViewVisibility(R.id.row_wait, if (testing) android.view.View.VISIBLE else android.view.View.GONE)
-    // The same flags as the app, or its globe for a name without one.
-    val country = s.optString("country").replace('-', '_')
-    val flag = if (country.isEmpty()) 0 else context.resources.getIdentifier("flag_$country", "drawable", context.packageName)
-    v.setImageViewResource(R.id.row_flag, if (flag != 0) flag else R.drawable.ic_globe)
+    v.setImageViewResource(R.id.row_flag, Outside.flag(context, s.optString("country")))
     v.setInt(R.id.row, "setBackgroundResource", if (id == current) R.drawable.widget_row_on else 0)
     if (!off) v.setOnClickFillInIntent(R.id.row, Intent().putExtra("id", id))
     return v

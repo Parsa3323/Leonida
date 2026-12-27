@@ -6,7 +6,11 @@
         <item name="android:navigationBarColor">#0E0E0F</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">#0E0E0F</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_first</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#0E0E0F</item>
+    </style>
+    <!-- From the second time on, when no intro follows -->
+    <style name="Theme.leonida.Opened">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
     </style>
 </resources>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The wide widget: whether Leonida is connected, through which server, for
-     how long, and a button. Made taller, it shows more about the connection. -->
+<!-- The wide widget, like the server's card in the app: the server, whether it's connected and for how long, and a button. Made taller, it shows more about the server. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -12,107 +11,94 @@
     android:paddingTop="4dp"
     android:paddingEnd="4dp"
     android:paddingBottom="4dp">
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
         <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:id="@+id/widget_flag"
+            android:layout_width="28dp"
+            android:layout_height="21dp"
             android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_leonida" />
-
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
             android:layout_weight="1"
             android:orientation="vertical">
-
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/geist_medium"
+                android:maxLines="1"
+                android:text="Leonida"
+                android:textColor="#FFEDEDED"
+                android:textSize="16sp"
+                />
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-
                 <TextView
-                    android:fontFamily="@font/geist"
-                    android:id="@+id/widget_title"
+                    android:id="@+id/widget_detail"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/geist"
                     android:maxLines="1"
                     android:text="@string/widget_off"
-                    android:textColor="#FFEDEDED"
-                    android:textSize="15sp" />
-
+                    android:textColor="#FFA1A1A6"
+                    android:textSize="13sp"
+                    />
                 <Chronometer
-                    android:fontFamily="@font/geist"
                     android:id="@+id/widget_timer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="@font/geist"
                     android:fontFeatureSettings="tnum"
                     android:maxLines="1"
-                    android:textColor="#FF8E8E93"
-                    android:textSize="15sp"
+                    android:textColor="#FFA1A1A6"
+                    android:textSize="13sp"
                     android:visibility="gone" />
             </LinearLayout>
-
-            <TextView
-                android:fontFamily="@font/geist"
-                android:id="@+id/widget_detail"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/widget_tap_to_connect"
-                android:textColor="#FF8E8E93"
-                android:textSize="13sp" />
         </LinearLayout>
-
         <!-- The button's tap area, bigger than the button itself -->
         <FrameLayout
             android:id="@+id/widget_hit"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:padding="10dp">
             <FrameLayout
                 android:id="@+id/widget_button"
-                android:layout_gravity="center"
                 android:layout_width="50dp"
                 android:layout_height="50dp"
-                android:contentDescription="@string/shortcut_connect"
-                android:animateLayoutChanges="true"
-                android:background="@drawable/widget_off">
-
+                android:layout_gravity="center"
+                android:contentDescription="@string/shortcut_connect">
                 <ImageView
-                    android:id="@+id/widget_button_off"
+                    android:id="@+id/widget_face"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:importantForAccessibility="no"
-                    android:padding="13dp"
-                    android:src="@drawable/ic_power"
-                    android:tint="#FFEDEDED" />
-
-                <ImageView
-                    android:id="@+id/widget_button_on"
-                    android:visibility="gone"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/widget_on"
-                    android:importantForAccessibility="no"
-                    android:padding="13dp"
-                    android:src="@drawable/ic_power"
-                    android:tint="#FF0E0E0F" />
-
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/widget_power" />
                 <FrameLayout
                     android:id="@+id/widget_button_wait"
-                    android:visibility="gone"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
+                    android:layout_height="match_parent"
+                    android:visibility="invisible">
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/widget_wait" />
                     <ProgressBar
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -122,102 +108,106 @@
                 </FrameLayout>
             </FrameLayout>
         </FrameLayout>
-    </LinearLayout>
-
+    </LinearLayout><LinearLayout
+    android:id="@+id/widget_more"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingEnd="16dp"
+    android:visibility="gone">
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="4dp"
+        android:background="#14EDEDED"
+        android:importantForAccessibility="no" />
     <LinearLayout
-        android:id="@+id/widget_more"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:paddingEnd="10dp"
-        android:orientation="vertical"
-        android:visibility="gone">
-
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="8dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
+            android:layout_weight="0.85"
+            android:orientation="vertical">
             <TextView
-                android:fontFamily="@font/geist"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="1"
-                android:text="Server"
-                android:textColor="#FF8E8E93"
-                android:textSize="14sp" />
-
-            <TextView
-                android:fontFamily="@font/geist"
-                android:id="@+id/widget_more_server"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
                 android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
+                android:fontFamily="@font/geist"
                 android:maxLines="1"
-                android:textColor="#FFEDEDED"
-                android:textSize="14sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
+                android:text="Latency"
+                android:textColor="#FF85858B"
+                android:textSize="12sp"
+                />
             <TextView
-                android:fontFamily="@font/geist"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:maxLines="1"
-                android:text="Connected for"
-                android:textColor="#FF8E8E93"
-                android:textSize="14sp" />
-
-            <Chronometer
-                android:fontFamily="@font/geist"
-                android:id="@+id/widget_more_timer"
+                android:id="@+id/widget_more_latency"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
                 android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
+                android:fontFamily="@font/geist_medium"
                 android:maxLines="1"
                 android:textColor="#FFEDEDED"
-                android:textSize="14sp" />
+                android:textSize="14sp"
+                android:fontFeatureSettings="tnum" />
         </LinearLayout>
-
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
+            android:layout_marginStart="12dp"
+            android:layout_weight="1.15"
+            android:orientation="vertical">
             <TextView
-                android:fontFamily="@font/geist"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/geist"
                 android:maxLines="1"
                 android:text="Protocol"
-                android:textColor="#FF8E8E93"
-                android:textSize="14sp" />
-
+                android:textColor="#FF85858B"
+                android:textSize="12sp"
+                />
             <TextView
-                android:fontFamily="@font/geist"
                 android:id="@+id/widget_more_protocol"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
                 android:ellipsize="end"
-                android:fontFeatureSettings="tnum"
+                android:fontFamily="@font/geist_medium"
                 android:maxLines="1"
                 android:textColor="#FFEDEDED"
-                android:textSize="14sp" />
+                android:textSize="14sp"
+                android:fontFeatureSettings="tnum" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/geist"
+                android:maxLines="1"
+                android:text="From"
+                android:textColor="#FF85858B"
+                android:textSize="12sp"
+                />
+            <TextView
+                android:id="@+id/widget_more_from"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/geist_medium"
+                android:maxLines="1"
+                android:textColor="#FFEDEDED"
+                android:textSize="14sp"
+                android:fontFeatureSettings="tnum" />
         </LinearLayout>
     </LinearLayout>
+</LinearLayout>
 </LinearLayout>

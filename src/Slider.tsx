@@ -48,6 +48,25 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   }, [pending]);
   const working = pending === "on" || (pending === "off" && long);
 
+  /**
+   * Phones, a test: as it connects, one soft ring runs over the green. Played
+   * once from here, not by a class, so nothing that draws again restarts it.
+   */
+  const ring = useRef<HTMLSpanElement>(null);
+  const played = useRef(on);
+  useEffect(() => {
+    if (!on) played.current = false;
+    if (!on || pending || played.current) return;
+    // Until it's off again: a disconnect that fails isn't a new connection.
+    played.current = true;
+    const el = ring.current;
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("saving")) return;
+    const time = { duration: 1300, delay: 110, fill: "backwards" } as const;
+    // One curve for the size from start to end, and the light on its own.
+    el.animate({ transform: ["scale(0.75)", "scale(8.4)"] }, { ...time, easing: "cubic-bezier(0.25, 0.4, 0.35, 1)" });
+    el.animate({ opacity: [0, 0.35, 0.8, 1, 0.92, 0.7, 0.36, 0.1, 0], offset: [0, 0.05, 0.13, 0.22, 0.36, 0.52, 0.7, 0.86, 1] }, time);
+  }, [on, pending]);
+
   const max = () => {
     const t = track.current, k = knob.current;
     return t && k ? t.clientWidth - k.offsetWidth - PAD * 2 : 0;
@@ -88,13 +107,15 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     return () => o.disconnect();
   }, [on, pending]);
 
-  const down = (e: PointerEvent<HTMLButtonElement>) => {
-    // A second finger doesn't take the knob from the first.
-    if (disabled || pending || start.current) return;
+  /** Phones: a finger down beside the knob, which takes the knob once it slides sideways. */
+  const near = useRef<{ x: number; y: number; finger: number } | null>(null);
+
+  const grab = (e: PointerEvent<HTMLElement>) => {
+    if (!knob.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     // Caught while it still glides, it goes on from where it is, not from
     // where it was going.
-    const from = new DOMMatrixReadOnly(getComputedStyle(e.currentTarget).transform).m41;
+    const from = new DOMMatrixReadOnly(getComputedStyle(knob.current).transform).m41;
     setOffset(from);
     start.current = { x: e.clientX, from, finger: e.pointerId };
     trail.current = [{ x: e.clientX, t: e.timeStamp }];
@@ -103,7 +124,23 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     press();
   };
 
-  const move = (e: PointerEvent<HTMLButtonElement>) => {
+  const down = (e: PointerEvent<HTMLElement>) => {
+    // A second finger doesn't take the knob from the first.
+    if (disabled || pending || start.current) return;
+    if (knob.current?.contains(e.target as Node)) grab(e);
+    else if (isPhone && !near.current) near.current = { x: e.clientX, y: e.clientY, finger: e.pointerId };
+  };
+
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const by = near.current;
+    if (by?.finger === e.pointerId) {
+      const dx = Math.abs(e.clientX - by.x), dy = Math.abs(e.clientY - by.y);
+      if (Math.max(dx, dy) < 8) return;
+      near.current = null;
+      // Up or down is a scroll. Leonida may have started connecting meanwhile.
+      if (dx > dy && !disabled && !pending) grab(e);
+      return;
+    }
     if (start.current?.finger !== e.pointerId) return;
     const next = start.current.from + e.clientX - start.current.x;
     trail.current.push({ x: e.clientX, t: e.timeStamp });
@@ -121,7 +158,8 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     }
   };
 
-  const up = (e: PointerEvent<HTMLButtonElement>) => {
+  const up = (e: PointerEvent<HTMLElement>) => {
+    if (near.current?.finger === e.pointerId) near.current = null;
     if (start.current?.finger !== e.pointerId) return;
     start.current = null;
     setDragging(false);
@@ -168,12 +206,22 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   const m = max() || 1;
   const progress = Math.min(1, Math.max(0, offset / m));
 
+  const touch = { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up };
+
   return (
+    <>
+    {/* A finger that just misses the slider still means the slider. */}
+    {isPhone && <div className="slider-reach" aria-hidden="true" {...touch} />}
     <div
       ref={track}
+      {...touch}
       className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${pending ? "pending" : ""} ${refused ? "refused" : ""} ${disabled && !pending && !refused ? "disabled" : ""}`}
     >
-      <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
+      <div className="slider-clip">
+        <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
+        {/* Always there, so nothing has to be made at the moment it plays. */}
+        {isPhone && <span ref={ring} className="slider-ring" aria-hidden="true" />}
+      </div>
       <span
         className="slider-label"
         style={
@@ -193,10 +241,6 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
         disabled={disabled && !pending}
         aria-busy={!!pending}
         style={{ transform: `translateX(${offset}px)` }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
         onKeyDown={key}
       >
         {working ? (
@@ -208,5 +252,6 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
         )}
       </button>
     </div>
+    </>
   );
 }

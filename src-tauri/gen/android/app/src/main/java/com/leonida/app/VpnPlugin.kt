@@ -321,6 +321,17 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    /** Bytes Leonida has received and sent since the phone started, for the speed on the connection page. */
+    @Command
+    fun traffic(invoke: Invoke) {
+        val uid = android.os.Process.myUid()
+        invoke.resolve(
+            JSObject()
+                .put("down", android.net.TrafficStats.getUidRxBytes(uid))
+                .put("up", android.net.TrafficStats.getUidTxBytes(uid))
+        )
+    }
+
     /** Whether apps may use the internet without the VPN, and with a name, connecting to it starts now. */
     @Command
     fun block(invoke: Invoke) {
@@ -537,6 +548,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
+                "forge" -> buzz(longArrayOf(70))
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -574,6 +586,10 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                     now += wait + length
                 }
             }
+            // The T lands in the helmet as Leonida opens: one heavy blow that
+            // rings out with the screen's jolt.
+            "forge" -> comp.addPrimitive(thud, 1f).addPrimitive(click, 1f).addPrimitive(thud, 0.5f, 45)
+                .addPrimitive(tick, 0.5f, 60).addPrimitive(tick, 0.25f, 70)
             "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
             else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
         }

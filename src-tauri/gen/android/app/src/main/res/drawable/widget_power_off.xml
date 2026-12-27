@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A widget's button while not connected -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="50dp" android:height="50dp" android:viewportWidth="50" android:viewportHeight="50">
+    <path android:fillColor="#FF2E2E32" android:pathData="M0,25a25,25 0,1 1,50 0a25,25 0,1 1,-50 0z" />
+    <group android:translateX="13" android:translateY="13" android:scaleX="1" android:scaleY="1">
+        <path android:strokeColor="#FFEDEDED" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M12,2.5v8.5" />
+        <path android:strokeColor="#FFEDEDED" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M17.46,5.99A8.5,8.5 0,1 1,6.54 5.99" />
+    </group>
+</vector>

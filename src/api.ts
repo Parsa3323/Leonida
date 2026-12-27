@@ -209,6 +209,8 @@ export const api = {
   /** Phones: the hotspot's address, when it's on. */
   /** Phones: the battery in words while Leonida saves it, or "". */
   saving: () => invoke<string>("saving"),
+  /** Phones: bytes carried so far, each way. */
+  traffic: () => invoke<{ down: number; up: number } | null>("traffic"),
   /** Phones: everything is blocked now, as the VPN isn't on. */
   held: () => invoke<boolean>("held"),
   hotspotAddress: () => invoke<string | null>("hotspot_address"),

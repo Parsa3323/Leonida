@@ -1618,6 +1618,16 @@ fn saving() -> String {
     String::new()
 }
 
+/// Phones: how much the connection has carried, for its speed.
+#[cfg(mobile)]
+#[tauri::command]
+async fn traffic() -> Option<mobile::Traffic> {
+    tauri::async_runtime::spawn_blocking(mobile::traffic)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// Phones: what a QR code says, once the camera sees one.
 #[cfg(mobile)]
 #[tauri::command]
@@ -2618,6 +2628,8 @@ pub fn run() {
             feel,
             hotspot_address,
             saving,
+            #[cfg(mobile)]
+            traffic,
             held,
             take_shortcut,
             #[cfg(mobile)]

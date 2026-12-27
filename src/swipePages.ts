@@ -6,7 +6,7 @@ const ENOUGH = 64;
 /** The most a page gives when there's none next to it that way. */
 const GIVE = 64;
 /** Things that take a sideways finger themselves, or sit on top of the pages. */
-const TAKEN = ".slider, .pages, .tabs, .backdrop, .menu, .scan, input, textarea, select";
+const TAKEN = ".slider, .slider-reach, .pages, .tabs, .backdrop, .menu, .add-menu.open, .menu-catch, .scan, input, textarea, select";
 
 /** Something between the finger and the page that scrolls sideways itself. */
 function scrollsSideways(el: Element | null) {
@@ -70,7 +70,7 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
       next = null;
       trail = [];
       if (e.touches.length > 1 && !quick) return;
-      if (!app.contains(t) || t.closest(TAKEN) || document.querySelector(".backdrop, .menu, .scan") || scrollsSideways(t)) return;
+      if (!app.contains(t) || t.closest(TAKEN) || document.querySelector(".backdrop:not(.leaving), .menu:not(.leaving), .add-menu.open, .scan") || scrollsSideways(t)) return;
       const { clientX: x, clientY: y, identifier: id } = e.changedTouches[0];
       from = { x, y, id };
       follow(t);

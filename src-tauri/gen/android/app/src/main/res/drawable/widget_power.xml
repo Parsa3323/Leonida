@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Disabled means connected, as a view starts out enabled. The drawable fades by itself: animating the views
+     instead (animateLayoutChanges) also moves the home screen's page they're on. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:exitFadeDuration="220">
+    <item android:drawable="@drawable/widget_power_on" android:state_enabled="false" />
+    <item android:drawable="@drawable/widget_power_off" />
+</selector>

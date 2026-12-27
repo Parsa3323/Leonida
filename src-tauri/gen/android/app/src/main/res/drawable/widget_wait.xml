@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Covers a widget's button while connecting, behind the spinner -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="50dp" android:height="50dp" android:viewportWidth="50" android:viewportHeight="50">
+    <path android:fillColor="#FF2E2E32" android:pathData="M0,25a25,25 0,1 1,50 0a25,25 0,1 1,-50 0z" />
+</vector>

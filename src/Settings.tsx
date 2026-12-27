@@ -142,15 +142,17 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
             <div className="group-name">
               <h2>{values.mode === "only" ? "Tunneled apps" : "Apps outside the tunnel"}</h2>
             </div>
-            <button className={`ghost ${adding ? "active" : ""}`} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
-              {adding ? (
-                "Done"
-              ) : (
-                <>
-                  <Plus size={16} strokeWidth={1.5} /> Add
-                </>
-              )}
-            </button>
+            {!phone && (
+              <button className={`ghost ${adding ? "active" : ""}`} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+                {adding ? (
+                  "Done"
+                ) : (
+                  <>
+                    <Plus size={16} strokeWidth={1.5} /> Add
+                  </>
+                )}
+              </button>
+            )}
           </div>
           {values.apps.length > 0 ? (
             <ul className="list">
@@ -169,7 +171,16 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
               ))}
             </ul>
           ) : (
-            !adding && <p className="hint">No apps yet</p>
+            !adding && !phone && <p className="hint">No apps yet</p>
+          )}
+          {/* On phones adding is the list's last row */}
+          {phone && !adding && (
+            <button className="item app-row app-add" onClick={() => setAdding(true)}>
+              <span className="app-icon">
+                <Plus size={18} strokeWidth={1.5} />
+              </span>
+              <span className="item-name">Add apps</span>
+            </button>
           )}
           {adding && (
             <div className="picker">
@@ -181,8 +192,14 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   spellCheck={false}
-                  autoFocus
+                  // On phones the keyboard would cover the apps to pick from
+                  autoFocus={!phone}
                 />
+                {phone && (
+                  <button className="ghost" onClick={() => setAdding(false)}>
+                    Done
+                  </button>
+                )}
                 {platform !== "macos" && !phone && (
                   <button className="ghost" onClick={() => file.current?.click()}>
                     <FolderOpen size={16} strokeWidth={1.5} /> Browse

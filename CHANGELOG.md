@@ -2,8 +2,15 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.8.0
 
+![The phone app before and after 0.8.0](https://leonidaclient.cv/img/0.8.0-phone.png)
+
+- A new look on the phone. The connection page shows the helmet in a ring of lines that lights up as you connect, then the time and the speed each way. Profiles and Settings are made of cards, and a subscription's options are behind ⋮.
+- On the phone, the + in Profiles opens into its menu, and holding a server or subscription blurs the page behind it.
+- The home screen widgets have the same look, and there's a new square one between the small and the wide one.
+- The first time Leonida opens on the phone, a heavy T falls into the helmet.
+- On the phone, the field you type in stays above the keyboard.
 - On the phone, Leonida uses much less battery while connected: its notifications update less often, half as often in low power mode, and rest while the screen is off.
 - On the phone, apps no longer get stuck on servers without IPv6: with V2Ray and WireGuard servers they use IPv4 right away.
 - On the phone, errors only show. The error haptic is only for a connection that fails while you're on the connection page.

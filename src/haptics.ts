@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 /** Only phones have something to feel. */
 export const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-const feel = (kind: string) => {
+export const feel = (kind: string) => {
   if (isPhone) void invoke("feel", { kind }).catch(() => {});
 };
 
@@ -23,16 +23,32 @@ export const shake = () => feel("shake");
 
 /**
  * While the keyboard is up the page is much shorter, so the connection and
- * the slider make way for what's being typed.
+ * the slider make way for what's being typed, and the field stays in sight.
  */
 export function watchKeyboard() {
   if (!isPhone) return;
   const tall = { h: window.innerHeight };
   const check = () => {
     tall.h = Math.max(tall.h, window.innerHeight);
-    document.documentElement.classList.toggle("typing", window.innerHeight < tall.h * 0.8);
+    const typing = window.innerHeight < tall.h * 0.8;
+    document.documentElement.classList.toggle("typing", typing);
+    if (typing) show(document.activeElement);
   };
   window.addEventListener("resize", check);
+  // From one field to the next, with the keyboard already up
+  document.addEventListener("focusin", (e) => {
+    if (document.documentElement.classList.contains("typing")) show(e.target as Element);
+  });
+}
+
+/** Brings a field that's typed into to where it can be seen, clear of the headers above it. */
+function show(field: Element | null) {
+  if (!field?.matches("input, textarea")) return;
+  const dialog = field.closest(".dialog");
+  // A dialog that fits is shown whole, with its buttons.
+  if (dialog && dialog.clientHeight < window.innerHeight - 24) return dialog.scrollIntoView({ block: "center" });
+  const { top, bottom } = field.getBoundingClientRect();
+  if (top < 170 || bottom > window.innerHeight - 24) field.scrollIntoView({ block: "center" });
 }
 
 /**
@@ -49,7 +65,7 @@ export function backCloses() {
       stopScan();
       return true;
     }
-    if (!document.querySelector(".backdrop, .settings, .menu")) {
+    if (!document.querySelector(".backdrop:not(.leaving), .settings, .menu:not(.leaving), .add-menu.open")) {
       // Back from another page goes to the connection page first.
       const home = document.querySelector<HTMLButtonElement>('.pages [data-page="connection"][aria-selected="false"]');
       home?.click();
