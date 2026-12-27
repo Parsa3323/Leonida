@@ -276,12 +276,12 @@
           <figcaption>Pairing from a computer: its own code at the top, and the code another device shows typed below.</figcaption>
         </figure>
         <figure class="shot phone">
-          <img src="../img/android-devices.png" width="780" height="1688" alt="Leonida on a phone, Settings on the Devices tab, showing its pairing code and a nearby computer showing a code" loading="lazy">
+          <img src="../img/android-devices.png" width="1024" height="1928" alt="Leonida on a phone, Settings on the Devices tab, showing its pairing code and a nearby computer showing a code" loading="lazy">
           <figcaption>The same on a phone.</figcaption>
         </figure>
         <p>When a paired device on the same network is connected, it shows at the top of <b>Profiles</b> with the server it's using. Press <b>Connect through it</b>. The connection between the two is encrypted with a key only they have, made when you typed the code, so no one else on the network can use it. <b>Forget</b> takes a device off for good.</p>
         <figure class="shot">
-          <img src="../img/devices-card.png" width="1100" height="720" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S25, connected to Frankfurt, and a Connect through it button" loading="lazy">
+          <img src="../img/devices-card.png" width="1100" height="720" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S26 Ultra, connected to Frankfurt, and a Connect through it button" loading="lazy">
           <figcaption>A paired phone sharing its VPN, at the top of Profiles.</figcaption>
         </figure>
         <ul>
@@ -325,12 +325,12 @@
         <h2>The three pages</h2>
         <p>A pill at the bottom holds three pages. Tap one, or slide your finger along the pill and let go on the page you want. Swiping sideways on an empty part of a page changes it too. Back closes a menu or dialog first, then returns to Connection, then leaves Leonida running in the background.</p>
         <dl class="rows">
-          <div><dt>Connection</dt><dd>Whether you're connected and for how long, the server, its protocol and latency, what the connection covers, and the slider that connects and disconnects.</dd></div>
-          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription, test the servers again and look for a new version of Leonida. A subscription's name and buttons stay at the top while you scroll through its servers. <b>Test</b> and <b>Add</b> sit at the top.</dd></div>
-          <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row.</dd></div>
+          <div><dt>Connection</dt><dd>The helmet in a ring of lines that shows whether you're connected, then for how long and the speed each way. Below it are the server, with its latency and the data and days you have left, and the slider that connects and disconnects. Tap the server to choose another.</dd></div>
+          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription, test the servers again and look for a new version of Leonida. A subscription's name and buttons stay at the top while you scroll through its servers, and <b>⋮</b> has its other options. <b>+</b> at the top adds servers. Hold a server or a subscription for its menu.</dd></div>
+          <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row. The row scrolls sideways.</dd></div>
         </dl>
         <figure class="shot">
-          <img src="../img/android.png" width="1800" height="1236" alt="Leonida on a phone: Connection while connected to Frankfurt, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
+          <img src="../img/android.png" width="2148" height="1446" alt="Leonida on three phones: Connection while connected to Frankfurt, with the helmet in a ring of lines, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
           <figcaption>Connection, Profiles and Settings, with the tab pill at the bottom.</figcaption>
         </figure>
       </section>
@@ -350,13 +350,13 @@
 
       <section id="a-notify">
         <h2>Notifications</h2>
-        <p>Leonida asks to show notifications the first time you connect. While you're connected, a notification in the shade says so, with the server's name. Expand it to see how long you've been connected and the speed each way, updated every second, and a <b>Disconnect</b> button that ends the connection without opening Leonida. It stays for as long as the VPN is on: <b>Clear all</b> leaves it there, and it comes right back if you swipe it away.</p>
+        <p>Leonida asks to show notifications the first time you connect. While you're connected, a notification in the shade says so, with the server's name. Expand it to see how long you've been connected and the speed each way, and a <b>Disconnect</b> button that ends the connection without opening Leonida. It stays for as long as the VPN is on: <b>Clear all</b> leaves it there, and it comes right back if you swipe it away. It updates every 3 seconds, or every 6 in Android's low power mode, and rests while the screen is off.</p>
         <p>On Android 16 and later, it becomes one of Android's live notifications while other devices use your connection, over the hotspot or as paired devices. It then says who it's shared with, open on the lock screen and at the top of the shade.</p>
         <h3>Battery</h3>
-        <p><b>Save battery</b> in Settings, under General, is on at first. While you're connected, Leonida looks at the battery's level and at how long Android says it will last. When it's low, the notification updates every 30 seconds, and Leonida skips its animations, timed refreshes and looking for paired devices. The notification and the connection page say how long is left.</p>
+        <p><b>Save battery</b> in Settings, under General, is on at first. While you're connected, Leonida looks at the battery's level and at how long Android says it will last. When it's low, the notification updates every 6 seconds, and Leonida skips its animations, timed refreshes and looking for paired devices. The notification and the connection page say how long is left.</p>
         <p>When it's nearly empty, at 3%, or at 10% with about 15 minutes left, Leonida disconnects and closes, and a notification says so. <b>From then on your apps use the internet without the VPN.</b> If you connect again, Leonida leaves that connection alone until the battery is charged. It never closes while the phone is charging, or with Android's Always-on VPN.</p>
         <p>If the connection ends on its own, a second notification says why, and tapping it opens Leonida to connect again.</p>
-        <p>Swiping Leonida away from recent apps doesn't disconnect: the VPN keeps running, and opening Leonida again shows it connected. <b>Add</b> has <b>QR code</b>, which scans a subscription link, share links or a panel's sign-in code with the camera, also offline and without Google Play. <b>From gallery</b>, at the bottom, reads a code from a picture. Tap an <code>.ovpn</code> file in your file manager and choose Leonida to add it. Each subscription and Local has its own test button. Hold a server for a menu with <b>Connect</b> and <b>Share</b>. Hold Leonida's icon to see your servers with their flags, starting with the one you used last, and tap one to connect to it without opening Leonida. OpenVPN servers open Leonida, as they may need a login. While you're connected, <b>Disconnect</b> comes first. With no servers yet, there's <b>Add server</b>, <b>Scan QR code</b> and <b>Paste a link</b> instead. Phones show four or five entries there. Two home screen widgets show whether Leonida is connected, the wide one with the server and how long, and a <b>quick settings tile</b> does the same. Their button connects to the last server or disconnects right there, without opening Leonida. Both widgets can be resized, and the wide one made taller shows the server, the time connected and the protocol. A third widget lists your servers with their flags: tap one to pick it, then its button connects to it. The small button next to it tests the servers. Android's backups leave Leonida out, so your servers and logins stay on the phone. While you're connected, there's no test. What you pick there is also picked in Leonida, and the other way around. While you're connected, the other servers are greyed out. Only the circle and the space just around it connect, and tapping anywhere else on a widget opens Leonida. Widgets connect even when Leonida isn't running. Holding the tile opens Leonida.</p>
+        <p>Swiping Leonida away from recent apps doesn't disconnect: the VPN keeps running, and opening Leonida again shows it connected. <b>+</b> in Profiles has <b>QR code</b>, which scans a subscription link, share links or a panel's sign-in code with the camera, also offline and without Google Play. <b>From gallery</b>, at the bottom, reads a code from a picture. Tap an <code>.ovpn</code> file in your file manager and choose Leonida to add it. Each subscription and Local has its own test button. Hold a server for a menu with <b>Connect</b> and <b>Share</b>. Hold Leonida's icon to see your servers with their flags, starting with the one you used last, and tap one to connect to it without opening Leonida. OpenVPN servers open Leonida, as they may need a login. While you're connected, <b>Disconnect</b> comes first. With no servers yet, there's <b>Add server</b>, <b>Scan QR code</b> and <b>Paste a link</b> instead. Phones show four or five entries there. Three home screen widgets show whether Leonida is connected: a small button, a square one with the server and how long, and a wide one. While the small one connects, a light runs around its button, and a <b>quick settings tile</b> does the same. Their button connects to the last server or disconnects right there, without opening Leonida. They can be resized, and the wide one made taller shows the server, the time connected and the protocol. A fourth widget lists your servers with their flags: tap one to pick it, then its button connects to it. The small button next to it tests the servers. Android's backups leave Leonida out, so your servers and logins stay on the phone. While you're connected, there's no test. What you pick there is also picked in Leonida, and the other way around. While you're connected, the other servers are greyed out. Only the circle and the space just around it connect, and tapping anywhere else on a widget opens Leonida. Widgets connect even when Leonida isn't running. Holding the tile opens Leonida.</p>
       </section>
 
       <section id="a-assistants">
@@ -373,14 +373,14 @@
           <div><dt>Only some apps</dt><dd>Only the apps you pick use it. Everything else connects as usual.</dd></div>
           <div><dt>All but some apps</dt><dd>Everything uses it except the apps you pick.</dd></div>
         </dl>
-        <p>Press <b>Add</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect, or right away with <a href="#s-tunnel">Change apps without reconnecting</a> on.</p>
+        <p>Press <b>Add apps</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect, or right away with <a href="#s-tunnel">Change apps without reconnecting</a> on.</p>
       </section>
 
       <section id="a-hotspot">
         <h2>Share over the hotspot</h2>
         <p>Android never sends a hotspot's traffic through a VPN app, so Leonida shares its connection another way. Turn on <b>Share over the hotspot</b> in Settings, under Tunnel, then connect and turn on the phone's hotspot. Set a username and password there if others can join your hotspot.</p>
         <figure class="shot phone">
-          <img src="../img/android-share.png" width="768" height="1648" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
+          <img src="../img/android-share.png" width="1024" height="1928" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
           <figcaption>Share over the hotspot, with the address other devices use.</figcaption>
         </figure>
         <h3>A computer with Leonida</h3>
@@ -390,7 +390,7 @@
           <li>Press <b>Connect through it</b>. If the phone has a username, Leonida asks for it.</li>
         </ol>
         <figure class="shot">
-          <img src="../img/hotspot.png" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S23 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
+          <img src="../img/hotspot.png" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S26 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
           <figcaption>Leonida on the computer, having found the phone on its hotspot.</figcaption>
         </figure>
         <p>The computer then uses the phone's own connection, not a copy of its server, and every choice in <a href="#tunnel">What goes through the tunnel</a> works as with any other server.</p>
