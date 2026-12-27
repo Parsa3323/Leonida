@@ -18,12 +18,12 @@ function scrollsSideways(el: Element | null) {
 
 /**
  * Phones: swiping sideways on a page opens the one next to it. The page gives
- * a little under the finger, and the highlight in the bar moves once letting
- * go would open the other page. `aim` shows that page there, or null.
+ * a little under the finger. Only letting go opens the other page, with the
+ * tick and the highlight in the bar.
  */
-export function useSwipePages(at: number, last: number, on: boolean, aim: (i: number | null) => void, open: (i: number) => void) {
-  const now = useRef({ at, last, aim, open });
-  now.current = { at, last, aim, open };
+export function useSwipePages(at: number, last: number, on: boolean, open: (i: number) => void) {
+  const now = useRef({ at, last, open });
+  now.current = { at, last, open };
   useEffect(() => {
     const app = document.querySelector<HTMLElement>(".app");
     if (!on || !app) return;
@@ -92,18 +92,14 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
       }
       trail.push({ x: t.clientX, t: e.timeStamp });
       if (trail.length > 6) trail.shift();
-      const { at, last, aim } = now.current;
+      const { at, last } = now.current;
       const i = at + (dx < 0 ? 1 : -1);
       const there = i >= 0 && i <= last;
       // With no page that way it's a rubber band: it follows closely at first,
       // then less and less, however far the finger goes.
       const move = there ? dx * 0.35 : Math.sign(dx) * GIVE * (1 - Math.exp(-(Math.abs(dx) - 12) / (GIVE * 3)));
       if (page) page.style.transform = `translateX(${move}px)`;
-      const to = there && Math.abs(dx) >= ENOUGH ? i : null;
-      if (to === next) return;
-      next = to;
-      step();
-      aim(to);
+      next = there && Math.abs(dx) >= ENOUGH ? i : null;
     };
     const up = (e: TouchEvent) => {
       if (!finger(e)) return;
@@ -113,7 +109,7 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
     /** The swipe is over: its page opens, or this one goes back in place. */
     const finish = (off: boolean) => {
       if (!from) return;
-      const { at, last, aim, open } = now.current;
+      const { at, last, open } = now.current;
       const end = trail[trail.length - 1];
       const start = trail.find((p) => end.t - p.t <= 80);
       const speed = start && end.t > start.t ? (end.x - start.x) / (end.t - start.t) : 0;
@@ -124,14 +120,13 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
       if (Math.abs(speed) > 0.4) {
         const i = at + (speed < 0 ? 1 : -1);
         if (speed * dx < 0) to = null;
-        else if (to === null && i >= 0 && i <= last) {
-          to = i;
-          step();
-        }
+        else if (to === null && i >= 0 && i <= last) to = i;
       }
       if (off) to = null;
-      aim(null);
-      if (to !== null) open(to);
+      if (to !== null) {
+        step();
+        open(to);
+      }
       // Out of pages, it glides back in its own time.
       const i = at + (dx < 0 ? 1 : -1);
       const ms = i < 0 || i > last ? 460 : 200;
@@ -143,7 +138,6 @@ export function useSwipePages(at: number, last: number, on: boolean, aim: (i: nu
     };
     document.addEventListener("touchstart", down, { passive: true });
     return () => {
-      if (swiping) now.current.aim(null);
       leave();
       rest();
       document.removeEventListener("touchstart", down);

@@ -613,6 +613,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 }
 /* "typing" is on the page's root, while the keyboard is up */
 .typing .app.android::after { display: none; }
+/* No list to fade there, and it would shade the slider */
+.app.android.page-connection::after { display: none; }
 .typing .android .scroll, .typing .android .control { padding-bottom: 24px; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .android .control { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }

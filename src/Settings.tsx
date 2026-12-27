@@ -285,7 +285,9 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
   const [address, setAddress] = useState<string | null>(null);
   useEffect(() => {
     if (!values.share) return;
-    const look = () => api.hotspotAddress().then(setAddress, () => setAddress(null));
+    const look = () => {
+      if (document.visibilityState === "visible") api.hotspotAddress().then(setAddress, () => setAddress(null));
+    };
     look();
     const t = window.setInterval(look, 3000);
     return () => clearInterval(t);

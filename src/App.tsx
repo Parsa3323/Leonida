@@ -409,8 +409,14 @@ export default function App({ initial }: { initial: Initial | null }) {
   }, []);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), status.state === "connected" ? 1000 : 60_000);
-    return () => clearInterval(t);
+    // Not while nobody sees it, which on a phone would use the battery.
+    const look = () => document.visibilityState === "visible" && setNow(Date.now());
+    const t = setInterval(look, status.state === "connected" ? 1000 : 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", look);
+    };
   }, [status.state]);
 
   useEffect(() => {
@@ -610,7 +616,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     drag.current = i;
     setDragAt(i);
   };
-  useSwipePages(tabAt ?? pageIndex, 2, platform === "android", setDragAt, openPage);
+  useSwipePages(tabAt ?? pageIndex, 2, platform === "android", openPage);
   const dropTabs = (e: React.TouchEvent<HTMLElement>) => {
     const dragged = drag.current;
     drag.current = null;
@@ -745,8 +751,10 @@ export default function App({ initial }: { initial: Initial | null }) {
       setUsers([]);
       return;
     }
-    const look = () =>
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
       void api.devicesUsing().then((u) => setUsers((old) => (JSON.stringify(old) === JSON.stringify(u) ? old : u)), () => {});
+    };
     look();
     const t = window.setInterval(look, 5000);
     return () => clearInterval(t);

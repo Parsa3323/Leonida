@@ -2,6 +2,11 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- On the phone, Leonida uses much less battery while connected: its notification rests while the screen is off.
+- On the phone, swiping to another page moves the bar at the bottom once you let go.
+
 ## 0.7.7
 
 - On the phone, Leonida can be used by assistants: they can connect, disconnect, say whether it's on and pick a server by name or country, without opening Leonida. It needs Android 16 or newer and an assistant that Android allows to use apps. Gemini only does this for apps Google accepted from Google Play, which Leonida isn't on yet.

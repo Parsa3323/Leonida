@@ -46,8 +46,14 @@ class LeonidaVpn : VpnService() {
     /** The battery in words while Leonida saves it, or "". */
     private var saving = ""
     private val power = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = battery()
+        override fun onReceive(context: Context, intent: Intent) = when (intent.action) {
+            // Nobody sees the notification now, and each update would wake the phone.
+            Intent.ACTION_SCREEN_OFF -> ticker.removeCallbacks(ticking)
+            Intent.ACTION_SCREEN_ON -> follow()
+            else -> battery()
+        }
     }
+    private val ticking = Runnable { tick() }
     /** Goes up each time it disconnects, so a connection still starting knows to stop. */
     @Volatile private var gen = 0
 
@@ -57,6 +63,8 @@ class LeonidaVpn : VpnService() {
         waiting?.complete(this)
         registerReceiver(power, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
             addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
         })
     }
 
@@ -110,7 +118,7 @@ class LeonidaVpn : VpnService() {
         lastAt = android.os.SystemClock.elapsedRealtime()
         toFront()
         ticker.removeCallbacksAndMessages(null)
-        ticker.postDelayed(::tick, 1000)
+        ticker.postDelayed(ticking, 1000)
         return START_NOT_STICKY
     }
 
@@ -188,7 +196,7 @@ class LeonidaVpn : VpnService() {
     /** The tunnel opened: the notification says so, and follows the speed from here. */
     private fun opened() {
         ticker.removeCallbacksAndMessages(null)
-        ticker.post(::tick)
+        ticker.post(ticking)
         ticker.post(::battery)
         Outside.changed(this)
     }
@@ -228,7 +236,7 @@ class LeonidaVpn : VpnService() {
         if (saving.isEmpty() || before.isEmpty()) {
             // At its new pace from here.
             ticker.removeCallbacksAndMessages(null)
-            ticker.post(::tick)
+            ticker.post(ticking)
         }
     }
 
@@ -239,6 +247,17 @@ class LeonidaVpn : VpnService() {
         val m = t / 60 % 60
         val sec = t % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+
+    /** The screen came on: the time is right at once, and the speed counts from here. */
+    private fun follow() {
+        if (tunnel == null) return
+        lastRx = TrafficStats.getUidRxBytes(Process.myUid())
+        lastTx = TrafficStats.getUidTxBytes(Process.myUid())
+        lastAt = android.os.SystemClock.elapsedRealtime()
+        getSystemService(NotificationManager::class.java).notify(ID, live("", ""))
+        ticker.removeCallbacks(ticking)
+        ticker.postDelayed(ticking, 1000)
     }
 
     private fun tick() {
@@ -255,8 +274,11 @@ class LeonidaVpn : VpnService() {
             sharing = sharing()
         }
         getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
-        // Each update wakes the phone's screen and system a little.
-        ticker.postDelayed(::tick, if (saving.isEmpty()) 1000 else 30_000)
+        // Each update keeps the phone's processor awake for about a quarter of a
+        // second, so there are few, and none until the screen comes on again.
+        ticker.removeCallbacks(ticking)
+        if (getSystemService(android.os.PowerManager::class.java).isInteractive)
+            ticker.postDelayed(ticking, if (saving.isEmpty()) 3000 else 30_000)
     }
 
     private fun speed(bytesPerSec: Double): String = when {
@@ -472,7 +494,7 @@ class LeonidaVpn : VpnService() {
                 lastTx = TrafficStats.getUidTxBytes(Process.myUid())
                 lastAt = android.os.SystemClock.elapsedRealtime()
                 ticker.removeCallbacksAndMessages(null)
-                ticker.post(::tick)
+                ticker.post(ticking)
                 Outside.changed(this)
                 onQuick?.invoke(dir)
             } catch (e: Throwable) {
