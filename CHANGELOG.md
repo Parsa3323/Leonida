@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- On the phone, Leonida uses much less battery while connected: its notification rests while the screen is off.
+- On the phone, Leonida uses much less battery while connected: its notifications update less often, half as often in low power mode, and rest while the screen is off.
 - On the phone, apps no longer get stuck on servers without IPv6: with V2Ray and WireGuard servers they use IPv4 right away.
 - On the phone, errors only show. The error haptic is only for a connection that fails while you're on the connection page.
 - On the phone, swiping to another page moves the bar at the bottom once you let go.

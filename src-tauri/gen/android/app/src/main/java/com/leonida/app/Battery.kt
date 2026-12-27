@@ -54,6 +54,17 @@ object Battery {
         return Now(level * 100 / scale, charging, if (charging) null else left(context, power), power.isPowerSaveMode)
     }
 
+    /**
+     * How long a notification that keeps changing waits between updates, in
+     * ms: twice as long in low power mode or while Leonida saves battery. Null
+     * while the screen is off, as nobody sees it. Each update keeps the phone's
+     * processor awake for about a quarter of a second.
+     */
+    fun pace(context: Context, saving: Boolean = false): Long? {
+        val power = context.getSystemService(PowerManager::class.java)
+        return if (!power.isInteractive) null else if (saving || power.isPowerSaveMode) 6000 else 3000
+    }
+
     /** Minutes left: Android's own estimate, which knows how the phone is used, or else from what it draws now. */
     private fun left(context: Context, power: PowerManager): Long? {
         if (Build.VERSION.SDK_INT >= 31) {

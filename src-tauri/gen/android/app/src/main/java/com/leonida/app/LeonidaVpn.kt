@@ -274,11 +274,9 @@ class LeonidaVpn : VpnService() {
             sharing = sharing()
         }
         getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
-        // Each update keeps the phone's processor awake for about a quarter of a
-        // second, so there are few, and none until the screen comes on again.
         ticker.removeCallbacks(ticking)
-        if (getSystemService(android.os.PowerManager::class.java).isInteractive)
-            ticker.postDelayed(ticking, if (saving.isEmpty()) 3000 else 30_000)
+        // With the screen off it waits for it to come on, see `power`.
+        Battery.pace(this, saving.isNotEmpty())?.let { ticker.postDelayed(ticking, it) }
     }
 
     private fun speed(bytesPerSec: Double): String = when {

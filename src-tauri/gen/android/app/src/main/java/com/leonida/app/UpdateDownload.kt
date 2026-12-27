@@ -91,6 +91,7 @@ class UpdateDownload : Service() {
         val st = state(this)
         val part = part(this, st.version)
         var shown = -1
+        var shownAt = 0L
         try {
             var have = if (part.exists()) part.length() else 0L
             val conn = (URL(st.url).openConnection() as HttpURLConnection).apply {
@@ -119,9 +120,15 @@ class UpdateDownload : Service() {
                             out.write(buf, 0, n)
                             have += n
                             val pct = if (total > 0) (have * 100 / total).toInt() else -1
-                            if (pct != shown) {
-                                shown = pct
-                                show(this)
+                            // What's skipped shows with a later one, and the end always does.
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (pct != shown && now - shownAt >= 3000) {
+                                val pace = Battery.pace(this)
+                                if (pace != null && now - shownAt >= pace) {
+                                    shown = pct
+                                    shownAt = now
+                                    show(this)
+                                }
                             }
                         }
                     }
