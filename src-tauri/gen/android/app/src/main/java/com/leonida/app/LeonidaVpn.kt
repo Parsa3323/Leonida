@@ -293,8 +293,9 @@ class LeonidaVpn : VpnService() {
             .setMtu(mtu)
             .addAddress("172.19.83.2", 30)
             .addRoute("0.0.0.0", 0)
-            .addAddress("fdfe:4c45:4f4e::2", 126)
-            .addRoute("::", 0)
+            // No IPv6 address: Android then keeps IPv6 from going anywhere, so
+            // nothing leaks, and apps use IPv4 at once. Many servers have no
+            // IPv6, and apps that tried it through them would wait for nothing.
             .setBlocking(false)
         // Leonida's own traffic, xray's included, always goes around the
         // tunnel. Apps that aren't installed anymore are skipped.

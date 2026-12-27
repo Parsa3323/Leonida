@@ -13,17 +13,6 @@ const EVERY: Duration = Duration::from_secs(60);
 /// Add what was used since the last call to what the panel hasn't heard of.
 /// Called before a connection ends, since its counts end with it.
 pub fn collect(state: &AppState) {
-    let ovpn = state.ovpn.lock().unwrap().as_ref().map(|s| s.take_bytes());
-    let bytes = match ovpn {
-        Some(b) => Some(b),
-        None => {
-            let port = *state.stats_port.lock().unwrap();
-            port.and_then(crate::engine::take_bytes)
-        }
-    };
-    let Some(bytes) = bytes.filter(|b| *b > 0) else {
-        return;
-    };
     let profile_id = match &*state.status.lock().unwrap() {
         Status::Connected { profile_id, .. } => profile_id.clone(),
         Status::Disconnected => return,
@@ -36,9 +25,22 @@ pub fn collect(state: &AppState) {
             .or_else(|| d.profiles.iter().find(|p| p.id == profile_id))
             .and_then(|p| Some((p.subscription_id.clone()?, p.panel_server?)))
     };
-    if let Some(key) = key {
-        *state.pending.lock().unwrap().entry(key).or_default() += bytes;
-    }
+    // Only panels want to know, and asking xray runs a program each time.
+    let Some(key) = key else {
+        return;
+    };
+    let ovpn = state.ovpn.lock().unwrap().as_ref().map(|s| s.take_bytes());
+    let bytes = match ovpn {
+        Some(b) => Some(b),
+        None => {
+            let port = *state.stats_port.lock().unwrap();
+            port.and_then(crate::engine::take_bytes)
+        }
+    };
+    let Some(bytes) = bytes.filter(|b| *b > 0) else {
+        return;
+    };
+    *state.pending.lock().unwrap().entry(key).or_default() += bytes;
 }
 
 /// Send what the panels haven't heard of yet. What can't be sent now is

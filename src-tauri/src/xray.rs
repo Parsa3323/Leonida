@@ -486,7 +486,9 @@ fn look_up(config: &mut Value, servers: Vec<String>) {
     config["dns"] = json!({
         "tag": "names",
         "servers": servers,
-        "queryStrategy": if cfg!(windows) { "UseIPv4" } else { "UseIP" },
+        // On a phone too: many servers have no IPv6, and apps that got such an
+        // address would wait on it.
+        "queryStrategy": if cfg!(any(windows, target_os = "android")) { "UseIPv4" } else { "UseIP" },
     });
     let names = json!({ "type": "field", "inboundTag": ["names"], "outboundTag": "proxy" });
     first(config, names);

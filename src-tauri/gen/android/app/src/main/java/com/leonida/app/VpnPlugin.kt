@@ -535,7 +535,6 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                 "tap" -> {}
                 "thud" -> buzz(longArrayOf(100))
                 "success" -> buzz(longArrayOf(60))
-                "failure" -> buzz(longArrayOf(50, 90, 50))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
                 else -> buzz(longArrayOf(15))

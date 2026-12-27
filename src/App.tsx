@@ -20,7 +20,7 @@ import Settings from "./Settings";
 import Slider from "./Slider";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { failure, shake, step, success } from "./haptics";
+import { shake, step, success } from "./haptics";
 import { useSwipePages } from "./swipePages";
 
 function formatUptime(ms: number) {
@@ -446,31 +446,26 @@ export default function App({ initial }: { initial: Initial | null }) {
   }
 
   const connected = status.state === "connected";
-  // Felt on a phone: a connection made, and anything that went wrong.
+  // Felt on a phone: a connection made. An error only shows.
   const wasConnected = useRef(connected);
   useEffect(() => {
     if (connected && !wasConnected.current) success();
     wasConnected.current = connected;
   }, [connected]);
-  useEffect(() => {
-    if (error && !shook.current) failure();
-    shook.current = false;
-  }, [error]);
   /**
    * Connecting or disconnecting went wrong. The slider turns red as it glides
-   * back, and on phones the screen shakes too.
+   * back, and on phones the screen shakes too. Only a failed connect is felt,
+   * and only on the connection page.
    */
   const [refused, setRefused] = useState<null | "on" | "off">(null);
-  /** The shake was already felt, or the user did nothing, so the error plays no haptic of its own. */
-  const shook = useRef(false);
   const refuse = (way: "on" | "off") => {
-    shook.current = true;
-    setRefused(way);
+    // The page now, as it may have changed since the connect began.
+    if (platform !== "android" || aim.current === 0) setRefused(way);
   };
   useEffect(() => {
     if (!refused) return;
     // Here rather than in refuse, so the ticks start with the screen's shake.
-    shake();
+    if (refused === "on") shake();
     const t = window.setTimeout(() => setRefused(null), 1000);
     return () => clearTimeout(t);
   }, [refused]);
@@ -536,8 +531,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         void refreshPanels(true);
       } catch (e) {
         if (!isLoginRequest(e)) {
-          if (auto) shook.current = true;
-          else refuse("on");
+          if (!auto) refuse("on");
           throw e;
         }
         done = true;
@@ -675,12 +669,9 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   /** `pick`: it's picked too, and said, as nobody sees it being added. */
-  const importText = (text: string, name?: string, pick = false, calm = false) =>
+  const importText = (text: string, name?: string, pick = false) =>
     run(async () => {
-      const added = await api.importText(text, name).catch((e) => {
-        if (calm) shook.current = true;
-        throw e;
-      });
+      const added = await api.importText(text, name);
       setProfiles((list) => [...list, ...added]);
       setSelected((cur) => (pick ? null : cur) ?? added[0]?.id ?? cur);
       if (pick && added[0]) showToast(`Added ${cleanName(added[0].name).text}`);
@@ -880,15 +871,9 @@ export default function App({ initial }: { initial: Initial | null }) {
       setInput(text);
       setSheet("subscription");
     } else {
-      await importText(text, undefined, false, true);
+      await importText(text);
     }
   };
-  /** A code that can't be used says so, without a haptic. */
-  const codeFailed = (why: string) => {
-    shook.current = true;
-    setError(why);
-  };
-
   /** From the scanner: a picture with a QR code instead of the camera. */
   const scanPicture = async () => {
     (window as unknown as { leonidaStopScan?: () => void }).leonidaStopScan?.();
@@ -900,7 +885,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       success();
       await useCode(text);
     } catch (e) {
-      codeFailed(brief(e));
+      setError(brief(e));
     }
   };
 
@@ -912,7 +897,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       let allowed = await checkPermissions();
       if (allowed !== "granted") allowed = await requestPermissions();
       if (allowed !== "granted") {
-        codeFailed("Leonida needs the camera to scan a QR code");
+        setError("Leonida needs the camera to scan a QR code");
         return;
       }
       const w = window as unknown as { leonidaStopScan?: () => void };
@@ -947,7 +932,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     } catch (e) {
       // Cancel and back end the scan on purpose: nothing to report.
       const said = typeof e === "object" && e !== null ? JSON.stringify(e) + String((e as { message?: unknown }).message ?? "") : String(e);
-      if (!/cancel/i.test(said + String(e))) codeFailed(brief(e));
+      if (!/cancel/i.test(said + String(e))) setError(brief(e));
     }
   };
 
