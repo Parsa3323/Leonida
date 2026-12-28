@@ -25,9 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { name: macos, os: macos-latest, target: aarch64-apple-darwin }
-    runs-on: ${{ matrix.os }}
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: macos, os: macos-latest }
+    # An Intel Mac first and Apple silicon on every other try, as in release.yml.
+    runs-on: ${{ matrix.name == 'macos' && !contains(fromJSON('["2", "4", "6", "8", "10"]'), format('{0}', github.run_attempt)) && 'macos-26-intel' || matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -48,7 +49,12 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run build
-      - run: node scripts/fetch-xray.mjs --target ${{ matrix.target }}
+      - name: Get xray for this computer
+        shell: bash
+        run: |
+          target=$(rustc -vV | sed -n 's/^host: //p')
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+          node scripts/fetch-xray.mjs --target "$target"
       - name: Lint and test
         working-directory: src-tauri
         shell: bash
@@ -72,7 +78,7 @@ jobs:
             exit 1
           }
           bin=$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -1)
-          cp binaries/xray-${{ matrix.target }} "$(dirname "$bin")/xray"
+          cp "binaries/xray-$TARGET" "$(dirname "$bin")/xray"
           leaks "With the system's own DNS"
           if [ "$RUNNER_OS" = Linux ]; then
             # As on Debian, where programs ask the network's server themselves.
