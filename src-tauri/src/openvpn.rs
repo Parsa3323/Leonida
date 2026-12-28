@@ -998,15 +998,19 @@ fn quick_options(config: &str, s: &Settings) -> String {
     if !has(&["tls-timeout"]) {
         out += "tls-timeout 1\n";
     }
-    // On to the next server when one doesn't answer, not after two minutes.
-    if used.iter().filter(|w| *w == "remote").count() > 1
-        && !has(&["connect-timeout", "server-poll-timeout"])
-    {
-        out += "connect-timeout 10\n";
+    // On to the next server when one doesn't answer at all, not after two
+    // minutes. A phone tries a single one again too, from a new port.
+    let servers = used.iter().filter(|w| *w == "remote").count();
+    if !has(&["connect-timeout", "server-poll-timeout"]) {
+        if servers > 1 {
+            out += "connect-timeout 6\n";
+        } else if cfg!(mobile) {
+            out += "connect-timeout 10\n";
+        }
     }
     // Without its fast kernel path, OpenVPN on Windows waits 5 seconds for
-    // the adapter's address. This looks every second, and goes on once it's
-    // there. The fast path has no such wait, so it's left alone.
+    // the adapter's address. This looks at once and then every second, and
+    // goes on when it's there. The fast path has no such wait, so it's left alone.
     let slow_path = !s.ovpn_dco
         || s.ovpn_old_ciphers
         || !s.ovpn_proxy.is_empty()
@@ -1020,9 +1024,127 @@ fn quick_options(config: &str, s: &Settings) -> String {
             "socks-proxy",
         ]);
     if cfg!(windows) && slow_path && !has(&["route-delay", "ip-win32"]) {
-        out += "route-delay 1 30\n";
+        out += "route-delay 0 30\n";
     }
     out
+}
+
+/// One `remote` line of a profile: its host, port, and whether it's TCP.
+fn remote(line: &str, port: u16, tcp: bool) -> Option<(String, u16, bool)> {
+    let mut words = line.split_whitespace().skip(1);
+    let host = words.next()?.to_string();
+    let port = words.next().map_or(Some(port), |p| p.parse().ok())?;
+    Some((
+        host,
+        port,
+        words.next().map_or(tcp, |p| p.starts_with("tcp")),
+    ))
+}
+
+/// The profile with the server that answers first at the top of its list. One
+/// that's down or blocked otherwise costs seconds before the next gets its
+/// turn. As it was where that can't be told, or when none answers.
+pub fn quickest_first(config: &str) -> String {
+    let same = || config.to_string();
+    let word = |l: &str| l.split_whitespace().next().unwrap_or("").to_string();
+    let value = |name: &str| {
+        let line = config.lines().find(|l| word(l) == name)?;
+        line.split_whitespace().nth(1)
+    };
+    let own = |names: &[&str]| config.lines().any(|l| names.contains(&word(l).as_str()));
+    // Its own order, or ways to the servers that this doesn't know.
+    if own(&[
+        "<connection>",
+        "remote-random",
+        "remote-random-hostname",
+        "http-proxy",
+        "socks-proxy",
+        "local",
+    ]) {
+        return same();
+    }
+    let port = value("port").or(value("rport"));
+    let port = port.and_then(|p| p.parse().ok()).unwrap_or(1194);
+    let tcp = value("proto").is_some_and(|p| p.starts_with("tcp"));
+    // Servers with these don't answer strangers.
+    let hidden = own(&[
+        "tls-auth",
+        "<tls-auth>",
+        "tls-crypt",
+        "<tls-crypt>",
+        "tls-crypt-v2",
+        "<tls-crypt-v2>",
+        "secret",
+        "<secret>",
+    ]);
+    let lines: Vec<&str> = config.lines().collect();
+    let places: Vec<usize> = (0..lines.len())
+        .filter(|i| word(lines[*i]) == "remote")
+        .collect();
+    let servers: Option<Vec<_>> = places
+        .iter()
+        .map(|i| remote(lines[*i], port, tcp))
+        .collect();
+    let Some(servers) = servers.filter(|s| s.len() > 1) else {
+        return same();
+    };
+    if hidden && servers.iter().any(|s| !s.2) {
+        return same();
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    for (i, (host, port, tcp)) in servers.into_iter().enumerate() {
+        let tell = tell.clone();
+        std::thread::spawn(move || {
+            if answers(&host, port, tcp).is_some() {
+                let _ = tell.send(i);
+            }
+        });
+    }
+    drop(tell);
+    let Ok(first) = told.recv_timeout(Duration::from_millis(1500)) else {
+        return same();
+    };
+    let mut order = places.clone();
+    let best = order.remove(first);
+    order.insert(0, best);
+    let mut sorted = lines.clone();
+    for (to, from) in places.iter().zip(order) {
+        sorted[*to] = lines[from];
+    }
+    sorted.join("\n") + "\n"
+}
+
+/// Whether a server answers a first packet, like OpenVPN's own.
+fn answers(host: &str, port: u16, tcp: bool) -> Option<()> {
+    use std::net::{ToSocketAddrs, UdpSocket};
+    const WAIT: Duration = Duration::from_millis(1400);
+    let addr = (host, port).to_socket_addrs().ok()?.next()?;
+    if tcp {
+        return TcpStream::connect_timeout(&addr, WAIT).ok().map(|_| ());
+    }
+    let from = if addr.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let socket = UdpSocket::bind(from).ok()?;
+    socket.connect(addr).ok()?;
+    // P_CONTROL_HARD_RESET_CLIENT_V2: a session's number, nothing to
+    // acknowledge, and the first packet's number.
+    let mut packet = [0u8; 14];
+    packet[0] = 7 << 3;
+    getrandom::fill(&mut packet[1..9]).ok()?;
+    let mut answer = [0u8; 128];
+    for wait in [600, 800] {
+        socket.send(&packet).ok()?;
+        socket
+            .set_read_timeout(Some(Duration::from_millis(wait)))
+            .ok()?;
+        if socket.recv(&mut answer).is_ok_and(|n| n > 0) {
+            return Some(());
+        }
+    }
+    None
 }
 
 /// Why OpenVPN gave up on a try, from its `>STATE:` line.
@@ -1328,17 +1450,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_server_that_answers_goes_first() {
+        let up = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (a, b) = (
+            up.local_addr().unwrap().port(),
+            udp.local_addr().unwrap().port(),
+        );
+        // Nothing listens on these.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let down = gone.local_addr().unwrap().port();
+        drop(gone);
+        let list = format!("client\nproto tcp\nremote 127.0.0.1 {down}\nremote 127.0.0.1 {a}\n");
+        let sorted = format!("client\nproto tcp\nremote 127.0.0.1 {a}\nremote 127.0.0.1 {down}\n");
+        assert_eq!(quickest_first(&list), sorted);
+        // Over UDP, it's asked like OpenVPN would.
+        std::thread::spawn(move || {
+            let mut packet = [0u8; 64];
+            let (n, from) = udp.recv_from(&mut packet).unwrap();
+            assert_eq!((n, packet[0]), (14, 0x38));
+            udp.send_to(&[0x40], from).unwrap();
+        });
+        let list = format!("remote 127.0.0.1 {down} udp\nremote 127.0.0.1 {b} udp\n");
+        assert!(quickest_first(&list).starts_with(&format!("remote 127.0.0.1 {b} udp\n")));
+        // Left alone: one server, its own order, and servers that hide.
+        for same in [
+            "remote a 1\n",
+            "remote-random\nremote a 1\nremote b 1\n",
+            "tls-auth ta.key 1\nremote a 1\nremote b 1\n",
+        ] {
+            assert_eq!(quickest_first(same), same);
+        }
+    }
+
+    #[test]
     fn waits_less_unless_the_profile_says_how_long() {
         let s = Settings::default();
         let old = quick_options("client\nremote a 1194\ncipher AES-256-CBC\n", &s);
         assert!(old.contains("tls-timeout 1\n"));
         assert!(!old.contains("connect-timeout"));
-        assert_eq!(old.contains("route-delay 1 30\n"), cfg!(windows));
+        assert_eq!(old.contains("route-delay 0 30\n"), cfg!(windows));
         let own =
             "remote a 1\nremote b 1\ncomp-lzo\ntls-timeout 4\nroute-delay 3\nconnect-timeout 7\n";
         assert_eq!(quick_options(own, &s), "");
         let two = quick_options("remote a 1\nremote b 1\n", &s);
-        assert!(two.contains("connect-timeout 10\n"));
+        assert!(two.contains("connect-timeout 6\n"));
         assert_eq!(two.contains("route-delay"), cfg!(windows) && !s.ovpn_dco);
     }
 

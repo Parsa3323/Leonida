@@ -8,6 +8,10 @@ Only the main changes of each version. Smaller fixes are left out.
 - When the server a LeoRay picked stops answering, Leonida finds another one that works and moves to it by itself. On computers, this works when Leonida runs as the system proxy.
 - Only in Leonida, a new switch for smart servers in the panel. On, their servers leave people's subscription links, and those the panel runs with Xray are disguised in a way only that panel has. Off, other apps can use them too.
 - Connecting to a smart server with Hysteria 2 servers in it is about two seconds faster.
+- On the phone, every connection carries on right after the phone changes between Wi-Fi and mobile data. When nothing comes back, Leonida reaches the server again by itself.
+- OpenVPN profiles with several servers connect to the one that answers first, and move on from one that's down sooner.
+- WireGuard stays connected while idle, and phones use smaller packets, so pages don't stall on mobile networks.
+- On the phone, the connection page is drawn with much less work, so slower phones lag less and the battery lasts longer.
 
 ## 0.8.1
 

@@ -193,7 +193,9 @@ function Minute({ minute }: { minute: { n: number; v: number }[] }) {
         const age = b ? newest - b.n : 0;
         // 1 is a whole line, and 0 is the gray mark.
         const left = !b ? 0 : full ? Math.max(0, Math.min(1, (BARS - GAP - age) / FADING)) : 1;
-        const green = left * (1 - (0.6 * age) / BARS);
+        // Older lines are a little paler, too little to see from one second to
+        // the next. In steps of five, most stay as they are and aren't redrawn.
+        const green = left < 1 ? left * (1 - (0.6 * age) / BARS) : 1 - (0.6 * Math.floor(age / 5) * 5) / BARS;
         return (
           <path
             key={i}
@@ -216,7 +218,7 @@ interface Props {
   connected: boolean;
   pending: "on" | "off" | null;
   /** How long it's been connected, in words. */
-  time: string;
+  time: React.ReactNode;
   /** When it connected. */
   since: number;
   /** Saving battery. */

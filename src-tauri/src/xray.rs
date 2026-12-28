@@ -321,6 +321,11 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
     {
         out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128) });
     }
+    // A connection the server stopped answering on ends after half a minute,
+    // where the system would go on for a quarter of an hour. ms.
+    if cfg!(any(target_os = "linux", target_os = "android")) {
+        out["streamSettings"]["sockopt"]["tcpUserTimeout"] = json!(30_000);
+    }
     Ok(out)
 }
 

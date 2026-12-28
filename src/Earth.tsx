@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { flagOf } from "./Flag";
 
 /** A piece of a country, and the box around it: left, top, right, bottom. */
@@ -26,7 +26,7 @@ async function load(code: string): Promise<string> {
 }
 
 /** The earth, turned to the server's country, which is filled with its flag. */
-export default function Earth({ country, icon }: { country: string | null; icon?: string }) {
+function Earth({ country, icon }: { country: string | null; icon?: string }) {
   // A symbol the panel's owner chose hides the flag, not where the server is.
   const { code, src } = flagOf(country, icon?.startsWith("flag:") ? icon : undefined);
   const want = code && src ? code.toLowerCase() : "world";
@@ -76,3 +76,5 @@ export default function Earth({ country, icon }: { country: string | null; icon?
     </svg>
   );
 }
+
+export default memo(Earth);

@@ -25,6 +25,26 @@ import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 import { shake, step, success } from "./haptics";
 import { useSwipePages } from "./swipePages";
 
+/** Little memory, in GB, so most likely a slow phone. */
+const weak = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+
+/** Counts by itself, so the rest of the page isn't gone through every second. */
+function Uptime({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    // Not while nobody sees it, which on a phone would use the battery.
+    const look = () => document.visibilityState === "visible" && setNow(Date.now());
+    look();
+    const t = setInterval(look, 1000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [since]);
+  return formatUptime(now - since);
+}
+
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -415,7 +435,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   useEffect(() => {
     // Not while nobody sees it, which on a phone would use the battery.
     const look = () => document.visibilityState === "visible" && setNow(Date.now());
-    const t = setInterval(look, status.state === "connected" ? 1000 : 60_000);
+    const t = setInterval(look, 60_000);
     document.addEventListener("visibilitychange", look);
     return () => {
       clearInterval(t);
@@ -1261,7 +1281,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching === "on" ? " switching" : ""}${refused ? " refused" : ""}`}>
+    <div className={`app ${platform}${weak ? " weak" : ""} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching === "on" ? " switching" : ""}${refused ? " refused" : ""}`}>
       {scanPhase &&
         createPortal(
           <div className={`scan ${scanPhase}`}>
@@ -1421,7 +1441,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             <PhoneHome
               connected={connected}
               pending={underway}
-              time={connected ? formatUptime(now - status.since) : ""}
+              time={connected ? <Uptime since={status.since} /> : ""}
               since={connected ? status.since : 0}
               slower={!!saving}
               error={error}
@@ -1442,7 +1462,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             <p className="status-label">
               {connected ? "Connected for" : "Your connection"}
             </p>
-            <p className="status-value">{connected ? formatUptime(now - status.since) : switching === "on" ? "Connecting" : "Not connected"}</p>
+            <p className="status-value">{connected ? <Uptime since={status.since} /> : switching === "on" ? "Connecting" : "Not connected"}</p>
           </div>
 
           <ol className={`route ${connected ? "on" : ""}`}>

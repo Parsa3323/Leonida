@@ -756,7 +756,7 @@ function OpenVpnPage({ values, platform, set }: Page) {
   );
 }
 
-function WireGuardPage({ values, set }: Page) {
+function WireGuardPage({ values, platform, set }: Page) {
   return (
     <>
       <Group title="Connection">
@@ -774,10 +774,10 @@ function WireGuardPage({ values, set }: Page) {
         />
       </Group>
       <Group title="Speed and stability">
-        <Num name="Largest packet" about="Empty for the profile's, or 1420" value={values.wg_mtu} min={576} max={9000} auto unit="bytes" onChange={(wg_mtu) => set({ wg_mtu })} />
+        <Num name="Largest packet" about={platform === "android" ? "Empty for the profile's, or 1280" : "Empty for the profile's, or 1420"} value={values.wg_mtu} min={576} max={9000} auto unit="bytes" onChange={(wg_mtu) => set({ wg_mtu })} />
         <Num
           name="Keep alive every"
-          about="Empty for the profile's. Helps behind routers that forget idle connections"
+          about="Empty for the profile's, or 25. Keeps routers from forgetting an idle connection"
           value={values.wg_keepalive}
           min={1}
           max={600}

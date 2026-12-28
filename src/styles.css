@@ -787,8 +787,16 @@ button.update:active .update-dot { transform: scale(0.92); }
   width: clamp(104px, 26dvh, 216px); height: clamp(104px, 26dvh, 216px); margin-bottom: clamp(8px, 2dvh, 20px);
   color: #4a4a50; transition: color 400ms var(--ease);
 }
+/* On layers of their own, so a line that grows doesn't have the earth drawn again. */
+.hero-minute, .hero-earth { will-change: transform; }
 .hero-minute { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 2.5; stroke-linecap: round; }
 .hero-minute path { stroke-dasharray: 22 40; transition: stroke-dashoffset 700ms var(--ease), stroke 700ms linear; }
+/* The same curves, 60 pictures a second and no more: for every picture the
+   phone puts the whole page together again. 30 on phones with little memory. */
+@supports (transition-timing-function: linear(0, 1)) {
+  .hero-minute path { transition-timing-function: linear(0.0 0.0% 2.38%, 0.108 2.38% 4.76%, 0.21 4.76% 7.14%, 0.305 7.14% 9.52%, 0.393 9.52% 11.9%, 0.472 11.9% 14.29%, 0.544 14.29% 16.67%, 0.608 16.67% 19.05%, 0.664 19.05% 21.43%, 0.713 21.43% 23.81%, 0.755 23.81% 26.19%, 0.792 26.19% 28.57%, 0.824 28.57% 30.95%, 0.851 30.95% 33.33%, 0.874 33.33% 35.71%, 0.894 35.71% 38.1%, 0.911 38.1% 40.48%, 0.926 40.48% 42.86%, 0.938 42.86% 45.24%, 0.948 45.24% 47.62%, 0.957 47.62% 50.0%, 0.965 50.0% 52.38%, 0.971 52.38% 54.76%, 0.977 54.76% 57.14%, 0.981 57.14% 59.52%, 0.985 59.52% 61.9%, 0.988 61.9% 64.29%, 0.991 64.29% 66.67%, 0.993 66.67% 69.05%, 0.995 69.05% 71.43%, 0.996 71.43% 73.81%, 0.997 73.81% 76.19%, 0.998 76.19% 78.57%, 0.999 78.57% 80.95%, 0.999 80.95% 83.33%, 0.999 83.33% 85.71%, 1.0 85.71% 88.1%, 1.0 88.1% 90.48%, 1.0 90.48% 92.86%, 1.0 92.86% 95.24%, 1.0 95.24% 97.62%, 1.0 97.62% 100.0%), steps(42); }
+  .weak .hero-minute path { transition-timing-function: linear(0.0 0.0% 4.76%, 0.215 4.76% 9.52%, 0.401 9.52% 14.29%, 0.554 14.29% 19.05%, 0.674 19.05% 23.81%, 0.765 23.81% 28.57%, 0.832 28.57% 33.33%, 0.881 33.33% 38.1%, 0.917 38.1% 42.86%, 0.943 42.86% 47.62%, 0.961 47.62% 52.38%, 0.974 52.38% 57.14%, 0.984 57.14% 61.9%, 0.99 61.9% 66.67%, 0.994 66.67% 71.43%, 0.997 71.43% 76.19%, 0.999 76.19% 80.95%, 0.999 80.95% 85.71%, 1.0 85.71% 90.48%, 1.0 90.48% 95.24%, 1.0 95.24% 100.0%), steps(21); }
+}
 .hero-earth { width: 64%; height: 64%; }
 .earth-land { fill: #38383e; transition: fill 400ms var(--ease); }
 .hero.on .earth-land { fill: #4a4a52; }

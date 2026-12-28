@@ -17,6 +17,10 @@ object Stuck {
     private const val ID = 6
     /** This long without an answer, and it's stuck. */
     private const val WAIT = 15_000L
+    /** This long without an answer, and it reaches the server again first. */
+    private const val RENEW = 9_000L
+    /** Not more often than this. */
+    private const val REST = 60_000L
     /** Nothing sent for this long, and nobody's waiting for an answer. WireGuard's sign of life goes every 25 seconds. */
     private const val PAUSE = 12_500L
 
@@ -26,6 +30,7 @@ object Stuck {
     private var lastSent = 0L
     private var sent = 0L
     private var times = 0
+    private var renewed = -REST
     /** It's this that found it, so it's also this that sees it end. */
     private var mine = false
 
@@ -48,6 +53,10 @@ object Stuck {
         times++
         sent += out
         lastSent = now
+        if (now - since >= RENEW && now - renewed >= REST && times >= 3 && sent >= 600) {
+            renewed = now
+            LeonidaVpn.running?.renew(true)
+        }
         if (!mine && now - since >= WAIT && times >= 3 && sent >= 600) {
             show(context, name)
             mine = true

@@ -154,6 +154,19 @@ object OpenVpn {
 
     fun isOn(): Boolean = session != null
 
+    /**
+     * The phone is on another network, or nothing comes back. OpenVPN moves
+     * its connection there, or makes it again where the server can't follow.
+     * By itself it only notices after a minute or two.
+     */
+    fun renew(stuck: Boolean) {
+        val s = session ?: return
+        try {
+            // Waiting to try again: now is the time.
+            if (!s.release()) s.send(if (stuck) "signal SIGUSR1\n" else "network-change\n")
+        } catch (_: Exception) {}
+    }
+
     fun stop() {
         stopping = true
         session = null
@@ -205,6 +218,7 @@ object OpenVpn {
             return vpn.relay()
         }
 
+        @Synchronized
         fun send(line: String) {
             socket.outputStream.write(line.toByteArray())
             socket.outputStream.flush()
@@ -238,7 +252,7 @@ object OpenVpn {
 
         fun handle(line: String) {
             when {
-                line.startsWith(">HOLD:") -> send("state on\nhold release\n")
+                line.startsWith(">HOLD:") -> hold(line.substringAfterLast(':').trim().toLongOrNull() ?: 0)
                 line.startsWith(">PASSWORD:") -> password(line.removePrefix(">PASSWORD:"))
                 line.startsWith(">NEED-OK:") -> need(line.removePrefix(">NEED-OK:"))
                 line.startsWith(">STATE:") -> state(line.removePrefix(">STATE:"))
@@ -246,6 +260,38 @@ object OpenVpn {
                 line.startsWith(">FATAL:") -> remember(line.removePrefix(">FATAL:"))
                 line.startsWith("PROTECTFD:") -> protect()
             }
+        }
+
+        /** When OpenVPN last went on, and whether it waits to. */
+        private var went = 0L
+        @Volatile private var held = false
+
+        /**
+         * OpenVPN is ready to connect, and says how many seconds it would
+         * wait. The first try after a while goes at once. One after another,
+         * like without internet, they wait, or they'd never stop.
+         */
+        private fun hold(seconds: Long) {
+            held = true
+            val since = android.os.SystemClock.elapsedRealtime() - went
+            if (went == 0L || since > 5000) {
+                release()
+                return
+            }
+            Thread {
+                Thread.sleep(seconds.coerceIn(1, 8) * 1000)
+                try { release() } catch (_: Exception) {}
+            }.start()
+        }
+
+        /** Whether it was waiting. */
+        @Synchronized
+        fun release(): Boolean {
+            if (!held) return false
+            held = false
+            went = android.os.SystemClock.elapsedRealtime()
+            send("state on\nhold release\n")
+            return true
         }
 
         fun password(what: String) {
@@ -275,8 +321,13 @@ object OpenVpn {
             when (parts.getOrNull(1)) {
                 "CONNECTED" -> {
                     // A failed connection still reaches CONNECTED, with an error.
-                    if (parts.getOrNull(2) == "SUCCESS") connected.complete(Unit)
-                    else if (!connected.isDone) connected.completeExceptionally(IllegalStateException("OpenVPN connected, but setting up the tunnel failed"))
+                    if (parts.getOrNull(2) == "SUCCESS") {
+                        // It may ask again when it reconnects later, and it's
+                        // the same right answer then.
+                        loginSent = false
+                        keySent = false
+                        connected.complete(Unit)
+                    } else if (!connected.isDone) connected.completeExceptionally(IllegalStateException("OpenVPN connected, but setting up the tunnel failed"))
                 }
                 "EXITING" -> if (!connected.isDone) {
                     connected.completeExceptionally(IllegalStateException(
@@ -342,9 +393,11 @@ object OpenVpn {
                     }
                     if (tun.dns.isEmpty()) tun.dns.addAll(args.dns)
                     val pfd = openTunnel()
-                    socket.setFileDescriptorsForSend(arrayOf(pfd.fileDescriptor))
-                    send("needok 'OPENTUN' ok\n")
-                    socket.setFileDescriptorsForSend(null)
+                    synchronized(this) {
+                        socket.setFileDescriptorsForSend(arrayOf(pfd.fileDescriptor))
+                        send("needok 'OPENTUN' ok\n")
+                        socket.setFileDescriptorsForSend(null)
+                    }
                     // OpenVPN has its own copy of the relay's end now.
                     if (args.live) pfd.close()
                     // The next tunnel starts from what OpenVPN tells it then.

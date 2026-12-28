@@ -279,7 +279,9 @@ pub fn outbound(wg: &Wg, s: &Settings) -> Value {
     let keepalive = if s.wg_keepalive > 0 {
         Some(s.wg_keepalive)
     } else {
-        wg.keepalive.map(u32::from)
+        // Routers and mobile networks forget a connection that's idle for half
+        // a minute or so, and then nothing from the server arrives anymore.
+        Some(wg.keepalive.map_or(25, u32::from))
     };
     if let Some(k) = keepalive {
         peer["keepAlive"] = json!(k);
@@ -287,7 +289,9 @@ pub fn outbound(wg: &Wg, s: &Settings) -> Value {
     let mtu = if s.wg_mtu > 0 {
         s.wg_mtu
     } else {
-        wg.mtu.unwrap_or(1420)
+        // Mobile networks often carry less than a full packet, and pages then
+        // stall half loaded. WireGuard's own app has 1280 on phones too.
+        wg.mtu.unwrap_or(if cfg!(mobile) { 1280 } else { 1420 })
     };
     let mut settings = json!({
         "secretKey": wg.private_key,

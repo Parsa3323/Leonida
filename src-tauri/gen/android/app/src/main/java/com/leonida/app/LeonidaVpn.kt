@@ -13,6 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.TrafficStats
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -66,6 +69,65 @@ class LeonidaVpn : VpnService() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
         })
+        try {
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networks)
+        } catch (_: RuntimeException) {}
+    }
+
+    private val changes = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The network the phone uses, under the VPN. */
+    private var network: Network? = null
+    private val networks = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(now: Network) {
+            val what = getSystemService(ConnectivityManager::class.java).getNetworkCapabilities(now)
+            if (what?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return
+            changes.post {
+                val other = network != null && network != now
+                network = now
+                if (!other) return@post
+                // A moment later, as it can change twice in a row.
+                changes.removeCallbacksAndMessages(null)
+                changes.postDelayed({ renew(false) }, 400)
+            }
+        }
+    }
+
+    /**
+     * Reaches the server again, on the tunnel that's open. After the phone
+     * went from one network to another, what was open on the old one hangs for
+     * minutes without an error. Also for when nothing comes back anymore.
+     */
+    fun renew(stuck: Boolean) {
+        if (tunnel == null || Outside.connecting) return
+        if (OpenVpn.isOn()) {
+            Thread { OpenVpn.renew(stuck) }.start()
+            return
+        }
+        val old = quickPid
+        if (old <= 0) {
+            onRenew?.invoke()
+            return
+        }
+        // The widget's own xray, which the app doesn't know.
+        val my = gen
+        Thread {
+            synchronized(lock) {
+                if (gen != my || quickPid != old) return@Thread
+                Process.killProcess(old)
+            }
+            // Its ports are free again once it's gone.
+            Thread.sleep(300)
+            val works = synchronized(lock) {
+                val fd = tunnel?.fd
+                if (gen != my || quickPid != old || fd == null) return@Thread
+                quickPid = startXray(fd, quickDir(this) ?: applicationInfo.dataDir)
+                quickPid > 0
+            }
+            if (!works) {
+                shut(hold = true)
+                onStopped?.invoke("The connection to the server stopped unexpectedly")
+            }
+        }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -580,6 +642,8 @@ class LeonidaVpn : VpnService() {
 
     override fun onDestroy() {
         try { unregisterReceiver(power) } catch (_: Exception) {}
+        try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks) } catch (_: Exception) {}
+        changes.removeCallbacksAndMessages(null)
         ticker.removeCallbacksAndMessages(null)
         synchronized(lock) {
             unrelay()
@@ -672,8 +736,11 @@ class LeonidaVpn : VpnService() {
 
         /** Told when nothing comes back, so a LeoRay can move to another of its servers. */
         @Volatile var onStuck: (() -> Unit)? = null
+        /** The app's xray has to reach the server again. */
+        @Volatile var onRenew: (() -> Unit)? = null
 
-        @Volatile private var running: LeonidaVpn? = null
+        @Volatile var running: LeonidaVpn? = null
+            private set
         @Volatile private var waiting: CompletableFuture<LeonidaVpn>? = null
 
         /** Starts the service if needed, with its notification. Blocks. */

@@ -953,6 +953,42 @@ pub fn adopt_quick(app: &AppHandle, dir: &Path) {
     tray::sync(app);
 }
 
+/// Starts xray again on the tunnel that's open, so it reaches the server from
+/// the network the phone is on now. Apps notice and connect again at once,
+/// where they'd otherwise wait for answers that can't come.
+#[cfg(mobile)]
+pub fn renew(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.connecting.load(Ordering::SeqCst) {
+        return;
+    }
+    let Ok(dir) = data_dir(&state) else { return };
+    let mut core = state.core.lock().unwrap();
+    match core.take() {
+        Some(Core::Proxy {
+            running,
+            system_proxy,
+        }) => {
+            running.stop();
+            match engine::start(&dir.join("xray.json"), &dir.join("xray.log"), &dir) {
+                Ok(running) => {
+                    *core = Some(Core::Proxy {
+                        running,
+                        system_proxy,
+                    });
+                }
+                Err(_) => {
+                    drop(core);
+                    engine::TUN_FD.store(-1, Ordering::SeqCst);
+                    mobile::stop(true);
+                    dropped(app, "The connection to the server stopped unexpectedly");
+                }
+            }
+        }
+        other => *core = other,
+    }
+}
+
 /// The connection ended on its own: clean up what's left of it.
 fn dropped(app: &AppHandle, why: &str) {
     // On a phone Leonida is usually out of sight, so say so.
@@ -1250,7 +1286,6 @@ async fn connect_openvpn_phone(
     app: &AppHandle,
 ) -> Result<Status, ConnectError> {
     openvpn::check_safe(&profile.raw)?;
-    let config = openvpn::for_phone(&profile.raw, &settings)?;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
@@ -1284,6 +1319,7 @@ async fn connect_openvpn_phone(
                 "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
             );
         }
+        let config = openvpn::for_phone(&in_order(&profile.raw, &settings), &settings)?;
         let dns: Vec<String> = settings.dns.iter().map(ToString::to_string).collect();
         mobile::openvpn(&config, &profile.name, &creds, &dns, mode, &apps, &settings).map_err(
             |e| match e {
@@ -1322,6 +1358,16 @@ async fn connect_openvpn_phone(
     })
     .await
     .map_err(|e| ConnectError::Other(e.to_string()))?
+}
+
+/// The profile with the quickest of its servers first. A proxy reaches them its
+/// own way, so then it stays as it is.
+fn in_order(config: &str, settings: &Settings) -> String {
+    if settings.ovpn_proxy.is_empty() {
+        openvpn::quickest_first(config)
+    } else {
+        config.to_string()
+    }
 }
 
 /// `given` is what the user just typed; otherwise the saved login is used.
@@ -1370,7 +1416,7 @@ async fn connect_openvpn(
             }
         };
         let session = openvpn::start(
-            &profile.raw,
+            &in_order(&profile.raw, &settings),
             &dir,
             creds.clone(),
             routes,

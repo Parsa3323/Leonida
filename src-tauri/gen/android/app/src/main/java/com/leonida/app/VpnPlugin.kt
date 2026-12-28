@@ -221,6 +221,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         LeonidaVpn.onQuick = { dir -> handler.send(JSObject().put("quick", dir)) }
         LeonidaVpn.onSaving = { words -> handler.send(JSObject().put("saving", words)) }
         LeonidaVpn.onStuck = { handler.send(JSObject().put("stuck", true)) }
+        LeonidaVpn.onRenew = { handler.send(JSObject().put("renew", true)) }
         LeonidaVpn.onHeld = { on -> handler.send(JSObject().put("held", on)) }
         invoke.resolve()
         if (LeonidaVpn.isHeld()) handler.send(JSObject().put("held", true))

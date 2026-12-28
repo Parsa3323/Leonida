@@ -312,6 +312,9 @@ fn watch(app: tauri::AppHandle) {
         /// Set instead when things go out but nothing comes back.
         #[serde(default)]
         stuck: bool,
+        /// Set instead when xray has to reach the server again.
+        #[serde(default)]
+        renew: bool,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
         let said = match body {
@@ -331,6 +334,10 @@ fn watch(app: tauri::AppHandle) {
         if let Some(on) = said.held {
             HELD.store(on, std::sync::atomic::Ordering::SeqCst);
             let _ = tauri::Emitter::emit(&app, "held", on);
+            return Ok(());
+        }
+        if said.renew {
+            std::thread::spawn(move || crate::renew(&app));
             return Ok(());
         }
         if said.stuck {
