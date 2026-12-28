@@ -9,7 +9,7 @@
 //! A critical release doesn't wait for a tap. It downloads as soon as it's
 //! found, and Android's side, in Critical.kt, installs it once the VPN is off.
 
-use crate::critical::{self, Critical, Stage};
+use crate::critical::{self, Critical, Level, Stage};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -34,6 +34,8 @@ pub struct Updates {
     watching: AtomicBool,
     critical: Mutex<Option<Stage>>,
     pursuing: AtomicBool,
+    /// What the newest release says about itself.
+    latest: Mutex<serde_json::Value>,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -60,6 +62,7 @@ impl Updates {
             critical: found.zip(stage).map(|(v, stage)| Critical {
                 version: dotted(v),
                 stage,
+                level: critical::level(),
             }),
             paused: *self.paused.lock().unwrap(),
             failed: *self.failed.lock().unwrap(),
@@ -88,7 +91,7 @@ pub fn parse_version(text: &str) -> Option<Version> {
 }
 
 fn client(redirects: bool) -> Result<reqwest::Client, String> {
-    crate::trusting(reqwest::Client::builder())
+    crate::certificates(reqwest::Client::builder())
         .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(60))
@@ -118,8 +121,8 @@ async fn check() -> Result<Option<Version>, String> {
     Ok((current < Some(latest)).then_some(latest))
 }
 
-/// Whether the newest release says this Leonida is too old to wait.
-async fn needed() -> Result<bool, String> {
+/// What the newest release says about itself.
+async fn latest() -> Result<serde_json::Value, String> {
     let text = client(true)?
         .get(format!("{RELEASES}/latest/download/latest.json"))
         .send()
@@ -129,16 +132,39 @@ async fn needed() -> Result<bool, String> {
         .text()
         .await
         .map_err(|e| e.to_string())?;
-    let latest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    Ok(critical::needed(&latest))
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+/// Put how critical it is in force, or lift it.
+fn keep(app: &AppHandle, level: Option<Level>, version: &str) {
+    if let Ok(dir) = app.path().app_data_dir() {
+        critical::keep(&dir, level.map(|l| (l, version)));
+    }
+    crate::mobile::update_level(level.map_or(0, |l| l as u8), version);
+}
+
+fn small(app: &AppHandle, v: &str) -> Option<crate::delta::Delta> {
+    let updates = app.state::<Updates>();
+    let latest = updates.latest.lock().unwrap();
+    // A release that came out in between has its own.
+    crate::delta::find(&latest, "android").filter(|_| latest["version"] == v)
 }
 
 /// Look for a newer release once, and show it if there is one.
 pub async fn look(app: &AppHandle) {
-    let Ok(Some(v)) = check().await else {
-        return;
-    };
     let updates = app.state::<Updates>();
+    let v = match check().await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            keep(app, None, "");
+            if updates.critical.lock().unwrap().take().is_some() {
+                *updates.found.lock().unwrap() = None;
+                emit(app);
+            }
+            return;
+        }
+        Err(e) => return eprintln!("Update check: {e}"),
+    };
     if updates.found.lock().unwrap().replace(v) != Some(v) {
         *updates.ready.lock().unwrap() = None;
         *updates.progress.lock().unwrap() = None;
@@ -147,14 +173,29 @@ pub async fn look(app: &AppHandle) {
         *updates.critical.lock().unwrap() = None;
         emit(app);
     }
-    if updates.critical.lock().unwrap().is_none() {
-        match needed().await {
-            Ok(true) => *updates.critical.lock().unwrap() = Some(Stage::Downloading),
-            Ok(false) => return,
-            Err(e) => return eprintln!("Update check: {e}"),
+    let level = match latest().await {
+        Ok(latest) => {
+            let level = critical::needed(&latest);
+            *updates.latest.lock().unwrap() = latest;
+            level
         }
-        emit(app);
+        Err(e) => return eprintln!("Update check: {e}"),
+    };
+    keep(app, level, &dotted(v));
+    if level.is_none() {
+        // It was, and isn't any more: it waits for a tap like any other.
+        if updates.critical.lock().unwrap().take().is_some() {
+            emit(app);
+        }
+        return;
     }
+    {
+        let mut stage = updates.critical.lock().unwrap();
+        if matches!(*stage, None | Some(Stage::Looking)) {
+            *stage = Some(Stage::Downloading);
+        }
+    }
+    emit(app);
     pursue(app);
 }
 
@@ -178,7 +219,9 @@ fn pursue(app: &AppHandle) {
                 Some("done") => break,
                 Some("downloading") => {}
                 _ => {
-                    if let Err(e) = crate::mobile::update_start(&apk(&v), &v, true) {
+                    if let Err(e) =
+                        crate::mobile::update_start(&apk(&v), &v, true, small(&app, &v).as_ref())
+                    {
                         eprintln!("Critical update: {e}");
                     }
                     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -204,6 +247,13 @@ fn apk(v: &str) -> String {
 
 /// Look now, and every few hours while Leonida stays open.
 pub fn spawn(app: &AppHandle) {
+    if let Ok(dir) = app.path().app_data_dir()
+        && let Some(version) = critical::load(&dir)
+    {
+        let updates = app.state::<Updates>();
+        *updates.found.lock().unwrap() = parse_version(&version);
+        *updates.critical.lock().unwrap() = Some(Stage::Looking);
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         // A download from before Leonida last closed: carry on showing it.
@@ -213,7 +263,9 @@ pub fn spawn(app: &AppHandle) {
         emit(&app);
         loop {
             look(&app).await;
-            tokio::time::sleep(EVERY).await;
+            // Blocked and not found yet, like without internet: sooner.
+            let looking = *app.state::<Updates>().critical.lock().unwrap() == Some(Stage::Looking);
+            tokio::time::sleep(if looking { EVERY / 120 } else { EVERY }).await;
         }
     });
 }
@@ -303,7 +355,7 @@ pub async fn download(app: &AppHandle) -> Result<(), String> {
     if paused {
         crate::mobile::update_do("updateResume")?;
     } else {
-        crate::mobile::update_start(&apk(&v), &v, false)?;
+        crate::mobile::update_start(&apk(&v), &v, false, small(app, &v).as_ref())?;
     }
     let progress = updates.progress.lock().unwrap().unwrap_or(0.0);
     *updates.progress.lock().unwrap() = Some(progress);

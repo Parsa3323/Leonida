@@ -27,6 +27,9 @@ object Critical {
     /** Android asks before it installs this one. */
     const val TAP = "tap"
     const val FAILED = "failed"
+    const val BLOCKED = "Leonida has to update before it can connect"
+    /** What a greyed out button does: nothing. */
+    const val NOTHING = "com.leonida.app.update.NOTHING"
     const val RESULT = "com.leonida.app.update.RESULT"
     private const val CHANNEL = "critical"
     /** The VPN has to be off this long, so changing servers doesn't count. */
@@ -42,6 +45,52 @@ object Critical {
     /** Told when the stage changes, for the page. */
     @Volatile var onStage: (() -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
+
+    /** Leonida can't connect until it's updated. */
+    private const val BLOCK = 2
+    /** And it uses the internet for nothing but that. */
+    private const val QUARANTINE = 3
+
+    /** How critical the update is: 0 for not at all. Over once it's installed. */
+    private fun level(c: Context): Int {
+        val p = c.getSharedPreferences("critical", Context.MODE_PRIVATE)
+        val level = p.getInt("level", 0)
+        if (level == 0) return 0
+        val mine = c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: return 0
+        return if (older(mine, p.getString("version", "") ?: "")) level else 0
+    }
+
+    private fun older(a: String, b: String): Boolean {
+        val x = a.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until 3) {
+            val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
+            if (d != 0) return d < 0
+        }
+        return false
+    }
+
+    fun blocks(c: Context) = level(c) >= BLOCK
+    fun quarantined(c: Context) = level(c) >= QUARANTINE
+
+    fun setLevel(c: Context, level: Int, version: String) {
+        c.getSharedPreferences("critical", Context.MODE_PRIVATE).edit().putInt("level", level).putString("version", version).commit()
+        if (quarantined(c)) end(c)
+        Outside.changed(c)
+    }
+
+    /** Turns the VPN off, as nothing may use it any more. */
+    private fun end(c: Context) {
+        if (LeonidaVpn.running == null) return
+        try { c.startService(Intent(c, LeonidaVpn::class.java).setAction(LeonidaVpn.DISCONNECT)) } catch (_: IllegalStateException) {}
+    }
+
+    /** For the notification, what doesn't work until then. */
+    fun meanwhile(c: Context) = when (level(c)) {
+        BLOCK -> ". You can't connect until it's installed"
+        QUARANTINE -> ". Leonida is offline until it's installed"
+        else -> ""
+    }
 
     /** One is downloaded, and newer than this Leonida. */
     private fun ready(c: Context): Boolean {
@@ -70,7 +119,10 @@ object Critical {
             main.removeCallbacksAndMessages(null)
             when {
                 busy -> {}
-                LeonidaVpn.running != null -> set(c, WAITING)
+                LeonidaVpn.running != null -> {
+                    set(c, WAITING)
+                    if (blocks(c)) end(c)
+                }
                 // Up to the person now, unless they allowed it since.
                 stage == TAP || stage == FAILED || (stage == ALLOW && !allowed(c)) -> {}
                 else -> {

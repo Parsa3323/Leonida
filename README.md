@@ -38,7 +38,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
-<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off. Critical updates download right away, and install as soon as the VPN is off
+<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off. Only what changed is downloaded, often a few MB. Critical updates download right away, and install as soon as the VPN is off
 
 ## Screens
 
@@ -190,7 +190,8 @@ src-tauri/src/          Rust backend
   credentials.rs        saved logins
   sysproxy.rs           system proxy
   updates.rs            background updates
-  critical.rs           which updates can't wait
+  critical.rs           which updates can't wait, and what they block
+  delta.rs, swap.rs     updates that download only what changed
   usage.rs              data used on panel servers, for their limits
   wireguard.rs          WireGuard files and links, and the handshake test
   tray.rs, theme.rs     tray and icons
@@ -215,6 +216,18 @@ git push origin v0.2.1
 The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.
 
 To make a release critical, start its part of `CHANGELOG.md` with a line that begins with `**Critical update.**`, followed by why. Every older Leonida, from 0.8.2 on, then downloads it within an hour, connected or not and also with **Update automatically** off, and installs it as soon as the VPN is off. Releases after it stay critical for copies that are older than it.
+
+The words at the start pick the level. Someone who skipped several critical releases gets the strictest of them:
+
+| Start the line with | Until it's installed |
+| --- | --- |
+| `**Critical update.**` | Everything works. It installs once the VPN is off |
+| `**Critical update, no connecting.**` | Leonida can't connect. A connection that's on stays until the update is downloaded |
+| `**Critical update, quarantine.**` | Leonida disconnects at once and uses the internet only to update |
+
+With the last two, people who can reach GitHub only through the VPN may have to get the update another way, so keep them for real emergencies.
+
+Releases also get small updates, with only what changed since each of the last three. `scripts/deltas.mjs` makes them with the tool in `delta`, signs them with the updater key and lists them in `latest.json`. Leonida puts the new version together from the installed files and checks that it's exactly the released one, or else downloads the whole one. The `.deb` and `.rpm` always download whole.
 
 Updates are signed. The public key is in `src-tauri/tauri.conf.json`, and the private key and its password are in the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy of that key somewhere safe: without it, installed copies can't be updated.
 

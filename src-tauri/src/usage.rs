@@ -147,7 +147,9 @@ pub fn spawn(app: AppHandle) {
                 collect(&handle.state::<AppState>());
             })
             .await;
-            if !app.state::<AppState>().pending.lock().unwrap().is_empty() {
+            if !crate::critical::quarantined()
+                && !app.state::<AppState>().pending.lock().unwrap().is_empty()
+            {
                 report(&app).await;
             }
         }

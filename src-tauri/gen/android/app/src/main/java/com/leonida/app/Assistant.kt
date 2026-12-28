@@ -58,6 +58,7 @@ abstract class Assistant : AppFunctionService() {
     val context = applicationContext
     val saved = Saved.all(context)
     if (saved.isEmpty()) throw AppFunctionElementNotFoundException("Leonida has no servers yet. Add one in Leonida first.")
+    if (Critical.blocks(context)) throw AppFunctionNotSupportedException("${Critical.BLOCKED}. Open Leonida to see how far it is.")
     val asked = server?.trim().orEmpty()
     if (asked.isEmpty() && LeonidaVpn.isOn()) return@withContext now()
     val last = Outside.picked(context)

@@ -166,10 +166,12 @@ export interface UpdateState {
   /** Phones: the download stopped on an error, and goes on from there when tapped. */
   failed?: boolean;
   /** An update that can't wait: it downloads and installs by itself. */
-  critical?: { version: string; stage: CriticalStage } | null;
+  critical?: { version: string; stage: CriticalStage; level: CriticalLevel } | null;
 }
 
-export type CriticalStage = "downloading" | "retrying" | "waiting" | "installing" | "allow" | "tap" | "failed";
+/** "block": no connecting until it's installed. "quarantine": no internet at all but for the update. */
+export type CriticalLevel = "install" | "block" | "quarantine";
+export type CriticalStage = "looking" | "downloading" | "retrying" | "waiting" | "installing" | "allow" | "tap" | "failed";
 
 export interface Ping {
   id: string;

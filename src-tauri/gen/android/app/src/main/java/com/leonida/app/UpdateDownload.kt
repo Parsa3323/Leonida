@@ -165,7 +165,22 @@ class UpdateDownload : Service() {
                 if (!mine()) return
                 val done = file(c, st.version)
                 done.delete()
-                if (!part.renameTo(done)) throw Exception("Couldn't keep the download")
+                if (st.url == prefs(c).getString("delta", "")) {
+                    // Together with the Leonida that's installed, it makes the new one.
+                    val signature = prefs(c).getString("signature", "") ?: ""
+                    val made = try {
+                        Native.patch(c.applicationInfo.sourceDir, part.path, signature, done.path, File(c.cacheDir, "installed.tmp").path)
+                    } catch (_: Throwable) { false }
+                    part.delete()
+                    if (!mine()) return
+                    if (!made) {
+                        // The whole one, then.
+                        val whole = prefs(c).getString("whole", "") ?: ""
+                        prefs(c).edit().putString("whole_only", st.version).commit()
+                        save(c, st.version, whole, DOWNLOADING, 0)
+                        return download(c, mine)
+                    }
+                } else if (!part.renameTo(done)) throw Exception("Couldn't keep the download")
                 save(c, st.version, st.url, DONE, state(c).total)
             } catch (e: Exception) {
                 if (!mine()) return
@@ -216,19 +231,23 @@ class UpdateDownload : Service() {
         }
 
         /** Start downloading [version] from [url]. A critical one goes on and installs by itself. */
-        fun start(c: Context, version: String, url: String, critical: Boolean) {
+        fun start(c: Context, version: String, whole: String, critical: Boolean, delta: String, signature: String) {
             val st = state(c)
+            // Only what changed, unless that didn't work out before.
+            val url = if (delta.isEmpty() || prefs(c).getString("whole_only", "") == version) whole else delta
+            if (st.url != url && st.state != DONE) part(c, version).delete()
             // Another version than the one started before starts over.
             if (st.version.isNotEmpty() && st.version != version) {
                 file(c, st.version).delete()
                 part(c, st.version).delete()
             }
             val edit = prefs(c).edit().putBoolean("critical", critical)
+                .putString("whole", whole).putString("delta", delta).putString("signature", signature)
             if (st.version != version) edit.remove("tries")
             edit.commit()
             // The same one, already here: it only has to be installed.
             if (critical && st.version == version && st.state == DONE && file(c, version).exists()) return Critical.settled(c)
-            save(c, version, url, DOWNLOADING, if (st.version == version) st.total else 0)
+            save(c, version, url, DOWNLOADING, if (st.version == version && st.url == url) st.total else 0)
             send(c, START)
         }
 
@@ -288,7 +307,7 @@ class UpdateDownload : Service() {
             b.setSmallIcon(R.drawable.ic_leonida).setContentIntent(open).setOnlyAlertOnce(true).setShowWhen(false)
             when (st.state) {
                 DOWNLOADING -> b.setContentTitle(if (st.critical) "Critical update: Leonida ${st.version}" else "Downloading Leonida ${st.version}")
-                    .setContentText(if (p < 0) "Starting" else if (st.critical) "Downloading, $pct%" else "$pct%")
+                    .setContentText(if (p < 0) "Starting" else if (st.critical) "Downloading, $pct%${Critical.meanwhile(c)}" else "$pct%")
                     .setProgress(100, pct, p < 0)
                     .setOngoing(true)
                     .apply { if (!st.critical) addAction(action("Pause", PAUSE, 41)) }

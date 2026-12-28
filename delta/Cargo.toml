@@ -1,0 +1,31 @@
+[package]
+name = "leonida-delta"
+version = "0.1.0"
+edition = "2024"
+description = "Small updates for Leonida: only what changed between two releases"
+publish = false
+
+[lib]
+name = "leonida_delta"
+
+[[bin]]
+name = "leonida-delta"
+path = "src/main.rs"
+required-features = ["make"]
+
+[features]
+# Only releases make them; the app just applies them.
+make = []
+
+[dependencies]
+# The real zlib: it packs files exactly like the one that built the app does.
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+qbsdiff = { version = "1.4.4", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.dev]
+opt-level = 2
+
+[workspace]

@@ -5,6 +5,8 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - Critical updates: when a release is marked critical, every older Leonida from this version on downloads it right away, also while connected, and installs it by itself as soon as the VPN is off. A bar under the title shows how far it is.
+- Critical updates have levels. One can also turn off connecting until it's installed, with the slider, the widgets and the tile greyed out, or keep all of Leonida offline except for the update itself.
+- Small updates: from this version on, Leonida downloads only what changed, like 4 MB instead of 59 on Android and 1 MB instead of 20 on Windows. Nothing is compiled on the device, and if a small update doesn't work out, it downloads the whole one.
 - Leoray: smart servers from a Leonida Panel are now called Leoray in Leonida. The panel can make one in a click, with Hysteria 2, VLESS and WireGuard servers behind it, and Leonida uses the first that works.
 - When the server a Leoray picked stops answering, Leonida finds another one that works and moves to it by itself. On computers, this works when Leonida runs as the system proxy.
 - Only in Leonida, a new switch for smart servers in the panel. On, their servers leave people's subscription links, and those the panel runs with Xray are disguised in a way only that panel has. Off, other apps can use them too.

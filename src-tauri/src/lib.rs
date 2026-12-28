@@ -11,6 +11,7 @@ mod autostart;
 mod child;
 mod credentials;
 mod critical;
+mod delta;
 mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]
@@ -34,6 +35,8 @@ mod relay;
 mod settings;
 mod smart;
 pub mod subscription;
+#[cfg(any(windows, test))]
+mod swap;
 mod sysproxy;
 mod theme;
 #[cfg(desktop)]
@@ -67,6 +70,17 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// on phones, whose system store the Rust side can't reach: there it's the
 /// same list browsers start from.
 pub fn trusting(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    // Leads nowhere. What starts a request is refused already, and this is
+    // for whatever that misses. Only the updater doesn't come through here.
+    if critical::quarantined()
+        && let Ok(nowhere) = reqwest::Proxy::all("http://127.0.0.1:9")
+    {
+        return certificates(b.proxy(nowhere));
+    }
+    certificates(b)
+}
+
+pub fn certificates(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     #[cfg(mobile)]
     {
         static ROOTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
@@ -1263,6 +1277,19 @@ impl From<&str> for ConnectError {
     }
 }
 
+/// In quarantine, what the page asks for that needs the internet is refused.
+fn guarded(
+    handler: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if critical::refuses(invoke.message.command()) {
+            invoke.resolver.reject(critical::OFFLINE);
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
 #[tauri::command]
 async fn connect(
     id: String,
@@ -1270,9 +1297,21 @@ async fn connect(
     save: bool,
     app: AppHandle,
 ) -> Result<Status, ConnectError> {
+    if critical::blocks() {
+        return Err(critical::BLOCKED.into());
+    }
     let state = app.state::<AppState>();
     state.connecting.store(true, Ordering::SeqCst);
-    let result = connect_inner(id, credentials, save, &app).await;
+    let mut result = connect_inner(id, credentials, save, &app).await;
+    // An update that can't wait came in between.
+    if result.is_ok() && critical::quarantined() {
+        let handle = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            shutdown(&handle.state::<AppState>(), false)
+        })
+        .await;
+        result = Err(critical::BLOCKED.into());
+    }
     #[cfg(mobile)]
     if result.is_err() {
         let _ = tauri::async_runtime::spawn_blocking(|| mobile::stop(true)).await;
@@ -1694,7 +1733,7 @@ async fn check_update(app: AppHandle) {
     #[cfg(mobile)]
     updates::look(&app).await;
     #[cfg(desktop)]
-    let _ = app;
+    let _ = updates::download(&app).await;
 }
 
 #[tauri::command]
@@ -2923,7 +2962,7 @@ pub fn run() {
                 tray::say_its_running(app);
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guarded(tauri::generate_handler![
             get_pairing,
             open_pairing,
             pairing_status,
@@ -2986,7 +3025,7 @@ pub fn run() {
             install_update,
             disconnect,
             status
-        ])
+        ]))
         .build(tauri::generate_context!())
         .expect("error while building Leonida")
         .run(|app, event| {

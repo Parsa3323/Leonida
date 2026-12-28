@@ -132,6 +132,15 @@ class LeonidaVpn : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
+        if (intent?.action == QUICK && Critical.blocks(this) && !isOn()) {
+            // Android wants to see it run once, and then it's over.
+            problem = Critical.BLOCKED
+            Outside.connecting = false
+            toFront()
+            shut()
+            Outside.changed(this)
+            return START_NOT_STICKY
+        }
         if (intent?.action == QUICK) {
             // The server tapped in the servers widget, or the one picked there.
             val id = intent.getStringExtra("id")
@@ -147,6 +156,8 @@ class LeonidaVpn : VpnService() {
                     onStopped?.invoke("")
                     return START_NOT_STICKY
                 }
+                // A critical update carries this one until it's downloaded, and allows no other.
+                if (Critical.blocks(this)) return START_NOT_STICKY
                 // Another server: this one ends, and that one starts.
                 shut(stop = false, hold = true)
                 onStopped?.invoke("")

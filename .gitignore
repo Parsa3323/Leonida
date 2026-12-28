@@ -32,3 +32,6 @@ release
 # Panel
 panel/target
 panel/data
+
+# Small updates
+delta/target

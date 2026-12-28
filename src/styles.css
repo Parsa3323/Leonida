@@ -242,6 +242,8 @@ button.update:active .update-dot { transform: scale(0.92); }
   flex: none; position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 44px;
   padding: 6px 12px 6px 24px; background: #252528; font-size: 13px; line-height: 18px; animation: critical 240ms var(--ease);
 }
+/* One surface with the title bar above it */
+.app:not(.android):has(> .critical) > .titlebar { background: #252528; }
 .critical > svg { flex: none; color: var(--warn); }
 .critical p { flex: 1; min-width: 0; margin: 0; }
 .critical b { margin-right: 10px; font-weight: 500; }
@@ -750,7 +752,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .field { border-radius: 10px; }
 .android .update-pill, .android .update-pill-in { height: 34px; }
 .android .update-pill { border-radius: 17px; }
-.android .critical { margin: 8px 24px 0; padding: 12px 12px 12px 16px; border-radius: 20px; min-height: 64px; background: #1c1c1e; z-index: 1; }
+.android .critical { margin: 8px 24px; padding: 12px 12px 12px 16px; border-radius: 20px; min-height: 64px; background: #1c1c1e; z-index: 1; }
 /* The earth makes room for it, so the speed below stays in sight. */
 .android .critical ~ .shell .hero-mark { width: clamp(96px, 18dvh, 180px); height: clamp(96px, 18dvh, 180px); }
 .android .critical b { display: block; margin: 0; font-size: 15px; line-height: 20px; }
@@ -827,7 +829,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .hero.on .hero-mark { color: var(--text); }
 /* While Leonida saves battery, or in the phone's power saving mode */
 :is(.saving, .saver) .hero.on .hero-value { color: var(--warn); }
-:is(.saving, .saver) .hero.on .earth-land { fill: color-mix(in srgb, var(--warn) 60%, #4a4a52); }
+:is(.saving, .saver) .hero.on .earth-land { fill: var(--warn); }
 .hero-value { transition: color 400ms var(--ease); }
 .hero-value { font-size: 32px; line-height: 48px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .hero.on .hero-value { font-size: 44px; }

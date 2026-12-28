@@ -146,9 +146,10 @@ pub fn sync(app: &AppHandle) {
         let _ = items.status.set_text(match (&name, on) {
             (Some(n), _) if !n.is_empty() => format!("Connected to {n}"),
             (_, true) => "Connected".into(),
+            _ if crate::critical::blocks() => "Update needed".into(),
             _ => "Not connected".into(),
         });
-        let _ = items.connect.set_enabled(!on);
+        let _ = items.connect.set_enabled(!on && !crate::critical::blocks());
         let _ = items.disconnect.set_enabled(on);
     }
 }

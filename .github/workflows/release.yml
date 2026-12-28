@@ -209,7 +209,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - env:
+      - name: Finish latest.json
+        env:
           GH_TOKEN: ${{ github.token }}
           ID: ${{ needs.prepare.outputs.id }}
           GH_REPO: ${{ github.repository }}
@@ -218,6 +219,34 @@ jobs:
           id=$(jq '.[] | select(.name == "latest.json").id' assets.json)
           gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > latest.json
           node scripts/plain-update-links.mjs assets.json latest.json "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" CHANGELOG.md
+      # Only what changed since the last three releases. Without these,
+      # Leonida downloads the whole new version.
+      - name: Make small updates
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npm ci --ignore-scripts
+          cargo build --release --locked --features make --manifest-path delta/Cargo.toml
+          olds=$(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')
+          for tag in $GITHUB_REF_NAME $olds; do
+            gh release download "$tag" --dir "small/${tag#v}" -p '*-setup.exe' -p '*.app.tar.gz' -p '*.AppImage' -p '*.apk'
+          done
+          cp latest.json with-small.json
+          node scripts/deltas.mjs "${GITHUB_REF_NAME#v}" small \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" with-small.json ${olds//v/}
+          gh release upload "$GITHUB_REF_NAME" small/out/*.delta --clobber
+          mv with-small.json latest.json
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.prepare.outputs.id }}
+          GH_REPO: ${{ github.repository }}
+        run: |
           gh release upload "$GITHUB_REF_NAME" latest.json --clobber
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true
 

@@ -6,13 +6,14 @@
 //! installs when the user clicks, quits, or leaves it idle. A critical
 //! Leonida goes its own way: see [`pursue`].
 
-use crate::critical::{self, Critical, Stage};
+use crate::critical::{self, Critical, Level, Stage};
 use crate::{engine, openvpn};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -27,12 +28,23 @@ pub type Version = (u32, u32, u32);
 pub struct Updates {
     /// How far each running download is, 0 to 1. Empty when there are none.
     downloads: Mutex<Vec<f32>>,
-    ready: Mutex<Option<(Update, Vec<u8>)>>,
+    ready: Mutex<Option<(Update, Got)>>,
+    /// Putting a small update together or in place failed, so the whole one it is.
+    whole: AtomicBool,
     critical: Mutex<Option<Critical>>,
     /// How far a critical Leonida's own download is.
     critical_progress: Mutex<Option<f32>>,
     /// The person asked to try again now.
     nudge: tokio::sync::Notify,
+}
+
+/// A downloaded Leonida.
+enum Got {
+    /// What the updater installs: an installer, an archive or an AppImage.
+    Whole(Vec<u8>),
+    /// The new files wait next to the installed ones, which these were.
+    #[cfg(windows)]
+    Beside(Vec<String>),
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -299,7 +311,7 @@ async fn newest(app: &AppHandle) -> Result<Option<Update>, String> {
 /// A critical one is left to [`pursue`].
 async fn check_app(app: &AppHandle) -> Result<Option<Update>, String> {
     let found = newest(app).await?;
-    Ok(found.filter(|u| !critical::needed(&u.raw_json) && !is_ready(app, &u.version)))
+    Ok(found.filter(|u| critical::needed(&u.raw_json).is_none() && !is_ready(app, &u.version)))
 }
 
 fn is_ready(app: &AppHandle, version: &str) -> bool {
@@ -322,12 +334,71 @@ fn tell(app: &AppHandle, title: &str, body: &str) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
+/// The new release out of what's installed and what changed since. An error
+/// here means the whole one is needed.
+async fn small(
+    app: &AppHandle,
+    update: &Update,
+    progress: impl FnMut(f32),
+) -> Option<Result<Got, String>> {
+    if app.state::<Updates>().whole.load(Ordering::SeqCst) {
+        return None;
+    }
+    let delta = crate::delta::find(&update.raw_json, crate::delta::system()?)?;
+    // What stopped this download stops the whole one too, and then this is
+    // tried again. If only this one is missing, the whole one does it.
+    let bytes = fetch(&delta.url, progress).await.ok()?;
+    let key = app.config().plugins.0["updater"]["pubkey"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    Some(
+        blocking(move || {
+            crate::delta::check(&bytes, &delta.signature, &key)?;
+            let (new, _files) = crate::delta::make(&bytes)?;
+            #[cfg(windows)]
+            {
+                crate::swap::stage(&here()?, &new).map_err(|e| e.to_string())?;
+                Ok(Got::Beside(_files))
+            }
+            #[cfg(target_os = "macos")]
+            {
+                // The updater unpacks it again, so it's hardly packed.
+                let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+                std::io::Write::write_all(&mut gz, &new).map_err(|e| e.to_string())?;
+                gz.finish().map(Got::Whole).map_err(|e| e.to_string())
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
+            Ok(Got::Whole(new))
+        })
+        .await,
+    )
+}
+
+/// The folder Leonida is in.
+#[cfg(windows)]
+fn here() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(exe.parent().ok_or("No folder")?.to_path_buf())
+}
+
 /// Download it and keep it, ready to install.
 async fn fetch_app(
     app: &AppHandle,
     update: Update,
     mut progress: impl FnMut(f32),
 ) -> Result<(), String> {
+    match small(app, &update, &mut progress).await {
+        Some(Ok(got)) => {
+            *app.state::<Updates>().ready.lock().unwrap() = Some((update, got));
+            return Ok(());
+        }
+        Some(Err(e)) => {
+            eprintln!("Small update: {e}");
+            app.state::<Updates>().whole.store(true, Ordering::SeqCst);
+        }
+        None => {}
+    }
     let mut got = 0usize;
     let bytes = update
         .download(
@@ -341,7 +412,7 @@ async fn fetch_app(
         )
         .await
         .map_err(|e| e.to_string())?;
-    *app.state::<Updates>().ready.lock().unwrap() = Some((update, bytes));
+    *app.state::<Updates>().ready.lock().unwrap() = Some((update, Got::Whole(bytes)));
     Ok(())
 }
 
@@ -349,7 +420,26 @@ async fn fetch_app(
 /// process; elsewhere the new version runs from the next start.
 pub fn install(app: &AppHandle, restart: bool) -> Result<bool, String> {
     let taken = app.state::<Updates>().ready.lock().unwrap().take();
-    let Some((update, bytes)) = taken else {
+    let Some((update, got)) = taken else {
+        return Ok(false);
+    };
+    #[cfg(windows)]
+    if let Got::Beside(before) = &got {
+        let _ = crate::shutdown(&app.state::<crate::AppState>(), false);
+        crate::close_helper(&app.state::<crate::AppState>());
+        let dir = here()?;
+        let put = crate::swap::put(&dir, before).map_err(|e| e.to_string());
+        if put.is_ok() {
+            crate::swap::tell_windows(&dir, &update.version);
+        } else {
+            // The whole one next, from the start.
+            app.state::<Updates>().whole.store(true, Ordering::SeqCst);
+            emit(app);
+        }
+        return put.map(|()| true);
+    }
+    #[allow(irrefutable_let_patterns)]
+    let Got::Whole(bytes) = got else {
         return Ok(false);
     };
     // It runs from the program that's about to be replaced.
@@ -361,7 +451,7 @@ pub fn install(app: &AppHandle, restart: bool) -> Result<bool, String> {
     if result.is_err() {
         // Kept, so trying again doesn't download it again.
         let updates = app.state::<Updates>();
-        *updates.ready.lock().unwrap() = Some((update, bytes));
+        *updates.ready.lock().unwrap() = Some((update, Got::Whole(bytes)));
         if let Some(c) = updates.critical.lock().unwrap().as_mut() {
             c.stage = Stage::Failed;
         }
@@ -404,6 +494,7 @@ fn set_stage(app: &AppHandle, version: &str, stage: Stage) {
     let now = Some(Critical {
         version: version.to_string(),
         stage,
+        level: critical::level(),
     });
     let updates = app.state::<Updates>();
     let changed = {
@@ -415,6 +506,15 @@ fn set_stage(app: &AppHandle, version: &str, stage: Stage) {
     if changed {
         emit(app);
     }
+}
+
+/// End the connection, as nothing may use it any more.
+async fn end(app: &AppHandle) {
+    if let Ok(status) = crate::disconnect(None, app.clone()).await {
+        let _ = app.emit("status", status);
+    }
+    // One that's still being made ends itself.
+    tokio::time::sleep(Duration::from_millis(500)).await;
 }
 
 fn tries(dir: &Path, version: &str) -> usize {
@@ -432,7 +532,15 @@ fn count_try(dir: &Path, version: &str) {
 /// the VPN does or whether updates are turned off, and install it the
 /// moment the VPN is off.
 async fn pursue(app: AppHandle) {
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    if critical::blocks() {
+        app.state::<Updates>().nudge.notify_one();
+    }
+    // Not when it's blocked already: then there's nothing to wait for.
+    let _ = tokio::time::timeout(
+        Duration::from_secs(2),
+        app.state::<Updates>().nudge.notified(),
+    )
+    .await;
     let mut failures = 0;
     loop {
         let wait = match chase(&app).await {
@@ -443,7 +551,8 @@ async fn pursue(app: AppHandle) {
             Err(e) => {
                 eprintln!("Critical update: {e}");
                 let known = app.state::<Updates>().critical.lock().unwrap().clone();
-                if let Some(c) = known {
+                // One that's still being looked for hasn't stopped.
+                if let Some(c) = known.filter(|c| c.stage != Stage::Looking) {
                     *app.state::<Updates>().critical_progress.lock().unwrap() = None;
                     set_stage(&app, &c.version, Stage::Retrying);
                 }
@@ -462,14 +571,26 @@ async fn pursue(app: AppHandle) {
 }
 
 async fn chase(app: &AppHandle) -> Result<(), String> {
-    let Some(update) = newest(app).await?.filter(|u| critical::needed(&u.raw_json)) else {
-        if let Ok(dir) = data_dir(app) {
-            let _ = std::fs::remove_file(dir.join(TRIED));
+    let dir = data_dir(app)?;
+    let updates = app.state::<Updates>();
+    let found = newest(app).await?;
+    let level = found.as_ref().and_then(|u| critical::needed(&u.raw_json));
+    let (Some(update), Some(level)) = (found, level) else {
+        let _ = std::fs::remove_file(dir.join(TRIED));
+        critical::keep(&dir, None);
+        // It was, and isn't any more.
+        if updates.critical.lock().unwrap().take().is_some() {
+            emit(app);
+            crate::tray::sync(app);
         }
         return Ok(());
     };
     let version = update.version.clone();
-    let updates = app.state::<Updates>();
+    critical::keep(&dir, Some((level, &version)));
+    crate::tray::sync(app);
+    if level == Level::Quarantine {
+        end(app).await;
+    }
     if !is_ready(app, &version) {
         let first = updates.critical.lock().unwrap().is_none();
         *updates.critical_progress.lock().unwrap() = Some(0.0);
@@ -478,7 +599,17 @@ async fn chase(app: &AppHandle) -> Result<(), String> {
             tell(
                 app,
                 &format!("Critical update: Leonida {version}"),
-                "It's downloading now, and installs by itself as soon as the VPN is off.",
+                match level {
+                    Level::Install => {
+                        "It's downloading now, and installs by itself as soon as the VPN is off."
+                    }
+                    Level::Block => {
+                        "You can connect again once it's installed, which happens by itself."
+                    }
+                    Level::Quarantine => {
+                        "Leonida is offline until it's installed, which happens by itself."
+                    }
+                },
             );
         }
         let mut shown = 0;
@@ -493,7 +624,6 @@ async fn chase(app: &AppHandle) -> Result<(), String> {
         .await?;
         *updates.critical_progress.lock().unwrap() = None;
     }
-    let dir = data_dir(app)?;
     if tries(&dir, &version) >= TRIES {
         // It installed twice and this is still the old one: only by hand now.
         set_stage(app, &version, Stage::Failed);
@@ -504,6 +634,10 @@ async fn chase(app: &AppHandle) -> Result<(), String> {
         if crate::is_busy(&app.state::<crate::AppState>()) {
             calm = 0;
             set_stage(app, &version, Stage::Waiting);
+            if level >= Level::Block {
+                end(app).await;
+                continue;
+            }
         } else {
             set_stage(app, &version, Stage::Installing);
             calm += 1;
@@ -513,6 +647,10 @@ async fn chase(app: &AppHandle) -> Result<(), String> {
                     .get_webview_window("main")
                     .is_some_and(|w| w.is_visible().unwrap_or(true));
                 install_and_return(app, shown);
+                // Only reached when it didn't install.
+                if !is_ready(app, &version) {
+                    return Err("The small update couldn't be put in place".into());
+                }
                 return Ok(());
             }
         }
@@ -618,6 +756,23 @@ fn auto(app: &AppHandle) -> bool {
 }
 
 pub fn spawn(app: &AppHandle) {
+    if let Ok(dir) = data_dir(app)
+        && let Some(version) = critical::load(&dir)
+    {
+        set_stage(app, &version, Stage::Looking);
+    }
+    #[cfg(windows)]
+    if !cfg!(debug_assertions)
+        && let Ok(dir) = here()
+    {
+        // Before anything is downloaded, which goes there too.
+        crate::swap::clean_new(&dir);
+        std::thread::spawn(move || {
+            // The one it took over from may still be closing.
+            std::thread::sleep(Duration::from_secs(10));
+            crate::swap::clean_old(&dir);
+        });
+    }
     tauri::async_runtime::spawn(pursue(app.clone()));
 
     let a = app.clone();
@@ -627,7 +782,10 @@ pub fn spawn(app: &AppHandle) {
         loop {
             // Downloads wait for the VPN to be off, so they never go
             // through it or slow it down.
-            if !auto(&a) || crate::holds_downloads(&a.state::<crate::AppState>()) {
+            if !auto(&a)
+                || critical::quarantined()
+                || crate::holds_downloads(&a.state::<crate::AppState>())
+            {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 continue;
             }

@@ -545,12 +545,20 @@ pub struct UpdateStatus {
 
 /// Start downloading an update in its own notification, which goes on after
 /// Leonida closes.
-pub fn update_start(url: &str, version: &str, critical: bool) -> Result<(), String> {
+/// A small update is tried first, if there is one.
+pub fn update_start(
+    url: &str,
+    version: &str,
+    critical: bool,
+    small: Option<&crate::delta::Delta>,
+) -> Result<(), String> {
     #[derive(Serialize)]
     struct Start<'a> {
         url: &'a str,
         version: &'a str,
         critical: bool,
+        delta: &'a str,
+        signature: &'a str,
     }
     let vpn = VPN.get().ok_or("This phone can't download updates")?;
     vpn.run_mobile_plugin::<serde_json::Value>(
@@ -559,6 +567,8 @@ pub fn update_start(url: &str, version: &str, critical: bool) -> Result<(), Stri
             url,
             version,
             critical,
+            delta: small.map_or("", |d| &d.url),
+            signature: small.map_or("", |d| &d.signature),
         },
     )
     .map(drop)
@@ -571,6 +581,19 @@ pub fn update_do(what: &str) -> Result<(), String> {
     vpn.run_mobile_plugin::<serde_json::Value>(what, ())
         .map(drop)
         .map_err(|e| e.to_string())
+}
+
+/// How critical the update to `version` is, 0 for not at all. The widgets and
+/// the tile keep to it too, also without Leonida's page.
+pub fn update_level(level: u8, version: &str) {
+    #[derive(Serialize)]
+    struct Now<'a> {
+        level: u8,
+        version: &'a str,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("updateLevel", Now { level, version });
+    }
 }
 
 pub fn update_status() -> Option<UpdateStatus> {

@@ -21,6 +21,7 @@ import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
 import CriticalUpdate from "./CriticalUpdate";
+import { useUpdate } from "./UpdateButton";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 import { shake, step, success } from "./haptics";
@@ -516,6 +517,10 @@ export default function App({ initial }: { initial: Initial | null }) {
   }, [!!login]);
   /** A sign-in that's asked for is still connecting, so the slider waits for it. */
   const underway = switching ?? (login ? "on" : null);
+  const update = useUpdate();
+  /** A critical update has to be installed before it can connect again. */
+  const blocked = !!update.critical && update.critical.level !== "install" && !connected && underway !== "off";
+  const offline = update.critical?.level === "quarantine";
 
   /** Phones: countries found for servers whose names don't say one, by profile. */
   const [places, setPlaces] = useState<Record<string, string>>(() => {
@@ -1318,7 +1323,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           )
         }
       />
-      <CriticalUpdate phone={platform === "android"} connected={connected} onDisconnect={() => void toggle(false)} />
+      <CriticalUpdate update={update} phone={platform === "android"} connected={connected} onDisconnect={() => void toggle(false)} />
       {unlinking && (
         <ConfirmDialog
           title={throughName ? `Disconnect from ${cleanName(throughName).text}?` : `Stop sharing with ${usersNames}?`}
@@ -1503,7 +1508,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             <Slider
               on={connected}
               threshold={platform === "android" ? 0.65 : undefined}
-              disabled={busy || (!connected && !selected)}
+              disabled={busy || blocked || (!connected && !selected)}
               pending={underway}
               refused={refused}
               label={
@@ -1517,6 +1522,8 @@ export default function App({ initial }: { initial: Initial | null }) {
                     ? "Disconnecting"
                   : connected
                     ? "Slide to disconnect"
+                    : blocked
+                      ? "Update needed"
                     : selected
                       ? "Slide to connect"
                       : "Choose a profile"
@@ -1563,7 +1570,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             )}
             {/* Phones test each group from its own button instead. */}
             {platform !== "android" && (
-              <button className="ghost" onClick={() => void refreshPanels(true, false).then(() => pingAll())} disabled={testing || profiles.length === 0 || (connected && status.tunnel)}>
+              <button className="ghost" onClick={() => void refreshPanels(true, false).then(() => pingAll())} disabled={offline || testing || profiles.length === 0 || (connected && status.tunnel)}>
                 <Gauge size={16} strokeWidth={1.5} /> {testing ? "Testing" : "Test"}
               </button>
             )}
@@ -1696,7 +1703,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                       className="icon-btn"
                       aria-label={`Test ${sub ? sub.name : "local profiles"}`}
                       onClick={() => void pingSub(sub?.id ?? "", items.map((p) => p.id))}
-                      disabled={pinging || !!pingingSubs[sub?.id ?? ""] || items.length === 0 || (connected && status.tunnel)}
+                      disabled={offline || pinging || !!pingingSubs[sub?.id ?? ""] || items.length === 0 || (connected && status.tunnel)}
                     >
                       <Gauge size={16} strokeWidth={1.5} />
                     </button>
@@ -1717,7 +1724,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                         className="icon-btn"
                         aria-label={`Refresh ${sub.name}`}
                         onClick={() => refreshSub(sub.id, true)}
-                        disabled={refreshing[sub.id]}
+                        disabled={offline || refreshing[sub.id]}
                       >
                         <RefreshCw size={16} strokeWidth={1.5} className={refreshing[sub.id] ? "spin" : ""} />
                       </button>

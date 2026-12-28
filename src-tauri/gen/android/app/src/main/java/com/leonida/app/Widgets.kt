@@ -38,7 +38,7 @@ object Outside {
     android.os.Handler(android.os.Looper.getMainLooper()).post { LeonidaTile.live?.show() }
     // The same state again is left alone, so the button doesn't redo its animation.
     val on = LeonidaVpn.isOn()
-    val now = "${on}${connecting && !on}${LeonidaVpn.server()}${LeonidaVpn.canQuick(app)}"
+    val now = "${on}${connecting && !on}${LeonidaVpn.server()}${LeonidaVpn.canQuick(app)}${Critical.blocks(app)}"
     val list = mark(app, on)
     if (now == shown) {
       if (list) refill(app)
@@ -151,7 +151,10 @@ object Outside {
     v.setBoolean(R.id.widget_face, "setEnabled", !on)
     v.setViewVisibility(R.id.widget_button_wait, if (connecting) android.view.View.VISIBLE else android.view.View.INVISIBLE)
     v.setContentDescription(R.id.widget_button, context.getString(if (on) R.string.shortcut_disconnect else R.string.shortcut_connect))
-    v.setOnClickPendingIntent(R.id.widget_hit, toggle(context, on))
+    // Until a critical update is installed it can't connect, so the button is greyed out.
+    val blocked = !on && Critical.blocks(context)
+    v.setInt(R.id.widget_face, "setImageAlpha", if (blocked) 102 else 255)
+    v.setOnClickPendingIntent(R.id.widget_hit, if (blocked) nothing(context) else toggle(context, on))
     // The circle, and a margin around it, connects; the rest of the widget opens Leonida.
     v.setOnClickPendingIntent(R.id.widget_root, open(context, null))
     if (layout != R.layout.widget_small) {
@@ -159,7 +162,7 @@ object Outside {
       val base = android.os.SystemClock.elapsedRealtime() - (System.currentTimeMillis() - LeonidaVpn.since())
       v.setViewVisibility(R.id.widget_timer, if (on) android.view.View.VISIBLE else android.view.View.GONE)
       v.setChronometer(R.id.widget_timer, base, null, on)
-      v.setTextViewText(R.id.widget_detail, if (connecting && !on) "Connecting" else context.getString(if (on) R.string.widget_on else R.string.widget_off))
+      v.setTextViewText(R.id.widget_detail, if (blocked) "Update needed" else if (connecting && !on) "Connecting" else context.getString(if (on) R.string.widget_on else R.string.widget_off))
       server(context, v, layout)
     }
     if (layout == R.layout.widget_servers) {
@@ -177,10 +180,13 @@ object Outside {
    * the tunnel would answer instead of the servers.
    */
   private fun ping(context: Context, v: RemoteViews) {
-    v.setInt(R.id.widget_ping, "setImageAlpha", if (LeonidaVpn.isOn() || connecting || busy) 102 else 255)
+    v.setInt(R.id.widget_ping, "setImageAlpha", if (LeonidaVpn.isOn() || connecting || busy || Critical.quarantined(context)) 102 else 255)
     v.setOnClickPendingIntent(R.id.widget_ping, PendingIntent.getBroadcast(context, 21, Intent(context, ServersWidget::class.java).setAction(ServersWidget.TEST),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
   }
+
+  private fun nothing(context: Context) = PendingIntent.getBroadcast(context, 22, Intent(context, Installed::class.java).setAction(Critical.NOTHING),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
   /** Whether the servers widget is testing the servers. */
   @Volatile var busy = false
@@ -188,6 +194,7 @@ object Outside {
 
   /** Tests the servers for the servers widget. Blocks. */
   fun test(context: Context) {
+    if (Critical.quarantined(context)) return
     synchronized(this) {
       if (busy || LeonidaVpn.isOn()) return
       busy = true
@@ -421,6 +428,8 @@ object Native {
   /** Another tunnel in place of that one. False when OpenVPN ended. */
   external fun swap(tun: Int): Boolean
   external fun unrelay()
+  /** Makes the new APK at `out` of the installed one and a small update. Blocks. */
+  external fun patch(old: String, delta: String, signature: String, out: String, temp: String): Boolean
   /** Twice the paired devices using the connection, plus one when it's offered on the hotspot. */
   external fun sharing(): Int
 }
@@ -449,10 +458,12 @@ class LeonidaTile : TileService() {
     val tile = qsTile ?: return
     val on = LeonidaVpn.isOn()
     val connecting = Outside.connecting && !on
-    tile.state = if (on || connecting) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+    val blocked = !on && Critical.blocks(this)
+    tile.state = if (blocked) Tile.STATE_UNAVAILABLE else if (on || connecting) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
     tile.label = getString(R.string.app_name)
     tile.icon = Icon.createWithResource(this, R.drawable.ic_leonida)
     if (Build.VERSION.SDK_INT >= 29) tile.subtitle = when {
+      blocked -> "Update needed"
       on -> getString(R.string.widget_on)
       connecting -> "Connecting"
       else -> getString(R.string.tile_off)
@@ -472,6 +483,7 @@ class LeonidaTile : TileService() {
       }
       return
     }
+    if (Critical.blocks(this)) return show()
     val quick = Intent(this, LeonidaVpn::class.java).setAction(LeonidaVpn.QUICK)
     if (LeonidaVpn.canQuick(this)) {
       try {

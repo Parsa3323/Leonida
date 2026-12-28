@@ -87,6 +87,9 @@ class UpdateArgs {
     var url: String = ""
     var version: String = ""
     var critical: Boolean = false
+    var delta: String = ""
+    var signature: String = ""
+    var level: Int = 0
 }
 
 @InvokeArg
@@ -418,7 +421,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
     fun updateStart(invoke: Invoke) {
         val args = invoke.parseArgs(UpdateArgs::class.java)
         if (!args.critical) askToNotify()
-        UpdateDownload.start(activity.applicationContext, args.version, args.url, args.critical)
+        UpdateDownload.start(activity.applicationContext, args.version, args.url, args.critical, args.delta, args.signature)
         invoke.resolve()
     }
 
@@ -449,6 +452,14 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         out.put("critical", st.critical)
         out.put("stage", Critical.stage(activity))
         invoke.resolve(out)
+    }
+
+    /** How critical the update is, for the widgets and the VPN itself. */
+    @Command
+    fun updateLevel(invoke: Invoke) {
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        Critical.setLevel(activity.applicationContext, args.level, args.version)
+        invoke.resolve()
     }
 
     /** A critical update waits for the person: this is their tap. */
