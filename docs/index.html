@@ -156,7 +156,7 @@
         <p>Use <b>Add</b> at the top of the profile list. There are three ways in.</p>
         <dl class="rows">
           <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="#subscriptions">Subscriptions</a>.</dd></div>
-          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. A WireGuard file's name becomes the server's name.</dd></div>
+          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. The file's name becomes the server's name. An OpenVPN profile can also name itself, and without either it shows the server's address.</dd></div>
           <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file.</dd></div>
         </dl>
         <h3>Links Leonida reads</h3>
@@ -303,6 +303,9 @@
       <section id="updates">
         <h2>Updates</h2>
         <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. Connecting stops a download, and it starts again once the VPN is off. Only a server from a panel that allows it, with <b>Updates over this VPN</b>, lets it download while connected. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it on its own once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
+        <p>A <b>critical update</b> fixes something that can't wait. Leonida looks for one every hour and downloads it right away, also while you're connected and with <b>Update automatically</b> off. A bar under the title shows the download. It installs by itself as soon as you turn off the VPN or quit Leonida, and Leonida opens again. <b>Update now</b> disconnects and installs it right away.</p>
+        <p>A serious one can also turn off connecting until it's installed: the slider is greyed out, and a connection that's on ends once the update is downloaded. The most serious kind takes Leonida offline: it disconnects at once, and uses the internet for nothing but the update. The bar says which one it is.</p>
+        <p>Leonida downloads only what changed when it can, which is often a few MB. It checks that the result is exactly the released version, and downloads the whole one if not. The .deb and .rpm packages always download whole.</p>
         <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
       </section>
 
@@ -356,6 +359,7 @@
         <p><b>Save battery</b> in Settings, under General, is on at first. While you're connected, Leonida looks at the battery's level and at how long Android says it will last. When it's low, the notification updates every 6 seconds, and Leonida skips its animations, timed refreshes and looking for paired devices, and the earth and the time turn yellow. Android's power saving mode turns this on too, also while charging. The notification and the connection page say how long is left.</p>
         <p>When it's nearly empty, at 3%, or at 10% with about 15 minutes left, Leonida disconnects and closes, and a notification says so. <b>From then on your apps use the internet without the VPN.</b> If you connect again, Leonida leaves that connection alone until the battery is charged. It never closes while the phone is charging, or with Android's Always-on VPN.</p>
         <p>If the connection ends on its own, a second notification says why, and tapping it opens Leonida to connect again. Another tells you when the VPN is on but nothing gets through while the screen is on.</p>
+        <p>When the phone changes between Wi-Fi and mobile data, Leonida reaches the server again at once from the new network. What was loading may start over. It also does this when nothing comes back for a while.</p>
         <p>Swiping Leonida away from recent apps doesn't disconnect: the VPN keeps running, and opening Leonida again shows it connected. <b>+</b> in Profiles has <b>QR code</b>, which scans a subscription link, share links or a panel's sign-in code with the camera, also offline and without Google Play. <b>From gallery</b>, at the bottom, reads a code from a picture. Tap an <code>.ovpn</code> file in your file manager and choose Leonida to add it. Each subscription and Local has its own test button. Hold a server for a menu with <b>Connect</b> and <b>Share</b>. Hold Leonida's icon to see your servers with their flags, starting with the one you used last, and tap one to connect to it without opening Leonida. OpenVPN servers open Leonida, as they may need a login. While you're connected, <b>Disconnect</b> comes first. With no servers yet, there's <b>Add server</b>, <b>Scan QR code</b> and <b>Paste a link</b> instead. Phones show four or five entries there. Three home screen widgets show whether Leonida is connected: a small button, a square one with the server and how long, and a wide one. While the small one connects, a light runs around its button, and a <b>quick settings tile</b> does the same. Their button connects to the last server or disconnects right there, without opening Leonida. They can be resized, and the wide one made taller shows the server, the time connected and the protocol. A fourth widget lists your servers with their flags: tap one to pick it, then its button connects to it. The small button next to it tests the servers. Android's backups leave Leonida out, so your servers and logins stay on the phone. While you're connected, there's no test. What you pick there is also picked in Leonida, and the other way around. While you're connected, the other servers are greyed out. Only the circle and the space just around it connect, and tapping anywhere else on a widget opens Leonida. Widgets connect even when Leonida isn't running. Holding the tile opens Leonida.</p>
       </section>
 
@@ -403,6 +407,8 @@
         <p>Leonida checks for a new version when it opens and every 6 hours. A pill at the top right says <b>Update to</b> the new version. Nothing downloads until you tap it: the pill then shows the download, and says <b>Install</b> when it's ready.</p>
         <p>The download runs in a notification of its own, so it carries on after you close Leonida. Tap the pill, or <b>Pause</b> in the notification, to pause it. It stays paused, also after Leonida or the phone restarts, until you tap <b>Resume</b> in either place, and goes on from where it stopped. A download that fails goes on from there too when you tap <b>Try again</b>.</p>
         <p>Tap <b>Install</b> and Android's own install screen opens, the same as for an APK from Downloads. Tap Update there. The first time, Android asks to let Leonida install apps: allow it and tap Install again. If Android can't update it, a notification says why.</p>
+        <p>A <b>critical update</b> doesn't wait for a tap. It downloads as soon as Leonida finds it, also while connected, and installs by itself once the VPN is off. Leonida closes for that, and a notification says when it's done: tap it to open Leonida again. The first time, tap <b>Allow</b> so Leonida may install apps. Before Android 12, and whenever Android wants to ask, tap <b>Install</b> and then Update.</p>
+        <p>While one has turned off connecting, the widgets, the Quick Settings tile, the shortcuts and the assistants can't connect either, and are greyed out where Android allows it.</p>
       </section>
 
       <section id="a-differences">
@@ -457,7 +463,7 @@
         <h3>Window and updates</h3>
         <dl class="rows">
           <div><dt>Closing the window <span class="default">Keeps Leonida in the tray</span></dt><dd>Or quits Leonida, disconnecting first.</dd></div>
-          <div><dt>Update automatically <span class="default">On</span></dt><dd>Leonida, xray and OpenVPN.</dd></div>
+          <div><dt>Update automatically <span class="default">On</span></dt><dd>Leonida, xray and OpenVPN. Critical updates of Leonida always install.</dd></div>
         </dl>
         <h3>Subscriptions and tests</h3>
         <dl class="rows">
@@ -548,8 +554,8 @@
         <dl class="rows">
           <div><dt>Use the profile's DNS <span class="default">On</span></dt><dd>Looks names up at the DNS servers the profile names, when it names any. Off uses the DNS servers in the Tunnel tab.</dd></div>
           <div><dt>IPv6 <span class="default">On</span></dt><dd>Reaches sites over IPv6 too, when the profile gives you an IPv6 address. Off keeps everything on IPv4.</dd></div>
-          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The profile's MTU, or 1420. Lower it, to 1280 for example, if pages stall half loaded.</dd></div>
-          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive. Set 25 seconds if the connection drops when idle behind a router.</dd></div>
+          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The profile's MTU, or 1420, and 1280 on phones. Lower it if pages stall half loaded.</dd></div>
+          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive, or 25 seconds. Keeps routers from forgetting a connection that's idle.</dd></div>
         </dl>
       </section>
 
@@ -1030,12 +1036,29 @@ docker logs panel</code></pre>
 
       <section id="panel-smart">
         <h2>Smart servers</h2>
-        <p>A smart server is one server in people's list with a flow behind it. You draw the flow on the panel's <b>Automation</b> page by joining blocks, and it decides which of your servers each person gets. It can also have the panel do things by itself, like making a new server when people can't reach the old one.</p>
+        <p>A smart server is one server in people's list with a flow behind it. In Leonida it's called <b>Leoray</b>. You draw the flow on the panel's <b>Automation</b> page by joining blocks, and it decides which of your servers each person gets. It can also have the panel do things by itself, like making a new server when people can't reach the old one.</p>
         <figure class="shot">
           <img src="../img/panel-smart.png" width="1200" height="720" alt="The flow editor, with the list of blocks on the left and two rows of joined blocks: one for when someone connects, and one that runs every few minutes" loading="lazy">
           <figcaption>A flow that makes a new server when people can't reach the others</figcaption>
         </figure>
-        <h3>Make one</h3>
+        <h3>Leoray in a click</h3>
+        <p>Open <b>Automation</b>, click <b>Smart server</b>, give it a name, keep <b>Leoray</b> chosen and click <b>Make it</b>. The panel makes the servers and their flow, and all that's left is giving it to people. Leonida tries them in this order and uses the first that works:</p>
+        <dl class="rows">
+          <div><dt>WireGuard</dt><dd>The fastest. Only where the panel's machine can run it, and not with <b>Only in Leonida</b> on, as it can't be disguised.</dd></div>
+          <div><dt>Hysteria 2</dt><dd>Keeps its speed on bad lines.</dd></div>
+          <div><dt>VLESS</dt><dd>Looks like visiting a website, for networks that let little else through.</dd></div>
+        </dl>
+        <p>The servers are on the Servers page like any others, and stay there if you remove the smart server. Open their ports in your firewall: the panel uses 443 when it's free, and another one otherwise.</p>
+        <p>When the server in use stops answering, Leonida looks for another one that works and moves to it. Your connection stays as it is until one is found. On computers it does this when it runs as the system proxy. While all apps are tunneled, connect again to have it pick another.</p>
+        <h3>Only in Leonida</h3>
+        <p>This switch is in the smart server's window, with its name and icon.</p>
+        <dl class="rows">
+          <div><dt>Off</dt><dd>The servers inside are in people's <a href="#panel-sub">subscription links</a> as well, so they work in other V2Ray apps.</dd></div>
+          <div><dt>On</dt><dd>The servers inside leave the subscription links, and the ones the panel runs with Xray are disguised. People need Leonida and their panel account.</dd></div>
+        </dl>
+        <p>The disguise is Xray's last layer around the traffic, made from a secret only your panel has, so no two panels look the same. It makes the servers harder to recognize and block. It doesn't make them faster, and it isn't what keeps your traffic private: the encryption under it does that. Shadowsocks, mKCP, WireGuard, OpenVPN and servers behind a CDN can't have it.</p>
+        <p>Turning the switch on or off restarts the panel's Xray for a moment. Someone who was given one of these servers by itself can't use it in other apps either while it's on.</p>
+        <h3>Draw one</h3>
         <ol class="steps">
           <li>Open <b>Automation</b> and click <b>Smart server</b>. Give it a name and an icon, and choose what its flow starts from.</li>
           <li>Click each <b>Connect</b> block and tick its servers. <b>Add a new server</b> there has the same choices as <b>Add</b> on the Servers page.</li>
@@ -1043,7 +1066,7 @@ docker logs panel</code></pre>
           <li>Click <b>Save</b>, then give the smart server to people in their window, like any server. They don't need the servers inside it as well.</li>
         </ol>
         <figure class="shot">
-          <img src="../img/panel-smart-new.png" width="1200" height="720" alt="The New smart server window with a name, an icon and three flows to start from" loading="lazy">
+          <img src="../img/panel-smart-new.png" width="1200" height="820" alt="The New smart server window with a name, an icon, Leoray and three flows to start from, and the Only in Leonida switch" loading="lazy">
           <figcaption>A new smart server</figcaption>
         </figure>
         <h3>Blocks</h3>
@@ -1064,7 +1087,7 @@ docker logs panel</code></pre>
         <p>From the person's own device, each time they connect, so everyone gets what works on their network. The panel can't see from where it is whether a server is blocked for people. Their apps tell it which servers they couldn't reach once they're online, and <b>People can't reach a server</b> goes by that.</p>
         <p>A new port or new keys help when those are blocked. They don't when the machine's whole address is, so keep a server somewhere else in the flow too.</p>
         <h3>Older versions of Leonida</h3>
-        <p>A version from before smart servers shows a note under the panel's name instead, like <b>Update Leonida to use Streaming</b>. Later versions show a server they can't use yet in the list, marked <b>Needs update</b>. In other V2Ray apps, a person's <a href="#panel-sub">subscription link</a> has only the servers you gave them directly.</p>
+        <p>A version from before smart servers shows a note under the panel's name instead, like <b>Update Leonida to use Streaming</b>. Later versions show a server they can't use yet in the list, marked <b>Needs update</b>. Versions from before <b>Only in Leonida</b> show the same note for a smart server that has it on. Other V2Ray apps get the servers inside, without the flow.</p>
       </section>
 
       <section id="panel-packs">
@@ -1127,7 +1150,7 @@ docker logs panel</code></pre>
             <tr><td>Accounts on Marzban and other panels</td><td>Yes, their share links</td><td>In the V2Ray list</td><td>Yes</td></tr>
             <tr><td>OpenVPN, run by the panel or from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
             <tr><td>WireGuard files from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
-            <tr><td><a href="#panel-smart">Smart servers</a></td><td>The servers inside, without the flow</td><td>The same</td><td>Yes, with the flow</td></tr>
+            <tr><td><a href="#panel-smart">Smart servers</a></td><td>The servers inside, without the flow. None with <b>Only in Leonida</b> on</td><td>The same</td><td>Yes, as Leoray</td></tr>
           </tbody>
         </table>
         <h3>Good to know</h3>
