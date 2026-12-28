@@ -82,7 +82,9 @@ jobs:
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             xray-target: universal-apple-darwin
-    runs-on: ${{ matrix.os }}
+    # GitHub runs out of Macs with Apple silicon at times. Every other try asks
+    # for an Intel one, which waits in a line of its own.
+    runs-on: ${{ matrix.name == 'macos' && contains(fromJSON('["2", "4", "6", "8", "10"]'), format('{0}', github.run_attempt)) && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
