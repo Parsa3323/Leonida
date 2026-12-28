@@ -101,8 +101,6 @@ class RememberArgs {
 @InvokeArg
 class FeelArgs {
     var kind: String = "tick"
-    /** When it should hit, in ms since 1970, or 0 for now. */
-    var at: Long = 0
 }
 
 /** Opens and closes Android's VPN for the Rust side, which runs xray on it. */
@@ -566,18 +564,10 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
      */
     @Command
     fun feel(invoke: Invoke) {
-        val args = invoke.parseArgs(FeelArgs::class.java)
-        val kind = args.kind
+        val kind = invoke.parseArgs(FeelArgs::class.java).kind
         invoke.resolve()
         val v = vibrator
         if (!v.hasVibrator()) return
-        if (kind == "none") {
-            forging.removeCallbacksAndMessages(null)
-            return v.cancel()
-        }
-        // How long until it should hit. However busy the page was, that's on
-        // the clock, so it can't come late.
-        val until = if (args.at > 0) (args.at - System.currentTimeMillis()).coerceIn(0, 1000).toInt() else 0
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)
@@ -592,7 +582,6 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
-                "forge" -> forging.postDelayed({ buzz(longArrayOf(70)) }, until.toLong())
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -630,22 +619,11 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                     now += wait + length
                 }
             }
-            // The T lands in the helmet as Leonida opens: it's felt coming for
-            // a moment, hits hard, and the weight fades as the helmet settles.
-            "forge" -> {
-                val rise = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
-                val length = if (Build.VERSION.SDK_INT >= 31 && v.areAllPrimitivesSupported(rise)) v.getPrimitiveDurations(rise)[0] else 0
-                if (length in 1..until) comp.addPrimitive(rise, 0.3f, until - length).addPrimitive(click, 1f)
-                else comp.addPrimitive(click, 1f, until)
-                comp.addPrimitive(thud, 0.9f)
-            }
             "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
             else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
         }
         v.vibrate(comp.compose())
     }
-
-    private val forging = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** A plain vibration: on, off, on... in milliseconds. At half strength, where the phone can. */
     @Suppress("DEPRECATION")

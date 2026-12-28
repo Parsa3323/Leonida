@@ -12,6 +12,8 @@ Only the main changes of each version. Smaller fixes are left out.
 - OpenVPN profiles with several servers connect to the one that answers first, and move on from one that's down sooner.
 - WireGuard stays connected while idle, and phones use smaller packets, so pages don't stall on mobile networks.
 - On the phone, the connection page is drawn with much less work, so slower phones lag less and the battery lasts longer.
+- OpenVPN profiles show their own name or their file's name, and the server's address only when they have neither.
+- The phone app opens without the animation from 0.8.0.
 
 ## 0.8.1
 

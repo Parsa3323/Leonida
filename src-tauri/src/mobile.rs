@@ -596,16 +596,13 @@ pub fn stop(hold: bool) {
 }
 
 /// A haptic the phone plays: tick, press, thud, success, failure or shake.
-/// `at` is when it should hit, in ms since 1970, or now.
-pub fn feel(kind: &str, at: Option<i64>) {
+pub fn feel(kind: &str) {
     if let Some(vpn) = VPN.get() {
         #[derive(serde::Serialize)]
         struct Feel<'a> {
             kind: &'a str,
-            at: i64,
         }
-        let at = at.unwrap_or(0);
-        let _ = vpn.run_mobile_plugin::<serde_json::Value>("feel", Feel { kind, at });
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("feel", Feel { kind });
     }
 }
 

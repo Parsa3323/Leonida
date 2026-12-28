@@ -71,6 +71,24 @@ fn split_host_port(s: &str) -> (Option<String>, Option<u16>) {
     }
 }
 
+/// The name an OpenVPN profile gives itself, the way OpenVPN's own apps and
+/// Access Server write it.
+pub fn openvpn_name(text: &str) -> Option<String> {
+    let clean = |s: &str| {
+        let s = s.trim().trim_matches('"').trim();
+        (!s.is_empty()).then(|| s.to_string())
+    };
+    let value = |key: &str| {
+        text.lines().find_map(|l| {
+            let l = l.trim().trim_start_matches(['#', ' ']);
+            let l = l.strip_prefix("setenv").map_or(l, str::trim_start);
+            let rest = l.strip_prefix(key)?;
+            clean(rest.strip_prefix(['=', ' ', '\t'])?)
+        })
+    };
+    value("FRIENDLY_NAME").or_else(|| value("OVPN_ACCESS_SERVER_FRIENDLY_NAME"))
+}
+
 /// Import a single profile from a V2Ray share link or `.ovpn` text.
 pub fn parse(input: &str, id: String) -> Result<Profile, String> {
     let input = input.trim();
@@ -191,7 +209,9 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
     }
     Ok(Profile {
         id,
-        name: host.clone().unwrap_or_else(|| "OpenVPN profile".into()),
+        name: openvpn_name(input)
+            .or_else(|| host.clone())
+            .unwrap_or_else(|| "OpenVPN profile".into()),
         kind: Kind::Openvpn,
         protocol: "openvpn".into(),
         host,
@@ -270,6 +290,18 @@ mod tests {
             n += 1;
             n.to_string()
         }
+    }
+
+    #[test]
+    fn an_openvpn_profile_can_name_itself() {
+        let named = |line: &str| {
+            let text = format!("client\n{line}\nremote 203.0.113.7 1194\n");
+            parse(&text, "1".into()).unwrap().name
+        };
+        assert_eq!(named("setenv FRIENDLY_NAME \"My office\""), "My office");
+        assert_eq!(named("# OVPN_ACCESS_SERVER_FRIENDLY_NAME=Work"), "Work");
+        assert_eq!(named("nobind"), "203.0.113.7");
+        assert_eq!(named("setenv FRIENDLY_NAME"), "203.0.113.7");
     }
 
     #[test]

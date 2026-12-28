@@ -3,9 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 /** Only phones have something to feel. */
 export const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-/** `at` is when it should be felt the most, on the clock, for one that goes with an animation. */
-export const feel = (kind: string, at?: number) => {
-  if (isPhone) void invoke("feel", { kind, at: at && Math.round(at) }).catch(() => {});
+export const feel = (kind: string) => {
+  if (isPhone) void invoke("feel", { kind }).catch(() => {});
 };
 
 /** A light tick, for taps and for passing a step. */

@@ -25,9 +25,6 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
-        // For trying the intro out: it plays every time, not only the first.
-        // Releases never set this.
-        buildConfigField("boolean", "INTRO_ALWAYS", (System.getenv("VITE_INTRO_ALWAYS") == "1").toString())
     }
     // Releases are signed with Leonida's key, so each one installs over the
     // last. The release workflow sets these; see the README.

@@ -40,11 +40,6 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), none).setInsets(bars, none).build()
     }
     ready = false
-    if (android.os.Build.VERSION.SDK_INT >= 31) {
-      splashScreen.setOnExitAnimationListener { handOver(it) }
-      // Only the first time does an intro put the helmet's opening in.
-      splashScreen.setSplashScreenTheme(if (BuildConfig.INTRO_ALWAYS) R.style.Theme_leonida else R.style.Theme_leonida_Opened)
-    }
     // The splash screen stays until the page has its first real frame, so
     // the blank web view behind it is never seen. A few seconds at most.
     val since = System.currentTimeMillis()
@@ -58,71 +53,6 @@ class MainActivity : TauriActivity() {
         return true
       }
     })
-  }
-
-  /**
-   * The intro goes on from the splash screen's helmet. Every maker draws that
-   * at a size of its own, so it's measured on the screen itself, and it only
-   * goes once the page shows the same one.
-   */
-  @androidx.annotation.RequiresApi(31)
-  private fun handOver(splash: android.window.SplashScreenView) {
-    val web = web ?: return splash.remove()
-    var gone = false
-    val go = Runnable {
-      if (!gone) splash.remove()
-      gone = true
-    }
-    // Whatever happens to the page, the splash screen never stays.
-    splash.postDelayed(go, 700)
-    // The intro was only there the first time, so there's nothing to ask.
-    val prefs = getSharedPreferences("opening", MODE_PRIVATE)
-    if (!BuildConfig.INTRO_ALWAYS && prefs.getBoolean("done", false)) {
-      splash.animate().alpha(0f).setDuration(60).withEndAction(go)
-      return
-    }
-    prefs.edit().putBoolean("done", true).apply()
-    web.evaluateJavascript("!!window.leonidaSplash") { intro ->
-      if (gone) return@evaluateJavascript
-      if (intro == "true") match(splash, web, go) else splash.animate().alpha(0f).setDuration(140).withEndAction(go)
-    }
-  }
-
-  /** Tells the intro where the splash screen's helmet is, and lets it go once the same one is on the page. */
-  @androidx.annotation.RequiresApi(31)
-  private fun match(splash: android.window.SplashScreenView, web: WebView, go: Runnable) {
-    val shot = android.graphics.Bitmap.createBitmap(splash.width.coerceAtLeast(1), splash.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
-    android.view.PixelCopy.request(window, shot, { result ->
-      val helmet = if (result == android.view.PixelCopy.SUCCESS) helmetIn(shot) else null
-      shot.recycle()
-      val px = resources.displayMetrics.density
-      val at = helmet?.let { "{ left: ${it.left / px}, top: ${it.top / px}, width: ${it.width() / px} }" } ?: "null"
-      web.evaluateJavascript("window.leonidaSplash && leonidaSplash($at)") {
-        web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
-          // Ready to draw, so it's on the screen a frame later.
-          override fun onComplete(id: Long) {
-            splash.postDelayed(go, 34)
-          }
-        })
-      }
-    }, android.os.Handler(mainLooper))
-  }
-
-  /** The bounds of the light shape in the middle of the splash screen. */
-  private fun helmetIn(shot: android.graphics.Bitmap): android.graphics.Rect? {
-    val side = minOf(shot.width, shot.height) * 9 / 10
-    val x0 = (shot.width - side) / 2
-    val y0 = (shot.height - side) / 2
-    val row = IntArray(side)
-    val found = android.graphics.Rect()
-    for (y in y0 until y0 + side) {
-      shot.getPixels(row, 0, side, x0, y, side, 1)
-      val first = row.indexOfFirst { android.graphics.Color.green(it) > 125 }
-      if (first < 0) continue
-      val last = row.indexOfLast { android.graphics.Color.green(it) > 125 }
-      found.union(android.graphics.Rect(x0 + first, y, x0 + last + 1, y + 1))
-    }
-    return found.takeIf { it.right > it.left && it.width() < side - 2 }
   }
 
   private var web: WebView? = null

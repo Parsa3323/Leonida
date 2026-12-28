@@ -268,10 +268,15 @@ fn import_text(
     state: State<AppState>,
 ) -> Result<Vec<Profile>, String> {
     let mut added = profile::parse_many(&input, id_gen("p"))?;
-    // A WireGuard file names nothing itself; its file's name does.
-    if let ([p], Some(name)) = (added.as_mut_slice(), name.filter(|n| !n.trim().is_empty()))
-        && p.protocol == "wireguard"
-        && wireguard::parse_link(&p.raw).is_ok_and(|w| w.name.is_none())
+    // A WireGuard or OpenVPN file rarely names itself; its file's name does.
+    // Some apps hand over a file with only a number for a name.
+    let name = name.filter(|n| n.chars().any(char::is_alphabetic));
+    if let ([p], Some(name)) = (added.as_mut_slice(), name)
+        && match p.protocol.as_str() {
+            "wireguard" => wireguard::parse_link(&p.raw).is_ok_and(|w| w.name.is_none()),
+            "openvpn" => profile::openvpn_name(&p.raw).is_none(),
+            _ => false,
+        }
     {
         p.name = name.trim().to_string();
     }
@@ -682,11 +687,11 @@ fn tunneling(state: &AppState) -> bool {
 /// With a subscription, only its profiles.
 /// A haptic on phones. Computers have nothing to feel.
 #[tauri::command]
-fn feel(kind: String, at: Option<i64>) {
+fn feel(kind: String) {
     #[cfg(mobile)]
-    mobile::feel(&kind, at);
+    mobile::feel(&kind);
     #[cfg(not(mobile))]
-    let _ = (kind, at);
+    let _ = kind;
 }
 
 #[tauri::command]
@@ -2836,7 +2841,17 @@ pub fn run() {
             let state = app.state::<AppState>();
             if let Ok(dir) = app.path().app_data_dir() {
                 let path = dir.join("state.json");
-                if let Some(saved) = read_saved(&path) {
+                if let Some(mut saved) = read_saved(&path) {
+                    // Added before Leonida read an OpenVPN profile's own name.
+                    for p in &mut saved.profiles {
+                        if p.kind == profile::Kind::Openvpn
+                            && p.subscription_id.is_none()
+                            && p.host.as_ref() == Some(&p.name)
+                            && let Some(name) = profile::openvpn_name(&p.raw)
+                        {
+                            p.name = name;
+                        }
+                    }
                     *state.data.lock().unwrap() = saved;
                 }
                 *state.path.lock().unwrap() = Some(path);
