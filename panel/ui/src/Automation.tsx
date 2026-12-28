@@ -29,7 +29,7 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
       </header>
       <div className="scroll">
         {error && <p className="error about">{error}</p>}
-        <p className="about">People see a smart server as one server, called LeoRay in Leonida. The flow you draw decides which of your servers they get, and what the panel does by itself</p>
+        <p className="about">People see a smart server as one server, called Leoray in Leonida. The flow you draw decides which of your servers they get, and what the panel does by itself</p>
         {smart.length === 0 ? (
           <p className="empty">No smart servers yet</p>
         ) : (
@@ -64,7 +64,7 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
             const { id } = await guard(() => api.addSmart(name, icon, only, !start));
             await reload();
             setMaking(false);
-            // A LeoRay is ready as it is.
+            // A Leoray is ready as it is.
             if (start) setDrawing({ id, start });
           }}
         />

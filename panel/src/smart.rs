@@ -311,7 +311,7 @@ pub fn refresh(app: &App) -> Result<()> {
 /// Ports to try for a server the panel makes by itself, best first.
 const ANY: std::ops::RangeInclusive<u16> = 20100..=60000;
 
-/// Makes the servers of a LeoRay, in the order Leonida tries them:
+/// Makes the servers of a Leoray, in the order Leonida tries them:
 /// WireGuard, the fastest, where this machine can run it; Hysteria 2 for bad
 /// lines; and VLESS for networks that only let the web through.
 async fn make_ways(app: &App, name: &str, only: bool) -> Result<Vec<i64>> {

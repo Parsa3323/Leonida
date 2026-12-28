@@ -115,7 +115,7 @@ function OnlyLeonida({ on, onChange }: { on: boolean; onChange: (v: boolean) => 
 /** Starting points for a new smart server. Made when asked for, as App.tsx, where BLANK is, loads after this file. */
 const templates = (): { id: string; name: string; about: string; hosting?: boolean; flow: Flow | null }[] => [
   {
-    id: "leoray", name: "LeoRay", about: "Makes the servers for you: Hysteria 2 and VLESS, and WireGuard where this machine can run it. Leonida uses the first that works and moves on when it stops", hosting: true, flow: null,
+    id: "leoray", name: "Leoray", about: "Makes the servers for you: Hysteria 2 and VLESS, and WireGuard where this machine can run it. Leonida uses the first that works and moves on when it stops", hosting: true, flow: null,
   },
   {
     id: "fastest", name: "The fastest that works", about: "Pings your servers from each person's device and connects to the best one",

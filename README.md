@@ -108,11 +108,11 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 
 ### Smart servers
 
-- One server in people's list, called **LeoRay** in Leonida, with a flow behind it that decides which server they get. Make one on the panel's **Automation** page
+- One server in people's list, called **Leoray** in Leonida, with a flow behind it that decides which server they get. Make one on the panel's **Automation** page
 - Draw the flow by dragging blocks in and joining them: Connect, If, Repeat, Wait and Show a message
 - An If can ask whether a server answers, its ping, the time, the device or the data left. Leonida measures from the person's own device, so everyone gets what works for them
 - Every few minutes, the panel can check whether people's apps reach a server, and make a new one on another port when they can't
-- **LeoRay in a click**: the panel makes the servers itself, Hysteria 2 and VLESS, and WireGuard where the machine can run it. Leonida uses the first that works, and moves to another when it stops answering
+- **Leoray in a click**: the panel makes the servers itself, Hysteria 2 and VLESS, and WireGuard where the machine can run it. Leonida uses the first that works, and moves to another when it stops answering
 - **Only in Leonida**: turn it on and the servers inside work only in Leonida, disguised in a way only your panel has. Leave it off and other V2Ray apps can use them too
 - Versions of Leonida that can't use one tell people to update
 

@@ -193,7 +193,7 @@ fn servers(dir: &Path) -> String {
                 "trojan" => "Trojan",
                 "ss" => "Shadowsocks",
                 "wireguard" => "WireGuard",
-                "smart" => "LeoRay",
+                "smart" => "Leoray",
                 crate::NEWER => "Needs update",
                 other => other,
             }

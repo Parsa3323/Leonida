@@ -4,8 +4,8 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- LeoRay: smart servers from a Leonida Panel are now called LeoRay in Leonida. The panel can make one in a click, with Hysteria 2, VLESS and WireGuard servers behind it, and Leonida uses the first that works.
-- When the server a LeoRay picked stops answering, Leonida finds another one that works and moves to it by itself. On computers, this works when Leonida runs as the system proxy.
+- Leoray: smart servers from a Leonida Panel are now called Leoray in Leonida. The panel can make one in a click, with Hysteria 2, VLESS and WireGuard servers behind it, and Leonida uses the first that works.
+- When the server a Leoray picked stops answering, Leonida finds another one that works and moves to it by itself. On computers, this works when Leonida runs as the system proxy.
 - Only in Leonida, a new switch for smart servers in the panel. On, their servers leave people's subscription links, and those the panel runs with Xray are disguised in a way only that panel has. Off, other apps can use them too.
 - Connecting to a smart server with Hysteria 2 servers in it is about two seconds faster.
 - On the phone, every connection carries on right after the phone changes between Wi-Fi and mobile data. When nothing comes back, Leonida reaches the server again by itself.
