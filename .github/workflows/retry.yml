@@ -1,0 +1,56 @@
+name: Retry a release
+
+# GitHub sometimes has no Mac free and gives up on the job after 15 minutes.
+# This starts the jobs that never got a computer again, until they run or the
+# release has been tried ten times. A build that really failed is left alone.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  # A change here looks after the newest release right away.
+  push:
+    branches: [main]
+    paths: [.github/workflows/retry.yml]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: retry-release
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Wait for a runner
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [ -n "$RUN" ] || RUN=$(gh api "$api/workflows/release.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
+          while true; do
+            # GitHub not answering for a moment isn't the end of it.
+            now=$(gh api "$api/runs/$RUN" --jq '"\(.status) \(.conclusion) \(.run_attempt)"') || { sleep 60; continue; }
+            read -r status conclusion attempt <<< "$now"
+            if [ "$status" != completed ]; then sleep 60; continue; fi
+            echo "Try $attempt: $conclusion"
+            [ "$conclusion" = failure ] || exit 0
+            ran=$(gh api --paginate "$api/runs/$RUN/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure" and (.runner_id // 0) != 0) | .name') || { sleep 60; continue; }
+            if [ -n "$ran" ]; then
+              echo "::error::Failed while running, so trying again won't help: $ran"
+              exit 1
+            fi
+            if [ "$attempt" -ge 10 ]; then
+              echo "::error::Still no runner after $attempt tries"
+              exit 1
+            fi
+            echo "::notice::No runner in try $attempt, starting again"
+            gh api -X POST "$api/runs/$RUN/rerun-failed-jobs" || true
+            sleep 60
+          done
