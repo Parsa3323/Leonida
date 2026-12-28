@@ -670,6 +670,9 @@ class LeonidaVpn : VpnService() {
         /** Told when the VPN ends without Leonida asking: why, or "" for the Disconnect button. */
         @Volatile var onStopped: ((String) -> Unit)? = null
 
+        /** Told when nothing comes back, so a LeoRay can move to another of its servers. */
+        @Volatile var onStuck: (() -> Unit)? = null
+
         @Volatile private var running: LeonidaVpn? = null
         @Volatile private var waiting: CompletableFuture<LeonidaVpn>? = null
 

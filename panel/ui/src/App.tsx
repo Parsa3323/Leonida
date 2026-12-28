@@ -1106,7 +1106,7 @@ export function Chips({ label, value, options, onChange, names = nameOf }: { lab
   );
 }
 
-function Switch({ id, label, hint, on, onChange }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ id, label, hint, on, onChange }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="switch-row">
       <span id={id}>

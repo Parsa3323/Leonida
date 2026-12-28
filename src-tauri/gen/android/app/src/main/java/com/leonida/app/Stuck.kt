@@ -51,6 +51,7 @@ object Stuck {
         if (!mine && now - since >= WAIT && times >= 3 && sent >= 600) {
             show(context, name)
             mine = true
+            LeonidaVpn.onStuck?.invoke()
         }
     }
 

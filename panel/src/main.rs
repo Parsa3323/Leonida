@@ -36,7 +36,7 @@ use db::{Db, PackInput, ServerExtra, Settings, Table, UserInput, Who};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -932,6 +932,10 @@ async fn drop_server(app: &App, id: i64) -> Result<()> {
     if let Some((conf, accounts)) = other {
         tokio::spawn(remote::forget(conf, accounts));
     }
+    if gone.as_ref().is_some_and(|s| s.only) {
+        // Its servers aren't disguised anymore.
+        smart::refresh(app)?;
+    }
     if gone.as_ref().is_some_and(|s| s.own.is_some()) {
         app.own.wake.notify_one();
     }
@@ -1422,13 +1426,26 @@ async fn sub_page(State(app): State<Shared>, Path(token): Path<String>) -> Resul
         Some(_) => allowance.blocked,
     };
     let mut servers = Vec::new();
+    let only = only_in_leonida(&db)?;
     for s in if off.is_some() {
         Vec::new()
     } else {
         db.servers_of(id)?
     } {
-        // The servers in a smart server are in the list themselves.
+        // The servers in a smart server are in the list themselves, unless
+        // it only works in Leonida.
         if s.flow.is_some() {
+            if s.only {
+                servers.push(json!({ "name": s.name, "icon": s.icon, "way": "leonida" }));
+            }
+            continue;
+        }
+        if let Some(disguised) = only.get(&s.id)
+            && (*disguised || !s.direct)
+        {
+            if s.direct {
+                servers.push(json!({ "name": s.name, "icon": s.icon, "way": "leonida" }));
+            }
             continue;
         }
         let mut v = json!({ "name": s.name, "icon": s.icon, "way": "link" });
@@ -1475,6 +1492,19 @@ async fn sub_page(State(app): State<Shared>, Path(token): Path<String>) -> Resul
     Ok(([(header::CACHE_CONTROL, "no-store")], body).into_response())
 }
 
+/// The servers in smart servers that only work in Leonida, and whether each
+/// is disguised, so that no other app can use it.
+fn only_in_leonida(db: &Db) -> Result<HashMap<i64, bool>> {
+    let disguised: HashSet<i64> = db
+        .own_inbounds()?
+        .into_iter()
+        .filter(|i| i.disguise.is_some())
+        .map(|i| i.server_id)
+        .collect();
+    let only = db.only_members()?.into_iter();
+    Ok(only.map(|id| (id, disguised.contains(&id))).collect())
+}
+
 /// Whether an OpenVPN profile asks for a login, with none written in it.
 fn wants_login(config: &str) -> bool {
     config
@@ -1507,7 +1537,13 @@ async fn subscription(State(app): State<Shared>, Path(token): Path<String>) -> R
         let key = db.user_key(id).unwrap_or_default();
         let host = relay_host(&db.settings());
         if active.is_some() && allowance.blocked.is_none() {
+            let Ok(only) = only_in_leonida(&db) else {
+                return gone();
+            };
             for s in db.servers_of(id).unwrap_or_default() {
+                if only.get(&s.id).is_some_and(|d| *d || !s.direct) {
+                    continue;
+                }
                 // Other apps can't follow a flow, so they get its servers.
                 if s.flow.is_some() {
                     continue;
@@ -1665,7 +1701,7 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         db.servers_of(id)?
     };
     let mut flows = Vec::new();
-    let all: Vec<(bool, Value)> = theirs
+    let mut all: Vec<(bool, Value)> = theirs
             .into_iter()
             .filter_map(|mut s| {
                 if let Some(flow) = s.flow.take() {
@@ -1708,17 +1744,39 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         let can = headers.get("x-leonida-can").and_then(|v| v.to_str().ok());
         can.is_some_and(|c| c.split(',').any(|c| c.trim() == what))
     };
+    let note = |id: i64, name: &str| {
+        json!({
+            "id": id,
+            "name": format!("Update Leonida to use {name}"),
+            "config": "vless://00000000-0000-0000-0000-000000000000@1.1.1.1:443?security=none&type=tcp#Update",
+            "updates": false,
+            "share": false,
+        })
+    };
     let mut notes = Vec::new();
     if !knows("smart") {
-        for (_, s) in flows.drain(..) {
-            notes.push(json!({
-                "id": s.id,
-                "name": format!("Update Leonida to use {}", s.name),
-                "config": "vless://00000000-0000-0000-0000-000000000000@1.1.1.1:443?security=none&type=tcp#Update",
-                "updates": s.updates,
-                "share": false,
-            }));
-        }
+        notes.extend(flows.drain(..).map(|(_, s)| note(s.id, &s.name)));
+    }
+    if !knows("disguise") {
+        let mut hidden = only_in_leonida(&db)?;
+        hidden.retain(|_, disguised| *disguised);
+        flows.retain(|(_, s)| {
+            if s.only {
+                notes.push(note(s.id, &s.name));
+            }
+            !s.only
+        });
+        // Given by itself as well, or in another smart server.
+        all.retain(|(direct, v)| {
+            let hide = v["id"].as_i64().is_some_and(|i| hidden.contains_key(&i));
+            if hide && *direct {
+                notes.push(note(
+                    v["id"].as_i64().unwrap_or_default(),
+                    v["name"].as_str().unwrap_or_default(),
+                ));
+            }
+            !hide
+        });
     }
     // A smart server brings the servers in its flow with it. They're only in
     // the person's own list when they were given them as well.
@@ -2020,6 +2078,7 @@ async fn main() {
         .route("/smart", post(smart::add))
         .route("/smart/{id}", get(smart::get).put(smart::update))
         .route("/smart/{id}/run", post(smart::try_now))
+        .route("/smart/{id}/only", put(smart::set_only))
         .route("/users/{id}/sub", get(user_sub))
         .route("/users/{id}/sub/renew", post(renew_sub))
         .route("/keys", get(list_keys).post(add_key))

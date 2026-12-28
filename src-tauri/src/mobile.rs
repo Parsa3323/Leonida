@@ -309,6 +309,9 @@ fn watch(app: tauri::AppHandle) {
         /// Set instead when it starts or stops blocking everything.
         #[serde(default)]
         held: Option<bool>,
+        /// Set instead when things go out but nothing comes back.
+        #[serde(default)]
+        stuck: bool,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
         let said = match body {
@@ -328,6 +331,10 @@ fn watch(app: tauri::AppHandle) {
         if let Some(on) = said.held {
             HELD.store(on, std::sync::atomic::Ordering::SeqCst);
             let _ = tauri::Emitter::emit(&app, "held", on);
+            return Ok(());
+        }
+        if said.stuck {
+            tauri::async_runtime::spawn(async move { crate::move_on(&app).await });
             return Ok(());
         }
         std::thread::spawn(move || match said.quick {

@@ -267,6 +267,10 @@ impl<'a> Run<'a> {
         let wait = Duration::from_secs(self.settings.ping_secs.clamp(1, 30));
         let mut set = tokio::task::JoinSet::new();
         for p in list {
+            // No answer to a plain connect says nothing there, so don't wait for one.
+            if over_udp(p) {
+                continue;
+            }
             let known = self.pings.lock().unwrap().get(&p.id).copied();
             if self.late() || known.is_some_and(|(at, _)| at.elapsed() < FRESH) {
                 continue;
@@ -279,7 +283,7 @@ impl<'a> Run<'a> {
         }
         while let Some(done) = set.join_next().await {
             let Ok((p, ms)) = done else { continue };
-            if ms.is_none() && !over_udp(&p) {
+            if ms.is_none() {
                 self.note(&p, None);
             }
             self.pings
@@ -515,5 +519,42 @@ mod tests {
         assert!(done.chosen.is_none());
         assert_eq!(done.told.as_deref(), Some("All down"));
         assert_eq!(done.reach, [(7, None)]);
+    }
+
+    /// Goes through a real panel's smart servers, then again without the one
+    /// it picked, as when that one stops working.
+    #[test]
+    #[ignore = "needs a panel's answer to /api/client/servers in a file"]
+    fn real_leoray() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let file = std::env::var("LEONIDA_TEST_LEORAY").unwrap();
+        let answer: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        for given in answer["smart"].as_array().unwrap() {
+            let members = given["servers"].as_array().unwrap().iter().map(|s| {
+                let mut m = member(s["config"].as_str().unwrap());
+                m.id = s["id"].to_string();
+                m.name = s["name"].as_str().unwrap().into();
+                m.panel_server = s["id"].as_i64();
+                m
+            });
+            let smart = Smart {
+                flow: serde_json::from_value(given["flow"].clone()).unwrap(),
+                members: members.collect(),
+            };
+            let mut dead = HashSet::new();
+            for _ in &smart.members {
+                let began = Instant::now();
+                let (settings, dir) = (Settings::default(), std::env::temp_dir());
+                let longest = Duration::from_secs(30);
+                let mut run = Run::new(&smart, settings, dir, None, None, longest);
+                run.dead.clone_from(&dead);
+                let done = tauri::async_runtime::block_on(run.go());
+                let picked = done.chosen.expect("none worked").member;
+                println!("picked {} in {:?}", picked.name, began.elapsed());
+                dead.insert(picked.raw);
+            }
+        }
     }
 }

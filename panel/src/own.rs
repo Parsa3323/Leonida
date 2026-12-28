@@ -280,9 +280,59 @@ fn cert_hash(i: &Spec) -> Option<String> {
     )
 }
 
+/// How an inbound's traffic is disguised, as xray's last layer around it.
+/// It's made from the panel's own secret, so it differs from panel to panel
+/// and there's no one look to block. None for what can't have one: what other
+/// machines on the way have to read, and protocols without this layer.
+pub fn disguise(i: &Spec, seed: &str, id: i64) -> Option<Value> {
+    let theirs = serde_json::from_str::<Value>(&i.extra)
+        .is_ok_and(|e| !e["streamSettings"]["finalmask"].is_null());
+    if theirs || i.proxy_protocol {
+        return None;
+    }
+    let r = Sha256::digest(format!("{seed}:{id}"));
+    let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let password = hex(&r[..16]);
+    let from = |n: usize, lowest: u32, span: u32| lowest + u32::from(r[n]) % span;
+    if i.protocol == "hysteria2" {
+        let size = from(16, 400, 200);
+        // Its first bytes, then some that change with every packet.
+        let start = |n: usize| {
+            json!([
+                { "type": "hex", "packet": hex(&r[n..n + 3]) },
+                { "rand": from(n + 3, 3, 6) },
+            ])
+        };
+        return Some(json!({ "udp": [
+            { "type": "salamander", "settings": {
+                "password": password,
+                "packetSize": format!("{size}-{}", size + from(17, 300, 300)),
+            }},
+            { "type": "header-custom", "settings": { "client": start(18), "server": start(22) } },
+        ]}));
+    }
+    let direct = i.link_address.trim().is_empty() || i.security() == "reality";
+    let fits = matches!(i.protocol.as_str(), "vless" | "vmess" | "trojan")
+        && matches!(
+            i.transport(),
+            "raw" | "ws" | "httpupgrade" | "grpc" | "xhttp"
+        )
+        && !list(&i.alpn).iter().any(|a| a == "h3");
+    // Xray's own header mask would stop a server with Reality.
+    (direct && fits).then(|| {
+        let least = from(26, 2, 5);
+        json!({ "tcp": [{ "type": "sudoku", "settings": {
+            "password": password,
+            "ascii": "prefer_ascii",
+            "paddingMin": least,
+            "paddingMax": least + from(27, 3, 6),
+        }}]})
+    })
+}
+
 /// The share link for an inbound, with a placeholder key each person's
 /// own key replaces.
-pub fn link(port: u16, i: &Spec, name: &str, host: &str) -> String {
+pub fn link(port: u16, i: &Spec, name: &str, host: &str, disguise: Option<&Value>) -> String {
     let address = if i.link_address.trim().is_empty() {
         host
     } else {
@@ -334,7 +384,9 @@ pub fn link(port: u16, i: &Spec, name: &str, host: &str) -> String {
             q.push("insecure=1".into());
             q.push(format!("pinSHA256={h}"));
         }
-        if !i.obfs_password.is_empty() {
+        if let Some(d) = disguise {
+            q.push(format!("fm={}", encode(&d.to_string())));
+        } else if !i.obfs_password.is_empty() {
             q.push("obfs=salamander".into());
             q.push(format!("obfs-password={}", encode(&i.obfs_password)));
         }
@@ -390,6 +442,9 @@ pub fn link(port: u16, i: &Spec, name: &str, host: &str) -> String {
             if let Some(h) = &pin {
                 v["pcs"] = json!(h);
             }
+        }
+        if let Some(d) = disguise {
+            v["fm"] = json!(d.to_string());
         }
         return format!("vmess://{}", STANDARD.encode(v.to_string()));
     }
@@ -487,6 +542,9 @@ pub fn link(port: u16, i: &Spec, name: &str, host: &str) -> String {
         }
         _ => {}
     }
+    if let Some(d) = disguise {
+        q.push(format!("fm={}", encode(&d.to_string())));
+    }
     format!(
         "{}://{PLACEHOLDER}@{at}?{}#{}",
         i.protocol,
@@ -505,7 +563,7 @@ fn pem_lines(pem: &str) -> Vec<String> {
         .collect()
 }
 
-fn inbound_config(id: i64, port: u16, i: &Spec) -> Value {
+fn inbound_config(id: i64, port: u16, i: &Spec, disguise: Option<&Value>) -> Value {
     let settings = match i.protocol.as_str() {
         "vless" => json!({ "clients": [], "decryption": "none" }),
         "vmess" => json!({ "clients": [] }),
@@ -609,6 +667,9 @@ fn inbound_config(id: i64, port: u16, i: &Spec) -> Value {
         }
         _ => {}
     }
+    if let Some(d) = disguise {
+        stream["finalmask"] = d.clone();
+    }
     let mut inbound = json!({
         "tag": tag(id),
         "listen": "0.0.0.0",
@@ -690,7 +751,7 @@ pub fn config(inbounds: &[OwnInbound], core: &str) -> Value {
         .unwrap_or_default();
     let mut all: Vec<Value> = inbounds
         .iter()
-        .map(|i| inbound_config(i.id, i.port, &i.spec))
+        .map(|i| inbound_config(i.id, i.port, &i.spec, i.disguise.as_ref()))
         .collect();
     all.extend(theirs);
     c["inbounds"] = json!(all);
@@ -965,7 +1026,7 @@ pub fn sync_links(app: &crate::App) -> std::result::Result<(), Error> {
         let name = names.get(&i.server_id).cloned().unwrap_or_default();
         db.set_own_server(
             i.server_id,
-            &link(i.port, &i.spec, &name, &host),
+            &link(i.port, &i.spec, &name, &host, i.disguise.as_ref()),
             &api,
             &tag(i.id),
         )?;
@@ -990,7 +1051,7 @@ fn shown(i: &OwnInbound, name: Option<&String>, host: &str) -> Value {
         "spec": spec,
         "has_private_key": !i.spec.private_key.is_empty(),
         "has_key": !i.spec.key.is_empty(),
-        "link": link(i.port, &i.spec, name.map_or("", |n| n), host),
+        "link": link(i.port, &i.spec, name.map_or("", |n| n), host, i.disguise.as_ref()),
     })
 }
 
@@ -1358,7 +1419,8 @@ async fn check_port(app: &crate::App, port: u16, spec: &Spec, own: Option<i64>) 
         .unwrap()
         .own_inbounds()?
         .iter()
-        .any(|i| i.port == port && Some(i.id) != own);
+        // TCP and UDP can have the same port.
+        .any(|i| i.port == port && i.spec.udp() == spec.udp() && Some(i.id) != own);
     if taken {
         return Err(fail(StatusCode::CONFLICT, "Another inbound has that port"));
     }
@@ -1400,6 +1462,7 @@ async fn test_with(app: &crate::App, id: i64, port: u16, spec: &Spec) -> Result<
         id,
         server_id: 0,
         port,
+        disguise: None,
         spec: spec.clone(),
     });
     let text = serde_json::to_string_pretty(&config(&inbounds, &core)).unwrap_or_default();
@@ -1596,7 +1659,13 @@ mod tests {
         let key = "11111111-2222-4333-8444-555555555555";
         for p in PROTOCOLS {
             for t in TRANSPORTS {
-                let l = link(20443, &spec(p, t, "none"), "Frankfurt 1", "vpn.example.com");
+                let l = link(
+                    20443,
+                    &spec(p, t, "none"),
+                    "Frankfurt 1",
+                    "vpn.example.com",
+                    None,
+                );
                 let mine = crate::xray::with_key(&l, key).unwrap();
                 assert!(!mine.contains(PLACEHOLDER), "{p} {t}: {mine}");
                 assert_eq!(crate::xray::link_port_flow(&l).unwrap().0, 20443, "{p} {t}");
@@ -1604,7 +1673,7 @@ mod tests {
         }
         let mut v = spec("vless", "raw", "reality");
         v.flow = "xtls-rprx-vision".into();
-        let l = link(1, &v, "A", "vpn.example.com");
+        let l = link(1, &v, "A", "vpn.example.com", None);
         assert_eq!(
             crate::xray::link_port_flow(&l).unwrap().1,
             "xtls-rprx-vision"
@@ -1613,12 +1682,45 @@ mod tests {
     }
 
     #[test]
+    /// Nothing about one panel's disguise helps to find another's.
+    fn disguises_differ() {
+        let reality = Spec {
+            protocol: "vless".into(),
+            transport: "raw".into(),
+            security: "reality".into(),
+            ..Default::default()
+        };
+        let hysteria = Spec {
+            protocol: "hysteria2".into(),
+            ..Default::default()
+        };
+        for s in [&reality, &hysteria] {
+            let one = disguise(s, "a", 1).unwrap();
+            assert_eq!(disguise(s, "a", 1).unwrap(), one);
+            assert_ne!(disguise(s, "b", 1).unwrap(), one);
+            assert!(link(443, s, "A", "h.example", Some(&one)).contains("fm=%7B"));
+            assert_eq!(
+                inbound_config(1, 443, s, Some(&one))["streamSettings"]["finalmask"],
+                one
+            );
+        }
+        // A web server in between has to read these.
+        let cdn = Spec {
+            transport: "ws".into(),
+            security: "tls".into(),
+            link_address: "cdn.example.com".into(),
+            ..reality
+        };
+        assert!(disguise(&cdn, "a", 1).is_none());
+    }
+
+    #[test]
     fn links_use_host_settings() {
         let mut v = spec("vless", "ws", "tls");
         v.link_address = "cdn.example.net".into();
         v.link_port = Some(443);
         v.link_host = "vpn.example.com".into();
-        let l = link(20000, &v, "A", "1.2.3.4");
+        let l = link(20000, &v, "A", "1.2.3.4", None);
         assert!(l.contains("@cdn.example.net:443?"), "{l}");
         assert!(l.contains("host=vpn.example.com"), "{l}");
     }
@@ -1632,7 +1734,13 @@ mod tests {
 
     #[test]
     fn ipv6_hosts_are_bracketed() {
-        let l = link(20443, &spec("vless", "ws", "none"), "A", "2001:db8::1");
+        let l = link(
+            20443,
+            &spec("vless", "ws", "none"),
+            "A",
+            "2001:db8::1",
+            None,
+        );
         assert!(l.contains("@[2001:db8::1]:20443"));
     }
 
@@ -1640,7 +1748,7 @@ mod tests {
     fn extra_json_is_merged_but_the_tag_kept() {
         let mut v = spec("vless", "ws", "none");
         v.extra = r#"{"tag":"mine","listen":"127.0.0.1","streamSettings":{"sockopt":{"tcpFastOpen":true}}}"#.into();
-        let c = inbound_config(4, 1000, &v);
+        let c = inbound_config(4, 1000, &v, None);
         assert_eq!(c["tag"], "leonida-own-4");
         assert_eq!(c["listen"], "127.0.0.1");
         assert_eq!(c["streamSettings"]["sockopt"]["tcpFastOpen"], true);

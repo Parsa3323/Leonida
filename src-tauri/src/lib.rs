@@ -2216,7 +2216,12 @@ async fn connect_inner(
             }
             Some(smart::Chosen { member, .. }) => {
                 let shown = shown_as(member.clone(), &profile);
-                Some(connect_profile(shown, Some(member), None, false, app).await)
+                let connected = connect_profile(shown, Some(member), None, false, app).await;
+                #[cfg(desktop)]
+                if let Ok(status) = &connected {
+                    tauri::async_runtime::spawn(keep_working(app.clone(), status.clone()));
+                }
+                Some(connected)
             }
             None => None,
         };
@@ -2253,6 +2258,121 @@ async fn connect_inner(
         }
         return Err(done.told.unwrap_or_else(|| NONE_WORK.into()).into());
     }
+}
+
+/// Watches the server a smart server picked, and moves on once it stops
+/// answering. A phone hears from its VPN instead, which costs no battery.
+#[cfg(desktop)]
+async fn keep_working(app: AppHandle, start: Status) {
+    let Status::Connected { since: began, .. } = start else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    let Some(client) = (*state.http_port.lock().unwrap())
+        .and_then(|port| reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok())
+        .and_then(|p| {
+            trusting(reqwest::Client::builder())
+                .proxy(p)
+                .timeout(Duration::from_secs(8))
+                .build()
+                .ok()
+        })
+    else {
+        return;
+    };
+    let mut missed = 0;
+    loop {
+        // Sooner once it missed one, and later when nothing else worked.
+        let wait = [30, 5, 5][usize::min(missed, 2)];
+        tokio::time::sleep(Duration::from_secs(if missed > 3 { 120 } else { wait })).await;
+        let same = |s: &Status| matches!(s, Status::Connected { since, .. } if *since == began);
+        if !same(&state.status.lock().unwrap()) {
+            return;
+        }
+        if !state.data.lock().unwrap().settings.check_server {
+            continue;
+        }
+        let mut works = false;
+        for page in PAGES {
+            works = works
+                || client
+                    .get(page)
+                    .send()
+                    .await
+                    .is_ok_and(|r| r.status().as_u16() == 204);
+        }
+        missed = if works { 0 } else { missed + 1 };
+        if missed >= 3 && online() {
+            move_on(&app).await;
+        }
+    }
+}
+
+/// Moves a smart server's connection to another of its servers, when the one
+/// it picked stopped answering. What's connected stays until another one is
+/// known to work.
+async fn move_on(app: &AppHandle) {
+    static MOVING: AtomicBool = AtomicBool::new(false);
+    let state = app.state::<AppState>();
+    // Everything goes into a computer's tunnel, trying another server too.
+    let settings = settings_of(app);
+    if cfg!(desktop) && settings.mode != Mode::Proxy {
+        return;
+    }
+    if state.connecting.load(Ordering::SeqCst) || MOVING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let moved = async {
+        let now = || match &*state.status.lock().unwrap() {
+            Status::Connected {
+                profile_id, since, ..
+            } => Some((profile_id.clone(), *since)),
+            Status::Disconnected => None,
+        };
+        let was = now()?;
+        let old = state.via.lock().unwrap().clone()?;
+        let (profile, left) = {
+            let d = state.data.lock().unwrap();
+            let p = d.profiles.iter().find(|p| p.id == was.0)?.clone();
+            let mut subs = d.subscriptions.iter();
+            let sub = subs.find(|s| p.subscription_id.as_ref() == Some(&s.id));
+            let left = sub.and_then(left_of);
+            (p, left)
+        };
+        let smart = profile.smart.clone()?;
+        let dir = data_dir(&state).ok()?;
+        let longest = Duration::from_secs(60);
+        // Without the app, as trying OpenVPN would end what's connected.
+        let mut run = smart::Run::new(&smart, settings, dir, left, None, longest);
+        run.dead.insert(old.raw);
+        let member = run.go().await.chosen?.member;
+        // Changed or turned off meanwhile.
+        if now()? != was || state.connecting.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        let shown = shown_as(member.clone(), &profile);
+        let done = connect_profile(shown, Some(member), None, false, app).await;
+        state.connecting.store(false, Ordering::SeqCst);
+        Some(done)
+    }
+    .await;
+    MOVING.store(false, Ordering::SeqCst);
+    match moved {
+        Some(Ok(status)) => {
+            #[cfg(desktop)]
+            tauri::async_runtime::spawn(again(app.clone(), status.clone()));
+            let _ = app.emit("status", status);
+            tray::sync(app);
+        }
+        Some(Err(_)) => dropped(app, "The server stopped answering"),
+        None => {}
+    }
+}
+
+/// Goes on watching after a move. Boxed, as the two call each other.
+#[cfg(desktop)]
+fn again(app: AppHandle, status: Status) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+    Box::pin(keep_working(app, status))
 }
 
 fn data_dir(state: &AppState) -> Result<PathBuf, ConnectError> {

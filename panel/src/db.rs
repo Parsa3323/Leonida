@@ -4,7 +4,7 @@
 use crate::flow::{Flow, Ref};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub struct Db(Connection);
@@ -51,6 +51,8 @@ pub struct Server {
     pub relay_all: bool,
     /// It follows a flow of other servers.
     pub smart: bool,
+    /// A smart server that only works in Leonida, disguised where it can be.
+    pub only: bool,
 }
 
 /// What's set on a server besides its name and config. A password left out
@@ -121,6 +123,8 @@ pub struct GivenServer {
     pub direct: bool,
     /// A smart server's flow, or none.
     pub flow: Option<Flow>,
+    /// A smart server that only works in Leonida.
+    pub only: bool,
 }
 
 #[derive(Serialize)]
@@ -482,6 +486,8 @@ impl Db {
             ("servers", "flow", "TEXT NOT NULL DEFAULT ''"),
             ("own_inbounds", "spec", "TEXT NOT NULL DEFAULT ''"),
             ("settings", "own_core", "TEXT NOT NULL DEFAULT ''"),
+            ("servers", "only_leonida", "INTEGER NOT NULL DEFAULT 0"),
+            ("settings", "disguise", "TEXT NOT NULL DEFAULT ''"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -492,6 +498,11 @@ impl Db {
                 c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
             }
         }
+        // What this panel's disguise is made from, so no two look the same.
+        c.execute(
+            "UPDATE settings SET disguise = lower(hex(randomblob(16))) WHERE disguise = ''",
+            [],
+        )?;
         Ok(Db(c))
     }
 
@@ -617,7 +628,7 @@ impl Db {
                     (SELECT o.id FROM own_inbounds o WHERE o.server_id = s.id),
                     (SELECT t.id FROM tunnels t WHERE t.server_id = s.id), s.relay,
                     (SELECT GROUP_CONCAT(p.port) FROM relay_ports p WHERE p.server_id = s.id),
-                    (SELECT relay_all FROM settings), s.flow != ''
+                    (SELECT relay_all FROM settings), s.flow != '', s.only_leonida
              FROM servers s ORDER BY s.name COLLATE NOCASE",
         )?;
         q.query_map([], |r| {
@@ -656,6 +667,7 @@ impl Db {
                 },
                 relay_all: r.get::<_, Option<bool>>(20)?.unwrap_or(false),
                 smart: r.get(21)?,
+                only: r.get(22)?,
             })
         })?
         .collect()
@@ -744,6 +756,24 @@ impl Db {
             ],
         )?;
         Ok(self.0.last_insert_rowid())
+    }
+
+    /// Has a smart server's servers work only in Leonida, or in any app.
+    pub fn set_only(&self, id: i64, only: bool) -> rusqlite::Result<()> {
+        self.0.execute(
+            "UPDATE servers SET only_leonida = ?2 WHERE id = ?1 AND flow != ''",
+            params![id, only],
+        )?;
+        Ok(())
+    }
+
+    /// The servers in smart servers that only work in Leonida.
+    pub fn only_members(&self) -> rusqlite::Result<HashSet<i64>> {
+        let mut q = self.0.prepare(
+            "SELECT m.server_id FROM smart_members m
+             JOIN servers s ON s.id = m.smart_id WHERE s.only_leonida = 1",
+        )?;
+        q.query_map([], |r| r.get(0))?.collect()
     }
 
     pub fn flow(&self, id: i64) -> Option<Flow> {
@@ -1379,7 +1409,7 @@ impl Db {
                         AND s.id NOT IN (SELECT server_id FROM own_inbounds)
                         AND s.id NOT IN (SELECT server_id FROM tunnels))),
                     EXISTS (SELECT 1 FROM held d WHERE d.user_id = u.user_id AND d.server_id = s.id),
-                    s.flow
+                    s.flow, s.only_leonida
              FROM servers s
              JOIN given u ON u.server_id = s.id
              LEFT JOIN remote_accounts r ON r.server_id = s.id AND r.user_id = u.user_id
@@ -1419,6 +1449,7 @@ impl Db {
                 relay: r.get(9)?,
                 direct: r.get(10)?,
                 flow: serde_json::from_str(&r.get::<_, String>(11)?).ok(),
+                only: r.get(12)?,
             })
         })?
         .collect()
@@ -1693,6 +1724,8 @@ pub struct OwnInbound {
     pub port: u16,
     /// Everything about it: protocol, transport, security and their settings.
     pub spec: crate::own::Spec,
+    /// How its traffic is disguised, when it only works in Leonida.
+    pub disguise: Option<serde_json::Value>,
 }
 
 /// A key for the panel's API, without the key itself, which isn't kept.
@@ -1712,7 +1745,11 @@ impl Db {
 
     pub fn own_inbounds(&self) -> rusqlite::Result<Vec<OwnInbound>> {
         let mut q = self.0.prepare(
-            "SELECT id, server_id, kind, port, sni, private_key, public_key, short_id, path, spec
+            "SELECT id, server_id, kind, port, sni, private_key, public_key, short_id, path, spec,
+                    CASE WHEN EXISTS (SELECT 1 FROM smart_members m
+                        JOIN servers s ON s.id = m.smart_id
+                        WHERE m.server_id = own_inbounds.server_id AND s.only_leonida = 1)
+                    THEN (SELECT disguise FROM settings) END
              FROM own_inbounds ORDER BY port",
         )?;
         q.query_map([], |r| {
@@ -1728,10 +1765,12 @@ impl Db {
                     r.get::<_, String>(8).unwrap_or_default(),
                 )
             });
+            let (id, seed): (i64, Option<String>) = (r.get(0)?, r.get(10)?);
             Ok(OwnInbound {
-                id: r.get(0)?,
+                id,
                 server_id: r.get(1)?,
                 port: r.get(3)?,
+                disguise: seed.and_then(|s| crate::own::disguise(&spec, &s, id)),
                 spec,
             })
         })?

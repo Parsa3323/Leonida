@@ -34,7 +34,7 @@ function formatUptime(ms: number) {
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
-    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Smart", newer: "Needs update" }[p.protocol] ?? p.protocol);
+    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "LeoRay", newer: "Needs update" }[p.protocol] ?? p.protocol);
 
 /** Settings that can change on the connection in use. */
 const LIVE = new Set<string>(["mode", "apps", "system_proxy", "bypass", "live_changes"]);

@@ -152,7 +152,7 @@ pub async fn account(address: &str, token: &str) -> Result<Account, Failed> {
         .map_err(Failed::Other)?
         .get(format!("{address}/api/client/servers"))
         // What this version knows, so the panel can say to update for the rest.
-        .header("x-leonida-can", "smart")
+        .header("x-leonida-can", "smart, disguise")
         .bearer_auth(token)
         .send()
         .await

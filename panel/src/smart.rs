@@ -4,7 +4,7 @@
 //! new server when people's apps say they can't reach the old one.
 
 use crate::flow::{Ask, Flow, Kind, Node, Pick, Ref, World, resolve};
-use crate::{App, Error, Owner, Result, Shared, check_icon, fail, own, relay, valid_name};
+use crate::{App, Error, Owner, Result, Shared, check_icon, fail, own, relay, tunnels, valid_name};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -177,7 +177,7 @@ impl Panel<'_> {
             .unwrap()
             .set_made(self.smart, &node.id, id)
             .map_err(|e| e.to_string())?;
-        self.app.changed();
+        refresh(self.app).map_err(|e| e.1)?;
         if let Some((old, _)) = old {
             crate::drop_server(self.app, old).await.map_err(|e| e.1)?;
             self.note(format!("Replaced {} with a new one", name.trim()));
@@ -292,6 +292,75 @@ pub struct New {
     name: String,
     #[serde(default)]
     icon: String,
+    /// Works only in Leonida, disguised.
+    #[serde(default)]
+    only: bool,
+    /// Makes the servers for it too, one for each way in.
+    #[serde(default)]
+    make: bool,
+}
+
+/// Brings links, xray and people's lists in step with the smart servers.
+pub fn refresh(app: &App) -> Result<()> {
+    own::sync_links(app)?;
+    app.own.wake.notify_one();
+    app.changed();
+    Ok(())
+}
+
+/// Ports to try for a server the panel makes by itself, best first.
+const ANY: std::ops::RangeInclusive<u16> = 20100..=60000;
+
+/// Makes the servers of a LeoRay, in the order Leonida tries them:
+/// WireGuard, the fastest, where this machine can run it; Hysteria 2 for bad
+/// lines; and VLESS for networks that only let the web through.
+async fn make_ways(app: &App, name: &str, only: bool) -> Result<Vec<i64>> {
+    let named = |way: &str| {
+        let short: String = name.chars().take(40).collect();
+        format!("{short} {way}")
+    };
+    let mut ways = Vec::new();
+    // WireGuard can't be disguised, so it would give the others away.
+    if !only && tunnels::ready() {
+        let made = [51820, 51821, 41820].into_iter().find_map(|port| {
+            tunnels::create(
+                app,
+                "wireguard",
+                &named("WireGuard"),
+                port,
+                Default::default(),
+            )
+            .ok()
+        });
+        ways.extend(made);
+    }
+    let hysteria = json!({ "protocol": "hysteria2", "alpn": "h3", "sniffing": true });
+    let vless = json!({
+        "protocol": "vless", "transport": "raw", "security": "reality",
+        "flow": "xtls-rprx-vision", "fingerprint": "chrome", "sniffing": true,
+    });
+    let mut why = None;
+    for (way, spec) in [("Hysteria 2", hysteria), ("VLESS", vless)] {
+        let spec: own::Spec = serde_json::from_value(spec).unwrap_or_default();
+        // The web's own port gets through the most networks.
+        let made = match own::create(app, &named(way), 443..=443, spec.clone()).await {
+            Ok(id) => Ok(id),
+            Err(_) => own::create(app, &named(way), ANY, spec).await,
+        };
+        match made {
+            Ok(id) => ways.push(id),
+            Err(e) => why = Some(e),
+        }
+    }
+    match why {
+        Some(why) => {
+            for id in ways {
+                let _ = crate::drop_server(app, id).await;
+            }
+            Err(why)
+        }
+        None => Ok(ways),
+    }
 }
 
 fn gone() -> Error {
@@ -304,19 +373,34 @@ pub async fn add(State(app): State<Shared>, _: Owner, Json(x): Json<New>) -> Res
         return Err(fail(StatusCode::BAD_REQUEST, "Give the server a name"));
     }
     let icon = check_icon(&x.icon)?;
+    let ways = if x.make {
+        if app.db.lock().unwrap().settings().mode == "middle" {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "This panel doesn't host servers",
+            ));
+        }
+        make_ways(&app, x.name.trim(), x.only).await?
+    } else {
+        Vec::new()
+    };
+    let how = if x.make { "listed" } else { "fastest" };
     let flow: Flow = serde_json::from_value(json!({
         "nodes": [
             { "id": "start", "x": 0, "y": 0, "type": "connected" },
-            { "id": "connect", "x": 320, "y": 0, "type": "connect", "servers": [], "how": "fastest" },
+            { "id": "connect", "x": 320, "y": 0, "type": "connect", "servers": ways, "how": how },
         ],
         "edges": [{ "from": "start", "out": "next", "to": "connect" }],
     }))
     .unwrap_or_default();
-    let id = app
-        .db
-        .lock()
-        .unwrap()
-        .add_smart(x.name.trim(), &icon, &flow)?;
+    let id = {
+        let mut db = app.db.lock().unwrap();
+        let id = db.add_smart(x.name.trim(), &icon, &flow)?;
+        db.set_only(id, x.only)?;
+        db.set_flow(id, &flow)?;
+        id
+    };
+    refresh(&app)?;
     Ok(Json(json!({ "id": id })))
 }
 
@@ -374,9 +458,30 @@ pub async fn update(
         }
         db.set_flow(id, &x.flow)?;
     }
-    app.changed();
+    refresh(&app)?;
     app.smart.wake.notify_one();
     Ok(Json(json!({})).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct Only {
+    only: bool,
+}
+
+/// Has it work only in Leonida, disguised, or in other apps too.
+pub async fn set_only(
+    State(app): State<Shared>,
+    _: Owner,
+    Path(id): Path<i64>,
+    Json(x): Json<Only>,
+) -> Result<Json<Value>> {
+    {
+        let db = app.db.lock().unwrap();
+        db.flow(id).ok_or_else(gone)?;
+        db.set_only(id, x.only)?;
+    }
+    refresh(&app)?;
+    Ok(Json(json!({})))
 }
 
 /// Runs the timed parts now, to see what they do.

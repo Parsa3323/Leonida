@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   ArrowLeft, ArrowUp, Check, Clock, GitBranch, Hourglass, LayoutGrid, type LucideIcon, Maximize, MessageSquare, Minus, Play, Plug, Plus, Redo2, Repeat, ServerCog, Smartphone, Trash2, Undo2, X,
 } from "lucide-react";
-import { AddServer, Chips, Confirm, Dialog, errorText, type Guard, ICON, PRESETS, BLANK, useSubmit } from "./App";
+import { AddServer, Chips, Confirm, Dialog, errorText, type Guard, ICON, PRESETS, BLANK, Switch, useSubmit } from "./App";
 import { api, type Ask, type AskKind, type Block, type Flow, FlowError, type FlowNode, type FlowRun, type Server, serverKind, type ServerRef } from "./api";
 import Select from "./Select";
 import { IconPicker, ServerIcon } from "./ServerIcon";
@@ -102,8 +102,21 @@ const newId = (flow: Flow, type: string) => {
 
 const refKey = (r: ServerRef) => (typeof r === "number" ? `s${r}` : `m${r.made}`);
 
+/** Whether a smart server works in Leonida alone. */
+function OnlyLeonida({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Switch id="only-leonida" label="Only in Leonida" on={on} onChange={onChange}
+      hint={on
+        ? "Its servers leave people's subscription links, and those this panel runs with Xray are disguised in a way only this panel has. Other apps can't use them"
+        : "People can use its servers in other apps too, with their subscription link"} />
+  );
+}
+
 /** Starting points for a new smart server. Made when asked for, as App.tsx, where BLANK is, loads after this file. */
-const templates = (): { id: string; name: string; about: string; hosting?: boolean; flow: Flow }[] => [
+const templates = (): { id: string; name: string; about: string; hosting?: boolean; flow: Flow | null }[] => [
+  {
+    id: "leoray", name: "LeoRay", about: "Makes the servers for you: Hysteria 2 and VLESS, and WireGuard where this machine can run it. Leonida uses the first that works and moves on when it stops", hosting: true, flow: null,
+  },
   {
     id: "fastest", name: "The fastest that works", about: "Pings your servers from each person's device and connects to the best one",
     flow: {
@@ -155,12 +168,13 @@ const templates = (): { id: string; name: string; about: string; hosting?: boole
 ];
 
 /** A new smart server: its name, icon and what its flow starts as. */
-export function NewSmart({ hosting, onClose, onSave }: { hosting: boolean; onClose: () => void; onSave: (name: string, icon: string, flow: Flow) => Promise<void> }) {
+export function NewSmart({ hosting, onClose, onSave }: { hosting: boolean; onClose: () => void; onSave: (name: string, icon: string, flow: Flow | null, only: boolean) => Promise<void> }) {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("");
   const offered = useMemo(() => templates().filter((t) => hosting || !t.hosting), [hosting]);
   const [template, setTemplate] = useState(offered[0].id);
-  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), icon, structuredClone(offered.find((t) => t.id === template)!.flow)));
+  const [only, setOnly] = useState(false);
+  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), icon, structuredClone(offered.find((t) => t.id === template)!.flow), only));
   return (
     <Dialog title="New smart server" onClose={onClose} onSubmit={submit}>
       <p className="dialog-text">People see one server in Leonida. Behind it, your flow decides which server they get</p>
@@ -181,20 +195,22 @@ export function NewSmart({ hosting, onClose, onSave }: { hosting: boolean; onClo
           </label>
         ))}
       </fieldset>
+      <OnlyLeonida on={only} onChange={setOnly} />
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={busy || !name.trim()}>Continue</button>
+        <button className="primary" disabled={busy || !name.trim()}>{template === "leoray" ? "Make it" : "Continue"}</button>
       </div>
     </Dialog>
   );
 }
 
-/** A smart server's name and icon. */
-export function SmartDialog({ server, onClose, onSave, onRemove }: { server: Server; onClose: () => void; onSave: (name: string, icon: string) => Promise<void>; onRemove: () => void }) {
+/** A smart server's name and icon, and whether other apps can use it. */
+export function SmartDialog({ server, onClose, onSave, onRemove }: { server: Server; onClose: () => void; onSave: (name: string, icon: string, only: boolean) => Promise<void>; onRemove: () => void }) {
   const [name, setName] = useState(server.name);
   const [icon, setIcon] = useState(server.icon);
-  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), icon));
+  const [only, setOnly] = useState(server.only);
+  const { busy, error, submit } = useSubmit(() => onSave(name.trim(), icon, only));
   return (
     <Dialog title={`Edit ${server.name}`} onClose={onClose} onSubmit={submit}>
       <label>
@@ -202,6 +218,7 @@ export function SmartDialog({ server, onClose, onSave, onRemove }: { server: Ser
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
       </label>
       <IconPicker value={icon} onChange={setIcon} />
+      <OnlyLeonida on={only} onChange={setOnly} />
       {error && <p className="error">{error}</p>}
       <div className="import-actions">
         <button type="button" className="ghost text-danger push" onClick={onRemove}>Remove</button>

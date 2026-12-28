@@ -51,6 +51,8 @@ export interface Server {
   relay_all: boolean;
   /** It follows a flow of other servers. */
   smart: boolean;
+  /** A smart server that only works in Leonida, disguised where it can be. */
+  only: boolean;
 }
 
 /** A server in a flow: one of the panel's, or the one a "Make a server" block keeps. */
@@ -444,7 +446,9 @@ export const api = {
   updateServer: (id: number, s: ServerInput) => call("PUT", `/servers/${id}`, s),
   resetUsage: (kind: "users" | "servers", id: number) => call("POST", `/${kind}/${id}/reset`),
   smart: (id: number) => call<SmartInfo>("GET", `/smart/${id}`),
-  addSmart: (name: string, icon: string) => call<{ id: number }>("POST", "/smart", { name, icon }),
+  /** `make` makes its servers too, one for each way in. */
+  addSmart: (name: string, icon: string, only: boolean, make: boolean) => call<{ id: number }>("POST", "/smart", { name, icon, only, make }),
+  setSmartOnly: (id: number, only: boolean) => call("PUT", `/smart/${id}/only`, { only }),
   saveSmart: (id: number, flow: Flow) => call("PUT", `/smart/${id}`, { flow }),
   runSmart: (id: number) => call<{ last: FlowRun | null }>("POST", `/smart/${id}/run`),
   removeServer: (id: number) => call("DELETE", `/servers/${id}`),

@@ -2,6 +2,13 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- LeoRay: smart servers from a Leonida Panel are now called LeoRay in Leonida. The panel can make one in a click, with Hysteria 2, VLESS and WireGuard servers behind it, and Leonida uses the first that works.
+- When the server a LeoRay picked stops answering, Leonida finds another one that works and moves to it by itself. On computers, this works when Leonida runs as the system proxy.
+- Only in Leonida, a new switch for smart servers in the panel. On, their servers leave people's subscription links, and those the panel runs with Xray are disguised in a way only that panel has. Off, other apps can use them too.
+- Connecting to a smart server with Hysteria 2 servers in it is about two seconds faster.
+
 ## 0.8.1
 
 - OpenVPN connects faster. On phones and Macs it asks the server for its settings sooner and more often, and on Windows it no longer waits a fixed time for the network adapter.

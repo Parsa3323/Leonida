@@ -868,6 +868,20 @@ pub async fn add(State(app): State<Shared>, _: Owner, Json(x): Json<Input>) -> R
     if !KINDS.contains(&x.kind.as_str()) {
         return Err(bad("Pick WireGuard or OpenVPN"));
     }
+    let server = create(&app, &x.kind, &x.name, x.port, x.spec)?;
+    Ok(Json(json!({ "id": server })))
+}
+
+/// Whether this machine can run WireGuard for people right now.
+pub fn ready() -> bool {
+    let r = rights();
+    ["linux", "net_admin", "tun", "forward"]
+        .iter()
+        .all(|k| r[*k] == json!(true))
+}
+
+/// Makes a server of the panel's own, giving its id.
+pub fn create(app: &crate::App, kind: &str, name: &str, port: u16, spec: Spec) -> Result<i64> {
     let host = app.db.lock().unwrap().settings().host();
     if host.is_empty() {
         return Err(bad("Save the server address on this page first"));
@@ -880,25 +894,25 @@ pub async fn add(State(app): State<Shared>, _: Owner, Json(x): Json<Input>) -> R
         .into_iter()
         .map(|t| t.spec.address)
         .collect();
-    let spec = prepare(&x.kind, x.spec, &taken)?;
-    let name = check_name(&x.name, &x.kind, x.port)?;
+    let spec = prepare(kind, spec, &taken)?;
+    let name = check_name(name, kind, port)?;
     check_port(
-        &app,
-        x.port,
-        &x.kind,
-        x.kind == "openvpn" && spec.proto == "tcp",
+        app,
+        port,
+        kind,
+        kind == "openvpn" && spec.proto == "tcp",
         None,
     )?;
-    let secrets = new_secrets(&x.kind).map_err(|e| bad(&format!("Couldn't make its keys: {e}")))?;
+    let secrets = new_secrets(kind).map_err(|e| bad(&format!("Couldn't make its keys: {e}")))?;
     let server = app
         .db
         .lock()
         .unwrap()
-        .add_tunnel(&name, &x.kind, x.port, &spec, &secrets)?;
-    sync_templates(&app)?;
+        .add_tunnel(&name, kind, port, &spec, &secrets)?;
+    sync_templates(app)?;
     app.tunnels.wake.notify_one();
     app.changed();
-    Ok(Json(json!({ "id": server })))
+    Ok(server)
 }
 
 /// Changes a server. People keep their keys and logins.

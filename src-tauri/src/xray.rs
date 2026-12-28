@@ -48,6 +48,7 @@ fn parse_link(raw: &str) -> Result<Link, String> {
             ("type", "headerType"),
             ("scy", "encryption"),
             ("pcs", "pcs"),
+            ("fm", "fm"),
         ] {
             let v = s(from);
             if !v.is_empty() {
@@ -227,6 +228,39 @@ fn stream_settings(l: &Link) -> Value {
     s
 }
 
+/// How a link's traffic is disguised: xray's last layer around it, as JSON.
+/// Only what changes how traffic looks is taken from a link, not what would
+/// send it elsewhere or add this device's address.
+fn disguise(l: &Link) -> Result<Option<Value>, String> {
+    const LOOKS: &[&str] = &[
+        "sudoku",
+        "salamander",
+        "header-custom",
+        "noise",
+        "mkcp-legacy",
+    ];
+    let Some(text) = l.params.get("fm").filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    let bad = || "This server's disguise isn't one Leonida knows".to_string();
+    let given: Value = serde_json::from_str(text).map_err(|_| bad())?;
+    let mut taken = json!({});
+    for kind in ["tcp", "udp"] {
+        let Some(layers) = given.get(kind) else {
+            continue;
+        };
+        let known = layers.as_array().is_some_and(|all| {
+            all.iter()
+                .all(|m| m["type"].as_str().is_some_and(|t| LOOKS.contains(&t)))
+        });
+        if !known {
+            return Err(bad());
+        }
+        taken[kind] = layers.clone();
+    }
+    Ok(Some(taken))
+}
+
 fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
     let p = |k: &str| l.params.get(k).cloned().unwrap_or_default();
     let settings = match l.protocol.as_str() {
@@ -251,7 +285,7 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             }
             json!({ "servers": [server] })
         }
-        "hysteria2" => return Ok(hysteria(l)),
+        "hysteria2" => return hysteria(l),
         other => return Err(format!("{other} is not supported yet")),
     };
     let protocol = if l.protocol == "ss" {
@@ -270,7 +304,10 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             }
         }
     }
-    if s.fragment {
+    if let Some(d) = disguise(l)? {
+        // Nothing in it looks like TLS, so there's nothing to cut up.
+        out["streamSettings"]["finalmask"] = d;
+    } else if s.fragment {
         out["streamSettings"]["finalmask"] = json!({ "tcp": [{
             "type": "fragment",
             "settings": { "packets": s.fragment_packets, "length": s.fragment_length, "delay": s.fragment_delay },
@@ -288,7 +325,7 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
 }
 
 /// A Hysteria 2 server, over QUIC.
-fn hysteria(l: &Link) -> Value {
+fn hysteria(l: &Link) -> Result<Value, String> {
     let p = |k: &str| {
         l.params
             .get(k)
@@ -306,18 +343,20 @@ fn hysteria(l: &Link) -> Value {
         "tlsSettings": tls,
         "hysteriaSettings": { "version": 2, "auth": l.user },
     });
-    if p("obfs") == Some("salamander")
+    if let Some(d) = disguise(l)? {
+        stream["finalmask"] = d;
+    } else if p("obfs") == Some("salamander")
         && let Some(password) = p("obfs-password")
     {
         stream["finalmask"] =
             json!({ "udp": [{ "type": "salamander", "settings": { "password": password } }] });
     }
-    json!({
+    Ok(json!({
         "tag": "proxy",
         "protocol": "hysteria",
         "settings": { "version": 2, "address": l.host, "port": l.port },
         "streamSettings": stream,
-    })
+    }))
 }
 
 /// Sorts sites and addresses into what a rule takes.

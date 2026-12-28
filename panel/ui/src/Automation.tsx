@@ -29,7 +29,7 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
       </header>
       <div className="scroll">
         {error && <p className="error about">{error}</p>}
-        <p className="about">People see a smart server as one server. The flow you draw decides which of your servers they get, and what the panel does by itself</p>
+        <p className="about">People see a smart server as one server, called LeoRay in Leonida. The flow you draw decides which of your servers they get, and what the panel does by itself</p>
         {smart.length === 0 ? (
           <p className="empty">No smart servers yet</p>
         ) : (
@@ -46,9 +46,9 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
                 >
                   <span className="item-icon">{s.icon ? <ServerIcon icon={s.icon} /> : <Workflow {...ICON} />}</span>
                   <span className="item-name"><bdi>{s.name}</bdi></span>
-                  <span className="item-end">{s.users === 1 ? "1 user" : `${s.users} users`}</span>
+                  <span className="item-end">{s.only && "Only in Leonida, "}{s.users === 1 ? "1 user" : `${s.users} users`}</span>
                 </button>
-                <button className="icon-btn" aria-label={`Edit ${s.name}'s name and icon`} title="Name and icon" onClick={() => setEditing(s)}>
+                <button className="icon-btn" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing(s)}>
                   <Pencil {...ICON} />
                 </button>
               </li>
@@ -60,11 +60,12 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
         <NewSmart
           hosting={hosting}
           onClose={() => setMaking(false)}
-          onSave={async (name, icon, start) => {
-            const { id } = await guard(() => api.addSmart(name, icon));
+          onSave={async (name, icon, start, only) => {
+            const { id } = await guard(() => api.addSmart(name, icon, only, !start));
             await reload();
             setMaking(false);
-            setDrawing({ id, start });
+            // A LeoRay is ready as it is.
+            if (start) setDrawing({ id, start });
           }}
         />
       )}
@@ -74,8 +75,9 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
           server={editing}
           onClose={() => setEditing(null)}
           onRemove={() => (setEditing(null), setRemoving(editing))}
-          onSave={async (name, icon) => {
+          onSave={async (name, icon, only) => {
             await guard(() => api.updateServer(editing.id, { ...inputOf(editing), name, icon }));
+            if (only !== editing.only) await guard(() => api.setSmartOnly(editing.id, only));
             await reload();
             setEditing(null);
           }}
@@ -87,7 +89,7 @@ export default function AutomationPage({ open, servers, relaying, hosting, guard
           onClose={() => setMenu(null)}
           items={[
             { label: "Edit flow", icon: <GitBranch {...ICON} />, run: () => setDrawing({ id: menu.server.id, start: null }) },
-            { label: "Name and icon", icon: <Pencil {...ICON} />, run: () => setEditing(menu.server) },
+            { label: "Edit", icon: <Pencil {...ICON} />, run: () => setEditing(menu.server) },
             { label: "Remove", icon: <Trash2 {...ICON} />, danger: true, run: () => setRemoving(menu.server) },
           ]}
         />
