@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.8.2
 
 - Critical updates: when a release is marked critical, every older Leonida from this version on downloads it right away, also while connected, and installs it by itself as soon as the VPN is off. A bar under the title shows how far it is.
 - Critical updates have levels. One can also turn off connecting until it's installed, with the slider, the widgets and the tile greyed out, or keep all of Leonida offline except for the update itself.
