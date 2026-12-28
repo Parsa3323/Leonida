@@ -794,8 +794,6 @@ button.update:active .update-dot { transform: scale(0.92); }
 .hero.on .earth-land { fill: #4a4a52; }
 .earth-flag { opacity: 0.7; transition: opacity 400ms var(--ease); }
 .hero.on .earth-flag { opacity: 1; }
-.earth-lines { fill: none; stroke: rgba(14, 14, 15, 0.6); stroke-width: 0.4; stroke-linejoin: round; stroke-linecap: round; }
-.earth-edge { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 0.7; stroke-linejoin: round; }
 .earth-turned { animation: fade 250ms var(--ease); }
 .hero.on .hero-mark { color: var(--text); }
 /* While Leonida saves battery, or in the phone's power saving mode */

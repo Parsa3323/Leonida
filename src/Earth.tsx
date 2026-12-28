@@ -6,8 +6,6 @@ type Piece = [string, number, number, number, number];
 /** The earth from above a country, on a circle of 60. See scripts/globe.mjs. */
 interface View {
   land: string;
-  /** The borders between countries. */
-  lines: string;
   flags: Piece[];
   /** The country is too small to fill, so a round flag marks its place. */
   dot?: 1;
@@ -60,24 +58,17 @@ export default function Earth({ country, icon }: { country: string | null; icon?
       {view && (
         <g key={shown.code} className={shown.turned ? "earth-turned" : undefined}>
           <path className="earth-land" d={view.land} />
-          <path className="earth-lines" d={view.lines} />
           <g className="earth-flag">
-            {view.flags.map(([d, x0, y0, x1, y1], i) => {
+            {view.flags.map(([, x0, y0, x1, y1], i) => {
               // Big enough to cover the country, whatever its shape.
               const w = Math.max(x1 - x0, ((y1 - y0) * 4) / 3);
               const h = (w * 3) / 4;
               return (
-                <g key={i}>
-                  <image href={shown.src} x={(x0 + x1 - w) / 2} y={(y0 + y1 - h) / 2} width={w} height={h} clipPath={`url(#earth-${i})`} />
-                  <path className="earth-edge" d={d} />
-                </g>
+                <image key={i} href={shown.src} x={(x0 + x1 - w) / 2} y={(y0 + y1 - h) / 2} width={w} height={h} clipPath={`url(#earth-${i})`} />
               );
             })}
             {view.dot && (
-              <>
-                <image href={shown.src} x="-12" y="-9" width="24" height="18" clipPath="url(#earth-dot)" />
-                <circle className="earth-edge" r="9" />
-              </>
+              <image href={shown.src} x="-12" y="-9" width="24" height="18" clipPath="url(#earth-dot)" />
             )}
           </g>
         </g>
