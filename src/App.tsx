@@ -20,6 +20,7 @@ import Flag from "./Flag";
 import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
+import CriticalUpdate from "./CriticalUpdate";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 import { shake, step, success } from "./haptics";
@@ -1317,6 +1318,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           )
         }
       />
+      <CriticalUpdate phone={platform === "android"} connected={connected} onDisconnect={() => void toggle(false)} />
       {unlinking && (
         <ConfirmDialog
           title={throughName ? `Disconnect from ${cleanName(throughName).text}?` : `Stop sharing with ${usersNames}?`}

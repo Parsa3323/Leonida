@@ -22,8 +22,6 @@ import java.net.URL
  * in the app's preferences, so Leonida finds it again when it opens.
  */
 class UpdateDownload : Service() {
-    @Volatile private var worker: Thread? = null
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,79 +78,13 @@ class UpdateDownload : Service() {
             startForeground(ID, n)
         }
         if (worker?.isAlive == true) return
-        val mine = run.incrementAndGet()
-        worker = Thread { download(mine) }.also { it.start() }
-    }
-
-    /** Only the newest run writes: one left over from before a pause stops at its next read. */
-    private fun download(mine: Int) {
-        val me = Thread.currentThread()
-        fun mine() = run.get() == mine && state(this).state == DOWNLOADING
-        val st = state(this)
-        val part = part(this, st.version)
-        var shown = -1
-        var shownAt = 0L
-        try {
-            var have = if (part.exists()) part.length() else 0L
-            val conn = (URL(st.url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Leonida")
-                if (have > 0) setRequestProperty("Range", "bytes=$have-")
-            }
-            val code = conn.responseCode
-            if (code == 416 && st.total > 0 && have >= st.total) {
-                conn.disconnect()
-            } else {
-                if (code !in 200..299) throw Exception("HTTP $code")
-                // A server that ignores the range sends it all again.
-                if (code == 200) have = 0
-                val total = if (code == 206) have + conn.contentLengthLong else conn.contentLengthLong
-                if (total > 0) save(this, st.version, st.url, DOWNLOADING, total)
-                conn.inputStream.use { input ->
-                    FileOutputStream(part, have > 0).use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            if (!mine()) return
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            have += n
-                            val pct = if (total > 0) (have * 100 / total).toInt() else -1
-                            // What's skipped shows with a later one, and the end always does.
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            if (pct != shown && now - shownAt >= 3000) {
-                                val pace = Battery.pace(this)
-                                if (pace != null && now - shownAt >= pace) {
-                                    shown = pct
-                                    shownAt = now
-                                    show(this)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (!mine()) return
-            val done = file(this, st.version)
-            done.delete()
-            if (!part.renameTo(done)) throw Exception("Couldn't keep the download")
-            save(this, st.version, st.url, DONE, state(this).total)
-        } catch (e: Exception) {
-            if (!mine()) return
-            save(this, st.version, st.url, FAILED, state(this).total)
-        } finally {
-            if (worker === me) {
-                worker = null
-                show(this)
-                stopForeground(STOP_FOREGROUND_DETACH)
-                stopSelf()
-            }
+        work(this) {
+            stopForeground(STOP_FOREGROUND_DETACH)
+            stopSelf()
         }
     }
 
-    data class State(val version: String, val url: String, val state: String, val total: Long)
+    data class State(val version: String, val url: String, val state: String, val total: Long, val critical: Boolean)
 
     companion object {
         const val START = "com.leonida.app.update.START"
@@ -162,17 +94,92 @@ class UpdateDownload : Service() {
         const val PAUSED = "paused"
         const val DONE = "done"
         const val FAILED = "failed"
-        private const val ID = 4
+        const val ID = 4
         private val run = java.util.concurrent.atomic.AtomicInteger()
         private const val CHANNEL = "update"
+        @Volatile private var worker: Thread? = null
 
-        private fun prefs(c: Context) = c.getSharedPreferences("update", Context.MODE_PRIVATE)
+        /** Downloads on a thread of its own, and says how it ended. Then `after`. */
+        private fun work(c: Context, after: () -> Unit) {
+            val mine = run.incrementAndGet()
+            worker = Thread {
+                download(c, mine)
+                if (worker === Thread.currentThread()) {
+                    worker = null
+                    show(c)
+                    after()
+                    Critical.settled(c)
+                }
+            }.also { it.start() }
+        }
+
+        /** Only the newest run writes: one left over from before a pause stops at its next read. */
+        private fun download(c: Context, mine: Int) {
+            fun mine() = run.get() == mine && state(c).state == DOWNLOADING
+            val st = state(c)
+            val part = part(c, st.version)
+            var shown = -1
+            var shownAt = 0L
+            try {
+                var have = if (part.exists()) part.length() else 0L
+                val conn = (URL(st.url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 60_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Leonida")
+                    if (have > 0) setRequestProperty("Range", "bytes=$have-")
+                }
+                val code = conn.responseCode
+                if (code == 416 && st.total > 0 && have >= st.total) {
+                    conn.disconnect()
+                } else {
+                    if (code !in 200..299) throw Exception("HTTP $code")
+                    // A server that ignores the range sends it all again.
+                    if (code == 200) have = 0
+                    val total = if (code == 206) have + conn.contentLengthLong else conn.contentLengthLong
+                    if (total > 0) save(c, st.version, st.url, DOWNLOADING, total)
+                    conn.inputStream.use { input ->
+                        FileOutputStream(part, have > 0).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                if (!mine()) return
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                have += n
+                                val pct = if (total > 0) (have * 100 / total).toInt() else -1
+                                // What's skipped shows with a later one, and the end always does.
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (pct != shown && now - shownAt >= 3000) {
+                                    val pace = Battery.pace(c)
+                                    if (pace != null && now - shownAt >= pace) {
+                                        shown = pct
+                                        shownAt = now
+                                        show(c)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!mine()) return
+                val done = file(c, st.version)
+                done.delete()
+                if (!part.renameTo(done)) throw Exception("Couldn't keep the download")
+                save(c, st.version, st.url, DONE, state(c).total)
+            } catch (e: Exception) {
+                if (!mine()) return
+                save(c, st.version, st.url, FAILED, state(c).total)
+            }
+        }
+
+        fun prefs(c: Context) = c.getSharedPreferences("update", Context.MODE_PRIVATE)
         fun file(c: Context, v: String) = File(c.cacheDir, "Leonida-$v.apk")
         private fun part(c: Context, v: String) = File(c.cacheDir, "Leonida-$v.apk.part")
 
         fun state(c: Context): State {
             val p = prefs(c)
-            return State(p.getString("version", "") ?: "", p.getString("url", "") ?: "", p.getString("state", "") ?: "", p.getLong("total", 0))
+            return State(p.getString("version", "") ?: "", p.getString("url", "") ?: "", p.getString("state", "") ?: "", p.getLong("total", 0), p.getBoolean("critical", false))
         }
 
         /** Also notes this process, so a download cut off by a restart shows as paused. */
@@ -208,14 +215,19 @@ class UpdateDownload : Service() {
             c.getSystemService(NotificationManager::class.java).cancel(ID)
         }
 
-        /** Start downloading [version] from [url]. */
-        fun start(c: Context, version: String, url: String) {
+        /** Start downloading [version] from [url]. A critical one goes on and installs by itself. */
+        fun start(c: Context, version: String, url: String, critical: Boolean) {
             val st = state(c)
             // Another version than the one started before starts over.
             if (st.version.isNotEmpty() && st.version != version) {
                 file(c, st.version).delete()
                 part(c, st.version).delete()
             }
+            val edit = prefs(c).edit().putBoolean("critical", critical)
+            if (st.version != version) edit.remove("tries")
+            edit.commit()
+            // The same one, already here: it only has to be installed.
+            if (critical && st.version == version && st.state == DONE && file(c, version).exists()) return Critical.settled(c)
             save(c, version, url, DOWNLOADING, if (st.version == version) st.total else 0)
             send(c, START)
         }
@@ -233,11 +245,20 @@ class UpdateDownload : Service() {
         fun send(c: Context, action: String) {
             val i = Intent(c, UpdateDownload::class.java).setAction(action)
             if (action == PAUSE) c.startService(i)
-            else if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i)
-            else c.startService(i)
+            else try {
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+            } catch (e: IllegalStateException) {
+                // Android doesn't let an app that isn't on the screen start
+                // one. A critical download goes on without, kept alive by the
+                // VPN; any other waits for a tap.
+                val st = state(c)
+                if (!st.critical) save(c, st.version, st.url, PAUSED, st.total)
+                else if (worker?.isAlive != true) work(c.applicationContext) {}
+            }
         }
 
         private fun notification(c: Context): Notification {
+            Critical.notification(c)?.let { return it }
             val manager = c.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
                 manager.createNotificationChannel(
@@ -266,12 +287,20 @@ class UpdateDownload : Service() {
             val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL) else Notification.Builder(c)
             b.setSmallIcon(R.drawable.ic_leonida).setContentIntent(open).setOnlyAlertOnce(true).setShowWhen(false)
             when (st.state) {
-                DOWNLOADING -> b.setContentTitle("Downloading Leonida ${st.version}")
-                    .setContentText(if (p < 0) "Starting" else "$pct%")
+                DOWNLOADING -> b.setContentTitle(if (st.critical) "Critical update: Leonida ${st.version}" else "Downloading Leonida ${st.version}")
+                    .setContentText(if (p < 0) "Starting" else if (st.critical) "Downloading, $pct%" else "$pct%")
                     .setProgress(100, pct, p < 0)
                     .setOngoing(true)
-                    .addAction(action("Pause", PAUSE, 41))
-                PAUSED -> b.setContentTitle("Leonida ${st.version} is paused")
+                    .apply { if (!st.critical) addAction(action("Pause", PAUSE, 41)) }
+                PAUSED, FAILED -> if (st.critical) b.setContentTitle("Critical update: Leonida ${st.version}")
+                    .setContentText("The download stopped at $pct%. It goes on by itself")
+                    .setProgress(100, pct, false)
+                    .setOngoing(false)
+                else if (st.state == FAILED) b.setContentTitle("Update stopped")
+                    .setContentText("$pct%")
+                    .setOngoing(false)
+                    .addAction(action("Try again", RESUME, 43))
+                else b.setContentTitle("Leonida ${st.version} is paused")
                     .setContentText("$pct%")
                     .setProgress(100, pct, false)
                     .setOngoing(false)
@@ -279,10 +308,6 @@ class UpdateDownload : Service() {
                 DONE -> b.setContentTitle("Leonida ${st.version} is ready")
                     .setContentText("Open Leonida and tap Install")
                     .setAutoCancel(true)
-                FAILED -> b.setContentTitle("Update stopped")
-                    .setContentText("$pct%")
-                    .setOngoing(false)
-                    .addAction(action("Try again", RESUME, 43))
                 else -> b.setContentTitle("Leonida")
             }
             return b.build()

@@ -6,22 +6,30 @@ import { api, type UpdateState } from "./api";
 const R = 6;
 const LENGTH = 2 * Math.PI * R;
 
+/** Where Leonida's own update is, kept up to date. */
+export function useUpdate() {
+  const [state, setState] = useState<UpdateState>({ progress: null, ready: false });
+  useEffect(() => {
+    const stop = listen<UpdateState>("update", (e) => setState(e.payload));
+    api.updateState().then(setState, () => {});
+    return () => void stop.then((f) => f());
+  }, []);
+  return state;
+}
+
 /**
  * Nothing at all, until there's an update: a small ring while anything
  * downloads, then a button once a new Leonida is ready to install, and a
  * spinning ring from the click until Leonida restarts into it.
  */
 export default function UpdateButton({ phone = false }: { phone?: boolean }) {
-  const [state, setState] = useState<UpdateState>({ progress: null, ready: false });
+  const state = useUpdate();
   const [error, setError] = useState(false);
   /** Installing, until Leonida restarts into the new one or it fails. */
   const [installing, setInstalling] = useState(false);
 
-  useEffect(() => {
-    const stop = listen<UpdateState>("update", (e) => setState(e.payload));
-    api.updateState().then(setState, () => {});
-    return () => void stop.then((f) => f());
-  }, []);
+  // A critical one has a bar of its own, under the title.
+  if (state.critical) return null;
 
   if (phone)
     return (

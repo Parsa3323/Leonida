@@ -165,7 +165,11 @@ export interface UpdateState {
   paused?: boolean;
   /** Phones: the download stopped on an error, and goes on from there when tapped. */
   failed?: boolean;
+  /** An update that can't wait: it downloads and installs by itself. */
+  critical?: { version: string; stage: CriticalStage } | null;
 }
+
+export type CriticalStage = "downloading" | "retrying" | "waiting" | "installing" | "allow" | "tap" | "failed";
 
 export interface Ping {
   id: string;

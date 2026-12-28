@@ -237,6 +237,22 @@ button.update:active .update-dot { transform: scale(0.92); }
   stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 200ms linear;
 }
 
+/* A critical update, in a bar of its own under the title */
+.critical {
+  flex: none; position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 44px;
+  padding: 6px 12px 6px 24px; background: #252528; font-size: 13px; line-height: 18px; animation: critical 240ms var(--ease);
+}
+.critical > svg { flex: none; color: var(--warn); }
+.critical p { flex: 1; min-width: 0; margin: 0; }
+.critical b { margin-right: 10px; font-weight: 500; }
+.critical span { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.critical .primary { flex: none; height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
+.critical > i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, 0.08); }
+.critical > i > i { display: block; height: 100%; background: var(--warn); transform-origin: left; transition: transform 300ms linear; }
+.critical > .installing > i { width: 30%; animation: critical-run 1.4s linear infinite; }
+@keyframes critical { from { opacity: 0; } }
+@keyframes critical-run { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+
 /* Settings */
 .panel[hidden] { display: none; }
 .settings .scroll.switched { animation: rise 300ms var(--ease); }
@@ -734,6 +750,11 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .field { border-radius: 10px; }
 .android .update-pill, .android .update-pill-in { height: 34px; }
 .android .update-pill { border-radius: 17px; }
+.android .critical { margin: 8px 24px 0; padding: 12px 12px 12px 16px; border-radius: 20px; min-height: 64px; background: #1c1c1e; z-index: 1; }
+/* The earth makes room for it, so the speed below stays in sight. */
+.android .critical ~ .shell .hero-mark { width: clamp(96px, 18dvh, 180px); height: clamp(96px, 18dvh, 180px); }
+.android .critical b { display: block; margin: 0; font-size: 15px; line-height: 20px; }
+.android .critical .primary { height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; }
 
 /* QR found: the camera is gone, the page dims, and the frame closes in on a check */
 .scan-frame { transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }

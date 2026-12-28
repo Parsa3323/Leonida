@@ -315,6 +315,9 @@ fn watch(app: tauri::AppHandle) {
         /// Set instead when xray has to reach the server again.
         #[serde(default)]
         renew: bool,
+        /// Set instead when a critical update's install got a step further.
+        #[serde(default)]
+        critical: bool,
     }
     let handler = tauri::ipc::Channel::new(move |body| {
         let said = match body {
@@ -338,6 +341,10 @@ fn watch(app: tauri::AppHandle) {
         }
         if said.renew {
             std::thread::spawn(move || crate::renew(&app));
+            return Ok(());
+        }
+        if said.critical {
+            std::thread::spawn(move || crate::updates::refresh(&app));
             return Ok(());
         }
         if said.stuck {
@@ -527,23 +534,38 @@ pub struct UpdateStatus {
     /// 0 to 1, or below 0 while the size isn't known yet.
     pub progress: f32,
     pub path: String,
+    /// One that can't wait: it installs by itself.
+    #[serde(default)]
+    pub critical: bool,
+    /// How far installing a critical one is: waiting, installing, allow,
+    /// tap or failed.
+    #[serde(default)]
+    pub stage: String,
 }
 
 /// Start downloading an update in its own notification, which goes on after
 /// Leonida closes.
-pub fn update_start(url: &str, version: &str) -> Result<(), String> {
+pub fn update_start(url: &str, version: &str, critical: bool) -> Result<(), String> {
     #[derive(Serialize)]
     struct Start<'a> {
         url: &'a str,
         version: &'a str,
+        critical: bool,
     }
     let vpn = VPN.get().ok_or("This phone can't download updates")?;
-    vpn.run_mobile_plugin::<serde_json::Value>("updateStart", Start { url, version })
-        .map(drop)
-        .map_err(|e| e.to_string())
+    vpn.run_mobile_plugin::<serde_json::Value>(
+        "updateStart",
+        Start {
+            url,
+            version,
+            critical,
+        },
+    )
+    .map(drop)
+    .map_err(|e| e.to_string())
 }
 
-/// Pause, resume or forget the update's download.
+/// Pause, resume, forget or, for a critical one, install the update.
 pub fn update_do(what: &str) -> Result<(), String> {
     let vpn = VPN.get().ok_or("This phone can't download updates")?;
     vpn.run_mobile_plugin::<serde_json::Value>(what, ())

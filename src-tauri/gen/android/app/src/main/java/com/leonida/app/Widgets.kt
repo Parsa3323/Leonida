@@ -33,6 +33,7 @@ object Outside {
   @Synchronized
   fun changed(context: Context) {
     val app = context.applicationContext
+    Critical.settled(app)
     // The tile, if the control center is open right now, changes at once.
     android.os.Handler(android.os.Looper.getMainLooper()).post { LeonidaTile.live?.show() }
     // The same state again is left alone, so the button doesn't redo its animation.

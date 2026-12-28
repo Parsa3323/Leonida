@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Installing an update Leonida downloaded, after you tap Install -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Installing a critical one by itself once the VPN is off -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- The notification plugin's, for timed notifications, which Leonida
          doesn't have -->
@@ -167,6 +169,10 @@
         </service>
         <property android:name="android.app.appfunctions.app_metadata" android:resource="@xml/assistant_metadata" />
 
+        <!-- How a critical update's install went, and once it's in place -->
+        <receiver android:name=".Installed" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <service
             android:name=".UpdateDownload"
             android:foregroundServiceType="dataSync"

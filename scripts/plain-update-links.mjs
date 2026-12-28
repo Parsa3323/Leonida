@@ -1,9 +1,15 @@
-// Point latest.json at plain download links. The ones tauri-action writes go
+// Finish latest.json, the file Leonida's updater reads.
+//
+// Its links become plain download links: the ones tauri-action writes go
 // through GitHub's API, which refuses an address after 60 requests an hour.
-// Usage: node plain-update-links.mjs assets.json latest.json https://github.com/…/download/v1.2.3/
+//
+// It also gets the newest critical version, so every older Leonida updates
+// right away. A version is critical when the first line of its part of
+// CHANGELOG.md starts with **Critical update**.
+// Usage: node plain-update-links.mjs assets.json latest.json https://github.com/…/download/v1.2.3/ CHANGELOG.md
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [assetsFile, file, base] = process.argv.slice(2);
+const [assetsFile, file, base, changelog] = process.argv.slice(2);
 const names = new Map(JSON.parse(readFileSync(assetsFile, "utf8")).map((a) => [String(a.id), a.name]));
 const latest = JSON.parse(readFileSync(file, "utf8"));
 for (const p of Object.values(latest.platforms)) {
@@ -12,4 +18,7 @@ for (const p of Object.values(latest.platforms)) {
   if (!name) throw new Error(`No asset for ${p.url}`);
   p.url = base + name;
 }
+// Newest first, so the first one found is the newest.
+const critical = readFileSync(changelog, "utf8").match(/^## (\d+\.\d+\.\d+)\s+\*\*Critical update\b/im);
+if (critical) latest.critical = critical[1];
 writeFileSync(file, JSON.stringify(latest, null, 2));

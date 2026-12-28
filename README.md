@@ -38,7 +38,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
-<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off
+<img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off. Critical updates download right away, and install as soon as the VPN is off
 
 ## Screens
 
@@ -177,6 +177,7 @@ src/                    React interface
   Settings.tsx          settings
   LoginDialog.tsx       OpenVPN sign-in
   UpdateButton.tsx      download ring and update button
+  CriticalUpdate.tsx    bar for an update that can't wait
 src-tauri/src/          Rust backend
   lib.rs                app state and commands
   profile.rs            share links and .ovpn files
@@ -189,6 +190,7 @@ src-tauri/src/          Rust backend
   credentials.rs        saved logins
   sysproxy.rs           system proxy
   updates.rs            background updates
+  critical.rs           which updates can't wait
   usage.rs              data used on panel servers, for their limits
   wireguard.rs          WireGuard files and links, and the handshake test
   tray.rs, theme.rs     tray and icons
@@ -211,6 +213,8 @@ git push origin v0.2.1
 ```
 
 The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.
+
+To make a release critical, start its part of `CHANGELOG.md` with a line that begins with `**Critical update.**`, followed by why. Every older Leonida, from 0.8.2 on, then downloads it within an hour, connected or not and also with **Update automatically** off, and installs it as soon as the VPN is off. Releases after it stay critical for copies that are older than it.
 
 Updates are signed. The public key is in `src-tauri/tauri.conf.json`, and the private key and its password are in the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy of that key somewhere safe: without it, installed copies can't be updated.
 

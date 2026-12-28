@@ -10,6 +10,7 @@ mod apps;
 mod autostart;
 mod child;
 mod credentials;
+mod critical;
 mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]

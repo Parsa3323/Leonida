@@ -382,7 +382,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         <Switch
           name="Update automatically"
-          about="Leonida, xray and OpenVPN"
+          about="Leonida, xray and OpenVPN. Critical updates of Leonida always install"
           value={values.auto_update}
           onChange={(auto_update) => setNow({ auto_update })}
         />

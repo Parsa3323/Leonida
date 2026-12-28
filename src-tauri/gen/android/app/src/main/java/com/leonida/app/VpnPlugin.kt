@@ -86,6 +86,7 @@ class NotifyArgs {
 class UpdateArgs {
     var url: String = ""
     var version: String = ""
+    var critical: Boolean = false
 }
 
 @InvokeArg
@@ -219,6 +220,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         LeonidaVpn.onQuick = { dir -> handler.send(JSObject().put("quick", dir)) }
         LeonidaVpn.onSaving = { words -> handler.send(JSObject().put("saving", words)) }
         LeonidaVpn.onStuck = { handler.send(JSObject().put("stuck", true)) }
+        Critical.onStage = { handler.send(JSObject().put("critical", true)) }
         LeonidaVpn.onRenew = { handler.send(JSObject().put("renew", true)) }
         LeonidaVpn.onHeld = { on -> handler.send(JSObject().put("held", on)) }
         invoke.resolve()
@@ -415,8 +417,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
     @Command
     fun updateStart(invoke: Invoke) {
         val args = invoke.parseArgs(UpdateArgs::class.java)
-        askToNotify()
-        UpdateDownload.start(activity, args.version, args.url)
+        if (!args.critical) askToNotify()
+        UpdateDownload.start(activity.applicationContext, args.version, args.url, args.critical)
         invoke.resolve()
     }
 
@@ -444,7 +446,22 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         out.put("state", st.state)
         out.put("progress", UpdateDownload.progress(activity).toDouble())
         out.put("path", if (st.state == UpdateDownload.DONE) UpdateDownload.file(activity, st.version).absolutePath else "")
+        out.put("critical", st.critical)
+        out.put("stage", Critical.stage(activity))
         invoke.resolve(out)
+    }
+
+    /** A critical update waits for the person: this is their tap. */
+    @Command
+    fun updateNow(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                Critical.now(activity)
+                invoke.resolve()
+            } catch (_: Exception) {
+                invoke.reject("Android couldn't start the update. Try again")
+            }
+        }
     }
 
     /** Forget the download, like once it's installed or out of date. */

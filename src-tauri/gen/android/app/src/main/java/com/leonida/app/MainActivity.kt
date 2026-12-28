@@ -72,6 +72,8 @@ class MainActivity : TauriActivity() {
     registerReceiver(modeChanged, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
     // It may have changed while Leonida was away.
     saver()
+    // Opening Leonida is a good time for a critical update, before connecting.
+    Critical.settled(this)
   }
 
   /** Once what's on the page now can be drawn. */

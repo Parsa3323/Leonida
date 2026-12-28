@@ -5,7 +5,11 @@
 //! Android downloads it, in a notification of its own, so it goes on after
 //! Leonida closes and can be paused for as long as you like. Leonida reads
 //! where it is from there, also after it opens again.
+//!
+//! A critical release doesn't wait for a tap. It downloads as soon as it's
+//! found, and Android's side, in Critical.kt, installs it once the VPN is off.
 
+use crate::critical::{self, Critical, Stage};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -15,7 +19,9 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub type Version = (u32, u32, u32);
 
-const LATEST: &str = "https://github.com/Parsa3323/Leonida/releases/latest";
+const RELEASES: &str = "https://github.com/Parsa3323/Leonida/releases";
+/// How often to look, connected or not, so a critical one isn't late.
+const EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Default)]
 pub struct Updates {
@@ -26,6 +32,8 @@ pub struct Updates {
     failed: Mutex<bool>,
     ready: Mutex<Option<PathBuf>>,
     watching: AtomicBool,
+    critical: Mutex<Option<Stage>>,
+    pursuing: AtomicBool,
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -36,24 +44,31 @@ pub struct View {
     version: Option<String>,
     paused: bool,
     failed: bool,
+    /// It's one that can't wait.
+    critical: Option<Critical>,
 }
 
 impl Updates {
     pub fn view(&self) -> View {
         let ready = self.ready.lock().unwrap().is_some();
+        let found = *self.found.lock().unwrap();
+        let stage = *self.critical.lock().unwrap();
         View {
             progress: *self.progress.lock().unwrap(),
             ready,
-            version: self
-                .found
-                .lock()
-                .unwrap()
-                .filter(|_| !ready)
-                .map(|(a, b, c)| format!("{a}.{b}.{c}")),
+            version: found.filter(|_| !ready).map(dotted),
+            critical: found.zip(stage).map(|(v, stage)| Critical {
+                version: dotted(v),
+                stage,
+            }),
             paused: *self.paused.lock().unwrap(),
             failed: *self.failed.lock().unwrap(),
         }
     }
+}
+
+fn dotted((a, b, c): Version) -> String {
+    format!("{a}.{b}.{c}")
 }
 
 fn emit(app: &AppHandle) {
@@ -89,7 +104,7 @@ fn client(redirects: bool) -> Result<reqwest::Client, String> {
 /// The newest release, if it's newer than this one.
 async fn check() -> Result<Option<Version>, String> {
     let res = client(false)?
-        .head(LATEST)
+        .head(format!("{RELEASES}/latest"))
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -103,20 +118,88 @@ async fn check() -> Result<Option<Version>, String> {
     Ok((current < Some(latest)).then_some(latest))
 }
 
+/// Whether the newest release says this Leonida is too old to wait.
+async fn needed() -> Result<bool, String> {
+    let text = client(true)?
+        .get(format!("{RELEASES}/latest/download/latest.json"))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
+    let latest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(critical::needed(&latest))
+}
+
 /// Look for a newer release once, and show it if there is one.
 pub async fn look(app: &AppHandle) {
     let Ok(Some(v)) = check().await else {
         return;
     };
     let updates = app.state::<Updates>();
-    if updates.found.lock().unwrap().replace(v) == Some(v) {
+    if updates.found.lock().unwrap().replace(v) != Some(v) {
+        *updates.ready.lock().unwrap() = None;
+        *updates.progress.lock().unwrap() = None;
+        *updates.paused.lock().unwrap() = false;
+        *updates.failed.lock().unwrap() = false;
+        *updates.critical.lock().unwrap() = None;
+        emit(app);
+    }
+    if updates.critical.lock().unwrap().is_none() {
+        match needed().await {
+            Ok(true) => *updates.critical.lock().unwrap() = Some(Stage::Downloading),
+            Ok(false) => return,
+            Err(e) => return eprintln!("Update check: {e}"),
+        }
+        emit(app);
+    }
+    pursue(app);
+}
+
+/// Get a critical release, whatever the VPN does: start its download, and
+/// go on with it a while after it stopped, until it's there.
+fn pursue(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if updates.pursuing.swap(true, Ordering::SeqCst) {
         return;
     }
-    *updates.ready.lock().unwrap() = None;
-    *updates.progress.lock().unwrap() = None;
-    *updates.paused.lock().unwrap() = false;
-    *updates.failed.lock().unwrap() = false;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let updates = app.state::<Updates>();
+        loop {
+            let Some(v) = updates.found.lock().unwrap().map(dotted) else {
+                break;
+            };
+            let st = crate::mobile::update_status();
+            let now = st.filter(|s| s.version == v && s.critical);
+            match now.as_ref().map(|s| s.state.as_str()) {
+                Some("done") => break,
+                Some("downloading") => {}
+                _ => {
+                    if let Err(e) = crate::mobile::update_start(&apk(&v), &v, true) {
+                        eprintln!("Critical update: {e}");
+                    }
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+            }
+            watch(&app);
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        updates.pursuing.store(false, Ordering::SeqCst);
+        refresh(&app);
+    });
+}
+
+/// Show where a critical one is now: Android's side got a step further.
+pub fn refresh(app: &AppHandle) {
+    sync(app);
     emit(app);
+}
+
+fn apk(v: &str) -> String {
+    format!("{RELEASES}/download/v{v}/Leonida-{v}-android.apk")
 }
 
 /// Look now, and every few hours while Leonida stays open.
@@ -130,7 +213,7 @@ pub fn spawn(app: &AppHandle) {
         emit(&app);
         loop {
             look(&app).await;
-            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            tokio::time::sleep(EVERY).await;
         }
     });
 }
@@ -167,6 +250,18 @@ fn sync(app: &AppHandle) -> Option<String> {
     *updates.paused.lock().unwrap() = paused;
     *updates.failed.lock().unwrap() = failed;
     *updates.ready.lock().unwrap() = ready;
+    if st.critical {
+        let stage = match (st.state.as_str(), st.stage.as_str()) {
+            ("downloading", _) => Stage::Downloading,
+            ("done", "installing") => Stage::Installing,
+            ("done", "allow") => Stage::Allow,
+            ("done", "tap") => Stage::Tap,
+            ("done", "failed") => Stage::Failed,
+            ("done", _) => Stage::Waiting,
+            _ => Stage::Retrying,
+        };
+        *updates.critical.lock().unwrap() = Some(stage);
+    }
     Some(st.state)
 }
 
@@ -201,18 +296,14 @@ fn watch(app: &AppHandle) {
 /// Only when asked.
 pub async fn download(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
-    let Some((a, b, c)) = *updates.found.lock().unwrap() else {
+    let Some(v) = updates.found.lock().unwrap().map(dotted) else {
         return Ok(());
     };
-    let v = format!("{a}.{b}.{c}");
     let paused = *updates.paused.lock().unwrap();
     if paused {
         crate::mobile::update_do("updateResume")?;
     } else {
-        let url = format!(
-            "https://github.com/Parsa3323/Leonida/releases/download/v{v}/Leonida-{v}-android.apk"
-        );
-        crate::mobile::update_start(&url, &v)?;
+        crate::mobile::update_start(&apk(&v), &v, false)?;
     }
     let progress = updates.progress.lock().unwrap().unwrap_or(0.0);
     *updates.progress.lock().unwrap() = Some(progress);
@@ -237,8 +328,13 @@ pub async fn pause(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Open Android's installer on the downloaded APK. Leonida keeps running;
-/// Android replaces it once the person agrees there.
+/// Android replaces it once the person agrees there. A critical one goes on
+/// from where it's waiting for them.
 pub fn install(app: &AppHandle, _: bool) -> Result<bool, String> {
+    if app.state::<Updates>().critical.lock().unwrap().is_some() {
+        crate::mobile::update_do("updateNow")?;
+        return Ok(false);
+    }
     let ready = app.state::<Updates>().ready.lock().unwrap().clone();
     if let Some(path) = ready {
         crate::mobile::install(&path)?;
