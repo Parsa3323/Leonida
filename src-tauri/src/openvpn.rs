@@ -373,6 +373,7 @@ pub fn for_phone(config: &str, s: &Settings) -> Result<String, String> {
     if !out.ends_with('\n') {
         out.push('\n');
     }
+    out.push_str(&quick_options(config, s));
     out.push_str(&options(s, routes)?);
     let mut legacy = legacy_args(config).into_iter();
     while let Some(name) = legacy.next() {
@@ -756,7 +757,9 @@ fn mgmt(command: &str) -> Result<Vec<String>, String> {
 }
 
 fn is_running() -> bool {
-    mgmt("state").is_ok()
+    // Windows takes two seconds to say that nobody listens on a port. Whether
+    // it's free to take is known at once.
+    std::net::TcpListener::bind(("127.0.0.1", MGMT_PORT)).is_err() && mgmt("state").is_ok()
 }
 
 fn quote_sh(s: &str) -> String {
@@ -983,6 +986,45 @@ fn legacy_args(config: &str) -> Vec<String> {
     ]
 }
 
+/// Shorter waits than OpenVPN's own, where the profile doesn't set them.
+fn quick_options(config: &str, s: &Settings) -> String {
+    let words = |l: &str| -> Option<String> {
+        Some(l.split_whitespace().next()?.trim_start_matches("--").into())
+    };
+    let used: Vec<String> = config.lines().filter_map(words).collect();
+    let has = |names: &[&str]| used.iter().any(|w| names.contains(&w.as_str()));
+    let mut out = String::new();
+    // A lost packet is sent again after a second, not two.
+    if !has(&["tls-timeout"]) {
+        out += "tls-timeout 1\n";
+    }
+    // On to the next server when one doesn't answer, not after two minutes.
+    if used.iter().filter(|w| *w == "remote").count() > 1
+        && !has(&["connect-timeout", "server-poll-timeout"])
+    {
+        out += "connect-timeout 10\n";
+    }
+    // Without its fast kernel path, OpenVPN on Windows waits 5 seconds for
+    // the adapter's address. This looks every second, and goes on once it's
+    // there. The fast path has no such wait, so it's left alone.
+    let slow_path = !s.ovpn_dco
+        || s.ovpn_old_ciphers
+        || !s.ovpn_proxy.is_empty()
+        || !legacy_args(config).is_empty()
+        || has(&[
+            "disable-dco",
+            "comp-lzo",
+            "compress",
+            "fragment",
+            "http-proxy",
+            "socks-proxy",
+        ]);
+    if cfg!(windows) && slow_path && !has(&["route-delay", "ip-win32"]) {
+        out += "route-delay 1 30\n";
+    }
+    out
+}
+
 /// Why OpenVPN gave up on a try, from its `>STATE:` line.
 fn retry_reason(line: &str) -> &'static str {
     if line.contains("tls-error") {
@@ -1037,7 +1079,7 @@ pub fn start(
     }
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let config_path = data.join("profile.ovpn");
-    let mut text = runnable(config, routes) + "\n" + &options;
+    let mut text = runnable(config, routes) + "\n" + &quick_options(config, settings) + &options;
     if routes == Routes::All && has_ipv6() {
         text = format!("{OWN_IPV6}{}", text.trim_start_matches('\u{feff}'));
     }
@@ -1066,10 +1108,10 @@ pub fn start(
     let opened = Instant::now();
     let stream = loop {
         let addr = ([127, 0, 0, 1], MGMT_PORT).into();
-        match TcpStream::connect_timeout(&addr, Duration::from_secs(1)) {
+        match TcpStream::connect_timeout(&addr, Duration::from_millis(250)) {
             Ok(s) => break s,
             Err(_) if opened.elapsed() < Duration::from_secs(15) => {
-                std::thread::sleep(Duration::from_millis(300));
+                std::thread::sleep(Duration::from_millis(50));
             }
             Err(_) => return Err(failed("OpenVPN couldn't start", &log)),
         }
@@ -1135,7 +1177,7 @@ fn handshake(
 ) -> Result<Session, StartError> {
     let mut start_over = Some(start_over);
     stream
-        .set_read_timeout(Some(Duration::from_millis(500)))
+        .set_read_timeout(Some(Duration::from_millis(250)))
         .map_err(|e| e.to_string())?;
     let mut control = stream.try_clone().map_err(|e| e.to_string())?;
     let mut lines = Lines {
@@ -1153,7 +1195,7 @@ fn handshake(
     loop {
         // OpenVPN sometimes never sends its first question. Answer it anyway:
         // when it isn't waiting for this, it only says so and carries on.
-        if !answered && heard.elapsed() > Duration::from_secs(2) {
+        if !answered && heard.elapsed() > Duration::from_millis(500) {
             heard = Instant::now();
             if let Some(reply) = answer(">PASSWORD:Need 'Private Key' password", &creds) {
                 let _ = control.write_all(reply.as_bytes());
@@ -1284,6 +1326,21 @@ fn stop_leftover() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waits_less_unless_the_profile_says_how_long() {
+        let s = Settings::default();
+        let old = quick_options("client\nremote a 1194\ncipher AES-256-CBC\n", &s);
+        assert!(old.contains("tls-timeout 1\n"));
+        assert!(!old.contains("connect-timeout"));
+        assert_eq!(old.contains("route-delay 1 30\n"), cfg!(windows));
+        let own =
+            "remote a 1\nremote b 1\ncomp-lzo\ntls-timeout 4\nroute-delay 3\nconnect-timeout 7\n";
+        assert_eq!(quick_options(own, &s), "");
+        let two = quick_options("remote a 1\nremote b 1\n", &s);
+        assert!(two.contains("connect-timeout 10\n"));
+        assert_eq!(two.contains("route-delay"), cfg!(windows) && !s.ovpn_dco);
+    }
 
     #[test]
     fn phone_config_sends_everything_and_asks_for_the_login() {

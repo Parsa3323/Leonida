@@ -83,7 +83,8 @@ object Battery {
         val left = now.left ?: Long.MAX_VALUE
         val more = if (saving) 5 else 0
         return when {
-            now.charging -> Plan.NORMAL
+            // The phone's own power saving mode asks for it, also while it charges.
+            now.charging -> if (now.saver) Plan.SAVE else Plan.NORMAL
             now.level <= 3 || (now.level <= 10 && left <= 15) -> Plan.CLOSE
             now.saver || now.level <= 15 + more -> Plan.SAVE
             now.level <= 40 + more && left <= 90 + more * 6 -> Plan.SAVE

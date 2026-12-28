@@ -10,6 +10,8 @@ set -euo pipefail
 
 COMMIT=406ca60e28a6a927064539c32f97a0b6839f8d3f
 ABIS="arm64-v8a x86_64"
+# Raised when scripts/quicken-openvpn.sh changes, so it's built again.
+BUILT="$COMMIT quick1"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 libs="$root/src-tauri/gen/android/app/src/main/jniLibs"
@@ -26,7 +28,7 @@ fi
 
 done_already=true
 for abi in $ABIS; do
-  [ "$(cat "$libs/$abi/openvpn.version" 2>/dev/null)" = "$COMMIT" ] || done_already=false
+  [ "$(cat "$libs/$abi/openvpn.version" 2>/dev/null)" = "$BUILT" ] || done_already=false
 done
 $done_already && exit 0
 
@@ -35,9 +37,11 @@ if [ ! -d "$work/src" ]; then
   git -C "$work/src" remote add origin https://github.com/schwabe/ics-openvpn.git
 fi
 git -C "$work/src" fetch -q --depth 1 origin "$COMMIT"
-git -C "$work/src" checkout -q FETCH_HEAD
+git -C "$work/src" checkout -q -f FETCH_HEAD
 git -C "$work/src" submodule update -q --init --depth 1 main/src/main/cpp/openssl main/src/main/cpp/openvpn \
   main/src/main/cpp/lz4 main/src/main/cpp/fmt main/src/main/cpp/asio main/src/main/cpp/mbedtls main/src/main/cpp/openvpn3
+git -C "$work/src/main/src/main/cpp/openvpn" checkout -q -f .
+bash "$root/scripts/quicken-openvpn.sh" "$work/src/main/src/main/cpp/openvpn/src/openvpn"
 
 for abi in $ABIS; do
   # ics-openvpn skips its OpenVPN 3 part, which needs SWIG, when the output
@@ -53,5 +57,5 @@ for abi in $ABIS; do
   mkdir -p "$libs/$abi"
   "$strip" -o "$libs/$abi/libopenvpn.so" "$out/libopenvpn.so"
   "$strip" -o "$libs/$abi/libovpnexec.so" "$build/libovpnexec.so"
-  printf %s "$COMMIT" > "$libs/$abi/openvpn.version"
+  printf %s "$BUILT" > "$libs/$abi/openvpn.version"
 done

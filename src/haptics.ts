@@ -3,8 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 /** Only phones have something to feel. */
 export const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-export const feel = (kind: string) => {
-  if (isPhone) void invoke("feel", { kind }).catch(() => {});
+/** `at` is when it should be felt the most, on the clock, for one that goes with an animation. */
+export const feel = (kind: string, at?: number) => {
+  if (isPhone) void invoke("feel", { kind, at: at && Math.round(at) }).catch(() => {});
 };
 
 /** A light tick, for taps and for passing a step. */
@@ -65,7 +66,7 @@ export function backCloses() {
       stopScan();
       return true;
     }
-    if (!document.querySelector(".backdrop:not(.leaving), .settings, .menu:not(.leaving), .add-menu.open")) {
+    if (!document.querySelector(".backdrop:not(.leaving), .settings, .menu:not(.leaving)")) {
       // Back from another page goes to the connection page first.
       const home = document.querySelector<HTMLButtonElement>('.pages [data-page="connection"][aria-selected="false"]');
       home?.click();

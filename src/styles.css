@@ -203,7 +203,20 @@ button:not(:disabled):not(.slider-knob):active { opacity: 0.7; }
 .dialog .ghost { background: #2e2e32; }
 .dialog .ghost:hover { background: #38383c; }
 .dialog .check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
-.dialog .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--text); }
+.dialog .check input {
+  appearance: none; flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0; border-radius: 6px;
+  background: #38383c; transition: background-color 160ms var(--ease);
+}
+.dialog .check input::before {
+  content: ""; width: 9px; height: 5px; margin-top: -3px; border: solid #0e0e0f; border-width: 0 0 2px 2px;
+  transform: rotate(-45deg) scale(0.6); opacity: 0; transition: transform 160ms var(--ease), opacity 120ms linear;
+}
+.dialog .check input:checked { background: var(--text); }
+.dialog .check input:checked::before { transform: rotate(-45deg); opacity: 1; }
+.dialog .check input:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+.android .dialog .check { gap: 12px; min-height: 40px; }
+.android .dialog .check input { width: 22px; height: 22px; border-radius: 7px; }
+.android .dialog .check input::before { width: 11px; height: 6px; }
 .dialog-note { margin-top: -8px; font-size: 13px; color: var(--warn); }
 .dialog .field[readonly] { color: var(--text-2); }
 
@@ -569,10 +582,14 @@ button.update:active .update-dot { transform: scale(0.92); }
 /* Ready to move before it's needed, so the first swing doesn't skip. Not while
    disconnecting: that's over in a moment, and redrawing it all twice flickers. */
 .android.switching > .titlebar, .android.switching > .shell, .android.switching > .pages { will-change: translate; }
-/* What's said above the slider sits in the gap there instead of taking room,
-   so the details above keep their spacing. A long one covers the last row. */
-.android .connect { position: relative; }
-.android .connect-error, .android .note-slow { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); padding: 4px 0; background: var(--bg); }
+/* What went wrong is said under the state in the middle, where there's room for
+   it, so the card and the slider stay where they are. */
+.android .error, .android .note-warn { overflow-wrap: anywhere; }
+.android .connect-error { flex: none; max-width: 320px; max-height: 80px; margin-top: 4px; font-size: 14px; overflow-y: auto; }
+/* A long one on a short phone needs some of the helmet's room */
+@media (max-height: 780px) { .hero.failed .hero-mark { width: 15dvh; height: 15dvh; margin-bottom: 4px; } }
+/* Above the bar, on as many lines as it needs */
+.android .toast { bottom: calc(112px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 48px); padding: 12px 16px; border-radius: 14px; font-size: 14px; line-height: 20px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
 .android .connect-error { animation: fade 200ms var(--ease); }
 .slider.refused .slider-knob, .android .slider.refused .slider-knob { background: var(--danger); color: #fff; }
 .slider.refused .slider-fill, .android .slider.refused .slider-fill { background: rgba(229, 72, 77, 0.2); }
@@ -771,11 +788,20 @@ button.update:active .update-dot { transform: scale(0.92); }
   color: #4a4a50; transition: color 400ms var(--ease);
 }
 .hero-minute { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 2.5; stroke-linecap: round; }
-.hero-minute .still { stroke: #38383c; }
-.hero-minute .bar { stroke: var(--accent); stroke-dasharray: 22 40; transition: stroke-dashoffset 700ms var(--ease), opacity 700ms linear; }
-.hero-minute .bar.gone { transition: stroke-dashoffset 900ms var(--ease), opacity 900ms linear; }
-.hero-helmet { width: 42%; height: 42%; }
+.hero-minute path { stroke-dasharray: 22 40; transition: stroke-dashoffset 700ms var(--ease), stroke 700ms linear; }
+.hero-earth { width: 64%; height: 64%; }
+.earth-land { fill: #38383e; transition: fill 400ms var(--ease); }
+.hero.on .earth-land { fill: #4a4a52; }
+.earth-flag { opacity: 0.7; transition: opacity 400ms var(--ease); }
+.hero.on .earth-flag { opacity: 1; }
+.earth-lines { fill: none; stroke: rgba(14, 14, 15, 0.6); stroke-width: 0.4; stroke-linejoin: round; stroke-linecap: round; }
+.earth-edge { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 0.7; stroke-linejoin: round; }
+.earth-turned { animation: fade 250ms var(--ease); }
 .hero.on .hero-mark { color: var(--text); }
+/* While Leonida saves battery, or in the phone's power saving mode */
+:is(.saving, .saver) .hero.on .hero-value { color: var(--warn); }
+:is(.saving, .saver) .hero.on .earth-land { fill: color-mix(in srgb, var(--warn) 60%, #4a4a52); }
+.hero-value { transition: color 400ms var(--ease); }
 .hero-value { font-size: 32px; line-height: 48px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .hero.on .hero-value { font-size: 44px; }
 .hero-label { margin-top: 4px; color: var(--text-2); }
@@ -818,9 +844,6 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .group + .group::before { display: none; }
 .android .empty { padding: 0 8px; font-size: 16px; line-height: 24px; }
 
-.add-menu [role="menu"] button { gap: 16px; padding: 10px 12px; border-radius: 16px; font-size: 16px; line-height: 22px; }
-.add-menu [role="menu"] svg { width: 20px; height: 20px; margin-top: 10px; }
-.add-menu [role="menu"] small { font-size: 13px; line-height: 18px; }
 .android .panel-head .account-btn { width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; background: var(--side); }
 .android .account-name { display: none; }
 
@@ -828,10 +851,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .group-head { padding: 0 0 0 8px; min-height: 48px; }
 .android .group-title { font-size: 18px; line-height: 24px; }
 .android .group-name small { font-size: 13px; line-height: 18px; }
-.android .usage { padding: 8px 8px 16px; font-size: 14px; }
-.android .usage-bar { height: 6px; border-radius: 3px; background: var(--side); }
-.android .usage-bar div { border-radius: 3px; background: var(--text); }
-.android .usage-bar div.low { background: var(--danger); }
+.android .usage { padding: 8px 8px 12px; }
 .android .notes { padding: 0 8px 16px; font-size: 13px; line-height: 18px; }
 .android .panel:not(.settings) > .scroll > .group > .list { gap: 0; padding: 6px; border-radius: 24px; background: var(--side); }
 .android .panel:not(.settings) .group > .list > li > .item {
@@ -882,10 +902,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .switch { width: 52px; height: 32px; border-radius: 16px; }
 .android .switch::before { top: 6px; left: 6px; width: 20px; height: 20px; border-radius: 10px; }
 .android .switch[aria-checked="true"]::before { transform: translateX(20px); }
-.android .menu.pick { padding: 8px; border-radius: 20px; }
-.android .menu.pick button { height: 48px; padding: 0 16px; border-radius: 14px; font-size: 16px; }
 .android .settings .tabs { padding: 0 16px 12px; }
-.android .tabs button, .android .tabs-thumb { border-radius: 14px; }
+.android .tabs button, .android .tabs-thumb { border-radius: 10px; }
 .android .tabs button { padding: 0 16px; }
 .android .tabs-thumb { background: #2e2e32; }
 .pages-guard { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: calc(98px + env(safe-area-inset-bottom)); }
@@ -900,11 +918,21 @@ button.update:active .update-dot { transform: scale(0.92); }
 @keyframes ph-in { from { opacity: 0; } }
 @keyframes ph-out { to { opacity: 0; } }
 
-/* Menus and dialogs only fade */
-.android .menu, .android .menu.context { animation: ph-in 160ms var(--ease); }
 /* A tap beside an open menu only closes it */
 .menu-catch { position: fixed; inset: 0; z-index: 9; touch-action: none; }
+.android .menu.pick { padding: 8px; border-radius: 20px; }
+.android .menu.pick button { height: 48px; padding: 0 16px; border-radius: 14px; font-size: 16px; }
 .android .menu.pick { max-height: min(424px, 56vh); overflow-y: auto; overscroll-behavior: contain; }
+/* A pill: + and an arrow, as it opens a menu under it */
+.android .add-btn {
+  width: 72px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 4px;
+  background: var(--text); color: #000;
+}
+.android .add-btn:active { opacity: 1; background: #cfcfd2; }
+.android .menu.add-menu { width: 272px; padding: 8px; border-radius: 24px; }
+.android .add-menu button { gap: 16px; padding: 10px 12px; border-radius: 16px; font-size: 16px; line-height: 22px; }
+.android .add-menu svg { width: 20px; height: 20px; margin-top: 10px; }
+.android .add-menu small { font-size: 13px; line-height: 18px; }
 .android .menu.pick.up { top: auto; bottom: calc(100% + 8px); }
 .android .menu button:not(:disabled):active { opacity: 1; background: #38383c; }
 .android .menu.leaving { pointer-events: none; animation: ph-out 140ms linear forwards; }
@@ -915,36 +943,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .menu-spot .group-head { background: none !important; }
 .menu-spot .group-head::after { display: none; }
 .android .menu-scrim.leaving { pointer-events: none; animation: ph-out 160ms linear forwards; }
-.android.saving .menu-scrim, .android.saving .menu-catch.blur { backdrop-filter: none; background: rgba(8, 8, 9, 0.75); }
+.android.saving .menu-scrim { backdrop-filter: none; background: rgba(8, 8, 9, 0.75); }
 
-/* The + button and its menu are one shape. Closed, only its corner shows, as
-   a white circle; open, that circle has grown into the whole menu. */
-.menu-catch.blur { background: rgba(8, 8, 9, 0.3); backdrop-filter: blur(14px); opacity: 0; visibility: hidden; transition: opacity 260ms linear, visibility 0s 260ms; }
-.menu-catch.blur.open { opacity: 1; visibility: visible; transition-delay: 0s; }
-.android .panel-head .menu-wrap { width: 44px; height: 44px; }
-.add-menu {
-  position: absolute; top: 0; right: 0; z-index: 10; width: 272px; padding: 8px; background: var(--text);
-  clip-path: inset(0 0 calc(100% - 44px) calc(100% - 44px) round 22px); transform-origin: calc(100% - 22px) 22px; will-change: clip-path;
-  transition: clip-path 380ms var(--glide), background-color 220ms 90ms linear, transform 320ms var(--spring);
-}
-.add-menu.open { background: #2a2a2d; clip-path: inset(0 0 0 0 round 26px); transition: clip-path 480ms var(--glide), background-color 220ms linear, transform 320ms var(--spring); }
-.add-menu:not(.open):has(.add-btn:active) { transform: scale(0.88); }
-.add-btn { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; color: #000; transition: opacity 160ms 200ms linear, transform 260ms 180ms var(--glide); }
-.add-btn:active { opacity: 1; }
-.add-menu.open .add-btn { opacity: 0; transform: scale(0.5); pointer-events: none; transition: opacity 90ms linear, transform 120ms linear; }
-.add-menu [role="menu"] button {
-  display: flex; align-items: flex-start; width: 100%; text-align: left;
-  opacity: 0; transform: translate(28px, -14px) scale(0.86); transform-origin: 100% 0; transition: opacity 110ms linear, transform 300ms var(--glide);
-}
-.add-menu.open [role="menu"] button { opacity: 1; transform: none; transition: opacity 240ms linear, transform 460ms var(--glide); transition-delay: calc(70ms + var(--n, 0) * 28ms); }
-.add-menu [role="menu"] button:nth-child(2) { --n: 1; }
-.add-menu [role="menu"] button:nth-child(3) { --n: 2; }
-.add-menu [role="menu"] button:nth-child(4) { --n: 3; }
-.add-menu [role="menu"] button:nth-child(5) { --n: 4; }
-.add-menu.open [role="menu"] button:active { background: #38383c; }
-.add-menu [role="menu"] svg { flex: none; color: var(--text-2); }
-.add-menu span { display: flex; flex-direction: column; }
-.add-menu small { color: var(--text-2); }
 .android .chev { transition: transform 380ms var(--spring); }
 
 .android .backdrop { animation: ph-in 200ms linear; }
@@ -961,14 +961,10 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .switch::before { transition: transform 380ms var(--spring), background-color 200ms linear; }
 .android .tabs-thumb { transition: transform 420ms var(--spring), width 420ms var(--spring); }
 .android .tabs-thumb.still { transition: none; }
-@keyframes ph-right { from { opacity: 0; transform: translateX(44px); } }
-@keyframes ph-left { from { opacity: 0; transform: translateX(-44px); } }
+@keyframes ph-right { from { opacity: 0.4; transform: translateX(44px); } }
+@keyframes ph-left { from { opacity: 0.4; transform: translateX(-44px); } }
 .android.from-right.page-connection .control, .android.from-right.page-profiles .panel, .android.page-settings .settings { animation: ph-right 380ms var(--glide); }
 .android.from-left.page-connection .control, .android.from-left.page-profiles .panel { animation: ph-left 380ms var(--glide); }
-
-/* The add form opens where the list makes room for it */
-.android .import { transform-origin: 50% 0; animation: ph-form 380ms var(--glide); }
-@keyframes ph-form { from { opacity: 0; transform: translateY(-16px) scale(0.95); } }
 
 /* Phones: buttons and fields are softly rounded, alike */
 .android .ghost, .android .primary { height: 44px; padding: 0 18px; border-radius: 14px; }

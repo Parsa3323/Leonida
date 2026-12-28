@@ -23,6 +23,8 @@ mod nearby;
 mod openvpn;
 mod pairing;
 mod panel;
+#[cfg(any(mobile, test))]
+mod place;
 pub mod profile;
 #[cfg(target_os = "android")]
 mod quick;
@@ -680,11 +682,11 @@ fn tunneling(state: &AppState) -> bool {
 /// With a subscription, only its profiles.
 /// A haptic on phones. Computers have nothing to feel.
 #[tauri::command]
-fn feel(kind: String) {
+fn feel(kind: String, at: Option<i64>) {
     #[cfg(mobile)]
-    mobile::feel(&kind);
+    mobile::feel(&kind, at);
     #[cfg(not(mobile))]
-    let _ = kind;
+    let _ = (kind, at);
 }
 
 #[tauri::command]
@@ -1566,6 +1568,67 @@ async fn list_apps() -> Vec<settings::App> {
         .unwrap_or_default()
 }
 
+/// Phones: the countries of these servers, by where their addresses are.
+#[cfg(mobile)]
+#[tauri::command]
+async fn find_countries(
+    ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let hosts: Vec<(String, String)> = {
+        let data = state.data.lock().unwrap();
+        data.profiles
+            .iter()
+            .filter(|p| ids.contains(&p.id))
+            .filter_map(|p| Some((p.id.clone(), p.host.clone()?)))
+            .collect()
+    };
+    let mut set = tokio::task::JoinSet::new();
+    for (id, host) in hosts {
+        set.spawn(async move {
+            let host = host.trim_matches(['[', ']']);
+            let found =
+                tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host, 443)));
+            let ip = found.await.ok()?.ok()?.find_map(|a| match a.ip() {
+                std::net::IpAddr::V4(v4) => Some(v4),
+                std::net::IpAddr::V6(_) => None,
+            })?;
+            Some((id, place::country(ip)?))
+        });
+    }
+    let mut countries = std::collections::HashMap::new();
+    while let Some(found) = set.join_next().await {
+        countries.extend(found.ok().flatten());
+    }
+    Ok(countries)
+}
+
+/// Phones: the country this connection comes out in, asked through it.
+/// OpenVPN has no way in for Leonida's own traffic, so not there.
+#[cfg(mobile)]
+#[tauri::command]
+async fn exit_country(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let Some(port) = *state.http_port.lock().unwrap() else {
+        return Ok(None);
+    };
+    let through =
+        reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    let client = trusting(reqwest::Client::builder())
+        .proxy(through)
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let page = client
+        .get("https://www.cloudflare.com/cdn-cgi/trace")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(place::in_trace(&page))
+}
+
 /// Drop the saved login for a profile.
 #[tauri::command]
 async fn forget_login(id: String) {
@@ -1626,6 +1689,15 @@ async fn traffic() -> Option<mobile::Traffic> {
         .await
         .ok()
         .flatten()
+}
+
+/// Phones: what it had carried over the last two minutes.
+#[cfg(mobile)]
+#[tauri::command]
+async fn trail() -> Vec<mobile::Note> {
+    tauri::async_runtime::spawn_blocking(mobile::trail)
+        .await
+        .unwrap_or_default()
 }
 
 /// Phones: what a QR code says, once the camera sees one.
@@ -2385,6 +2457,8 @@ async fn watch_answers(app: AppHandle, start: Status) {
         };
         if let Some(status) = changed {
             let _ = app.emit("status", status);
+            #[cfg(mobile)]
+            let _ = tauri::async_runtime::spawn_blocking(move || mobile::silent(!works)).await;
         }
         if works {
             return;
@@ -2461,6 +2535,60 @@ fn status(state: State<AppState>) -> Status {
 
 /// How an installer asks a running Leonida to quit.
 const QUIT: &str = "--quit";
+
+/// The window that's waiting for the old one to close, by its activity.
+#[cfg(target_os = "android")]
+static NEXT_ACTIVITY: Mutex<Option<i32>> = Mutex::new(None);
+
+/// Whether the old window's page is cleaned up. Both pages have the same name,
+/// so cleaning up later would take the new one's files away.
+#[cfg(target_os = "android")]
+static CLEANED: AtomicBool = AtomicBool::new(false);
+
+/// For [`Java_com_leonida_app_MainActivity_closed`], which has no app to ask.
+#[cfg(target_os = "android")]
+static CLOSING: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// MainActivity calls this once a closed window's page is cleaned up.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_leonida_app_MainActivity_closed(
+    _env: *mut std::ffi::c_void,
+    _activity: *mut std::ffi::c_void,
+) {
+    CLEANED.store(true, Ordering::SeqCst);
+    if let Some(app) = CLOSING.get() {
+        let next = app.clone();
+        let _ = app.run_on_main_thread(move || open_next(&next));
+    }
+}
+
+/// Fills the waiting window, once nothing is left of the old one.
+#[cfg(target_os = "android")]
+fn open_next(app: &AppHandle) {
+    if app.get_webview_window("main").is_some() || !CLEANED.load(Ordering::SeqCst) {
+        return;
+    }
+    let next = NEXT_ACTIVITY.lock().ok().and_then(|mut n| n.take());
+    if let Some(id) = next {
+        open_page(app, id);
+    }
+}
+
+/// Puts Leonida's page in a window Android opened.
+#[cfg(target_os = "android")]
+fn open_page(app: &AppHandle, activity: i32) {
+    let Some(config) = app.config().app.windows.first() else {
+        return;
+    };
+    CLEANED.store(false, Ordering::SeqCst);
+    let built = tauri::WebviewWindowBuilder::from_config(app, config)
+        .map(|b| b.activity_id(activity))
+        .and_then(|b| b.build());
+    if let Err(e) = built {
+        eprintln!("Couldn't open Leonida again: {e}");
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -2630,6 +2758,8 @@ pub fn run() {
             saving,
             #[cfg(mobile)]
             traffic,
+            #[cfg(mobile)]
+            trail,
             held,
             take_shortcut,
             #[cfg(mobile)]
@@ -2638,6 +2768,10 @@ pub fn run() {
             scan_image,
             #[cfg(mobile)]
             stop_scan,
+            #[cfg(mobile)]
+            find_countries,
+            #[cfg(mobile)]
+            exit_country,
             #[cfg(mobile)]
             opened_file,
             pick_server,
@@ -2685,16 +2819,18 @@ pub fn run() {
             match &event {
                 tauri::RunEvent::ExitRequested {
                     code: None, api, ..
-                } => api.prevent_exit(),
+                } => {
+                    api.prevent_exit();
+                    open_next(app);
+                }
                 tauri::RunEvent::ActivityRequested { activity_id, .. } => {
-                    if let Some(config) = app.config().app.windows.first() {
-                        let built = tauri::WebviewWindowBuilder::from_config(app, config)
-                            .map(|b| b.activity_id(*activity_id))
-                            .and_then(|b| b.build());
-                        if let Err(e) = built {
-                            eprintln!("Couldn't open Leonida again: {e}");
-                        }
+                    // Android can open a new window before the old one is gone,
+                    // or right as it goes, like after an update.
+                    if let Ok(mut next) = NEXT_ACTIVITY.lock() {
+                        *next = Some(*activity_id);
                     }
+                    let _ = CLOSING.set(app.clone());
+                    open_next(app);
                 }
                 _ => {}
             }

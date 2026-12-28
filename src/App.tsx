@@ -5,7 +5,7 @@ import PhoneHome from "./PhoneHome";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, Plus, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
@@ -493,6 +493,42 @@ export default function App({ initial }: { initial: Initial | null }) {
   useEffect(() => {
     if (login && platform !== "android") void api.showWindow();
   }, [!!login]);
+  /** A sign-in that's asked for is still connecting, so the slider waits for it. */
+  const underway = switching ?? (login ? "on" : null);
+
+  /** Phones: countries found for servers whose names don't say one, by profile. */
+  const [places, setPlaces] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("places") ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const placeOf = (p: Profile) => cleanName(p.name).country ?? places[p.id] ?? null;
+  const foundPlaces = (found: Record<string, string>) =>
+    setPlaces((was) => {
+      const next = Object.fromEntries(Object.entries({ ...was, ...found }).filter(([id]) => profilesNow.current.some((p) => p.id === id)));
+      localStorage.setItem("places", JSON.stringify(next));
+      return next;
+    });
+  const profilesNow = useRef(profiles);
+  profilesNow.current = profiles;
+  useEffect(() => {
+    if (platform !== "android") return;
+    const ids = profiles.filter((p) => p.host && !placeOf(p) && !isInfoEntry(p)).map((p) => p.id);
+    if (!ids.length) return;
+    // Once Leonida has opened, so it doesn't open any slower.
+    const t = window.setTimeout(() => void api.findCountries(ids).then(foundPlaces, () => {}), 1500);
+    return () => clearTimeout(t);
+  }, [profiles]);
+  // Where the connection really comes out, which its address may not say.
+  const usedId = connected ? status.profile_id : null;
+  useEffect(() => {
+    const p = profilesNow.current.find((x) => x.id === usedId);
+    if (platform !== "android" || !p || p.kind === "openvpn" || cleanName(p.name).country) return;
+    const t = window.setTimeout(() => void api.exitCountry().then((c) => c && foundPlaces({ [p.id]: c }), () => {}), 1000);
+    return () => clearTimeout(t);
+  }, [usedId]);
   const retry = useRef(0);
   /** Counts connects and disconnects, as each starts and ends. */
   const turns = useRef(0);
@@ -840,35 +876,6 @@ export default function App({ initial }: { initial: Initial | null }) {
     document.documentElement.classList.toggle("scan-found", scanPhase === "found");
   }, [scanPhase]);
 
-  /** Two quick rising notes, made by the phone itself, for a code that was found. */
-  const foundChime = () => {
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AudioContext();
-      void ctx.resume();
-    } catch {
-      return () => {};
-    }
-    return () => {
-      if (!ctx) return;
-      const now = ctx.currentTime;
-      [880, 1320].forEach((freq, i) => {
-        const osc = ctx!.createOscillator();
-        const gain = ctx!.createGain();
-        const t = now + i * 0.09;
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(0.18, t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-        osc.connect(gain).connect(ctx!.destination);
-        osc.start(t);
-        osc.stop(t + 0.3);
-      });
-      setTimeout(() => void ctx?.close(), 600);
-    };
-  };
-
   /** What a QR code said, from the camera or a picture. */
   const useCode = async (text: string) => {
     // A panel's code holds its sign-in link.
@@ -914,8 +921,6 @@ export default function App({ initial }: { initial: Initial | null }) {
         void api.stopScan().catch(() => {});
       };
       let text: string;
-      // Made on the tap, so the phone lets it play once the code is found.
-      const chime = foundChime();
       setScanPhase("looking");
       try {
         // The camera shows behind the page, so the frame can sit over it.
@@ -930,10 +935,9 @@ export default function App({ initial }: { initial: Initial | null }) {
         setScanPhase(null);
         return;
       }
-      // Found: the frame closes in on a check, with a chime and a double tap.
+      // Found: the frame closes in on a check, with a double tap.
       setScanPhase("found");
       success();
-      chime();
       await new Promise((r) => setTimeout(r, 750));
       setScanPhase(null);
       await useCode(text);
@@ -1122,7 +1126,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   );
 
   const renderItem = (p: Profile) => {
-    const { country, text } = cleanName(p.name);
+    const { text } = cleanName(p.name);
+    const country = placeOf(p);
     const address = p.host ? `${p.host}${p.port ? `:${p.port}` : ""}` : undefined;
     return (
       <li key={p.id}>
@@ -1415,13 +1420,15 @@ export default function App({ initial }: { initial: Initial | null }) {
           {platform === "android" ? (
             <PhoneHome
               connected={connected}
-              pending={switching}
+              pending={underway}
               time={connected ? formatUptime(now - status.since) : ""}
-              live={pageIndex === 0}
+              since={connected ? status.since : 0}
               slower={!!saving}
+              error={error}
+              slow={slow && switching === "on"}
               server={
                 current
-                  ? { name: cleanName(current.name).text, country: cleanName(current.name).country, icon: current.panel_icon, from: currentSub ? subTitle(currentSub) : "" }
+                  ? { name: cleanName(current.name).text, country: placeOf(current), icon: current.panel_icon, from: currentSub ? subTitle(currentSub) : "" }
                   : null
               }
               any={profiles.length > 0}
@@ -1469,22 +1476,22 @@ export default function App({ initial }: { initial: Initial | null }) {
           )}
 
           <div className="connect">
-            {error && <p className="error connect-error">{error}</p>}
-            {slow && switching === "on" && <p className="note-slow">Taking more time than expected</p>}
+            {error && platform !== "android" && <p className="error connect-error">{error}</p>}
+            {slow && switching === "on" && platform !== "android" && <p className="note-slow">Taking more time than expected</p>}
             <Slider
               on={connected}
               threshold={platform === "android" ? 0.65 : undefined}
               disabled={busy || (!connected && !selected)}
-              pending={switching}
+              pending={underway}
               refused={refused}
               label={
                 refused
                   ? refused === "on"
                     ? "Couldn't connect"
                     : "Couldn't disconnect"
-                : switching === "on"
+                : underway === "on"
                   ? "Connecting"
-                  : switching === "off"
+                  : underway === "off"
                     ? "Disconnecting"
                   : connected
                     ? "Slide to disconnect"
@@ -1494,7 +1501,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               }
               onChange={(on) => void toggle(on)}
             />
-            {held && !connected && !switching && (
+            {held && !connected && !underway && (
               <div className="held">
                 <p className="note-warn">Internet blocked until you connect</p>
                 <button className="ghost" disabled={busy} onClick={unblock}>
@@ -1541,16 +1548,16 @@ export default function App({ initial }: { initial: Initial | null }) {
             <div className="menu-wrap" ref={menuRef}>
               {platform === "android" ? (
                 <>
-                  <div className={`menu-catch blur ${menuOpen ? "open" : ""}`} onClick={() => setMenuOpen(false)} />
-                  {/* One shape: the circle itself opens into the menu, and closes back into it. */}
-                  <div className={`add-menu ${menuOpen ? "open" : ""}`}>
-                    <div role="menu" inert={!menuOpen}>
+                  {menuOpen && <div className="menu-catch" onClick={() => setMenuOpen(false)} />}
+                  <button className="add-btn" aria-label="Add" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+                    <Plus size={20} strokeWidth={1.75} />
+                    <ChevronDown size={16} strokeWidth={1.75} className={`chev ${menuOpen ? "up" : ""}`} />
+                  </button>
+                  {menuOpen && (
+                    <div className="menu add-menu" role="menu">
                       {addItems}
                     </div>
-                    <button className="add-btn" aria-label="Add" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
-                      <Plus size={22} strokeWidth={1.75} />
-                    </button>
-                  </div>
+                  )}
                 </>
               ) : (
                 <>

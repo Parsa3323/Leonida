@@ -6,7 +6,7 @@ const ENOUGH = 64;
 /** The most a page gives when there's none next to it that way. */
 const GIVE = 64;
 /** Things that take a sideways finger themselves, or sit on top of the pages. */
-const TAKEN = ".slider, .slider-reach, .pages, .tabs, .backdrop, .menu, .add-menu.open, .menu-catch, .scan, input, textarea, select";
+const TAKEN = ".slider, .slider-reach, .pages, .tabs, .backdrop, .menu, .menu-catch, .scan, input, textarea, select";
 
 /** Something between the finger and the page that scrolls sideways itself. */
 function scrollsSideways(el: Element | null) {
@@ -36,11 +36,35 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
     let timer = 0;
 
     let page: HTMLElement | null = null;
+    /** Where the page already was when the finger caught it, still sliding in. */
+    let caught = 0;
+    let going = 0;
 
     const rest = () => {
       clearTimeout(timer);
+      cancelAnimationFrame(going);
       page?.style.removeProperty("transform");
       page?.style.removeProperty("transition");
+    };
+    const seen = (p: HTMLElement) => p.offsetParent !== null || p.clientHeight > 0;
+    /**
+     * The page on screen, to move with the finger. After a quick swipe the
+     * next one may only just be opening, and takes over from the last. The
+     * finger catches it where it is, rather than it jumping into place.
+     */
+    const take = () => {
+      const top = [...app.querySelectorAll<HTMLElement>(".settings, .control, .panel")].find(seen) ?? null;
+      if (top !== page) {
+        rest();
+        page = top;
+        caught = 0;
+      }
+      const sliding = page?.getAnimations().filter((a) => a instanceof CSSAnimation && a.playState === "running") ?? [];
+      if (!page || !sliding.length) return;
+      const { transform, opacity } = getComputedStyle(page);
+      caught = transform === "none" ? 0 : new DOMMatrix(transform).m41;
+      sliding.forEach((a) => a.cancel());
+      page.animate([{ opacity }, { opacity: 1 }], { duration: 160, easing: "linear" });
     };
     /** The finger being followed, if this event is about it. */
     const finger = (e: TouchEvent) => [...e.changedTouches].find((t) => t.identifier === from?.id);
@@ -70,7 +94,7 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
       next = null;
       trail = [];
       if (e.touches.length > 1 && !quick) return;
-      if (!app.contains(t) || t.closest(TAKEN) || document.querySelector(".backdrop:not(.leaving), .menu:not(.leaving), .add-menu.open, .scan") || scrollsSideways(t)) return;
+      if (!app.contains(t) || t.closest(TAKEN) || document.querySelector(".backdrop:not(.leaving), .menu:not(.leaving), .scan") || scrollsSideways(t)) return;
       const { clientX: x, clientY: y, identifier: id } = e.changedTouches[0];
       from = { x, y, id };
       follow(t);
@@ -87,9 +111,10 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
         if (document.documentElement.classList.contains("menu-up")) return leave();
         if (Math.abs(dx) < 12) return;
         swiping = true;
+        caught = 0;
         rest();
-        page = [...app.querySelectorAll<HTMLElement>(".settings, .control, .panel")].find((p) => p.offsetParent !== null || p.clientHeight > 0) ?? null;
       }
+      take();
       trail.push({ x: t.clientX, t: e.timeStamp });
       if (trail.length > 6) trail.shift();
       const { at, last } = now.current;
@@ -98,7 +123,7 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
       // With no page that way it's a rubber band: it follows closely at first,
       // then less and less, however far the finger goes.
       const move = there ? dx * 0.35 : Math.sign(dx) * GIVE * (1 - Math.exp(-(Math.abs(dx) - 12) / (GIVE * 3)));
-      if (page) page.style.transform = `translateX(${move}px)`;
+      if (page) page.style.transform = `translateX(${caught + move}px)`;
       next = there && Math.abs(dx) >= ENOUGH ? i : null;
     };
     const up = (e: TouchEvent) => {
@@ -130,6 +155,19 @@ export function useSwipePages(at: number, last: number, on: boolean, open: (i: n
       // Out of pages, it glides back in its own time.
       const i = at + (dx < 0 ? 1 : -1);
       const ms = i < 0 || i > last ? 460 : 200;
+      if (to !== null) {
+        // The next page slides in by itself once it's ready. Until then this one
+        // stays where the finger left it, instead of going back for a moment.
+        const old = page;
+        const until = performance.now() + 1000;
+        const wait = () => {
+          if (page !== old) return;
+          if (!old || !seen(old) || performance.now() > until) rest();
+          else going = requestAnimationFrame(wait);
+        };
+        going = requestAnimationFrame(wait);
+        return;
+      }
       if (page) {
         page.style.transition = `transform ${ms}ms ${ms === 200 ? "var(--ease)" : "cubic-bezier(0.32, 0.72, 0, 1)"}`;
         page.style.transform = "translateX(0)";

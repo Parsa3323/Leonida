@@ -211,6 +211,8 @@ export const api = {
   saving: () => invoke<string>("saving"),
   /** Phones: bytes carried so far, each way. */
   traffic: () => invoke<{ down: number; up: number } | null>("traffic"),
+  /** Phones: the same over the last two minutes, oldest first. `ago` is in ms. */
+  trail: () => invoke<{ ago: number; down: number; up: number }[]>("trail"),
   /** Phones: everything is blocked now, as the VPN isn't on. */
   held: () => invoke<boolean>("held"),
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
@@ -225,6 +227,10 @@ export const api = {
   pickServer: (id: string) => invoke<void>("pick_server", { id }),
   pickedServer: () => invoke<string | null>("picked_server"),
   /** Phones: the shortcut Leonida was opened with from its icon, once. */
+  /** Phones: these servers' countries, by profile, for those that can be told. */
+  findCountries: (ids: string[]) => invoke<Record<string, string>>("find_countries", { ids }),
+  /** Phones: the country the connection comes out in. */
+  exitCountry: () => invoke<string | null>("exit_country"),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),

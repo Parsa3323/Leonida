@@ -2,6 +2,22 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## 0.8.1
+
+- OpenVPN connects faster. On phones and Macs it asks the server for its settings sooner and more often, and on Windows it no longer waits a fixed time for the network adapter.
+- The phone app opens faster. Opening it again while connected no longer waits three seconds on the logo.
+- On the phone, Leonida no longer opens to an empty screen when Android restarts it, like right after an update.
+- The phone's opening animation is much smoother, as it no longer waits for the page loading under it.
+- On the phone, swiping quickly between pages no longer gets stuck or lands in the wrong place.
+- On the phone, the connection page shows the earth instead of the helmet, with the server's country filled with its flag.
+- The phone finds the country of servers whose names don't say one, like most OpenVPN files, and shows its flag. It looks that up on the phone itself.
+- On the phone, a notification tells you when the VPN is on but nothing gets through.
+- When a server asks for a password, the slider keeps loading until you sign in or cancel.
+- On the phone, the lines around the earth start at the top, stay until the circle is full, then fade and shrink away one by one, and are still there when you open Leonida again.
+- On the phone, power saving mode turns on Leonida's own battery saving too, also while charging, and the earth and the time turn yellow.
+- On the phone, errors are shown under the connection's state and always fit.
+- On the phone, the + in Profiles is a pill that opens a menu under it, and scanning a QR code no longer makes a sound.
+
 ## 0.8.0
 
 ![The phone app before and after 0.8.0](https://leonidaclient.cv/img/0.8.0-phone.png)

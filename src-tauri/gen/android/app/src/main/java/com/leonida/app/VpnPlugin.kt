@@ -72,6 +72,11 @@ class StopArgs {
 }
 
 @InvokeArg
+class SilentArgs {
+    var on: Boolean = false
+}
+
+@InvokeArg
 class NotifyArgs {
     var title: String = ""
     var body: String = ""
@@ -96,11 +101,19 @@ class RememberArgs {
 @InvokeArg
 class FeelArgs {
     var kind: String = "tick"
+    /** When it should hit, in ms since 1970, or 0 for now. */
+    var at: Long = 0
 }
 
 /** Opens and closes Android's VPN for the Rust side, which runs xray on it. */
 @TauriPlugin
-class VpnPlugin(private val activity: Activity) : Plugin(activity) {
+class VpnPlugin(private val first: Activity) : Plugin(first) {
+    /**
+     * The window that's open now. While the VPN keeps Leonida running, closing
+     * and opening it makes a new one, but this plugin stays the same.
+     */
+    private val activity: Activity get() = MainActivity.now?.get() ?: first
+
     @Command
     fun start(invoke: Invoke) {
         // Android asks the user once before an app may make a VPN.
@@ -124,12 +137,17 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     /** The page has drawn: the splash screen can go. */
     @Command
     fun ready(invoke: Invoke) {
-        // The web view paints a moment after the page says it's ready.
         val content = activity.findViewById<android.view.View>(android.R.id.content)
-        content.postDelayed({
+        val go = Runnable {
             MainActivity.ready = true
             content.invalidate()
-        }, 250)
+        }
+        content.post {
+            // The web view paints a moment after the page says it's ready,
+            // and tells when. In case it doesn't, a moment is enough.
+            MainActivity.now?.get()?.whenPainted(go)
+            content.postDelayed(go, 250)
+        }
         invoke.resolve()
     }
 
@@ -325,11 +343,20 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun traffic(invoke: Invoke) {
         val uid = android.os.Process.myUid()
-        invoke.resolve(
-            JSObject()
-                .put("down", android.net.TrafficStats.getUidRxBytes(uid))
-                .put("up", android.net.TrafficStats.getUidTxBytes(uid))
-        )
+        val down = android.net.TrafficStats.getUidRxBytes(uid)
+        val up = android.net.TrafficStats.getUidTxBytes(uid)
+        Trail.note(down, up)
+        invoke.resolve(JSObject().put("down", down).put("up", up))
+    }
+
+    /** The same over the last two minutes, from before the page was there. */
+    @Command
+    fun trail(invoke: Invoke) {
+        // Up to this moment, so the newest lines aren't missing.
+        Trail.note()
+        val all = app.tauri.plugin.JSArray()
+        for ((ago, down, up) in Trail.read()) all.put(JSObject().put("ago", ago).put("down", down).put("up", up))
+        invoke.resolve(JSObject().put("notes", all))
     }
 
     /** Whether apps may use the internet without the VPN, and with a name, connecting to it starts now. */
@@ -345,6 +372,13 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
             try { LeonidaVpn.service(context, name) } catch (_: Exception) {}
             invoke.resolve()
         }.start()
+    }
+
+    /** Whether nothing gets through right after connecting, as a page loaded through the server tells. */
+    @Command
+    fun silent(invoke: Invoke) {
+        LeonidaVpn.silent(invoke.parseArgs(SilentArgs::class.java).on)
+        invoke.resolve()
     }
 
     /** A notification that the connection ended, which opens Leonida. */
@@ -530,10 +564,18 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
      */
     @Command
     fun feel(invoke: Invoke) {
-        val kind = invoke.parseArgs(FeelArgs::class.java).kind
+        val args = invoke.parseArgs(FeelArgs::class.java)
+        val kind = args.kind
         invoke.resolve()
         val v = vibrator
         if (!v.hasVibrator()) return
+        if (kind == "none") {
+            forging.removeCallbacksAndMessages(null)
+            return v.cancel()
+        }
+        // How long until it should hit. However busy the page was, that's on
+        // the clock, so it can't come late.
+        val until = if (args.at > 0) (args.at - System.currentTimeMillis()).coerceIn(0, 1000).toInt() else 0
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)
@@ -548,7 +590,7 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
-                "forge" -> buzz(longArrayOf(70))
+                "forge" -> forging.postDelayed({ buzz(longArrayOf(70)) }, until.toLong())
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -586,15 +628,22 @@ class VpnPlugin(private val activity: Activity) : Plugin(activity) {
                     now += wait + length
                 }
             }
-            // The T lands in the helmet as Leonida opens: one heavy blow that
-            // rings out with the screen's jolt.
-            "forge" -> comp.addPrimitive(thud, 1f).addPrimitive(click, 1f).addPrimitive(thud, 0.5f, 45)
-                .addPrimitive(tick, 0.5f, 60).addPrimitive(tick, 0.25f, 70)
+            // The T lands in the helmet as Leonida opens: it's felt coming for
+            // a moment, hits hard, and the weight fades as the helmet settles.
+            "forge" -> {
+                val rise = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                val length = if (Build.VERSION.SDK_INT >= 31 && v.areAllPrimitivesSupported(rise)) v.getPrimitiveDurations(rise)[0] else 0
+                if (length in 1..until) comp.addPrimitive(rise, 0.3f, until - length).addPrimitive(click, 1f)
+                else comp.addPrimitive(click, 1f, until)
+                comp.addPrimitive(thud, 0.9f)
+            }
             "success" -> comp.addPrimitive(click, 0.5f).addPrimitive(click, 1f, 70)
             else -> comp.addPrimitive(thud, 1f).addPrimitive(click, 0.8f, 60).addPrimitive(click, 0.8f, 60)
         }
         v.vibrate(comp.compose())
     }
+
+    private val forging = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** A plain vibration: on, off, on... in milliseconds. At half strength, where the phone can. */
     @Suppress("DEPRECATION")

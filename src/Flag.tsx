@@ -54,19 +54,24 @@ const SYMBOLS: Record<string, LucideIcon> = {
   leaf: Leaf,
 };
 
+/** The country to show for a server and its flag's file, if there is one. */
+export function flagOf(country: string | null, icon?: string): { code: string | null; src: string | undefined } {
+  const chosen = icon?.startsWith("flag:") ? icon.slice(5) : null;
+  // A symbol the owner chose wins over the flag the name suggests.
+  const code = chosen ?? (icon && SYMBOLS[icon] ? null : country);
+  return { code, src: code ? FLAGS[`../node_modules/flag-icons/flags/4x3/${code.toLowerCase()}.svg`] : undefined };
+}
+
 /**
  * A country's flag, or a globe when the profile doesn't name a country. An
  * icon chosen on the panel, a flag or a symbol, comes first.
  */
 export default function Flag({ country, icon }: { country: string | null; icon?: string }) {
-  const chosen = icon?.startsWith("flag:") ? icon.slice(5) : null;
-  // A symbol the owner chose wins over the flag the name suggests.
-  const code = chosen ?? (icon && SYMBOLS[icon] ? null : country);
-  const src = code && FLAGS[`../node_modules/flag-icons/flags/4x3/${code.toLowerCase()}.svg`];
+  const { code, src } = flagOf(country, icon);
   const Symbol = (icon && SYMBOLS[icon]) || Globe;
   return (
     <span className="flag">
-      {src ? <img src={src} alt={code} draggable={false} /> : <Symbol size={16} strokeWidth={1.5} aria-hidden />}
+      {src ? <img src={src} alt={code ?? ""} draggable={false} /> : <Symbol size={16} strokeWidth={1.5} aria-hidden />}
     </span>
   );
 }

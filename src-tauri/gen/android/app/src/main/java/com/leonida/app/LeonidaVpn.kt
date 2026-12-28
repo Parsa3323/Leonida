@@ -108,6 +108,7 @@ class LeonidaVpn : VpnService() {
         }
         name = intent?.getStringExtra("name") ?: ""
         since = System.currentTimeMillis()
+        Trail.clear()
         // Connecting from the app: the tile and widgets say so until it's up.
         if (tunnel == null) {
             Outside.connecting = true
@@ -195,6 +196,7 @@ class LeonidaVpn : VpnService() {
 
     /** The tunnel opened: the notification says so, and follows the speed from here. */
     private fun opened() {
+        Stuck.hide(this)
         ticker.removeCallbacksAndMessages(null)
         ticker.post(ticking)
         ticker.post(::battery)
@@ -252,6 +254,7 @@ class LeonidaVpn : VpnService() {
     /** The screen came on: the time is right at once, and the speed counts from here. */
     private fun follow() {
         if (tunnel == null) return
+        Stuck.again()
         lastRx = TrafficStats.getUidRxBytes(Process.myUid())
         lastTx = TrafficStats.getUidTxBytes(Process.myUid())
         lastAt = android.os.SystemClock.elapsedRealtime()
@@ -269,6 +272,8 @@ class LeonidaVpn : VpnService() {
         val down = speed((rx - lastRx) / secs)
         val up = speed((tx - lastTx) / secs)
         lastRx = rx; lastTx = tx; lastAt = now
+        Trail.note(rx, tx)
+        Stuck.note(this, name, rx, tx, now)
         if (now - sharedAt >= 5000) {
             sharedAt = now
             sharing = sharing()
@@ -447,6 +452,7 @@ class LeonidaVpn : VpnService() {
     private fun quick(id: String) {
         val dir = quickDir(this) ?: applicationInfo.dataDir
         since = System.currentTimeMillis()
+        Trail.clear()
         name = lastSaved(this, "name")
         toFront()
         if (isOn()) return
@@ -543,6 +549,7 @@ class LeonidaVpn : VpnService() {
             old?.close()
         }
         Thread { OpenVpn.stop() }.start()
+        Stuck.hide(this)
         ticker.removeCallbacksAndMessages(null)
         sharing = ""
         sharedAt = 0
@@ -696,6 +703,11 @@ class LeonidaVpn : VpnService() {
 
         /** Whether the VPN is up, for the widgets and the tile. */
         fun isOn(): Boolean = running?.tunnel != null
+
+        /** Whether nothing gets through. Once it ended, there's nothing to say. */
+        fun silent(on: Boolean) {
+            running?.let { if (!on) Stuck.hide(it) else if (it.tunnel != null) Stuck.show(it, it.name) }
+        }
 
         /** Whether it's connected through this server now. OpenVPN's isn't saved, so it never matches. */
         fun isUsing(context: Context, id: String): Boolean =

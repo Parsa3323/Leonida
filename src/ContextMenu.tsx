@@ -227,7 +227,7 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
         )}
       </div>
     )}
-    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH }}>
+    <div ref={root} className="menu context" role="menu" style={{ left: open.x, top: open.y, width: WIDTH, transformOrigin: open.above ? "bottom left" : undefined }}>
       {open.items.map((i) => (
         <button
           key={i.label}

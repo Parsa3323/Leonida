@@ -9,10 +9,20 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  override fun attachBaseContext(base: android.content.Context) {
+    // The web view takes a moment to load. That starts here, next to the rest
+    // of the start, instead of after it.
+    Thread {
+      try { android.webkit.WebSettings.getDefaultUserAgent(base.applicationContext ?: base) } catch (_: Throwable) {}
+    }.start()
+    super.attachBaseContext(base)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Leonida is always dark, so its bars are too, also on a light phone.
     val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
     enableEdgeToEdge(dark, dark)
+    now = java.lang.ref.WeakReference(this)
     super.onCreate(savedInstanceState)
     if (savedInstanceState == null) takeShortcut(intent)
     // The page draws under the status and navigation bars and keeps clear of
@@ -33,7 +43,7 @@ class MainActivity : TauriActivity() {
     if (android.os.Build.VERSION.SDK_INT >= 31) {
       splashScreen.setOnExitAnimationListener { handOver(it) }
       // Only the first time does an intro put the helmet's opening in.
-      splashScreen.setSplashScreenTheme(R.style.Theme_leonida_Opened)
+      splashScreen.setSplashScreenTheme(if (BuildConfig.INTRO_ALWAYS) R.style.Theme_leonida else R.style.Theme_leonida_Opened)
     }
     // The splash screen stays until the page has its first real frame, so
     // the blank web view behind it is never seen. A few seconds at most.
@@ -41,7 +51,7 @@ class MainActivity : TauriActivity() {
     content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
       override fun onPreDraw(): Boolean {
         if (!ready && System.currentTimeMillis() - since < 3000) {
-          content.postDelayed({ content.invalidate() }, 50)
+          content.postDelayed({ content.invalidate() }, 16)
           return false
         }
         content.viewTreeObserver.removeOnPreDrawListener(this)
@@ -65,6 +75,13 @@ class MainActivity : TauriActivity() {
     }
     // Whatever happens to the page, the splash screen never stays.
     splash.postDelayed(go, 700)
+    // The intro was only there the first time, so there's nothing to ask.
+    val prefs = getSharedPreferences("opening", MODE_PRIVATE)
+    if (!BuildConfig.INTRO_ALWAYS && prefs.getBoolean("done", false)) {
+      splash.animate().alpha(0f).setDuration(60).withEndAction(go)
+      return
+    }
+    prefs.edit().putBoolean("done", true).apply()
     web.evaluateJavascript("!!window.leonidaSplash") { intro ->
       if (gone) return@evaluateJavascript
       if (intro == "true") match(splash, web, go) else splash.animate().alpha(0f).setDuration(140).withEndAction(go)
@@ -110,15 +127,50 @@ class MainActivity : TauriActivity() {
 
   private var web: WebView? = null
 
+  /** Tells the page whether the phone's power saving mode is on, which turns the helmet yellow. */
+  private fun saver() {
+    val on = getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
+    web?.evaluateJavascript("document.documentElement.classList.toggle('saver', $on)", null)
+  }
+
+  private val modeChanged = object : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: android.content.Intent) = saver()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    registerReceiver(modeChanged, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+    // It may have changed while Leonida was away.
+    saver()
+  }
+
+  /** Once what's on the page now can be drawn. */
+  fun whenPainted(go: Runnable) {
+    saver()
+    web?.postVisualStateCallback(2, object : WebView.VisualStateCallback() {
+      override fun onComplete(id: Long) = go.run()
+    })
+  }
+
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
     takeShortcut(intent)
+  }
+
+  /** Lets a window that's waiting for this one get its page. */
+  private external fun closed()
+
+  override fun onDestroy() {
+    super.onDestroy()
+    // The page is cleaned up right after this, on this same thread.
+    if (!isChangingConfigurations) android.os.Handler(mainLooper).postDelayed({ closed() }, 50)
   }
 
   // Servers may have been added or removed, and the icon's menu only shows
   // once Leonida is out of the way.
   override fun onStop() {
     super.onStop()
+    unregisterReceiver(modeChanged)
     Shortcuts.refresh(this)
   }
 
@@ -160,6 +212,8 @@ class MainActivity : TauriActivity() {
 
   companion object {
     @Volatile var ready = false
+    /** The window that's open, or was last. */
+    @Volatile var now: java.lang.ref.WeakReference<MainActivity>? = null
     /** The shortcut Leonida was opened with, until the page takes it. */
     @Volatile var shortcut: String? = null
     /** The file opened with Leonida, until the page takes it. */

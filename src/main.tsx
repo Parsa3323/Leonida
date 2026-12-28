@@ -11,9 +11,12 @@ import "./styles.css";
 
 // The window stays hidden until the first full frame: saved profiles and the
 // font are loaded, so nothing pops in or changes after it appears.
-/** Phones: the intro, the very first time Leonida opens. Gives what to call once the page is there. */
+/**
+ * Phones: the intro, the very first time Leonida opens, or every time in a
+ * build made with VITE_INTRO_ALWAYS=1. Gives what to call once the page is there.
+ */
 function opening() {
-  if (!isPhone || localStorage.getItem("opened")) return () => {};
+  if (!isPhone || (localStorage.getItem("opened") && import.meta.env.VITE_INTRO_ALWAYS !== "1")) return () => {};
   localStorage.setItem("opened", "1");
   const shown = intro();
   if (!shown) return () => {};
@@ -35,10 +38,9 @@ async function boot() {
   const initial: Initial | null = await Promise.all([api.getState(), api.status(), api.getSettings()])
     .then(([state, status, settings]) => ({ state, status, settings }))
     .catch(() => null);
-  // A slow phone can take over a second for the font when it starts cold.
-  // Drawing before it lands shows the plain system font for a moment, so it
-  // waits longer; the splash screen or the hidden window covers the wait.
-  await Promise.race([font, new Promise((r) => setTimeout(r, 3000))]);
+  // Drawing before the font lands shows the plain system font for a moment,
+  // so it waits a little; the splash screen or the hidden window covers that.
+  await Promise.race([font, new Promise((r) => setTimeout(r, 800))]);
   dropHovers();
   const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
   flushSync(() =>

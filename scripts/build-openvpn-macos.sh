@@ -56,6 +56,8 @@ for arch in arm64 x86_64; do
   mkdir -p "ssl-$arch" "vpn-$arch"
   tar -xzf openssl.tar.gz -C "ssl-$arch" --strip-components 1
   tar -xzf openvpn.tar.gz -C "vpn-$arch" --strip-components 1
+  # A newer OpenVPN it doesn't fit still works, only slower to connect.
+  bash "$root/scripts/quicken-openvpn.sh" "vpn-$arch/src/openvpn" || echo "Building OpenVPN as it is" >&2
 
   (cd "ssl-$arch" \
     && ./Configure "$ssl_target" no-shared no-tests no-docs no-apps --prefix="$prefix" --libdir=lib -mmacosx-version-min=$min \

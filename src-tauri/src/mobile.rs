@@ -219,6 +219,26 @@ pub fn traffic() -> Option<Traffic> {
     VPN.get()?.run_mobile_plugin("traffic", ()).ok()
 }
 
+/// What it had carried a while ago: how long ago in ms, and the bytes then.
+#[derive(Serialize, Deserialize)]
+pub struct Note {
+    ago: i64,
+    down: i64,
+    up: i64,
+}
+
+/// The last two minutes of the connection, oldest first. Blocks.
+pub fn trail() -> Vec<Note> {
+    #[derive(Deserialize)]
+    struct Trail {
+        notes: Vec<Note>,
+    }
+    VPN.get()
+        .and_then(|vpn| vpn.run_mobile_plugin::<Trail>("trail", ()).ok())
+        .map(|t| t.notes)
+        .unwrap_or_default()
+}
+
 /// The battery saver, on or off.
 pub fn battery_saver(on: bool) {
     #[derive(Serialize)]
@@ -461,6 +481,17 @@ pub fn hotspot() -> Option<String> {
         .address
 }
 
+/// A notification that nothing gets through, or takes it away again.
+pub fn silent(on: bool) {
+    #[derive(Serialize)]
+    struct Silent {
+        on: bool,
+    }
+    if let Some(vpn) = VPN.get() {
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("silent", Silent { on });
+    }
+}
+
 /// A notification that opens Leonida.
 pub fn notify(title: &str, body: &str) {
     #[derive(Serialize)]
@@ -551,13 +582,16 @@ pub fn stop(hold: bool) {
 }
 
 /// A haptic the phone plays: tick, press, thud, success, failure or shake.
-pub fn feel(kind: &str) {
+/// `at` is when it should hit, in ms since 1970, or now.
+pub fn feel(kind: &str, at: Option<i64>) {
     if let Some(vpn) = VPN.get() {
         #[derive(serde::Serialize)]
         struct Feel<'a> {
             kind: &'a str,
+            at: i64,
         }
-        let _ = vpn.run_mobile_plugin::<serde_json::Value>("feel", Feel { kind });
+        let at = at.unwrap_or(0);
+        let _ = vpn.run_mobile_plugin::<serde_json::Value>("feel", Feel { kind, at });
     }
 }
 
