@@ -12,31 +12,33 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Leonida">
   <meta property="og:url" content="https://leonidaclient.cv/docs/">
-  <meta property="og:title" content="Leonida docs">
-  <meta property="og:description" content="How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, and what every setting does.">
+  <meta property="og:title" content="Leonida docs: the VPN client and Leonida Panel">
+  <meta property="og:description" content="How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, share them with people, choose what goes through the tunnel, and what every setting does.">
   <meta property="og:image" content="https://leonidaclient.cv/img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Leonida connected through a server in Frankfurt, next to its name">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Leonida docs">
-  <meta name="twitter:description" content="How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, and what every setting does.">
+  <meta name="twitter:title" content="Leonida docs: the VPN client and Leonida Panel">
+  <meta name="twitter:description" content="How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, share them with people, choose what goes through the tunnel, and what every setting does.">
   <meta name="twitter:image" content="https://leonidaclient.cv/img/og.png">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Leonida docs", "name": "Leonida docs: the VPN client and Leonida Panel", "description": "How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, share them with people, and what every setting does.", "url": "https://leonidaclient.cv/docs/", "image": "https://leonidaclient.cv/img/og.png", "isPartOf": {"@id": "https://leonidaclient.cv/#site"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Leonida", "item": "https://leonidaclient.cv/"}, {"@type": "ListItem", "position": 2, "name": "Docs", "item": "https://leonidaclient.cv/docs/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Leonida docs: the VPN client and Leonida Panel","description":"How to install Leonida and Leonida Panel, add V2Ray, OpenVPN and WireGuard servers, share them with people, choose what goes through the tunnel, and what every setting does.","url":"https://leonidaclient.cv/docs/","image":"https://leonidaclient.cv/img/og.png","isPartOf":{"@id":"https://leonidaclient.cv/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Leonida","item":"https://leonidaclient.cv/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://leonidaclient.cv/docs/"}]}]}</script>
+  <script>{ const id = decodeURIComponent(location.hash.slice(1)), at = {"install":"install","first-run":"first-run","add":"add","subscriptions":"subscriptions","panel-account":"panel-account","connect":"connect","openvpn-login":"openvpn-login","tunnel":"tunnel","devices":"devices","tray":"tray","updates":"updates","android":"android","a-pages":"android-pages","a-connect":"android-connect","a-notify":"android-notify","a-assistants":"android-assistants","a-apps":"android-apps","a-hotspot":"android-hotspot","a-updates":"android-updates","a-differences":"android-differences","settings":"panel-screens/#settings","s-tunnel":"settings-tunnel","s-general":"settings-general","s-proxy":"settings-proxy","s-sites":"settings-sites","s-v2ray":"settings-v2ray","s-openvpn":"settings-openvpn","s-wireguard":"settings-wireguard","panel":"panel","panel-ways":"panel-ways","panel-setup":"panel-setup","panel-https":"panel-https","panel-screens":"panel-screens","panel-use":"panel-use","panel-counting":"panel-counting","panel-others":"panel-others","panel-xray":"panel-xray","panel-vpn":"panel-vpn","panel-smart":"panel-smart","panel-packs":"panel-packs","panel-sub":"panel-sub","panel-api":"panel-api","panel-care":"panel-care","problems":"settings-general/#problems","data":"data","safety":"safety","build":"build","screen-mode":"panel-screens/#screen-mode"}, to = at[id] ?? at[id.replace(/-\d+$/, "")]; if (to) location.replace(to.includes("#") ? to : to + "/"); }</script>
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/img/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../style.css?v=5">
-  <link rel="stylesheet" href="docs.css?v=19">
+  <link rel="stylesheet" href="../style.css?v=8">
+  <link rel="stylesheet" href="docs.css?v=24">
 </head>
 <body class="docs-page">
   <header class="nav">
     <a class="brand" href="../" aria-label="Leonida, home">
-      <span class="mark" aria-hidden="true"></span>Leonida <span class="crumb">Docs</span>
+      <span class="mark" aria-hidden="true"></span>Leonida
     </a>
+    <a class="crumb" href="./">Docs</a>
     <nav aria-label="Sections">
       <a href="../#features">Features</a>
       <a href="../#changelog">Changelog</a>
@@ -47,1243 +49,124 @@
   </header>
 
   <div class="docs">
-    <aside class="toc" aria-label="On this page">
-      <div class="search" role="search">
-        <input id="search" type="search" placeholder="Search the docs and site" aria-label="Search Leonida's site and docs" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
-        <kbd aria-hidden="true">/</kbd>
-        <ol id="results" class="results" role="listbox" aria-label="Results" hidden></ol>
-      </div>
-      <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">Contents <span class="here"></span></button>
-      <ol id="toc-list">
-        <li class="toc-group">Start</li>
-        <li><a href="#install">Install</a></li>
-        <li><a href="#first-run">First run</a></li>
-        <li class="toc-group">Use it</li>
-        <li><a href="#add">Add servers</a></li>
-        <li><a href="#subscriptions">Subscriptions</a></li>
-        <li><a href="#panel-account">Panel accounts</a></li>
-        <li><a href="#connect">Connect</a></li>
-        <li><a href="#openvpn-login">OpenVPN sign-in</a></li>
-        <li><a href="#tunnel">What goes through the tunnel</a></li>
-        <li><a href="#devices">Paired devices</a></li>
-        <li><a href="#tray">Tray and notifications</a></li>
-        <li><a href="#updates">Updates</a></li>
-        <li class="toc-group">Android</li>
-        <li><a href="#android">Install on Android</a></li>
-        <li><a href="#a-pages">The three pages</a></li>
-        <li><a href="#a-connect">Connect on a phone</a></li>
-        <li><a href="#a-notify">Notifications</a></li>
-        <li><a href="#a-assistants">Assistants and routines</a></li>
-        <li><a href="#a-apps">Choosing apps</a></li>
-        <li><a href="#a-hotspot">Share over the hotspot</a></li>
-        <li><a href="#a-updates">Updates on Android</a></li>
-        <li><a href="#a-differences">What's different</a></li>
-        <li class="toc-group">Settings</li>
-        <li><a href="#settings">How settings work</a></li>
-        <li><a href="#s-tunnel">Tunnel</a></li>
-        <li><a href="#s-general">General</a></li>
-        <li><a href="#s-proxy">Proxy</a></li>
-        <li><a href="#s-sites">Sites</a></li>
-        <li><a href="#s-v2ray">V2Ray</a></li>
-        <li><a href="#s-openvpn">OpenVPN</a></li>
-        <li><a href="#s-wireguard">WireGuard</a></li>
-        <li class="toc-group">Leonida Panel</li>
-        <li><a href="#panel">What it is</a></li>
-        <li><a href="#panel-ways">Two ways to run it</a></li>
-        <li><a href="#panel-setup">Set it up</a></li>
-        <li><a href="#panel-https">HTTPS</a></li>
-        <li><a href="#panel-screens">Every screen</a></li>
-        <li><a href="#panel-use">Servers and users</a></li>
-        <li><a href="#panel-counting">Counting on servers</a></li>
-        <li><a href="#panel-others">Marzban and other panels</a></li>
-        <li><a href="#panel-xray">Servers it runs itself</a></li>
-        <li><a href="#panel-vpn">WireGuard and OpenVPN servers</a></li>
-        <li><a href="#panel-smart">Smart servers</a></li>
-        <li><a href="#panel-packs">Packs</a></li>
-        <li><a href="#panel-sub">Subscription links</a></li>
-        <li><a href="#panel-api">The API</a></li>
-        <li><a href="#panel-care">Looking after it</a></li>
-        <li class="toc-group">More</li>
-        <li><a href="#problems">When something goes wrong</a></li>
-        <li><a href="#data">Where your data lives</a></li>
-        <li><a href="#safety">Profile safety</a></li>
-        <li><a href="#build">Build it yourself</a></li>
-      </ol>
+    <aside class="toc" aria-label="Docs">
+      <button class="search-open" type="button" aria-haspopup="dialog" aria-label="Search the docs">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search</span>
+        <kbd class="key">Ctrl K</kbd>
+      </button>
+      <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">All pages</button>
+      <nav class="toc-list" id="toc-list" aria-label="Pages">
+        <details open>
+          <summary>Start<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="install/">Install</a></li>
+            <li><a href="first-run/">First run</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Use it<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="add/">Add servers</a></li>
+            <li><a href="subscriptions/">Subscriptions</a></li>
+            <li><a href="panel-account/">Panel accounts</a></li>
+            <li><a href="connect/">Connect</a></li>
+            <li><a href="openvpn-login/">OpenVPN sign-in</a></li>
+            <li><a href="tunnel/">What goes through the tunnel</a></li>
+            <li><a href="devices/">Paired devices</a></li>
+            <li><a href="tray/">Tray and notifications</a></li>
+            <li><a href="updates/">Updates</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Android<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="android/">Install on Android</a></li>
+            <li><a href="android-pages/">The three pages</a></li>
+            <li><a href="android-connect/">Connect on a phone</a></li>
+            <li><a href="android-notify/">Notifications</a></li>
+            <li><a href="android-assistants/">Assistants and routines</a></li>
+            <li><a href="android-apps/">Choosing apps</a></li>
+            <li><a href="android-hotspot/">Share over the hotspot</a></li>
+            <li><a href="android-updates/">Updates on Android</a></li>
+            <li><a href="android-differences/">What's different</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Settings<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="settings/">How settings work</a></li>
+            <li><a href="settings-tunnel/">Tunnel</a></li>
+            <li><a href="settings-general/">General</a></li>
+            <li><a href="settings-proxy/">Proxy</a></li>
+            <li><a href="settings-sites/">Sites</a></li>
+            <li><a href="settings-v2ray/">V2Ray</a></li>
+            <li><a href="settings-openvpn/">OpenVPN</a></li>
+            <li><a href="settings-wireguard/">WireGuard</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Leonida Panel<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="panel/">What it is</a></li>
+            <li><a href="panel-ways/">Two ways to run it</a></li>
+            <li><a href="panel-setup/">Set it up</a></li>
+            <li><a href="panel-https/">HTTPS</a></li>
+            <li><a href="panel-screens/">Every screen</a></li>
+            <li><a href="panel-use/">Servers and users</a></li>
+            <li><a href="panel-counting/">Counting on servers</a></li>
+            <li><a href="panel-others/">Marzban and other panels</a></li>
+            <li><a href="panel-xray/">Servers it runs itself</a></li>
+            <li><a href="panel-vpn/">WireGuard and OpenVPN servers</a></li>
+            <li><a href="panel-smart/">Smart servers</a></li>
+            <li><a href="panel-packs/">Packs</a></li>
+            <li><a href="panel-sub/">Subscription links</a></li>
+            <li><a href="panel-api/">The API</a></li>
+            <li><a href="panel-care/">Looking after it</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>More<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="problems/">When something goes wrong</a></li>
+            <li><a href="data/">Where your data lives</a></li>
+            <li><a href="safety/">Profile safety</a></li>
+            <li><a href="build/">Build it yourself</a></li>
+          </ol>
+        </details>
+      </nav>
     </aside>
 
-    <article class="doc">
+    <article class="doc front">
       <header class="doc-head">
         <h1>Leonida docs</h1>
-        <p class="lede">Everything Leonida does, from the first install to every switch in Settings. Each setting lists what it starts as, so you can always find your way back.</p>
+        <p class="lede">Everything Leonida does, from the first install to every switch in Settings.</p>
       </header>
-
-      <section id="install">
-        <h2>Install</h2>
-        <p>Download the file for your system from the <a href="https://github.com/Parsa3323/Leonida/releases/latest">latest release</a>.</p>
-        <table>
-          <thead><tr><th>System</th><th>File</th><th>OpenVPN</th></tr></thead>
-          <tbody>
-            <tr><td>Windows 10 and 11</td><td><code>_x64-setup.exe</code></td><td>Installed with Leonida if it's missing</td></tr>
-            <tr><td>macOS, Intel and Apple silicon</td><td><code>.dmg</code></td><td>Built in, the newest version with each release</td></tr>
-            <tr><td>Debian and Ubuntu</td><td><code>.deb</code></td><td>Installed as a dependency</td></tr>
-            <tr><td>Fedora and openSUSE</td><td><code>.rpm</code></td><td>Installed as a dependency</td></tr>
-            <tr><td>Any Linux</td><td><code>.AppImage</code></td><td>Installed the first time you use it, after your password</td></tr>
-          </tbody>
-        </table>
-        <p>V2Ray needs nothing else: Leonida carries its own copy of <a href="https://github.com/XTLS/Xray-core">xray-core</a>.</p>
-        <aside class="note">
-          <strong>A warning on first open is expected.</strong>
-          <p>The installers aren't signed by Microsoft or Apple yet. On Windows, choose More info, then Run anyway. On macOS, right-click Leonida in Applications and choose Open.</p>
-        </aside>
-        <h3>On Android</h3>
-        <p>Android 7 or newer. See <a href="#android">Leonida on Android</a> for how to install it and everything that works differently on a phone.</p>
-        <h3>Replacing an older version</h3>
-        <p>Run the new installer over the old one. It asks once, closes the running Leonida, installs the new version and opens it again. Your profiles and settings stay.</p>
-      </section>
-
-      <section id="first-run">
-        <h2>First run</h2>
-        <p>Leonida opens in the middle of the screen with an empty profile list. The left side shows your connection, the right side lists your servers.</p>
-        <figure class="shot">
-          <img src="../img/main.png" width="900" height="620" alt="Leonida with a local OpenVPN profile and a subscription of V2Ray servers" loading="lazy">
-          <figcaption>The main window, shown with sample servers</figcaption>
-        </figure>
-        <p>Click the arrow next to the name in the title bar to open Settings. Click it again, or press <kbd>Esc</kbd>, to come back.</p>
-      </section>
-
-      <section id="add">
-        <h2>Add servers</h2>
-        <p>Use <b>Add</b> at the top of the profile list. There are three ways in.</p>
-        <dl class="rows">
-          <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="#subscriptions">Subscriptions</a>.</dd></div>
-          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. The file's name becomes the server's name. An OpenVPN profile can also name itself, and without either it shows the server's address.</dd></div>
-          <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file.</dd></div>
-        </dl>
-        <h3>Links Leonida reads</h3>
-        <table>
-          <thead><tr><th>Link</th><th>Protocol</th></tr></thead>
-          <tbody>
-            <tr><td><code>vless://</code></td><td>VLESS, including REALITY</td></tr>
-            <tr><td><code>vmess://</code></td><td>VMess</td></tr>
-            <tr><td><code>trojan://</code></td><td>Trojan</td></tr>
-            <tr><td><code>ss://</code></td><td>Shadowsocks</td></tr>
-            <tr><td><code>wireguard://</code> or <code>wg://</code></td><td>WireGuard, including WARP's reserved bytes</td></tr>
-            <tr><td>WireGuard <code>.conf</code> text</td><td>WireGuard</td></tr>
-            <tr><td><code>.ovpn</code> text</td><td>OpenVPN</td></tr>
-          </tbody>
-        </table>
-        <p>Profiles you add yourself go under <b>Local</b>. Servers from a subscription go under the subscription's name. A flag in front of a server comes from the country named in it.</p>
-        <p>To use a server or subscription on another device, right-click it, or hold it on a phone, and choose <b>Share</b> for its QR code and link. Anyone with the link can use it as you.</p>
-        <p>After connecting to a V2Ray or WireGuard server, Leonida loads an empty page from Cloudflare or Google through it, and tells you if nothing gets through. <b>Check the server</b> in Settings turns this off.</p>
-        <p>To remove a profile, right-click it and choose <b>Remove</b>. Leonida asks first. To remove a subscription and all its servers, use the bin icon next to its name.</p>
-      </section>
-
-      <section id="subscriptions">
-        <h2>Subscriptions</h2>
-        <p>Each subscription shows when it was last updated and, when the provider sends them, how much data and how many days you have left. The bar fills as you use data.</p>
-        <ul class="list">
-          <li>Click the refresh icon, or right-click the name and choose <b>Refresh</b>, to fetch it now.</li>
-          <li>Leonida refreshes every subscription on start, or as often as you choose in <a href="#s-general">General</a>.</li>
-          <li>After a refresh, its servers are tested again so the latency stays current.</li>
-          <li>Click the name to fold the list away.</li>
-        </ul>
-        <p>Some providers only answer certain apps. If yours returns nothing, set the <b>User agent</b> in <a href="#s-general">General</a> to the one they expect.</p>
-      </section>
-
-      <section id="panel-account">
-        <h2>Panel accounts</h2>
-        <p>Someone who runs a <a href="#panel">Leonida Panel</a> can give you a username and password instead of links. Signing in brings the servers they chose for you, and they stay up to date: Leonida checks the panel when it opens, when you connect, when you press <b>Test</b> and when you come back to its window.</p>
-        <ul class="list">
-          <li>Open the sign-in link or scan the QR code they sent you. Leonida opens with the panel and your username filled in, so you only type the password.</li>
-          <li>Or choose <b>Add</b>, then <b>Panel account</b>, or the sign-in icon next to <b>Test</b>, and type the panel's address, your username and password.</li>
-        </ul>
-        <figure class="shot">
-          <img src="../img/panel-signin.png" width="900" height="620" alt="The panel sign-in window with the address and username filled in from a link" loading="lazy">
-          <figcaption>Signing in from a link</figcaption>
-        </figure>
-        <p>Your password isn't kept. Leonida keeps a session from the panel in your system's own password store, and the list shows who you're signed in as. If the owner turns your account off, changes your password or it runs out, Leonida asks you to sign in again. An account works on one device at a time: signing in somewhere else signs this one out.</p>
-        <p>If the owner gave you a data limit, your account shows how much is left. Leonida counts what passes through the panel's servers and tells the panel every minute and when you disconnect. When the limit is reached, Leonida disconnects, says why, and the servers come back once the owner gives you more.</p>
-        <p>Once you're signed in, the sign-in icon above the list becomes your account. It shows who you're signed in as, how many servers you have, when your access ends, how much data you've used or have left, and when it was last updated. From there you can refresh, change your password, sign out or sign in to another panel. Changing your password keeps you signed in here and signs you out everywhere else.</p>
-        <figure class="shot">
-          <img src="../img/panel-account.png" width="900" height="620" alt="The panel account window, showing the username, servers, when access ends, data left and buttons to change the password or sign out" loading="lazy">
-        </figure>
-        <p>To leave, use <b>Sign out</b> there or the sign-out icon next to the panel's name. It ends the session on the panel too and removes its servers.</p>
-        <p>Leonida only talks to a panel you sign in to. It never looks for panels by itself.</p>
-      </section>
-
-      <section id="connect">
-        <h2>Connect</h2>
-        <p>Click a server to choose it, then drag the knob across <b>Slide to connect</b>. With the keyboard, focus the knob and press <kbd>Enter</kbd>. Slide back to disconnect.</p>
-        <figure class="shot">
-          <img src="../img/connected.png" width="900" height="620" alt="Leonida connected to Frankfurt, with the route between this computer and the server lit green" loading="lazy">
-          <figcaption>Connected: the route turns green and the timer starts</figcaption>
-        </figure>
-        <p>While connected, the left side shows the protocol, server, port, latency and what the tunnel covers. For subscription servers it adds the data and days left.</p>
-        <h3>Latency</h3>
-        <p>Every server is tested when Leonida opens. Press <b>Test</b> to test them all again. The fastest servers then come first, unless <b>Sort by ping</b> is off in <a href="#s-general">General</a>. A number in green is the round trip in milliseconds. <b>Timeout</b> means the server didn't answer in time; you can change how long Leonida waits in <a href="#s-general">General</a>.</p>
-        <p>When all apps go through the tunnel, Leonida skips the test, because every answer would come back through the tunnel itself.</p>
-        <h3>When a connection drops</h3>
-        <dl class="rows">
-          <div><dt>V2Ray</dt><dd>The slider turns red as it slides back, and Leonida says why above it. With <b>Reconnect</b> on, it tries again after 2, 5, 15, 30 and 60 seconds.</dd></div>
-          <div><dt>OpenVPN</dt><dd>A notification says OpenVPN disconnected, and Leonida opens with a choice to connect again or close.</dd></div>
-        </dl>
-      </section>
-
-      <section id="openvpn-login">
-        <h2>OpenVPN sign-in</h2>
-        <p>If a profile needs a username and password, or a password for its private key, Leonida asks when you connect.</p>
-        <figure class="shot">
-          <img src="../img/login.png" width="900" height="620" alt="The sign-in window with username, password and private key password" loading="lazy">
-          <figcaption>Only the fields the profile needs are shown</figcaption>
-        </figure>
-        <p>With <b>Save on this computer</b> checked, the login goes into your system's password store: Credential Manager on Windows, Keychain on macOS, Secret Service on Linux. Leonida never writes it to its own files. To remove it, right-click the profile and choose <b>Forget saved login</b>.</p>
-      </section>
-
-      <section id="tunnel">
-        <h2>What goes through the tunnel</h2>
-        <p>Choose this in Settings under <a href="#s-tunnel">Tunnel</a>. It applies to V2Ray, OpenVPN and WireGuard alike.</p>
-        <figure class="shot">
-          <img src="../img/settings.png" width="900" height="620" alt="Settings open on the Tunnel tab, with two apps chosen" loading="lazy">
-          <figcaption>Only some apps, with Discord and Steam chosen</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Browsers <span class="default">Default</span></dt><dd>Leonida sets the system proxy, which browsers and many other apps follow. Needs no admin permission.</dd></div>
-          <div><dt>All apps</dt><dd>A virtual network adapter carries everything on the computer.</dd></div>
-          <div><dt>Only some apps</dt><dd>The apps you pick use the tunnel. Everything else connects as usual.</dd></div>
-          <div><dt>All but some apps</dt><dd>Everything uses the tunnel except the apps you pick.</dd></div>
-        </dl>
-        <p>Every choice but Browsers needs admin permission, asked once each time you open Leonida.</p>
-        <h3>What stays inside</h3>
-        <p>With All apps, site names are looked up inside the tunnel, and IPv6 goes into it or nowhere. With Browsers, only what follows the system proxy is covered, so other apps and calls in a browser (WebRTC) can go around it. On a computer, if the connection drops, traffic goes out without the VPN until you connect again. If Leonida crashes, it clears up what was left running the next time it opens.</p>
-        <h3>Choosing apps</h3>
-        <p>Press <b>Add</b> to search the apps installed on your computer, or <b>Browse</b> to pick a program file. Apps are recognized by their program name, so a chosen app also covers its helper processes with the same name.</p>
-        <aside class="note">
-          <strong>On a Mac</strong>
-          <p>OpenVPN profiles decide what they carry unless you choose All apps.</p>
-        </aside>
-      </section>
-
-      <section id="devices">
-        <h2>Paired devices</h2>
-        <p>Pair your computers and phones once, and on the same network each one can connect through another's VPN, without a server of its own and without starting a second copy of the VPN. It works while their own VPN is on too. While connected through a device, or while one uses this one's connection, a device with a green dot shows at the top: tapping it asks to disconnect, or to stop sharing with it until Leonida restarts.</p>
-        <ol class="steps">
-          <li>On both devices, open <b>Settings</b>, then <b>Devices</b>, and press <b>Pair a device</b>. Each shows a six-digit code.</li>
-          <li>On one of them, pick the other from the devices showing a code, and type the code it shows.</li>
-          <li>Both now list each other under <b>Paired devices</b>.</li>
-        </ol>
-        <figure class="shot">
-          <img src="../img/devices-pair.png" width="1100" height="720" alt="Leonida's Settings on the Devices tab, showing this computer's code 482 913 and the code typed for Office desktop, with a Pair button" loading="lazy">
-          <figcaption>Pairing from a computer: its own code at the top, and the code another device shows typed below.</figcaption>
-        </figure>
-        <figure class="shot phone">
-          <img src="../img/android-devices.png" width="1024" height="1928" alt="Leonida on a phone, Settings on the Devices tab, showing its pairing code and a nearby computer showing a code" loading="lazy">
-          <figcaption>The same on a phone.</figcaption>
-        </figure>
-        <p>When a paired device on the same network is connected, it shows at the top of <b>Profiles</b> with the server it's using. Press <b>Connect through it</b>. The connection between the two is encrypted with a key only they have, made when you typed the code, so no one else on the network can use it. <b>Forget</b> takes a device off for good.</p>
-        <figure class="shot">
-          <img src="../img/devices-card.png" width="1100" height="720" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S26 Ultra, connected to Frankfurt, and a Connect through it button" loading="lazy">
-          <figcaption>A paired phone sharing its VPN, at the top of Profiles.</figcaption>
-        </figure>
-        <ul>
-          <li>Sharing works for V2Ray, WireGuard and, on computers, OpenVPN. A phone connected with OpenVPN can't share.</li>
-          <li>Turn off <b>Share with paired devices</b> to keep your connection to yourself, and change the name your other devices see under <b>Name</b>.</li>
-          <li>The first time a computer pairs, Windows may ask to let Leonida on the network. Allow it on private networks.</li>
-          <li>Some public and office Wi-Fi keeps devices from seeing each other. Pairing and sharing don't work there.</li>
-          <li>A <a href="#panel">Leonida Panel</a> can turn sharing off for its servers in its Settings, under <b>Sharing</b>.</li>
-        </ul>
-      </section>
-
-      <section id="tray">
-        <h2>Tray and notifications</h2>
-        <p>Closing the window keeps Leonida running in the tray, or the menu bar on a Mac. The helmet icon turns green while you're connected. Click it to open the window. Right-click it to see what you're connected to, connect to your last server or disconnect, test the servers, update subscriptions, or open Settings.</p>
-        <p>The first time the window closes after you start the computer, a notification says Leonida is still running. It shows once per start, not every time.</p>
-        <p>To make closing the window quit Leonida instead, change <b>Closing the window</b> in <a href="#s-general">General</a>.</p>
-      </section>
-
-      <section id="updates">
-        <h2>Updates</h2>
-        <p>Leonida checks for a new version on start and every 6 hours, and downloads it while the VPN is off, with a notification when it starts. Connecting stops a download, and it starts again once the VPN is off. Only a server from a panel that allows it, with <b>Updates over this VPN</b>, lets it download while connected. A white circle in the title bar shows the download as a ring. When it's ready, Leonida installs it on its own once it has been in the background for a few minutes with the VPN off, and opens again in the tray. To install it right away, click the circle.</p>
-        <p>A <b>critical update</b> fixes something that can't wait. Leonida looks for one every hour and downloads it right away, also while you're connected and with <b>Update automatically</b> off. A bar under the title shows the download. It installs by itself as soon as you turn off the VPN or quit Leonida, and Leonida opens again. <b>Update now</b> disconnects and installs it right away.</p>
-        <p>A serious one can also turn off connecting until it's installed: the slider is greyed out, and a connection that's on ends once the update is downloaded. The most serious kind takes Leonida offline: it disconnects at once, and uses the internet for nothing but the update. The bar says which one it is.</p>
-        <p>Leonida downloads only what changed when it can, which is often a few MB. It checks that the result is exactly the released version, and downloads the whole one if not. The .deb and .rpm packages always download whole.</p>
-        <p>xray-core and, on Windows, OpenVPN are kept up to date the same way. Turn this off with <b>Update automatically</b> in <a href="#s-general">General</a>.</p>
-      </section>
-
-      <section id="android">
-        <h2>Install on Android</h2>
-        <p>Leonida for Android is the same app as on a computer, laid out for one hand. It needs Android 7 or newer.</p>
-        <ol class="steps">
-          <li>On the phone, open the <a href="https://github.com/Parsa3323/Leonida/releases/latest">latest release</a> and download <code>Leonida-&lt;version&gt;-android.apk</code>.</li>
-          <li>Open the downloaded file. The first time, Android asks to allow installs from your browser or file manager: allow it, then go back.</li>
-          <li>Tap <b>Install</b>, then <b>Open</b>.</li>
-        </ol>
-        <p>Your servers, subscriptions and settings live only on the phone. To bring the ones from your computer, add the same subscription or panel account, or paste the same links.</p>
-        <aside class="note">
-          <strong>"App not installed"</strong>
-          <p>Android only updates an app with one signed by the same key. If your copy came from somewhere other than the releases, such as a test build, uninstall it once and install the release. Your profiles on the phone go with it, so note your subscription links first.</p>
-        </aside>
-      </section>
-
-      <section id="a-pages">
-        <h2>The three pages</h2>
-        <p>A pill at the bottom holds three pages. Tap one, or slide your finger along the pill and let go on the page you want. Swiping sideways on an empty part of a page changes it too. Back closes a menu or dialog first, then returns to Connection, then leaves Leonida running in the background.</p>
-        <dl class="rows">
-          <div><dt>Connection</dt><dd>The earth, with your server's country filled with its flag, in a ring of lines that lights up as you connect. The lines show the last minute's speed. Under it are the state, then the time connected and the speed each way, and what went wrong if connecting fails. When a server's name doesn't say its country, the phone finds it from the server's address with a list that comes with Leonida, and once connected, for V2Ray and WireGuard, by asking Cloudflare through the connection. Below it are the server, with its latency and the data and days you have left, and the slider that connects and disconnects. Tap the server to choose another.</dd></div>
-          <div><dt>Profiles</dt><dd>Your servers, grouped by subscription or panel account, with their latency. Tap one to choose it. Pull the list down to refresh every subscription, test the servers again and look for a new version of Leonida. A subscription's name and buttons stay at the top while you scroll through its servers, and <b>⋮</b> has its other options. <b>+</b> at the top opens a menu for adding servers. Hold a server or a subscription for its menu.</dd></div>
-          <div><dt>Settings</dt><dd>The same tabs as on a computer, without those a phone can't use. Tap a tab, or press the highlighted one and drag it along the row. The row scrolls sideways.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/android.png" width="2148" height="1446" alt="Leonida on three phones: Connection while connected to Frankfurt, with the earth in a ring of lines and Germany filled with its flag, the Profiles list, and Settings on the Tunnel tab" loading="lazy">
-          <figcaption>Connection, Profiles and Settings, with the tab pill at the bottom.</figcaption>
-        </figure>
-      </section>
-
-      <section id="a-connect">
-        <h2>Connect on a phone</h2>
-        <ol class="steps">
-          <li>Choose a server in <b>Profiles</b>.</li>
-          <li>On <b>Connection</b>, drag the slider to the right. Once it's about two thirds of the way, let go and it finishes by itself.</li>
-          <li>The first time, Android asks to let Leonida set up a VPN connection. Tap <b>OK</b>. A key icon in the status bar shows while it's on.</li>
-        </ol>
-        <p>Drag the slider back to disconnect, or use <b>Disconnect</b> in the notification. The slider ticks under your finger as you drag it, and the phone gives a short buzz when the connection opens. If connecting or disconnecting fails, the slider turns red as it slides back and the screen shakes, with a tick for every swing.</p>
-        <p>V2Ray servers of every kind Leonida reads, WireGuard, OpenVPN, subscriptions and panel accounts all work. An OpenVPN profile asks for its sign-in or key password as it does on a computer, and the slider keeps loading until you sign in or cancel.</p>
-        <h3>When something goes wrong</h3>
-        <p>Errors say what happened in plain words: a server's settings can't be used, another app holds a port Leonida needs, or the connection to the server stopped. If another VPN app turns on, Android gives the VPN to it, and Leonida says so. With <b>Reconnect</b> on in <a href="#s-general">General</a>, a dropped connection is tried again by itself.</p>
-      </section>
-
-      <section id="a-notify">
-        <h2>Notifications</h2>
-        <p>Leonida asks to show notifications the first time you connect. While you're connected, a notification in the shade says so, with the server's name. Expand it to see how long you've been connected and the speed each way, and a <b>Disconnect</b> button that ends the connection without opening Leonida. It stays for as long as the VPN is on: <b>Clear all</b> leaves it there, and it comes right back if you swipe it away. It updates every 3 seconds, or every 6 in Android's low power mode, and rests while the screen is off.</p>
-        <p>On Android 16 and later, it becomes one of Android's live notifications while other devices use your connection, over the hotspot or as paired devices. It then says who it's shared with, open on the lock screen and at the top of the shade.</p>
-        <h3>Battery</h3>
-        <p><b>Save battery</b> in Settings, under General, is on at first. While you're connected, Leonida looks at the battery's level and at how long Android says it will last. When it's low, the notification updates every 6 seconds, and Leonida skips its animations, timed refreshes and looking for paired devices, and the earth and the time turn yellow. Android's power saving mode turns this on too, also while charging. The notification and the connection page say how long is left.</p>
-        <p>When it's nearly empty, at 3%, or at 10% with about 15 minutes left, Leonida disconnects and closes, and a notification says so. <b>From then on your apps use the internet without the VPN.</b> If you connect again, Leonida leaves that connection alone until the battery is charged. It never closes while the phone is charging, or with Android's Always-on VPN.</p>
-        <p>If the connection ends on its own, a second notification says why, and tapping it opens Leonida to connect again. Another tells you when the VPN is on but nothing gets through while the screen is on.</p>
-        <p>When the phone changes between Wi-Fi and mobile data, Leonida reaches the server again at once from the new network. What was loading may start over. It also does this when nothing comes back for a while.</p>
-        <p>Swiping Leonida away from recent apps doesn't disconnect: the VPN keeps running, and opening Leonida again shows it connected. <b>+</b> in Profiles has <b>QR code</b>, which scans a subscription link, share links or a panel's sign-in code with the camera, also offline and without Google Play. <b>From gallery</b>, at the bottom, reads a code from a picture. Tap an <code>.ovpn</code> file in your file manager and choose Leonida to add it. Each subscription and Local has its own test button. Hold a server for a menu with <b>Connect</b> and <b>Share</b>. Hold Leonida's icon to see your servers with their flags, starting with the one you used last, and tap one to connect to it without opening Leonida. OpenVPN servers open Leonida, as they may need a login. While you're connected, <b>Disconnect</b> comes first. With no servers yet, there's <b>Add server</b>, <b>Scan QR code</b> and <b>Paste a link</b> instead. Phones show four or five entries there. Three home screen widgets show whether Leonida is connected: a small button, a square one with the server and how long, and a wide one. While the small one connects, a light runs around its button, and a <b>quick settings tile</b> does the same. Their button connects to the last server or disconnects right there, without opening Leonida. They can be resized, and the wide one made taller shows the server, the time connected and the protocol. A fourth widget lists your servers with their flags: tap one to pick it, then its button connects to it. The small button next to it tests the servers. Android's backups leave Leonida out, so your servers and logins stay on the phone. While you're connected, there's no test. What you pick there is also picked in Leonida, and the other way around. While you're connected, the other servers are greyed out. Only the circle and the space just around it connect, and tapping anywhere else on a widget opens Leonida. Widgets connect even when Leonida isn't running. Holding the tile opens Leonida.</p>
-      </section>
-
-      <section id="a-assistants">
-        <h2>Assistants and routines</h2>
-        <p>Assistants on the phone can connect and disconnect Leonida, say whether it's on, and pick a server by its name or country, without opening Leonida. It needs Android 16 or newer and an assistant that Android allows to use apps. Gemini only does this for apps from Google Play, where Leonida isn't yet.</p>
-        <p>On Samsung phones, add Leonida to a routine in <b>Modes and Routines</b>: connect, disconnect, or connect to one server.</p>
-      </section>
-
-      <section id="a-apps">
-        <h2>Choosing apps</h2>
-        <p>In Settings, under <a href="#s-tunnel">Tunnel</a>, choose what goes through Leonida on the phone.</p>
-        <dl class="rows">
-          <div><dt>All apps <span class="default">Default</span></dt><dd>Everything on the phone uses the connection.</dd></div>
-          <div><dt>Only some apps</dt><dd>Only the apps you pick use it. Everything else connects as usual.</dd></div>
-          <div><dt>All but some apps</dt><dd>Everything uses it except the apps you pick.</dd></div>
-        </dl>
-        <p>Press <b>Add apps</b> to see the phone's apps that use the internet, with their icons, and search them by name. Leonida itself always stays outside, so it can reach the server. Changes apply the next time you connect, or right away with <a href="#s-tunnel">Change apps without reconnecting</a> on.</p>
-      </section>
-
-      <section id="a-hotspot">
-        <h2>Share over the hotspot</h2>
-        <p>Android never sends a hotspot's traffic through a VPN app, so Leonida shares its connection another way. Turn on <b>Share over the hotspot</b> in Settings, under Tunnel, then connect and turn on the phone's hotspot. Set a username and password there if others can join your hotspot.</p>
-        <figure class="shot phone">
-          <img src="../img/android-share.png" width="1024" height="1928" alt="The phone's Tunnel settings with Share over the hotspot on, the address to set on other devices, the port, a username and a password" loading="lazy">
-          <figcaption>Share over the hotspot, with the address other devices use.</figcaption>
-        </figure>
-        <h3>A computer with Leonida</h3>
-        <ol class="steps">
-          <li>Join the phone's hotspot from the computer and open Leonida.</li>
-          <li>The phone appears at the top of <b>Profiles</b> with the server it's connected to.</li>
-          <li>Press <b>Connect through it</b>. If the phone has a username, Leonida asks for it.</li>
-        </ol>
-        <figure class="shot">
-          <img src="../img/hotspot.png" width="900" height="620" alt="Leonida on a computer with a card at the top of Profiles saying Galaxy S26 Ultra is sharing Leonida, connected to Frankfurt, and a Connect through it button" loading="lazy">
-          <figcaption>Leonida on the computer, having found the phone on its hotspot.</figcaption>
-        </figure>
-        <p>The computer then uses the phone's own connection, not a copy of its server, and every choice in <a href="#tunnel">What goes through the tunnel</a> works as with any other server.</p>
-        <h3>Any other device</h3>
-        <p>Set the device's proxy to the address and port Leonida shows under the switch. It answers both HTTP and SOCKS. On Windows, that's Settings, Network &amp; internet, Proxy, Manual proxy setup. Browsers and most apps follow it.</p>
-      </section>
-
-      <section id="a-updates">
-        <h2>Updates on Android</h2>
-        <p>Leonida checks for a new version when it opens and every 6 hours. A pill at the top right says <b>Update to</b> the new version. Nothing downloads until you tap it: the pill then shows the download, and says <b>Install</b> when it's ready.</p>
-        <p>The download runs in a notification of its own, so it carries on after you close Leonida. Tap the pill, or <b>Pause</b> in the notification, to pause it. It stays paused, also after Leonida or the phone restarts, until you tap <b>Resume</b> in either place, and goes on from where it stopped. A download that fails goes on from there too when you tap <b>Try again</b>.</p>
-        <p>Tap <b>Install</b> and Android's own install screen opens, the same as for an APK from Downloads. Tap Update there. The first time, Android asks to let Leonida install apps: allow it and tap Install again. If Android can't update it, a notification says why.</p>
-        <p>A <b>critical update</b> doesn't wait for a tap. It downloads as soon as Leonida finds it, also while connected, and installs by itself once the VPN is off. Leonida closes for that, and a notification says when it's done: tap it to open Leonida again. The first time, tap <b>Allow</b> so Leonida may install apps. Before Android 12, and whenever Android wants to ask, tap <b>Install</b> and then Update.</p>
-        <p>While one has turned off connecting, the widgets, the Quick Settings tile, the shortcuts and the assistants can't connect either, and are greyed out where Android allows it.</p>
-      </section>
-
-      <section id="a-differences">
-        <h2>What's different on a phone</h2>
-        <ul class="list">
-          <li>OpenVPN works on phones, but Share over the hotspot needs a V2Ray or WireGuard server.</li>
-          <li>There's no system proxy for browsers alone, so the Proxy tab and the Browsers choice are left out. Android's VPN carries the apps you choose.</li>
-          <li>Leonida doesn't start with the phone, and there's no tray. Closing it with Back keeps a connection running.</li>
-          <li>Logs can't be opened from Settings.</li>
-          <li>Servers and settings aren't shared with your computer.</li>
-        </ul>
-      </section>
-
-      <section id="settings">
-        <h2>How settings work</h2>
-        <p>Settings has six tabs. Changes save as you make them.</p>
-        <ul class="list">
-          <li>Settings that shape the connection apply on the next connect. While connected, a bar offers to <b>Reconnect</b> so they take effect now.</li>
-          <li>Settings about the app itself, like starting with the computer, apply right away.</li>
-          <li><b>Reset settings</b> in General brings everything back to the defaults below. Your profiles stay.</li>
-        </ul>
-        <p>Use the arrow keys to move between tabs.</p>
-      </section>
-
-      <section id="s-tunnel" class="ref">
-        <h2>Tunnel</h2>
-        <h3>What goes through the tunnel</h3>
-        <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="#tunnel">What goes through the tunnel</a>.</p>
-        <h3>While connected</h3>
-        <dl class="rows">
-          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
-        </dl>
-        <h3>Without the VPN</h3>
-        <dl class="rows">
-          <div><dt>Block connections without the VPN <span class="default">Off</span></dt><dd>On the phone. From connecting until you disconnect, no app reaches the internet around the VPN: while it connects, changes servers or drops, everything waits. If it stays down, a notification and the Connection page say so, and <b>Unblock</b> lets apps through again. It needs All apps, so it's greyed out with only some, or all but some. After a restart, or if Android closes Leonida, only Android's own <b>Block connections without VPN</b>, in its VPN settings, can do this.</dd></div>
-        </dl>
-        <h3>Names and packets</h3>
-        <dl class="rows">
-          <div><dt>DNS servers <span class="default">1.1.1.1, 8.8.8.8</span></dt><dd>Where the tunnel looks up site names. IP addresses, separated by commas.</dd></div>
-          <div><dt>Largest packet <span class="default">1500 bytes</span></dt><dd>The tunnel adapter's MTU. Lower it, to 1400 for example, if some sites never finish loading.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-general" class="ref">
-        <h2>General</h2>
-        <h3>Start</h3>
-        <dl class="rows">
-          <div><dt>Start with the computer <span class="default">Off</span></dt><dd>Opens Leonida in the tray when you sign in.</dd></div>
-          <div><dt>Connect on start <span class="default">Off</span></dt><dd>Connects to the server you used last as soon as Leonida opens.</dd></div>
-          <div><dt>Reconnect <span class="default">Off</span></dt><dd>Tries again when a V2Ray connection drops. OpenVPN asks you instead.</dd></div>
-        </dl>
-        <h3>Window and updates</h3>
-        <dl class="rows">
-          <div><dt>Closing the window <span class="default">Keeps Leonida in the tray</span></dt><dd>Or quits Leonida, disconnecting first.</dd></div>
-          <div><dt>Update automatically <span class="default">On</span></dt><dd>Leonida, xray and OpenVPN. Critical updates of Leonida always install.</dd></div>
-        </dl>
-        <h3>Subscriptions and tests</h3>
-        <dl class="rows">
-          <div><dt>Refresh subscriptions <span class="default">On start</span></dt><dd>Or every hour, 6 hours, 12 hours or day.</dd></div>
-          <div><dt>Information entries <span class="default">Under the name</span></dt><dd>Lines a subscription sends as servers that are only information, like what's left. Or show them as servers, or hide them.</dd></div>
-          <div><dt>User agent <span class="default">Leonida</span></dt><dd>The name Leonida gives providers when it fetches a subscription.</dd></div>
-          <div><dt>Sort by ping <span class="default">On</span></dt><dd>After a test, the fastest servers come first, also in the servers widget on the phone.</dd></div>
-          <div><dt>Give up a test after <span class="default">3 seconds</span></dt><dd>How long a latency test waits for a server, from 1 to 30 seconds.</dd></div>
-        </dl>
-        <h3>Problems</h3>
-        <dl class="rows">
-          <div><dt>V2Ray log <span class="default">Warnings</span></dt><dd>Off, Errors, Warnings, Detailed or Everything.</dd></div>
-          <div><dt>OpenVPN log <span class="default">Normal</span></dt><dd>Normal, Detailed or Everything.</dd></div>
-          <div><dt>Open logs</dt><dd>Opens the folder with <code>xray.log</code> and <code>openvpn.log</code>.</dd></div>
-          <div><dt>Reset settings</dt><dd>Brings every setting back to its default. Asks first.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-proxy" class="ref">
-        <h2>Proxy</h2>
-        <p>These apply to V2Ray.</p>
-        <h3>System proxy</h3>
-        <dl class="rows">
-          <div><dt>Set it when connecting <span class="default">On</span></dt><dd>Points the system proxy at Leonida. Browsers follow it when only they are tunneled. Leonida turns it off again when you disconnect or quit. If the computer shuts off while connected, Leonida turns it off on its next start, so the internet works again.</dd></div>
-          <div><dt>Addresses that skip it <span class="default">localhost, 127.*, 10.*, 172.16.*, 192.168.*</span></dt><dd>One on each line. A <code>*</code> matches anything.</dd></div>
-        </dl>
-        <h3>On this computer</h3>
-        <dl class="rows">
-          <div><dt>SOCKS port <span class="default">10808</span></dt><dd>For apps you point at Leonida yourself. If it's taken, Leonida picks a free one.</dd></div>
-          <div><dt>HTTP port <span class="default">10809</span></dt><dd>The port the system proxy uses.</dd></div>
-          <div><dt>UDP <span class="default">On</span></dt><dd>Carries calls and games for apps set to use SOCKS.</dd></div>
-        </dl>
-        <h3>On your network</h3>
-        <dl class="rows">
-          <div><dt>Share the connection <span class="default">Off</span></dt><dd>Lets phones and other computers use this one as their proxy, over SOCKS and HTTP.</dd></div>
-          <div><dt>Port <span class="default">10810</span></dt><dd>The port they connect to.</dd></div>
-          <div><dt>Username and password</dt><dd>Without a username, anyone on your network can use it.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-sites" class="ref">
-        <h2>Sites</h2>
-        <p>Rules for single sites. Write one site or address on each line, like <code>example.com</code> or <code>203.0.113.7</code>. A site covers its subdomains. OpenVPN skips these rules when it tunnels all apps.</p>
-        <h3>Outside the tunnel</h3>
-        <dl class="rows">
-          <div><dt>Local network <span class="default">On</span></dt><dd>Printers, routers and other devices near you stay reachable.</dd></div>
-          <div><dt>Sites in <span class="default">No country</span></dt><dd>Sends sites in Iran, China or Russia straight out, without the tunnel.</dd></div>
-          <div><dt>These too</dt><dd>More sites that skip the tunnel.</dd></div>
-        </dl>
-        <h3>Always in the tunnel</h3>
-        <dl class="rows">
-          <div><dt>Sites</dt><dd>Sites that always use the tunnel, even when another rule would send them outside it.</dd></div>
-        </dl>
-        <h3>Blocked</h3>
-        <dl class="rows">
-          <div><dt>Ads <span class="default">Off</span></dt><dd>Blocks known ad servers.</dd></div>
-          <div><dt>QUIC <span class="default">Off</span></dt><dd>Makes browsers fall back to TCP, which some servers carry better.</dd></div>
-          <div><dt>BitTorrent <span class="default">Off</span></dt><dd>Blocks torrent traffic, which many providers forbid.</dd></div>
-          <div><dt>Sites</dt><dd>Sites that never load.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-v2ray" class="ref">
-        <h2>V2Ray</h2>
-        <h3>Getting past filters</h3>
-        <dl class="rows">
-          <div><dt>Split the first packets <span class="default">Off</span></dt><dd>Breaks the start of each connection into small pieces, which some filters can't read.</dd></div>
-          <div><dt>Packets to split <span class="default">tlshello</span></dt><dd>The TLS greeting, or a range of packets like <code>1-3</code>.</dd></div>
-          <div><dt>Size of a piece <span class="default">100-200 bytes</span></dt><dd>A number or a range.</dd></div>
-          <div><dt>Wait between pieces <span class="default">10-20 ms</span></dt><dd>A number or a range.</dd></div>
-          <div><dt>Look like <span class="default">As in the link</span></dt><dd>The browser that servers and filters see: Chrome, Firefox, Safari, Edge, iPhone, Android or any browser at random.</dd></div>
-        </dl>
-        <h3>Connections</h3>
-        <dl class="rows">
-          <div><dt>Share one connection <span class="default">Off</span></dt><dd>Opens sites faster by sending several requests over one connection. Not every server supports it.</dd></div>
-          <div><dt>Shared by <span class="default">8 requests</span></dt><dd>How many requests share a connection, from 1 to 128.</dd></div>
-        </dl>
-        <h3>Site rules</h3>
-        <dl class="rows">
-          <div><dt>Read site names from traffic <span class="default">On</span></dt><dd>Lets rules for sites work for apps that connect by address. Rules on the Sites tab need it.</dd></div>
-          <div><dt>Recognize sites by <span class="default">Name</span></dt><dd>Name, Name then address, or Name and address. Looking up addresses catches more, but adds a lookup to each new site.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-wireguard" class="ref">
-        <h2>WireGuard</h2>
-        <p>WireGuard runs inside xray, so it needs no driver and works in every tunnel mode, browsers only or all apps. Leonida uses the first peer in a file. The latency shown for a WireGuard server is a real handshake: only a server that knows your key answers, so a timeout can also mean the key is wrong.</p>
-        <dl class="rows">
-          <div><dt>Use the profile's DNS <span class="default">On</span></dt><dd>Looks names up at the DNS servers the profile names, when it names any. Off uses the DNS servers in the Tunnel tab.</dd></div>
-          <div><dt>IPv6 <span class="default">On</span></dt><dd>Reaches sites over IPv6 too, when the profile gives you an IPv6 address. Off keeps everything on IPv4.</dd></div>
-          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The profile's MTU, or 1420, and 1280 on phones. Lower it if pages stall half loaded.</dd></div>
-          <div><dt>Keep alive every <span class="default">Auto</span></dt><dd>The profile's PersistentKeepalive, or 25 seconds. Keeps routers from forgetting a connection that's idle.</dd></div>
-        </dl>
-      </section>
-
-      <section id="s-openvpn" class="ref">
-        <h2>OpenVPN</h2>
-        <p>Settings marked Auto leave the choice to the profile and the server.</p>
-        <h3>Connection</h3>
-        <dl class="rows">
-          <div><dt>Let profiles choose what to tunnel <span class="default">Off</span></dt><dd>Follows the routes in the profile instead of your choice in the Tunnel tab.</dd></div>
-          <div><dt>Protocol <span class="default">As in the profile</span></dt><dd>Or only UDP, or only TCP.</dd></div>
-          <div><dt>Give up connecting after <span class="default">60 seconds</span></dt><dd>From 10 to 600 seconds.</dd></div>
-          <div><dt>Connect through a proxy</dt><dd>Like <code>socks5://127.0.0.1:1080</code> or <code>http://127.0.0.1:8080</code>.</dd></div>
-        </dl>
-        <h3>Names and addresses</h3>
-        <dl class="rows">
-          <div><dt>Use your DNS servers <span class="default">Off</span></dt><dd>Uses the DNS servers from the Tunnel tab instead of the ones the VPN server sends.</dd></div>
-          <div><dt>Block other DNS <span class="default">On</span></dt><dd>Windows only. When all apps are tunneled, names are only looked up inside the tunnel.</dd></div>
-          <div><dt>IPv6 <span class="default">On</span></dt><dd>Carries IPv6 when the server offers it.</dd></div>
-        </dl>
-        <h3>Security</h3>
-        <dl class="rows">
-          <div><dt>Oldest TLS version <span class="default">As in the profile</span></dt><dd>1.0, 1.2 or 1.3.</dd></div>
-          <div><dt>New keys every <span class="default">Auto</span></dt><dd>From 60 to 86400 seconds.</dd></div>
-          <div><dt>Old ciphers <span class="default">Off</span></dt><dd>Less secure. Only for old servers that need them.</dd></div>
-          <div><dt>Old certificates <span class="default">Off</span></dt><dd>Less secure. Accepts certificates signed with weak algorithms.</dd></div>
-          <div><dt>Compression <span class="default">As in the profile</span></dt><dd>Off, Only incoming, or On. Compression makes the connection less secure.</dd></div>
-        </dl>
-        <h3>Speed and stability</h3>
-        <dl class="rows">
-          <div><dt>Fast driver <span class="default">On</span></dt><dd>Moves the work into the system's network driver. Turn it off if the connection is unstable.</dd></div>
-          <div><dt>Largest packet <span class="default">Auto</span></dt><dd>The tunnel's MTU, from 576 to 9000 bytes.</dd></div>
-          <div><dt>Largest TCP piece <span class="default">Auto</span></dt><dd>OpenVPN's <code>mssfix</code>.</dd></div>
-          <div><dt>Check the connection every <span class="default">Auto</span></dt><dd>How often OpenVPN checks the server is there.</dd></div>
-          <div><dt>Restart when silent for <span class="default">Auto</span></dt><dd>How long without an answer before OpenVPN reconnects.</dd></div>
-        </dl>
-        <h3>Anything else</h3>
-        <dl class="rows">
-          <div><dt>More OpenVPN options</dt><dd>One on each line, as in a profile, like <code>sndbuf 0</code>. Options that could run programs are refused here too.</dd></div>
-        </dl>
-      </section>
-
-      <section id="panel">
-        <h2>Leonida Panel</h2>
-        <p>The panel is a small server you run yourself. You add your servers to it once, make an account for each person and choose which servers they get. They sign in from Leonida and their list stays up to date, so you change a server in one place instead of sending new links to everyone.</p>
-        <figure class="shot">
-          <img src="../img/panel.png" width="1200" height="720" alt="Leonida Panel with its users, their data used, how many servers each has and how long they have left" loading="lazy">
-          <figcaption>Users, with their servers and how long they have left</figcaption>
-        </figure>
-        <p>Nothing is hosted for you. The panel runs on your machine, and its data stays there: one SQLite file with your servers, the accounts, and hashes of their passwords.</p>
-      </section>
-
-      <section id="panel-ways">
-        <h2>Two ways to run it</h2>
-        <p>The same panel does two jobs, and you can use either or both. Installing it is the same each time, as in <a href="#panel-setup">Set it up</a>.</p>
-        <dl class="rows">
-          <div><dt>The main panel</dt><dd>The one your users and Leonida sign in to. It keeps everyone's account, data and end date, and the list of servers each person has. You need exactly one. Put it on any server with Docker. If that server is also a VPN server, it can run servers itself on its <a href="#panel-xray">Xray page</a>, and for a single server that's all you need.</dd></div>
-          <div><dt>A panel on each VPN server</dt><dd>For more than one VPN server, install the panel on each of them too and make its inbounds on its Xray page. Then add each one to the main panel as a server. You never make users on these panels: the main panel makes an account on each for every person you give it, keeps it on or off with theirs, and reads the data it used.</dd></div>
-        </dl>
-        <h3>Add a VPN server's panel to the main panel</h3>
-        <ol class="steps">
-          <li>On the VPN server's panel, add the inbounds you want on the Xray page.</li>
-          <li>Still there, open <b>Settings</b>, make an API key under <b>API keys</b> with <b>Can change things</b> on, and copy it. It's shown only once.</li>
-          <li>On the main panel, choose <b>Servers → Add → Another panel</b>, pick <b>Leonida Panel</b>, and type the VPN server's panel address, like <code>https://de1.example.com</code>, and the key.</li>
-          <li>Leave <b>Servers people get</b> empty to give every server on that panel, or type their names with commas, like <code>Frankfurt, Frankfurt Trojan</code>. Click <b>Connect</b>, and name it after the place, like Germany.</li>
-          <li>Give it to people like any server. Within a few seconds each has an account on the VPN server's panel, named like <code>sara_5</code>, with a key of their own on its inbounds.</li>
-        </ol>
-        <p>Leonida shows the VPN server's servers in the person's list, and their <a href="#panel-sub">subscription link</a> from the main panel carries them too, so other V2Ray apps get every server from one link. Data is counted on each VPN server by its xray and added up on the main panel every minute, toward the person's, the server's and the panel's limits. Turn someone off, let their account end or remove them on the main panel, and their account on each VPN server follows. Keep each VPN server's panel behind HTTPS too, since the key travels to it.</p>
-        <figure class="shot">
-          <img src="../img/panel-node.png" width="1200" height="720" alt="Connect another panel on the main panel, with Leonida Panel chosen, an address, an API key and the servers people get" loading="lazy">
-          <figcaption>Adding a VPN server's panel to the main panel</figcaption>
-        </figure>
-      </section>
-
-      <section id="panel-setup">
-        <h2>Set it up</h2>
-        <p>You need a server with <a href="https://docs.docker.com/engine/install/">Docker</a>, like a small VPS, and a domain or subdomain pointed at it if you want HTTPS (you do, see below).</p>
-        <pre><code>git clone https://github.com/Parsa3323/Leonida
-cd Leonida/panel
-nano docker-compose.yml     # put your domain where vpn.example.com is
-docker compose up -d
-docker compose logs panel   # shows the setup code</code></pre>
-        <p>Compose runs the ready-made image, <code>ghcr.io/parsa3323/leonida-panel</code>, for x64 and ARM servers. To build it from the folder yourself instead, put <code>build: .</code> in place of its <code>image:</code> line. A panel you build says it's <code>dev</code> and doesn't update itself.</p>
-        <p>Open your domain in a browser. Setup asks one thing at a time: the setup code from the log, a name for the panel, the address people reach it at, then a username and password for you, the owner. Only someone who can read the log can make the owner's account.</p>
-        <figure class="shot">
-          <img src="../img/panel-setup.png" width="1200" height="720" alt="The first step of setting up Leonida Panel, asking for the setup code" loading="lazy">
-        </figure>
-        <h3>Without Compose</h3>
-        <pre><code>docker run -d --name panel --restart unless-stopped -p 8080:8080 -v panel:/data ghcr.io/parsa3323/leonida-panel
-docker logs panel</code></pre>
-        <p>This serves the panel on port 8080 without HTTPS. It's fine for trying it out on your own network. For anything else, put it behind HTTPS as below. For the <a href="#panel-vpn">WireGuard and OpenVPN servers</a>, add <code>--cap-add NET_ADMIN --device /dev/net/tun --sysctl net.ipv4.ip_forward=1</code>.</p>
-        <h3>Without Docker</h3>
-        <p>Build the page with <code>npm ci</code> and <code>npm run build</code> in <code>panel/ui</code>, then the server with <code>cargo build --release</code> in <code>panel</code>. The one file it makes, <code>target/release/leonida-panel</code>, has the page inside it.</p>
-        <table>
-          <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
-          <tbody>
-            <tr><td><code>PANEL_PORT</code></td><td>The port it listens on. <code>8080</code> if not set</td></tr>
-            <tr><td><code>PANEL_DATA</code></td><td>The folder for its data. <code>./data</code>, or <code>/data</code> in Docker</td></tr>
-            <tr><td><code>PANEL_TRUST_PROXY</code></td><td>Set to <code>1</code> behind a reverse proxy, so it sees each visitor's real address and knows the page is on HTTPS. Leave it out otherwise</td></tr>
-            <tr><td><code>PANEL_XRAY</code></td><td>The xray program for <a href="#panel-xray">servers it runs itself</a>. Found in the data folder's <code>xray</code> folder or on <code>PATH</code> if not set. The Docker image has it</td></tr>
-            <tr><td><code>PANEL_NET_TOOLS</code></td><td>Where the <a href="#panel-vpn">WireGuard and OpenVPN servers</a> find <code>ip</code>, <code>wg</code>, <code>openvpn</code> and the rest, <code>/usr/libexec/leonida</code> if not set, then <code>PATH</code>. The Docker image has them</td></tr>
-            <tr><td><code>PANEL_XRAY_API</code></td><td>Where that xray's API listens. <code>127.0.0.1:10185</code> if not set</td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section id="panel-https">
-        <h2>HTTPS</h2>
-        <p>People type their password into Leonida and you type yours into the panel. Without HTTPS both cross the network in the clear, so anyone on the way can read them. Leonida warns when a panel's address starts with <code>http://</code>.</p>
-        <p>The <code>docker-compose.yml</code> in <code>panel</code> already does this with <a href="https://caddyserver.com">Caddy</a>, which gets and renews a certificate by itself. Point your domain's DNS at the server, make sure ports 80 and 443 are open, and set the domain in the file.</p>
-        <p>If you already run nginx or another proxy, send your domain to port 8080 and set <code>PANEL_TRUST_PROXY=1</code>. Don't set it when the panel is reachable directly, or anyone could pretend to be any address and get around the limit on wrong passwords.</p>
-      </section>
-
-      <section id="panel-screens">
-        <h2>Every screen, setting by setting</h2>
-        <p>A walk through the whole panel, in the order you meet it. Every switch and field has a line here.</p>
-
-        <h3>Setup</h3>
-        <p>The first time you open the panel it asks six questions, one at a time.</p>
-        <dl class="rows">
-          <div><dt>Setup code</dt><dd>Eight letters and digits printed in the panel's log when it starts with no owner. Only someone who can read the log can set the panel up. Wrong guesses count like wrong passwords.</dd></div>
-          <div><dt>Panel name</dt><dd>Shown in Leonida above the servers you give people.</dd></div>
-          <div><dt>Address</dt><dd>Where people reach the panel, like <code>https://vpn.example.com</code>. It goes into sign-in links and subscription links. Without <code>https://</code>, passwords cross the network unencrypted, and the panel warns you.</dd></div>
-          <div><dt>What's it for?</dt><dd><b>Host</b>, <b>Middleman</b> or <b>Both</b>, explained under <a href="#screen-mode">What this panel does</a>.</dd></div>
-          <div><dt>Username and password</dt><dd>Your own account, the owner's. The password needs at least 8 characters.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-setup-mode.png" width="1200" height="720" alt="The setup step asking what the panel is for, with Host, Middleman and Both" loading="lazy">
-          <figcaption>The setup step that picks the panel's mode</figcaption>
-        </figure>
-
-        <h3 id="screen-mode">What this panel does</h3>
-        <p>The three cards at the top of <b>Settings</b>. A click switches at once: the card lights up, a thin bar runs while it saves, and the menu changes. Nothing is deleted, and servers on pages that get hidden keep running.</p>
-        <dl class="rows">
-          <div><dt>Host</dt><dd>The panel runs every server itself, on its <b>Xray</b> and <b>WireGuard &amp; OpenVPN</b> pages. Servers from elsewhere can't be added: the Servers page's <b>Add</b> menu only offers an Xray inbound, a WireGuard server and an OpenVPN server, and <b>Server only for them</b> is hidden. Its own servers count each person's data exactly, so <b>Who counts data</b> is hidden.</dd></div>
-          <div><dt>Middleman</dt><dd>You add servers from elsewhere and people reach them through the panel. The Xray and WireGuard &amp; OpenVPN pages are hidden, and <b>Everything through the panel</b> turns on.</dd></div>
-          <div><dt>Both</dt><dd>Everything shows. Panels from before this choice start here.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-settings-mode.png" width="1200" height="720" alt="Settings with the Host, Middleman and Both cards at the top, Both chosen" loading="lazy">
-          <figcaption>The mode, at the top of Settings</figcaption>
-        </figure>
-
-        <h3>Settings</h3>
-        <p>Settings has three pages, picked in the tabs under its title: <b>Panel</b>, <b>Password</b> and <b>API keys</b>. On <b>Panel</b>, everything below the mode is saved with the <b>Save</b> button under it.</p>
-        <dl class="rows">
-          <div><dt>Name</dt><dd>The panel's name, shown in Leonida above its servers.</dd></div>
-          <div><dt>Address</dt><dd>Where people reach the panel, used in sign-in links, subscription links and, for servers going through the panel, as the address their apps connect to. The Xray and VPN pages start from its host too.</dd></div>
-          <div><dt>Data limit</dt><dd>GB for all users together. When it's used up, everyone's servers stop until you raise it. Empty means no limit. What's used so far shows under it.</dd></div>
-          <div><dt>Who counts data</dt><dd><b>Leonida reports it</b> works with every server and needs nothing on them, but someone who changes their copy of Leonida could report less. <b>Servers count it</b> is exact and can't be faked: each server you set up for it, in its window, gives each person their own key. Servers that aren't set up for it are still counted by Leonida. Hidden in Host mode. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
-          <div><dt>Sharing</dt><dd>On, people may share their connection with their own paired devices and their Wi-Fi network. Off, a connection to these servers stays on the device that made it.</dd></div>
-          <div><dt>Everything through the panel</dt><dd>Every server goes <a href="#panel-use">through the panel</a>, except the ones it runs itself. It needs the <b>Address</b> above. Hidden in Host mode.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-settings-panel.png" width="1200" height="720" alt="Settings with who counts data, sharing and everything through the panel" loading="lazy">
-          <figcaption>Counting, sharing and passing everything through the panel</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Your password</dt><dd>Type the current one and a new one of at least 8 characters. Changing it signs you out everywhere else.</dd></div>
-          <div><dt>API keys</dt><dd>Keys for scripts and bots, sent as <code>Authorization: Bearer</code> and the key. Give each a name, and turn on <b>Can change things</b> to let it add, change and remove users and servers; off, it can only read them. A key never changes your password, settings or other keys. See <a href="#panel-api">The API</a>.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-settings-keys.png" width="1200" height="720" alt="Settings with your password and API keys" loading="lazy">
-          <figcaption>Your password and API keys</figcaption>
-        </figure>
-
-        <h3>Users</h3>
-        <p>Each row shows a person, how much data they've used with a small ring that fills toward their limit, how many servers they have and when their account ends. Click one to change it, or <b>Add</b> for a new one. Select several to remove or change them together.</p>
-        <figure class="shot">
-          <img src="../img/panel-users.png" width="1200" height="720" alt="The users page with one user" loading="lazy">
-          <figcaption>The users page</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Username</dt><dd>What they sign in to Leonida with.</dd></div>
-          <div><dt>Password</dt><dd>One is made for you; the arrow makes another. On an existing user, leave <b>New password</b> empty to keep theirs.</dd></div>
-          <div><dt>Note</dt><dd>Only you see it, like who the account is for.</dd></div>
-          <div><dt>Ends on</dt><dd>The day the account stops, picked on a calendar with shortcuts for a month or a year. <b>No end</b> keeps it open.</dd></div>
-          <div><dt>Data limit</dt><dd>GB on all their servers together. Empty means no limit. An existing user shows what's used and a <b>Reset</b> button that starts counting from nothing.</dd></div>
-          <div><dt>Account on</dt><dd>Off, they can't sign in or refresh, and their servers stop, without removing anything.</dd></div>
-          <div><dt>Servers</dt><dd>Tick the servers they get. The count shows how many of all your servers that is.</dd></div>
-          <div><dt>Server only for them</dt><dd>Paste a link or a profile, or choose a file, for a server only this person gets, like a WireGuard file or an OpenVPN profile made with their own key. Hidden in Host mode.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-user-new.png" width="1200" height="720" alt="The new user window with username, password, note, end date, data limit and servers" loading="lazy">
-          <figcaption>A new user</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../img/panel-user-own.png" width="1200" height="720" alt="A user's window adding a server only for them, from a pasted link or a file" loading="lazy">
-          <figcaption>Adding a server only one person gets</figcaption>
-        </figure>
-
-        <h3>Servers</h3>
-        <p>Every server, its kind and how many people have it. <b>Add</b> offers what the mode allows.</p>
-        <dl class="rows">
-          <div><dt>Xray inbound</dt><dd>A V2Ray server run by this panel. Opens the same window as the Xray page's <b>Add inbound</b>.</dd></div>
-          <div><dt>WireGuard and OpenVPN</dt><dd>A WireGuard or OpenVPN server run by this panel, in the same window as the WireGuard &amp; OpenVPN page's <b>Add server</b>.</dd></div>
-          <div><dt>File</dt><dd><code>.ovpn</code>, WireGuard <code>.conf</code> or <code>.txt</code> files, several at once.</dd></div>
-          <div><dt>Paste</dt><dd>Share links, subscription links or config text.</dd></div>
-          <div><dt>Another panel</dt><dd>Your Marzban, 3x-ui or other panel, so each person you give it gets an account there. See <a href="#panel-others">Marzban and other panels</a>.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-add-menu.png" width="1200" height="720" alt="The Servers page's Add menu with Xray inbound, WireGuard, OpenVPN, File, Paste and Another panel" loading="lazy">
-          <figcaption>The Add menu in Both mode</figcaption>
-        </figure>
-        <p>Click a server to open its window.</p>
-        <dl class="rows">
-          <div><dt>Name</dt><dd>What people see in Leonida.</dd></div>
-          <div><dt>Icon</dt><dd><b>Automatic</b> picks a flag from the name, or a globe. Open the menu to choose one.</dd></div>
-          <div><dt>Link, subscription or OpenVPN profile</dt><dd>What the server is. Changing it changes it for everyone who has it.</dd></div>
-          <div><dt>Data limit</dt><dd>GB for everyone on this server together, with what's used and <b>Reset</b>.</dd></div>
-          <div><dt>Xray API address</dt><dd>Shown when <b>Servers count it</b> is on and the server is V2Ray. Where the panel reaches that server's xray to give each person their own key. See <a href="#panel-counting">Counting on your servers</a>.</dd></div>
-          <div><dt>Each person types their own</dt><dd>For an OpenVPN profile that needs a login, or a WireGuard file: each person types their own in Leonida instead of sharing yours.</dd></div>
-          <div><dt>Through the panel</dt><dd>People connect to the panel, and the panel connects to the server, so their apps never reach the server's own address. Once saved, the window shows the panel's port for it, from 20000 to 20099, which must be open on the panel's machine. A subscription's servers each get a port of their own. Greyed out and on while <b>Everything through the panel</b> is on.</dd></div>
-          <div><dt>Updates over this VPN</dt><dd>Leonida downloads its own updates only while the VPN is off. Turn this on to let it download while connected here.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-server-window.png" width="1200" height="720" alt="A V2Ray server's window with Through the panel on and its port shown" loading="lazy">
-          <figcaption>A server from elsewhere, going through the panel</figcaption>
-        </figure>
-        <p>A server the panel runs has no link field: its settings live on the Xray or WireGuard &amp; OpenVPN page, and the window says so.</p>
-        <figure class="shot">
-          <img src="../img/panel-server-own.png" width="1200" height="720" alt="The window of a server the panel runs on its own xray" loading="lazy">
-          <figcaption>A server the panel runs itself</figcaption>
-        </figure>
-
-        <h3>Xray</h3>
-        <p>The page for V2Ray servers this machine runs. Its top shows whether xray is running and the <b>Server address</b>, the domain or IP people's apps connect to. It starts as the host of the panel's address; change it if this machine has another, like when the panel's address goes through a CDN. <b>Logs</b> shows xray's output, and <b>Core settings</b> its config around your inbounds.</p>
-        <figure class="shot">
-          <img src="../img/panel-xray-page.png" width="1200" height="720" alt="The Xray page with the server address and one VLESS inbound" loading="lazy">
-          <figcaption>The Xray page</figcaption>
-        </figure>
-        <p><b>Add inbound</b> opens a window with every setting.</p>
-        <dl class="rows">
-          <div><dt>Start from</dt><dd>A ready-made set of the settings below. <b>VLESS Reality Vision</b> is best for most people: it looks like a visit to a big website and needs no domain or certificate. Others use XHTTP, gRPC or WebSocket, TLS with your own domain, VMess, Trojan, Shadowsocks 2022 or Hysteria 2.</dd></div>
-          <div><dt>Name and port</dt><dd>The server's name on the Servers page, and the port it listens on. With Docker, use one from 20000 to 20099, which the container publishes.</dd></div>
-          <div><dt>Protocol</dt><dd>VLESS, VMess, Trojan, Shadowsocks or Hysteria 2.</dd></div>
-          <div><dt>Transport</dt><dd>How the connection is carried: Raw TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP or mKCP. Each shows its own path or service fields.</dd></div>
-          <div><dt>Security</dt><dd><b>None</b>, <b>TLS</b> with your certificate, or <b>Reality</b>, which borrows another site's.</dd></div>
-          <div><dt>Vision</dt><dd>The <code>xtls-rprx-vision</code> flow for VLESS over TCP: faster, and harder to tell from real HTTPS. Apps must support it.</dd></div>
-          <div><dt>Header</dt><dd>For Raw TCP, <b>HTTP</b> makes the start of each connection look like an HTTP request.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-inbound-1.png" width="1200" height="720" alt="The add inbound window with the ready-made choices, name, port, protocol, transport and security" loading="lazy">
-          <figcaption>The top of the add inbound window</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Looks like and Target</dt><dd>For Reality: the site visitors who aren't your users see, and where the panel sends them. Pick a big site that supports TLS 1.3.</dd></div>
-          <div><dt>Server names</dt><dd>The names people's apps ask for, usually the same site.</dd></div>
-          <div><dt>Short IDs and Private key</dt><dd>Made for you when left empty. The public key goes into people's links by itself.</dd></div>
-          <div><dt>Spider path</dt><dd>For Reality, the path the fake visit starts at. Empty is fine.</dd></div>
-          <div><dt>Sounds like</dt><dd>Which browser people's apps imitate when they connect: Chrome, Firefox, Safari, iOS, Android, Edge, 360, QQ, a random one each time, or a randomized fingerprint.</dd></div>
-          <div><dt>Host settings</dt><dd>What goes in people's links instead of this machine's, like Marzban's hosts: a CDN's address, another port, or another SNI or Host.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-inbound-2.png" width="1200" height="720" alt="Reality settings, Sounds like, Host settings and Advanced in the add inbound window" loading="lazy">
-          <figcaption>Reality, fingerprints and the expandable sections</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Sniffing</dt><dd>Under <b>Advanced</b>. Reads which site each connection is for, so routing rules by domain work.</dd></div>
-          <div><dt>Proxy protocol</dt><dd>Turn on when HAProxy or nginx in front of the panel sends it, so xray sees people's real addresses.</dd></div>
-          <div><dt>Extra JSON</dt><dd>Merged over the inbound the panel writes, for any xray setting not above. Its tag and port stay the panel's.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-inbound-3.png" width="1200" height="720" alt="The Advanced section with sniffing, proxy protocol and extra JSON" loading="lazy">
-          <figcaption>Advanced inbound settings</figcaption>
-        </figure>
-        <p><b>Core settings</b> holds xray's config around your inbounds: outbounds like WARP, routing rules, DNS and logs. The panel adds the inbounds, its API and counting itself. Inbounds written here run too, but no one gets keys on them. xray checks it before it's saved, and <b>Start over</b> brings back the default.</p>
-        <figure class="shot">
-          <img src="../img/panel-core.png" width="1200" height="720" alt="The core settings window with xray's JSON config" loading="lazy">
-          <figcaption>Core settings</figcaption>
-        </figure>
-
-        <h3>WireGuard &amp; OpenVPN</h3>
-        <p>The page for WireGuard and OpenVPN servers this machine runs, on Linux only. Its top checks what the machine allows: <b>Manage the network</b>, the <b>Tunnel device</b> and <b>Passing traffic on</b>, with the Docker lines to add for any that's missing. The <b>Server address</b> is the same one the Xray page uses.</p>
-        <figure class="shot">
-          <img src="../img/panel-vpn-page.png" width="1200" height="720" alt="The WireGuard and OpenVPN page with the machine's checks and two servers" loading="lazy">
-          <figcaption>The WireGuard &amp; OpenVPN page</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Kind</dt><dd><b>WireGuard</b> is fast and simple, and each person gets a key of their own, but it's easy for firewalls to spot. <b>OpenVPN</b> works nearly everywhere, over UDP or TCP; people sign in with their panel username and a password the panel makes, which Leonida fills in.</dd></div>
-          <div><dt>Name and port</dt><dd>As for an inbound. The port is UDP for WireGuard, and UDP or TCP for OpenVPN by its <b>Protocol</b>.</dd></div>
-          <div><dt>Addresses</dt><dd>The private network people get. The server takes the first address, and a /24 fits 253 people.</dd></div>
-          <div><dt>Name servers</dt><dd>The DNS servers people's devices use while connected.</dd></div>
-          <div><dt>All traffic</dt><dd>On, everything people do goes through this server. Off, only the networks you list go through it. Leonida follows its own routing setting instead.</dd></div>
-          <div><dt>People reach each other</dt><dd>Devices on this server can connect to one another, like a LAN.</dd></div>
-          <div><dt>Preshared keys</dt><dd>WireGuard only. A second secret for each person on top of their key pair, against future quantum computers.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-wireguard.png" width="1200" height="720" alt="The add server window for WireGuard with name, port, addresses and name servers" loading="lazy">
-          <figcaption>A new WireGuard server</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Data ciphers</dt><dd>OpenVPN only. Turn them on in the order you prefer; Leonida and OpenVPN 2.5 or newer pick the first one both sides know. AES-GCM is fastest on most machines, ChaCha20 on phones without AES.</dd></div>
-          <div><dt>Message check</dt><dd>SHA256, SHA384 or SHA512, for the handshake.</dd></div>
-          <div><dt>Handshake protection</dt><dd><b>tls-crypt</b> hides and signs the handshake, so scanners can't tell it's OpenVPN. <b>tls-auth</b> only signs it.</dd></div>
-          <div><dt>Lowest TLS</dt><dd>TLS 1.2 or 1.3.</dd></div>
-          <div><dt>Several devices each</dt><dd>One person may connect from more than one device at once.</dd></div>
-          <div><dt>Most people at once</dt><dd>A cap on connections. Empty means no cap.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-openvpn-1.png" width="1200" height="720" alt="OpenVPN encryption and people settings" loading="lazy">
-          <figcaption>OpenVPN encryption and people</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>Connection</dt><dd><b>MTU</b>: lower it, like to 1280, if some sites hang. <b>Keepalive</b>: seconds between pings, so connections through NAT stay open. <b>mssfix</b>, OpenVPN only: keeps TCP packets small enough to fit through the tunnel.</dd></div>
-          <div><dt>Host settings</dt><dd>What goes in people's configs instead of this machine's address and port, like a port forward's.</dd></div>
-          <div><dt>Advanced</dt><dd>OpenVPN only. <b>More server lines</b> adds any OpenVPN option to the server's config, one a line; options that run programs or that the panel sets aren't allowed. <b>More profile lines</b> are added to the profile everyone gets.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-openvpn-2.png" width="1200" height="720" alt="The Connection, Host settings and Advanced sections of an OpenVPN server opened" loading="lazy">
-          <figcaption>Connection, host and advanced settings</figcaption>
-        </figure>
-      </section>
-
-      <section id="panel-use">
-        <h2>Servers and users</h2>
-        <dl class="rows">
-          <div><dt>Servers</dt><dd>Use <b>Add</b>, as in the app. <b>File</b> takes <code>.ovpn</code>, <code>.conf</code> or <code>.txt</code> files, several at once. <b>Paste</b> takes share links (<code>vless://</code>, <code>vmess://</code>, <code>trojan://</code>, <code>ss://</code>, <code>wireguard://</code>), one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file. Each link becomes a server, named from the link. The name is what people see in Leonida, and you can change it by clicking the server.</dd></div>
-          <div><dt>Users</dt><dd>A username, a password, the servers they get and, if you like, a date it ends, picked on a calendar with shortcuts for a month or a year. A note only you see helps you remember who's who. Turn an account off to pause it without removing it. Right-click a user or server for more, like turning it off. Choose <b>Select</b> there to pick several, then turn them on, off or remove them together. Leonida asks before each of these.</dd></div>
-          <div><dt>Subscriptions</dt><dd>A server can also be a subscription link, like the one Marzban or another panel makes for each user. Paste it like any link. Leonida fetches it whenever it refreshes and shows every server in it, named as the subscription names them, and their data counts toward this server. Because such a link usually belongs to one user, it's for one person when you add it.</dd></div>
-          <div><dt>Icons</dt><dd>Leonida shows a flag beside each server, from the country its name suggests, or a globe. To choose instead, click the server, click <b>Icon</b> to open its menu, and pick one of the symbols, or type a country to find its flag. <b>Automatic</b> goes back to the flag from the name. A server that is another panel or a subscription gives its icon to every server in it.</dd></div>
-          <div><dt>Other panels</dt><dd>A server can also be your Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui panel, and each person you give it gets their own account there. See <a href="#panel-others">Marzban and other panels</a>.</dd></div>
-          <div><dt>Servers for one person</dt><dd>A WireGuard file, or an OpenVPN profile made with one person's key, works for only one person. In a user's window, use <b>Server only for them</b>, under its server list, and paste or choose the file, to add it straight to that person, and nobody else can be given it. An OpenVPN one gets a settings button on its row, or right-click it, to set its OpenVPN login there, so their Leonida signs in with it and they never type it. Other users see it greyed out with who has it. WireGuard servers are for one person when you add them.</dd></div>
-          <div><dt>OpenVPN logins</dt><dd>If an OpenVPN profile needs a username and password, or a password for its key, type them in the server's window. Leonida signs in with them and keeps them in the system's password store, so people never see or type them. Passwords you save aren't shown again: leave the field empty to keep one. They're kept in the panel's database as typed, because Leonida needs them as they are, so keep that file safe. If each person has a login of their own instead, choose <b>Each person types their own</b>: Leonida asks for their username and password, and the key's password if it has one, the first time they connect, and keeps it in their system's password store.</dd></div>
-          <div><dt>Updates over this VPN</dt><dd>Leonida downloads its updates only while the VPN is off. Turn on <b>Updates over this VPN</b> in a server's window to let it download while connected through that server. It still installs once the VPN is off, or when the person clicks the update button.</dd></div>
-          <div><dt>Through the panel</dt><dd>Turn on <b>Through the panel</b> in a server's window, and people connect to the panel instead of the server. The panel takes a port from 20000 to 20099, shown under the switch, and passes their traffic on to the server, TCP and UDP. A subscription link or another panel gives each server in it a port of its own, the first time it's read. Leonida and the subscription link both get the panel's address, with the server's own name kept for TLS, so the server sees the same connection as before. It needs the panel's address in Settings, which people's apps connect to, and those ports open on the panel's machine, which the Docker setup already does. If that address goes through a CDN, write this machine's own address under <b>Server address</b> on the Xray page, and the panel uses that instead. It works for share links, OpenVPN profiles, WireGuard files, subscription links and other panels. Servers the panel runs itself are on the panel already. To send every server through the panel at once, turn on <b>Everything through the panel</b> in Settings: each server's switch then shows on, and new servers go through it too.</dd></div>
-          <div><dt>What it's for</dt><dd>At setup, and at the top of Settings, choose what the panel is for. <b>Host</b> runs the servers itself on the Xray and WireGuard &amp; OpenVPN pages, and doesn't take servers from elsewhere. <b>Middleman</b> is for servers from elsewhere: those pages are hidden, and <b>Everything through the panel</b> starts on. <b>Both</b> does everything. A choice takes effect as soon as you click it; servers on hidden pages keep running. The Servers page's <b>Add</b> menu offers what the mode allows: an Xray inbound, a WireGuard or an OpenVPN server run here, and files, links or another panel.</dd></div>
-          <div><dt>Data limits</dt><dd>Give a user, a server or the whole panel a limit in GB, in its window or in Settings. A user's limit counts all their servers together, a server's counts everyone on it, and the panel's counts everyone. Each row shows what's used, and <b>Reset</b> counts from nothing again, for a new month for example. When a limit is reached, the servers it covers leave that person's list and Leonida disconnects from them, until you raise the limit or reset it.</dd></div>
-          <div><dt>Search</dt><dd>Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac), or click <b>Search</b> under the panel's name, to find any user, server, page or action by typing a few letters of it. Users are also found by their note and their servers' names, and servers by their protocol. The best match is shown first, and its name is filled in faintly as you type: <kbd>Tab</kbd> completes it, the arrow keys move and <kbd>Enter</kbd> opens it.</dd></div>
-          <div><dt>Settings</dt><dd>The panel's name, shown in Leonida above its servers, the address people reach it at, used in sign-in links, its data limit, who counts data, your own password and <a href="#panel-api">API keys</a>.</dd></div>
-        </dl>
-        <p>By default the data is counted by Leonida on each person's computer and sent with their own session, one device per account. The panel only takes it for that person's servers, and never more than a connection could carry in the time since the last report. A changed copy of Leonida could still report less than it used. For counts nobody can change, let your servers count, as below.</p>
-        <figure class="shot">
-          <img src="../img/panel-openvpn.png" width="1200" height="720" alt="An OpenVPN server's window with its profile and how people sign in" loading="lazy">
-          <figcaption>An OpenVPN server with its login and updates over it allowed</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../img/panel-limit.png" width="1200" height="720" alt="A user's window with a 20 GB data limit, 19 GB used, and a Reset button" loading="lazy">
-          <figcaption>A user's data limit and what's used of it</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../img/panel-search.png" width="1200" height="720" alt="The panel's search with fr typed, Frankfurt as the best match and its name completed faintly" loading="lazy">
-          <figcaption>Search finds users, servers and actions as you type</figcaption>
-        </figure>
-        <h3>Sharing an account</h3>
-        <p>After you make a user, or with the share icon next to one, the panel shows a sign-in link and its QR code. Send the link, the username and the password. The password is shown only when you set it, because the panel keeps just a hash of it.</p>
-        <figure class="shot">
-          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window with a QR code, the sign-in link, the account's details and a subscription link for other V2Ray apps" loading="lazy">
-          <figcaption>The link opens Leonida with the panel and username filled in</figcaption>
-        </figure>
-        <p>Changes reach people the next time Leonida refreshes: when it opens, when they press refresh, or as often as they set in <a href="#s-general">General</a>. A new password, turning an account off and removing it all sign that person out.</p>
-      </section>
-
-      <section id="panel-counting">
-        <h2>Counting on your servers</h2>
-        <p>If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes on their computer affects it.</p>
-        <ol class="steps">
-          <li>In <b>Settings</b>, under <b>Who counts data</b>, choose <b>Servers count it</b> and save.</li>
-          <li>On each server, turn on xray's API and its counting for each person. Add this to the server's xray config, next to <code>inbounds</code>, and restart xray:
-<pre><code>"api": {
-  "tag": "api",
-  "listen": "127.0.0.1:10085",
-  "services": ["HandlerService", "StatsService"]
-},
-"stats": {},
-"policy": {
-  "levels": { "0": { "statsUserUplink": true, "statsUserDownlink": true } }
-}</code></pre></li>
-          <li>Click the server on the panel and type the API address in <b>xray API address</b>, like <code>127.0.0.1:10085</code> when the panel runs on the same machine. The panel finds the inbound by the port in the server's link. If it can't, for example behind a CDN on another port, type the inbound's tag.</li>
-        </ol>
-        <p>The server's window then says how many people are let in, or what went wrong. From then on the panel gives each person a key of their own on that server and puts it in the link their Leonida gets. Every 30 seconds it reads what each key used. When a limit is reached, or an account is turned off, ends or is removed, the panel takes that key off the server, so the person is cut off even with a link copied out of Leonida. The key in the link you pasted stays yours. If xray restarts, the panel puts the keys back within 30 seconds.</p>
-        <p>Shadowsocks, WireGuard and OpenVPN servers, and servers without an API address, are still counted by Leonida. Going back to <b>Leonida reports it</b> takes the panel's keys off the servers, and people get the link you pasted again.</p>
-        <p><b>Keep the API private.</b> xray's API has no password, and anyone who reaches it can add their own users. Let it listen on <code>127.0.0.1</code> when the panel is on the same machine, or on a private network address, and never open its port to the internet. With the Docker setup, the panel reaches the machine it runs on as <code>host.docker.internal</code>: let xray's API listen on <code>172.17.0.1:10085</code> and type <code>host.docker.internal:10085</code> in the panel. If a firewall such as ufw is on, allow that port from Docker's networks only.</p>
-        <figure class="shot">
-          <img src="../img/panel-counting.png" width="1200" height="720" alt="The panel's Settings with Who counts data set to Servers count it" loading="lazy">
-          <figcaption>Who counts data, in Settings</figcaption>
-        </figure>
-        <figure class="shot">
-          <img src="../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with the xray API address and inbound tag the panel counts data with" loading="lazy">
-          <figcaption>A server counting its own data</figcaption>
-        </figure>
-      </section>
-
-      <section id="panel-others">
-        <h2>Marzban and other panels</h2>
-        <p>If you already sell or share servers with Marzban or a panel like it, Leonida Panel can run it for you. Add that panel as a server, give it to people like any other, and Leonida Panel makes each of them an account there through the panel's own API. Leonida gets that account's subscription and shows the servers in it, so people never see a link.</p>
-        <h3>Panels it works with</h3>
-        <dl class="rows">
-          <div><dt>Leonida Panel</dt><dd>An API key from its Settings that can change things. People get the chosen servers there. See <a href="#panel-ways">Two ways to run it</a>.</dd></div>
-          <div><dt>Marzban</dt><dd>The admin username and password. People get every protocol that has a chosen inbound.</dd></div>
-          <div><dt>PasarGuard</dt><dd>The admin username and password. People join the chosen groups, so make at least one group first.</dd></div>
-          <div><dt>Marzneshin</dt><dd>The admin username and password. People get the chosen services, so make at least one service first.</dd></div>
-          <div><dt>3x-ui</dt><dd>The admin username and password, or an API token from its security settings. The address includes the panel's web path, like <code>https://example.com:2053/path</code>. Versions with the clients API put people on every chosen VLESS, VMess, Trojan or Shadowsocks inbound; older ones on the first.</dd></div>
-          <div><dt>x-ui</dt><dd>The admin username and password, and the address with its web path. People go on the first chosen VLESS, VMess or Trojan inbound.</dd></div>
-          <div><dt>Hiddify</dt><dd>The admin link you open Hiddify with, with its secret code in it. Nothing else.</dd></div>
-          <div><dt>s-ui</dt><dd>An API token, made under <b>Admins → API tokens</b>, and the address with its path, like <code>https://example.com:2095/app</code>.</dd></div>
-        </dl>
-        <h3>Connect one</h3>
-        <ol class="steps">
-          <li>On the Servers page, choose <b>Add → Another panel</b>.</li>
-          <li>Pick the panel, then type its address and how to sign in, as above.</li>
-          <li>Leave <b>Inbounds people get</b> empty to give everything, or type names or ids with commas. For PasarGuard these are groups, for Marzneshin services.</li>
-          <li>For 3x-ui, x-ui, s-ui and Hiddify, leave <b>Subscription address</b> empty to read it from the panel's settings. If that fails, type where its subscriptions are, like <code>https://example.com:2096/sub/</code>, or for Hiddify the address of its user pages.</li>
-          <li>Click <b>Connect</b>. Leonida Panel signs in to check, then saves it as a server. Give it a name people will recognise.</li>
-          <li>Give the server to people in their window, like any server.</li>
-        </ol>
-        <h3>What it keeps in step</h3>
-        <ul class="list">
-          <li>Each person's account there is named after their username, like <code>sara_5</code>, and made within a few seconds of giving them the server.</li>
-          <li>It's turned off when their account here is, when it ends, or when any data limit is reached, and on again when that changes. It ends on the same day as theirs.</li>
-          <li>Every minute, the data each account used is read from that panel and counts toward the person's, the server's and the whole panel's limits, whichever way Counting is set.</li>
-          <li>Take the server from someone, or remove the user, and their account there is removed. Remove the server, and every account Leonida Panel made there goes. Accounts you made on that panel yourself are never touched.</li>
-          <li>If someone's account is removed on the other panel by hand, it's made again on the next pass.</li>
-        </ul>
-        <p>The server's window says how many accounts are there, or what went wrong last time, like a wrong password. Turn on <b>Accept a self-signed certificate</b> only for a panel you run and reach by its IP address. The other panel's password or token is kept in Leonida Panel's database as typed, so keep that file safe.</p>
-        <figure class="shot">
-          <img src="../img/panel-other.png" width="1200" height="720" alt="Connect another panel, with Marzban chosen and its address and admin login" loading="lazy">
-          <figcaption>Connecting a Marzban panel</figcaption>
-        </figure>
-      </section>
-
-      <section id="panel-xray">
-        <h2>Servers it runs itself</h2>
-        <p>Like Marzban or Hiddify, the panel can run the servers too, on the machine it's on. You make inbounds on its <b>Xray</b> page, and it writes xray's config, starts xray, and keeps it running. Each inbound is also a server on the Servers page: give it to people there, and each of them gets a key of their own on it. Their data is counted by xray, whichever way <a href="#panel-counting">Who counts data</a> is set, and their key is taken off when an account is turned off, ends, is removed or reaches a limit.</p>
-        <ol class="steps">
-          <li>Open the <b>Xray</b> page. Its <b>Server address</b>, which people's apps connect to, starts as the host of the panel's address in Settings. Change it if this machine has another domain or IP address, like when the panel's address goes through a CDN. It goes into every inbound's link.</li>
-          <li>Click <b>Add inbound</b>, start from a preset, change anything you like, and click <b>Add</b>. xray checks the inbound first, starts within a few seconds, and the page says it's running.</li>
-          <li>Give the new server to people in their window, like any server.</li>
-        </ol>
-        <p>An inbound can be any mix today's xray has. The window shows only the settings that fit what you picked, and checks the rest is possible: Reality, for example, works only with VLESS and Trojan, over raw TCP, XHTTP or gRPC.</p>
-        <dl class="rows">
-          <div><dt>Protocol</dt><dd>VLESS, VMess, Trojan, Shadowsocks or Hysteria 2. Shadowsocks has the 2022 methods, which are the strongest, and the older AES-GCM and ChaCha20 ones. Hysteria 2 runs over QUIC, so its port must be open for UDP.</dd></div>
-          <div><dt>Transport</dt><dd>Raw TCP (with an optional HTTP header), WebSocket, gRPC (with multi mode), HTTPUpgrade, XHTTP (in any of its modes) or mKCP over UDP, which can look like a video call, BitTorrent, WireGuard or DNS, with a seed to hide it.</dd></div>
-          <div><dt>Security</dt><dd><b>Reality</b> looks like a visit to the site in <b>Looks like</b>, <code>www.microsoft.com</code> unless you choose another, and needs no domain or certificate. Its keys and short IDs are made for you, or paste your own, with the target, server names and spider path. <b>TLS</b> takes your domain's certificate, pasted or as files on the machine. Leave both empty and the panel makes one, which apps trust by its fingerprint. <b>Sounds like</b> picks the browser people's apps imitate.</dd></div>
-          <div><dt>Vision</dt><dd>For VLESS over raw TCP with TLS or Reality: faster, and harder to tell from ordinary HTTPS.</dd></div>
-          <div><dt>Hysteria 2</dt><dd>Salamander obfuscation with a password, and a site to show anyone who isn't your user.</dd></div>
-          <div><dt>Host settings</dt><dd>What goes in people's links instead of the machine's own, like Marzban's hosts: a CDN's address, another port, or another SNI or Host. The links change; xray doesn't.</dd></div>
-          <div><dt>Advanced</dt><dd>Sniffing, the proxy protocol for HAProxy or nginx in front, and <b>Extra JSON</b>, merged over the inbound the panel writes, for any xray setting the window doesn't show.</dd></div>
-        </dl>
-        <p>The presets are VLESS Reality Vision, the best choice for most people, VLESS with XHTTP or gRPC and Reality, Trojan Reality, VLESS, VLESS XHTTP and Trojan over WebSocket with TLS, VMess over WebSocket, VLESS over HTTPUpgrade, VMess over TCP with an HTTP header, VLESS over mKCP, Shadowsocks 2022 and Hysteria 2. Click an inbound to change it: people keep their keys, and their apps get the new link at their next refresh. Paths and gRPC service names are made for you when left empty. Renaming the server renames it in every link, and changing the address changes every link. Removing an inbound on the Xray page, or its server on the Servers page, takes it away from everyone who had it. Changing who has a server never restarts xray: people are added and removed through its API.</p>
-        <p><b>Core settings.</b> The rest of xray's config, like Marzban's core settings: outbounds such as WARP, routing rules, DNS, logs and policies, as JSON. The panel adds the inbounds, its API and counting around it, and xray checks it before it's saved. <b>Start over</b> brings back the panel's own, which sends everything straight out and blocks private addresses.</p>
-        <p><b>Ports.</b> The port must be open on the machine's firewall. With the Docker setup, the panel's container publishes ports 20000 to 20099, TCP and UDP, so pick one of those (the panel suggests 20000 and up). For other ports, add them under <code>ports:</code> in <code>docker-compose.yml</code> and run <code>docker compose up -d</code>. The panel runs as an ordinary user in its container, so ports below 1024, like 443, don't work there.</p>
-        <p>xray's API listens only on <code>127.0.0.1</code> inside the panel's container, so nothing outside can reach it. People can't use the server to reach the panel, its API or anything else on the machine's own networks while the core settings block private addresses, as the panel's own do. If xray won't start, the Xray page says why.</p>
-        <p><b>Logs.</b> The <b>Logs</b> button on the Xray page shows the last 500 lines xray wrote, newest at the bottom, read again every few seconds, with a filter. By default xray writes only warnings and errors. To see every connection, with the person's key name like <code>leonida-s2-u5</code>, set <code>"loglevel": "info"</code> under <code>log</code> in Core settings. The log is also in the data folder, at <code>xray/xray.log</code>, and starts over each time xray restarts.</p>
-        <figure class="shot">
-          <img src="../img/panel-xray.png" width="1200" height="720" alt="The panel's Add inbound window with presets, and the protocol, transport and security of VLESS Reality Vision" loading="lazy">
-          <figcaption>Adding an inbound, from the VLESS Reality Vision preset</figcaption>
-        </figure>
-      </section>
-
-      <section id="panel-vpn">
-        <h2>WireGuard and OpenVPN servers</h2>
-        <p>Next to xray, the panel can run WireGuard and OpenVPN servers on its machine, from its <b>WireGuard &amp; OpenVPN</b> page. Like an inbound, each one is also a server on the Servers page. Give it to people there, and each of them gets a WireGuard key or an OpenVPN login of their own. The panel counts their data itself, and takes them off the moment their account is turned off, ends, is removed or reaches a limit.</p>
-        <p>These servers change the machine's network, so the panel's container needs the right to. Without it, nothing else changes: xray and everything else work as before. To allow it, remove the <code>#</code> from these lines under the panel in <code>docker-compose.yml</code>, then run <code>docker compose up -d</code>:</p>
-        <pre><code>    cap_add:
-      - NET_ADMIN
-    devices:
-      - /dev/net/tun
-    sysctls:
-      - net.ipv4.ip_forward=1</code></pre>
-        <p>The page shows whether each of these is allowed. They run only on Linux.</p>
-        <ol class="steps">
-          <li>Open the <b>WireGuard &amp; OpenVPN</b> page. Its <b>Server address</b> is the same one the Xray page uses.</li>
-          <li>Click <b>Add server</b>, pick <b>WireGuard</b> or <b>OpenVPN</b>, choose a port, change any setting and click <b>Add</b>. The panel makes its keys and certificates and starts it within a few seconds.</li>
-          <li>Give the new server to people in their window, like any server.</li>
-        </ol>
-        <dl class="rows">
-          <div><dt>WireGuard</dt><dd>Fast, and built into Linux. Each person gets their own key pair, and a preshared key on top unless you turn it off. Leonida gets it as a <code>wireguard://</code> link, and so does a subscription link, so other V2Ray apps can use it too. If the machine's kernel has no WireGuard, the panel runs wireguard-go instead. WireGuard is easy for firewalls to spot, so use it where it isn't blocked.</dd></div>
-          <div><dt>OpenVPN</dt><dd>Works nearly everywhere, over UDP or TCP. Everyone gets the same profile, and signs in with their panel username and a password the panel made for them, which Leonida fills in by itself. The panel checks each sign-in through OpenVPN's management socket, so a login stops working the moment its account does. V2Ray apps can't use OpenVPN, so people without Leonida download its file from the page their <a href="#panel-sub">subscription link</a> opens in a browser.</dd></div>
-          <div><dt>Network</dt><dd>The addresses people get, like <code>10.66.1.0/24</code>, picked for you when left empty. The server takes the first one, and a /24 fits 253 people. Name servers, whether all traffic goes through it or only some networks, and whether people can reach each other's devices.</dd></div>
-          <div><dt>Encryption</dt><dd>For OpenVPN: the data ciphers it offers, in your order, the message check, tls-crypt (which hides the handshake from scanners), tls-auth or neither, and the lowest TLS version.</dd></div>
-          <div><dt>People</dt><dd>For OpenVPN: whether one person may connect from several devices at once, and the most people at once.</dd></div>
-          <div><dt>Connection</dt><dd>MTU, keepalive and, for OpenVPN, mssfix.</dd></div>
-          <div><dt>Host settings</dt><dd>An address and port for people's configs instead of the machine's own, like a port forward's.</dd></div>
-          <div><dt>Advanced</dt><dd>For OpenVPN: more lines for the server's config and for everyone's profile. Options that would run programs, or that the panel sets itself, aren't allowed.</dd></div>
-        </dl>
-        <p>Click a server to change it: people keep their keys and logins, and their apps get the change at their next refresh. Removing it here, or its server on the Servers page, takes it away from everyone. The port must be open on the machine's firewall, for UDP or for TCP with OpenVPN over TCP: with Docker, pick one of the published ports, 20000 to 20099. An OpenVPN server's log is a click away on the page.</p>
-      </section>
-
-      <section id="panel-smart">
-        <h2>Smart servers</h2>
-        <p>A smart server is one server in people's list with a flow behind it. In Leonida it's called <b>Leoray</b>. You draw the flow on the panel's <b>Automation</b> page by joining blocks, and it decides which of your servers each person gets. It can also have the panel do things by itself, like making a new server when people can't reach the old one.</p>
-        <figure class="shot">
-          <img src="../img/panel-smart.png" width="1200" height="720" alt="The flow editor, with the list of blocks on the left and two rows of joined blocks: one for when someone connects, and one that runs every few minutes" loading="lazy">
-          <figcaption>A flow that makes a new server when people can't reach the others</figcaption>
-        </figure>
-        <h3>Leoray in a click</h3>
-        <p>Open <b>Automation</b>, click <b>Smart server</b>, give it a name, keep <b>Leoray</b> chosen and click <b>Make it</b>. The panel makes the servers and their flow, and all that's left is giving it to people. Leonida tries them in this order and uses the first that works:</p>
-        <dl class="rows">
-          <div><dt>WireGuard</dt><dd>The fastest. Only where the panel's machine can run it, and not with <b>Only in Leonida</b> on, as it can't be disguised.</dd></div>
-          <div><dt>Hysteria 2</dt><dd>Keeps its speed on bad lines.</dd></div>
-          <div><dt>VLESS</dt><dd>Looks like visiting a website, for networks that let little else through.</dd></div>
-        </dl>
-        <p>The servers are on the Servers page like any others, and stay there if you remove the smart server. Open their ports in your firewall: the panel uses 443 when it's free, and another one otherwise.</p>
-        <p>When the server in use stops answering, Leonida looks for another one that works and moves to it. Your connection stays as it is until one is found. On computers it does this when it runs as the system proxy. While all apps are tunneled, connect again to have it pick another.</p>
-        <h3>Only in Leonida</h3>
-        <p>This switch is in the smart server's window, with its name and icon.</p>
-        <dl class="rows">
-          <div><dt>Off</dt><dd>The servers inside are in people's <a href="#panel-sub">subscription links</a> as well, so they work in other V2Ray apps.</dd></div>
-          <div><dt>On</dt><dd>The servers inside leave the subscription links, and the ones the panel runs with Xray are disguised. People need Leonida and their panel account.</dd></div>
-        </dl>
-        <p>The disguise is Xray's last layer around the traffic, made from a secret only your panel has, so no two panels look the same. It makes the servers harder to recognize and block. It doesn't make them faster, and it isn't what keeps your traffic private: the encryption under it does that. Shadowsocks, mKCP, WireGuard, OpenVPN and servers behind a CDN can't have it.</p>
-        <p>Turning the switch on or off restarts the panel's Xray for a moment. Someone who was given one of these servers by itself can't use it in other apps either while it's on.</p>
-        <h3>Draw one</h3>
-        <ol class="steps">
-          <li>Open <b>Automation</b> and click <b>Smart server</b>. Give it a name and an icon, and choose what its flow starts from.</li>
-          <li>Click each <b>Connect</b> block and tick its servers. <b>Add a new server</b> there has the same choices as <b>Add</b> on the Servers page.</li>
-          <li>Drag more blocks in from <b>Blocks</b>, or click them. Join two by dragging from the dot on a block's right side to the next block. Click a line to remove it.</li>
-          <li>Click <b>Save</b>, then give the smart server to people in their window, like any server. They don't need the servers inside it as well.</li>
-        </ol>
-        <figure class="shot">
-          <img src="../img/panel-smart-new.png" width="1200" height="820" alt="The New smart server window with a name, an icon, Leoray and three flows to start from, and the Only in Leonida switch" loading="lazy">
-          <figcaption>A new smart server</figcaption>
-        </figure>
-        <h3>Blocks</h3>
-        <dl class="rows">
-          <div><dt>When someone connects</dt><dd>Where every flow starts. What follows runs in the person's app.</dd></div>
-          <div><dt>Connect</dt><dd>Tries the servers you ticked, the fastest first, in your order or in any order, until one works. When none does, the flow goes on from <b>None work</b>.</dd></div>
-          <div><dt>Show a message</dt><dd>What Leonida says when nothing worked.</dd></div>
-          <div><dt>Every few minutes</dt><dd>What follows runs on the panel, whether anyone is connecting or not. <b>Run now</b> does it once right away.</dd></div>
-          <div><dt>Make a server</dt><dd>Runs a server on this panel, on a random port in the range you give, and keeps it. When people's apps can't reach it, the panel makes another in its place. It leaves one that works alone. Only on a panel that hosts servers.</dd></div>
-          <div><dt>If</dt><dd>Asks one or more things and goes on from <b>Yes</b> or <b>No</b>: whether a server answers, its ping, and for people connecting, the time of day, phone or computer, and the data they have left. On the panel, whether people can't reach a server.</dd></div>
-          <div><dt>Repeat and Wait</dt><dd>Does the blocks after <b>Each time</b> again, and pauses between them.</dd></div>
-        </dl>
-        <figure class="shot">
-          <img src="../img/panel-smart-if.png" width="1200" height="720" alt="An If block's settings, asking whether at least one person couldn't reach Frankfurt or Amsterdam in the last 30 minutes" loading="lazy">
-          <figcaption>An If that goes by what people's apps say</figcaption>
-        </figure>
-        <h3>Where pings come from</h3>
-        <p>From the person's own device, each time they connect, so everyone gets what works on their network. The panel can't see from where it is whether a server is blocked for people. Their apps tell it which servers they couldn't reach once they're online, and <b>People can't reach a server</b> goes by that.</p>
-        <p>A new port or new keys help when those are blocked. They don't when the machine's whole address is, so keep a server somewhere else in the flow too.</p>
-        <h3>Older versions of Leonida</h3>
-        <p>A version from before smart servers shows a note under the panel's name instead, like <b>Update Leonida to use Streaming</b>. Later versions show a server they can't use yet in the list, marked <b>Needs update</b>. Versions from before <b>Only in Leonida</b> show the same note for a smart server that has it on. Other V2Ray apps get the servers inside, without the flow.</p>
-      </section>
-
-      <section id="panel-packs">
-        <h2>Packs</h2>
-        <p>A pack is a set of servers you give to people together, so you don't tick each server for every user. Smart servers can be in a pack too.</p>
-        <ol class="steps">
-          <li>Open the <b>Packs</b> page and click <b>Add</b>.</li>
-          <li>Give it a name and an icon, and tick its servers and smart servers. <b>All</b> ticks a whole list.</li>
-          <li>Under <b>Who has it</b>, tick the people who get it, then click <b>Add pack</b>. You can also tick packs in a user's window.</li>
-        </ol>
-        <figure class="shot">
-          <img src="../img/panel-pack.png" width="1200" height="720" alt="The New pack window, with two servers and a smart server ticked, and the list of people who can have it" loading="lazy">
-        </figure>
-        <p>When you change a pack, everyone who has it gets the change at their app's next refresh. Someone can have several packs, and servers of their own on top. In their window, servers from a pack are ticked and show which pack they're in.</p>
-        <figure class="shot">
-          <img src="../img/panel-user-packs.png" width="1200" height="720" alt="A user's window with the Basic pack ticked, and its three servers marked as In Basic" loading="lazy">
-        </figure>
-        <h3>Packs with OpenVPN in them</h3>
-        <p>You can mix every kind of server in one pack. Leonida uses them all. V2Ray apps can't use OpenVPN or WireGuard files, so the pack's window tells you how many of its servers that is. People with those apps download them by opening their <a href="#panel-sub">subscription link</a> in a browser, so you still send them one link.</p>
-        <figure class="shot">
-          <img src="../img/panel-pack-note.png" width="1200" height="720" alt="A pack's window with a note that V2Ray apps can't use some of its servers" loading="lazy">
-        </figure>
-        <h3>Good to know</h3>
-        <p>When you give someone a pack, servers in it that they already had count as the pack's. So when you take the pack away, those go too. A server for one person can't be in a pack. Removing a pack takes its servers from the people who had them through it, and leaves the servers themselves.</p>
-      </section>
-
-      <section id="panel-sub">
-        <h2>Subscription links</h2>
-        <p>Each user has one subscription link, for people who don't use Leonida. It looks like <code>https://panel.example.com/sub/&hellip;</code>, and what it does depends on where it's opened:</p>
-        <dl class="rows">
-          <div><dt>In a V2Ray app</dt><dd>v2rayNG, Hiddify, Streisand, NekoBox and others read it as a list of servers.</dd></div>
-          <div><dt>In a browser</dt><dd>It opens a page made for that person, where they can also download the servers V2Ray apps can't use.</dd></div>
-        </dl>
-        <ol class="steps">
-          <li>Set <b>Address</b> in Settings to the panel's HTTPS address. Links start with it.</li>
-          <li>On the <b>Users</b> page, click the share icon next to someone.</li>
-          <li>Under <b>Subscription link</b>, click <b>Copy subscription link</b> and send it to them.</li>
-        </ol>
-        <figure class="shot">
-          <img src="../img/panel-share.png" width="1200" height="720" alt="The share window, with the subscription link at the bottom and buttons to make a new link and copy it" loading="lazy">
-        </figure>
-        <h3>The page</h3>
-        <figure class="shot">
-          <img src="../img/panel-sub.png" width="840" height="1068" alt="The page a subscription link opens: the data used and end date, a QR code and link for V2Ray apps, and download buttons for OpenVPN and WireGuard servers with their logins" loading="lazy">
-          <figcaption>What someone sees when they open their link in a browser</figcaption>
-        </figure>
-        <dl class="rows">
-          <div><dt>At the top</dt><dd>Your panel's name, their username, the data they used and when their access ends.</dd></div>
-          <div><dt>V2Ray apps</dt><dd>A QR code to scan from the app, the link to copy, and the names of the servers the app gets.</dd></div>
-          <div><dt>OpenVPN and WireGuard</dt><dd>A <b>Download</b> button for each server that comes as a file. An OpenVPN server's username and password are under it, ready to copy. They open the file in the OpenVPN or WireGuard app, or in Leonida. If you chose that people type their own login for a server, the page says so and shows none.</dd></div>
-          <div><dt>Only in Leonida</dt><dd>A server that's itself a subscription link from elsewhere works by signing in to Leonida, so the page names it here.</dd></div>
-        </dl>
-        <p>The page always shows how things are now. A file someone downloaded stays as it was, so if you change that server, they download it again.</p>
-        <h3>Which servers go where</h3>
-        <table>
-          <thead><tr><th>Server</th><th>V2Ray apps</th><th>The page</th><th>Leonida</th></tr></thead>
-          <tbody>
-            <tr><td>VLESS, VMess, Trojan, Shadowsocks, Hysteria 2 and TUIC links</td><td>Yes</td><td>In the V2Ray list</td><td>Yes</td></tr>
-            <tr><td>WireGuard servers the panel runs, and WireGuard links</td><td>Yes</td><td>In the V2Ray list</td><td>Yes</td></tr>
-            <tr><td>Accounts on Marzban and other panels</td><td>Yes, their share links</td><td>In the V2Ray list</td><td>Yes</td></tr>
-            <tr><td>OpenVPN, run by the panel or from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
-            <tr><td>WireGuard files from elsewhere</td><td>No</td><td>A file to download</td><td>Yes</td></tr>
-            <tr><td><a href="#panel-smart">Smart servers</a></td><td>The servers inside, without the flow. None with <b>Only in Leonida</b> on</td><td>The same</td><td>Yes, as Leoray</td></tr>
-          </tbody>
-        </table>
-        <h3>Good to know</h3>
-        <ul class="list">
-          <li>On servers the panel counts, each person's link carries their own key.</li>
-          <li>V2Ray apps show the data used, the limit and the end date from the link, and refresh it every 12 hours.</li>
-          <li>When an account is turned off, ends or reaches a limit, apps get an empty list at their next refresh, and the page says why. Keys the panel took off stop working at once.</li>
-          <li>Anyone with the link gets the servers, and the page shows OpenVPN logins, so people should keep it to themselves. If it's shared too far, <b>New link</b> makes another, and the old one stops working. It doesn't take back files or keys someone already saved.</li>
-        </ul>
-      </section>
-
-      <section id="panel-api">
-        <h2>The API</h2>
-        <p>Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for example. They use an API key instead of your password.</p>
-        <ol class="steps">
-          <li>In <b>Settings</b>, under <b>API keys</b>, type a name for the key, turn on <b>Can change things</b> if it should add, change or remove users and servers, and click <b>Make key</b>.</li>
-          <li>Copy the key, which starts with <code>lp_</code>. It's shown only now: the panel keeps a hash of it.</li>
-          <li>Send it with each request as <code>Authorization: Bearer lp_&hellip;</code>.</li>
-        </ol>
-        <pre><code>curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users
-
-curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"username":"sara","password":"a-long-password","enabled":true,"expire":null,"servers":[1,2],"data_limit":50000000000}' \
-  https://panel.example.com/api/users
-
-curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</code></pre>
-        <table>
-          <thead><tr><th>Request</th><th>What it does</th></tr></thead>
-          <tbody>
-            <tr><td><code>GET /api/users</code></td><td>Every user, with their servers, data used and end date</td></tr>
-            <tr><td><code>POST /api/users</code></td><td>Makes a user. <code>expire</code> is a Unix time in seconds or <code>null</code>, <code>data_limit</code> is bytes or <code>null</code>, <code>servers</code> are server ids and <code>packs</code> are pack ids. Answers with its <code>id</code></td></tr>
-            <tr><td><code>PUT /api/users/{id}</code></td><td>Changes a user. Leave <code>password</code> or <code>packs</code> out to keep theirs</td></tr>
-            <tr><td><code>DELETE /api/users/{id}</code></td><td>Removes a user</td></tr>
-            <tr><td><code>POST /api/users/{id}/reset</code></td><td>Counts their data from nothing again</td></tr>
-            <tr><td><code>GET /api/users/{id}/sub</code></td><td>Their <a href="#panel-sub">subscription link</a>, as <code>url</code></td></tr>
-            <tr><td><code>POST /api/users/{id}/sub/renew</code></td><td>A new subscription link. The old one stops working</td></tr>
-            <tr><td><code>GET /api/packs</code></td><td>Every pack, with its servers and who has it</td></tr>
-            <tr><td><code>POST /api/packs</code></td><td>Makes a pack from <code>name</code>, <code>servers</code> and <code>users</code>, as ids</td></tr>
-            <tr><td><code>PUT /api/packs/{id}</code>, <code>DELETE</code></td><td>Changes or removes a pack. Leave <code>users</code> out to keep who has it</td></tr>
-            <tr><td><code>GET /api/servers</code></td><td>Every server</td></tr>
-            <tr><td><code>POST /api/servers</code></td><td>Adds a server from <code>name</code> and <code>config</code>, a share link or profile</td></tr>
-            <tr><td><code>PUT /api/servers/{id}</code>, <code>DELETE</code></td><td>Changes or removes a server</td></tr>
-            <tr><td><code>POST /api/servers/{id}/reset</code></td><td>Counts its data from nothing again</td></tr>
-            <tr><td><code>GET /api/own</code></td><td>The Xray page: xray's state, the address and the inbounds</td></tr>
-            <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/own</code> shows them, such as <code>{"protocol": "vless", "transport": "raw", "security": "reality", "flow": "xtls-rprx-vision"}</code>. Settings left out are made for you</td></tr>
-            <tr><td><code>PUT /api/own/inbounds/{id}</code></td><td>Changes an inbound, the same way. Secrets left empty are kept</td></tr>
-            <tr><td><code>GET /api/own/core</code>, <code>PUT /api/own/core</code></td><td>The core settings, as <code>core</code>, a JSON text</td></tr>
-            <tr><td><code>GET /api/own/logs</code></td><td>The last 500 lines of xray's log, as <code>lines</code></td></tr>
-            <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
-            <tr><td><code>GET /api/tunnels</code></td><td>The WireGuard &amp; OpenVPN page: what the machine allows, and the servers</td></tr>
-            <tr><td><code>POST /api/tunnels</code></td><td>Adds a server from <code>kind</code> (<code>wireguard</code> or <code>openvpn</code>), <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/tunnels</code> shows them</td></tr>
-            <tr><td><code>PUT /api/tunnels/{id}</code>, <code>DELETE</code></td><td>Changes or removes one, and its server</td></tr>
-            <tr><td><code>GET /api/tunnels/{id}/logs</code></td><td>The last 500 lines of an OpenVPN server's log, as <code>lines</code></td></tr>
-            <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
-          </tbody>
-        </table>
-        <p>Answers are JSON. A request that fails answers with an <code>error</code> to show people.</p>
-        <h3>Keeping it safe</h3>
-        <ul class="list">
-          <li>A key that can't change things can only make <code>GET</code> requests, and gets <code>403</code> for anything else.</li>
-          <li>No key can change your password, the panel's settings or the keys themselves, or update the panel: those need you signed in on the page.</li>
-          <li>Each key may make 300 requests a minute. After that it gets <code>429</code> until the minute is up.</li>
-          <li>A wrong key gets <code>401</code>. Settings shows when each key was last used and its last four characters. Remove one there, and anything using it stops at once.</li>
-          <li>Send keys only over HTTPS, and give each script its own, so you can remove one without the others.</li>
-        </ul>
-      </section>
-
-      <section id="panel-care">
-        <h2>Looking after it</h2>
-        <ul class="list">
-          <li><b>Back up</b> the data folder, or the <code>panel</code> volume with Docker. It holds everything.</li>
-          <li><b>Forgot your password?</b> Run <code>docker compose exec panel leonida-panel reset-owner</code>, then restart the panel with <code>docker compose restart panel</code>. The log shows a new setup code. Your servers and users stay.</li>
-          <li><b>Update</b> from the panel itself. When there's a newer one, a round button shows after the panel's name, at the top of the sidebar. Point at it and it reads <b>Ready to download</b>. Nothing downloads or installs on its own. Click it to download the new version from its image on GitHub, and it says <b>Ready to install</b>. Click again: the panel checks it, restarts into it within a few seconds, and the page loads again. Users, servers and settings stay. It looks once every six hours. The panel has build numbers of its own, apart from Leonida's versions, shown under <b>Sign out</b>, like <b>Build 0.142.7</b>.</li>
-          <li>The new version is kept in the data folder, so it's still used after the container restarts. Pulling the newest image, with <code>docker compose pull</code> and <code>docker compose up -d</code>, does the same, and a panel you built yourself updates with <code>git pull</code> and <code>docker compose up -d --build</code>.</li>
-          <li>After ten wrong passwords from one address in fifteen minutes, the panel stops answering that address for a while.</li>
-        </ul>
-      </section>
-
-      <section id="problems">
-        <h2>When something goes wrong</h2>
-        <dl class="qa">
-          <div><dt>A server shows Timeout</dt><dd>It didn't answer within the test time. It may be down, blocked, or slow; try <b>Test</b> again, or raise <b>Give up a test after</b>.</dd></div>
-          <div><dt>Connected, but some sites never load</dt><dd>Lower <b>Largest packet</b> in the Tunnel tab to 1400. If it's only some sites, try turning on QUIC under Blocked.</dd></div>
-          <div><dt>Connected, but nothing loads</dt><dd>Try another server first. With V2Ray, try <b>Split the first packets</b> or a different <b>Look like</b>.</dd></div>
-          <div><dt>OpenVPN keeps dropping</dt><dd>Turn off <b>Fast driver</b>, or set <b>Protocol</b> to Only TCP.</dd></div>
-          <div><dt>OpenVPN says it isn't installed</dt><dd>The Mac app has OpenVPN built in. On Linux, Leonida installs it the first time you connect to an OpenVPN profile, after your password. If the prompt was closed, connect again.</dd></div>
-          <div><dt>The admin prompt keeps coming back</dt><dd>It's asked once each time Leonida opens, for every choice but Browsers. Choosing Browsers avoids it.</dd></div>
-          <div><dt>The internet is gone after disconnecting</dt><dd>Leonida removes its routes and turns off its proxy when it disconnects. If it was closed abruptly, open Leonida again: it turns off a proxy left behind. Restarting the computer clears anything else.</dd></div>
-        </dl>
-        <p>For anything else, open the logs from <b>General</b>, then <b>Open logs</b>, and include them in an <a href="https://github.com/Parsa3323/Leonida/issues">issue</a>. Remove server addresses and passwords first.</p>
-      </section>
-
-      <section id="data">
-        <h2>Where your data lives</h2>
-        <p>Profiles, subscriptions, settings and logs stay on your computer, in one folder:</p>
-        <table>
-          <tbody>
-            <tr><td>Windows</td><td><code>%APPDATA%\com.leonida.app</code></td></tr>
-            <tr><td>macOS</td><td><code>~/Library/Application Support/com.leonida.app</code></td></tr>
-            <tr><td>Linux</td><td><code>~/.local/share/com.leonida.app</code></td></tr>
-          </tbody>
-        </table>
-        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, and GitHub to check for updates.</p>
-      </section>
-
-      <section id="safety">
-        <h2>Profile safety</h2>
-        <p>OpenVPN runs as admin, and some profile options tell it to run programs or write files. Leonida refuses any profile that uses one, and says which line to remove. Among them:</p>
-        <p class="tags"><code>up</code> <code>down</code> <code>route-up</code> <code>route-pre-down</code> <code>ipchange</code> <code>learn-address</code> <code>tls-verify</code> <code>auth-user-pass-verify</code> <code>client-connect</code> <code>client-disconnect</code> <code>dns-updown</code> <code>plugin</code> <code>config</code> <code>cd</code> <code>log</code> <code>status</code> <code>writepid</code> <code>management</code></p>
-        <p>Every line is checked, including the ones inside inline blocks.</p>
-      </section>
-
-      <section id="build">
-        <h2>Build it yourself</h2>
-        <p>You need Node 22 or later, Rust 1.88 or later and the <a href="https://tauri.app/start/prerequisites/">Tauri prerequisites</a> for your system.</p>
-        <pre><code>git clone https://github.com/Parsa3323/Leonida
-cd Leonida
-npm install
-npm run tauri dev      # run it
-npm run tauri build    # build installers</code></pre>
-        <p>On Debian or Ubuntu, install these first:</p>
-        <pre><code>sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf</code></pre>
-        <p>Leonida is built with <a href="https://tauri.app">Tauri</a>, <a href="https://github.com/XTLS/Xray-core">xray-core</a> (MPL 2.0) and <a href="https://github.com/OpenVPN/openvpn">OpenVPN</a> (GPL 2.0). On phones and Macs, Leonida builds OpenVPN itself with <a href="https://github.com/Parsa3323/Leonida/blob/main/scripts/quicken-openvpn.sh">a small change</a> that makes it connect faster. Windows and Linux use it unmodified.</p>
-      </section>
+      <h2>Start here</h2>
+      <ol class="start">
+        <li><a href="install/"><b>Get Leonida</b><span>Pick the file for your system and open it</span></a></li>
+        <li><a href="add/"><b>Add a server</b><span>Paste a link, open a file, or scan a QR code</span></a></li>
+        <li><a href="connect/"><b>Slide to connect</b><span>Choose a server and turn it on</span></a></li>
+      </ol>
+      <p class="also"><a href="android/">On a phone</a><a href="settings/">Every setting</a><a href="panel/">Run servers for people</a><a href="problems/">Something went wrong</a></p>
+      <h2>All pages</h2>
+      <div class="map">
+        <div><h3>Start</h3><ul><li><a href="install/">Install</a></li><li><a href="first-run/">First run</a></li></ul></div>
+        <div><h3>Use it</h3><ul><li><a href="add/">Add servers</a></li><li><a href="subscriptions/">Subscriptions</a></li><li><a href="panel-account/">Panel accounts</a></li><li><a href="connect/">Connect</a></li><li><a href="openvpn-login/">OpenVPN sign-in</a></li><li><a href="tunnel/">What goes through the tunnel</a></li><li><a href="devices/">Paired devices</a></li><li><a href="tray/">Tray and notifications</a></li><li><a href="updates/">Updates</a></li></ul></div>
+        <div><h3>Android</h3><ul><li><a href="android/">Install on Android</a></li><li><a href="android-pages/">The three pages</a></li><li><a href="android-connect/">Connect on a phone</a></li><li><a href="android-notify/">Notifications</a></li><li><a href="android-assistants/">Assistants and routines</a></li><li><a href="android-apps/">Choosing apps</a></li><li><a href="android-hotspot/">Share over the hotspot</a></li><li><a href="android-updates/">Updates on Android</a></li><li><a href="android-differences/">What's different</a></li></ul></div>
+        <div><h3>Settings</h3><ul><li><a href="settings/">How settings work</a></li><li><a href="settings-tunnel/">Tunnel</a></li><li><a href="settings-general/">General</a></li><li><a href="settings-proxy/">Proxy</a></li><li><a href="settings-sites/">Sites</a></li><li><a href="settings-v2ray/">V2Ray</a></li><li><a href="settings-openvpn/">OpenVPN</a></li><li><a href="settings-wireguard/">WireGuard</a></li></ul></div>
+        <div><h3>Leonida Panel</h3><ul><li><a href="panel/">What it is</a></li><li><a href="panel-ways/">Two ways to run it</a></li><li><a href="panel-setup/">Set it up</a></li><li><a href="panel-https/">HTTPS</a></li><li><a href="panel-screens/">Every screen</a></li><li><a href="panel-use/">Servers and users</a></li><li><a href="panel-counting/">Counting on servers</a></li><li><a href="panel-others/">Marzban and other panels</a></li><li><a href="panel-xray/">Servers it runs itself</a></li><li><a href="panel-vpn/">WireGuard and OpenVPN servers</a></li><li><a href="panel-smart/">Smart servers</a></li><li><a href="panel-packs/">Packs</a></li><li><a href="panel-sub/">Subscription links</a></li><li><a href="panel-api/">The API</a></li><li><a href="panel-care/">Looking after it</a></li></ul></div>
+        <div><h3>More</h3><ul><li><a href="problems/">When something goes wrong</a></li><li><a href="data/">Where your data lives</a></li><li><a href="safety/">Profile safety</a></li><li><a href="build/">Build it yourself</a></li></ul></div>
+      </div>
+      <p class="report">Prefer one long page? <a href="all/">All on one page</a></p>
+      <footer class="foot">
+        <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
+        <span class="muted">Free, with its source on GitHub</span>
+        <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
+      </footer>
     </article>
   </div>
-
-  <footer class="foot">
-    <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
-    <span class="muted">Free, with its source on GitHub</span>
-    <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
-  </footer>
-  <script src="docs.js?v=16"></script>
-  <script src="../search.js?v=2" data-root="../"></script>
+  <script src="docs.js?v=18"></script>
+  <script src="../search.js?v=4" data-root="../"></script>
 </body>
 </html>

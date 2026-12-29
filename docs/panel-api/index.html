@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>The API · Leonida Panel docs</title>
+  <meta name="description" content="Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for…">
+  <link rel="canonical" href="https://leonidaclient.cv/docs/panel-api/">
+  <meta name="theme-color" content="#0e0e0f">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Leonida">
+  <meta property="og:url" content="https://leonidaclient.cv/docs/panel-api/">
+  <meta property="og:title" content="The API · Leonida Panel docs">
+  <meta property="og:description" content="Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for…">
+  <meta property="og:image" content="https://leonidaclient.cv/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Leonida connected through a server in Frankfurt, next to its name">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The API · Leonida Panel docs">
+  <meta name="twitter:description" content="Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for…">
+  <meta name="twitter:image" content="https://leonidaclient.cv/img/og.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"The API · Leonida Panel docs","description":"Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for…","url":"https://leonidaclient.cv/docs/panel-api/","image":"https://leonidaclient.cv/img/og.png","isPartOf":{"@id":"https://leonidaclient.cv/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Leonida","item":"https://leonidaclient.cv/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://leonidaclient.cv/docs/"},{"@type":"ListItem","position":3,"name":"The API","item":"https://leonidaclient.cv/docs/panel-api/"}]}]}</script>
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css?v=8">
+  <link rel="stylesheet" href="../docs.css?v=24">
+</head>
+<body class="docs-page">
+  <header class="nav">
+    <a class="brand" href="../../" aria-label="Leonida, home">
+      <span class="mark" aria-hidden="true"></span>Leonida
+    </a>
+    <a class="crumb" href="../">Docs</a>
+    <nav aria-label="Sections">
+      <a href="../../#features">Features</a>
+      <a href="../../#changelog">Changelog</a>
+      <a href="../" aria-current="true">Docs</a>
+      <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
+    </nav>
+    <a class="button small" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
+  </header>
+
+  <div class="docs">
+    <aside class="toc" aria-label="Docs">
+      <button class="search-open" type="button" aria-haspopup="dialog" aria-label="Search the docs">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search</span>
+        <kbd class="key">Ctrl K</kbd>
+      </button>
+      <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">Leonida Panel <span class="here">The API</span></button>
+      <nav class="toc-list" id="toc-list" aria-label="Pages">
+        <details open>
+          <summary>Start<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../install/">Install</a></li>
+            <li><a href="../first-run/">First run</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Use it<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../add/">Add servers</a></li>
+            <li><a href="../subscriptions/">Subscriptions</a></li>
+            <li><a href="../panel-account/">Panel accounts</a></li>
+            <li><a href="../connect/">Connect</a></li>
+            <li><a href="../openvpn-login/">OpenVPN sign-in</a></li>
+            <li><a href="../tunnel/">What goes through the tunnel</a></li>
+            <li><a href="../devices/">Paired devices</a></li>
+            <li><a href="../tray/">Tray and notifications</a></li>
+            <li><a href="../updates/">Updates</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Android<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../android/">Install on Android</a></li>
+            <li><a href="../android-pages/">The three pages</a></li>
+            <li><a href="../android-connect/">Connect on a phone</a></li>
+            <li><a href="../android-notify/">Notifications</a></li>
+            <li><a href="../android-assistants/">Assistants and routines</a></li>
+            <li><a href="../android-apps/">Choosing apps</a></li>
+            <li><a href="../android-hotspot/">Share over the hotspot</a></li>
+            <li><a href="../android-updates/">Updates on Android</a></li>
+            <li><a href="../android-differences/">What's different</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Settings<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../settings/">How settings work</a></li>
+            <li><a href="../settings-tunnel/">Tunnel</a></li>
+            <li><a href="../settings-general/">General</a></li>
+            <li><a href="../settings-proxy/">Proxy</a></li>
+            <li><a href="../settings-sites/">Sites</a></li>
+            <li><a href="../settings-v2ray/">V2Ray</a></li>
+            <li><a href="../settings-openvpn/">OpenVPN</a></li>
+            <li><a href="../settings-wireguard/">WireGuard</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Leonida Panel<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../panel/">What it is</a></li>
+            <li><a href="../panel-ways/">Two ways to run it</a></li>
+            <li><a href="../panel-setup/">Set it up</a></li>
+            <li><a href="../panel-https/">HTTPS</a></li>
+            <li><a href="../panel-screens/">Every screen</a></li>
+            <li><a href="../panel-use/">Servers and users</a></li>
+            <li><a href="../panel-counting/">Counting on servers</a></li>
+            <li><a href="../panel-others/">Marzban and other panels</a></li>
+            <li><a href="../panel-xray/">Servers it runs itself</a></li>
+            <li><a href="../panel-vpn/">WireGuard and OpenVPN servers</a></li>
+            <li><a href="../panel-smart/">Smart servers</a></li>
+            <li><a href="../panel-packs/">Packs</a></li>
+            <li><a href="../panel-sub/">Subscription links</a></li>
+            <li><a href="../panel-api/" class="current" aria-current="page">The API</a></li>
+            <li><a href="../panel-care/">Looking after it</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>More<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../problems/">When something goes wrong</a></li>
+            <li><a href="../data/">Where your data lives</a></li>
+            <li><a href="../safety/">Profile safety</a></li>
+            <li><a href="../build/">Build it yourself</a></li>
+          </ol>
+        </details>
+      </nav>
+    </aside>
+
+    <article class="doc">
+      <p class="crumbs"><a href="../">Docs</a><span aria-hidden="true">/</span>Leonida Panel</p>
+      <section id="panel-api">
+        <h1>The API</h1>
+        <p>Everything the panel's page does is a request to its API, and scripts and bots can make the same requests, to sell accounts from a Telegram bot for example. They use an API key instead of your password.</p>
+        <ol class="steps">
+          <li>In <b>Settings</b>, under <b>API keys</b>, type a name for the key, turn on <b>Can change things</b> if it should add, change or remove users and servers, and click <b>Make key</b>.</li>
+          <li>Copy the key, which starts with <code>lp_</code>. It's shown only now: the panel keeps a hash of it.</li>
+          <li>Send it with each request as <code>Authorization: Bearer lp_&hellip;</code>.</li>
+        </ol>
+        <pre><code>curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users
+
+curl -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"username":"sara","password":"a-long-password","enabled":true,"expire":null,"servers":[1,2],"data_limit":50000000000}' \
+  https://panel.example.com/api/users
+
+curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</code></pre>
+        <table>
+          <thead><tr><th>Request</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /api/users</code></td><td>Every user, with their servers, data used and end date</td></tr>
+            <tr><td><code>POST /api/users</code></td><td>Makes a user. <code>expire</code> is a Unix time in seconds or <code>null</code>, <code>data_limit</code> is bytes or <code>null</code>, <code>servers</code> are server ids and <code>packs</code> are pack ids. Answers with its <code>id</code></td></tr>
+            <tr><td><code>PUT /api/users/{id}</code></td><td>Changes a user. Leave <code>password</code> or <code>packs</code> out to keep theirs</td></tr>
+            <tr><td><code>DELETE /api/users/{id}</code></td><td>Removes a user</td></tr>
+            <tr><td><code>POST /api/users/{id}/reset</code></td><td>Counts their data from nothing again</td></tr>
+            <tr><td><code>GET /api/users/{id}/sub</code></td><td>Their <a href="../panel-sub/">subscription link</a>, as <code>url</code></td></tr>
+            <tr><td><code>POST /api/users/{id}/sub/renew</code></td><td>A new subscription link. The old one stops working</td></tr>
+            <tr><td><code>GET /api/packs</code></td><td>Every pack, with its servers and who has it</td></tr>
+            <tr><td><code>POST /api/packs</code></td><td>Makes a pack from <code>name</code>, <code>servers</code> and <code>users</code>, as ids</td></tr>
+            <tr><td><code>PUT /api/packs/{id}</code>, <code>DELETE</code></td><td>Changes or removes a pack. Leave <code>users</code> out to keep who has it</td></tr>
+            <tr><td><code>GET /api/servers</code></td><td>Every server</td></tr>
+            <tr><td><code>POST /api/servers</code></td><td>Adds a server from <code>name</code> and <code>config</code>, a share link or profile</td></tr>
+            <tr><td><code>PUT /api/servers/{id}</code>, <code>DELETE</code></td><td>Changes or removes a server</td></tr>
+            <tr><td><code>POST /api/servers/{id}/reset</code></td><td>Counts its data from nothing again</td></tr>
+            <tr><td><code>GET /api/own</code></td><td>The Xray page: xray's state, the address and the inbounds</td></tr>
+            <tr><td><code>POST /api/own/inbounds</code></td><td>Adds an inbound from <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/own</code> shows them, such as <code>{"protocol": "vless", "transport": "raw", "security": "reality", "flow": "xtls-rprx-vision"}</code>. Settings left out are made for you</td></tr>
+            <tr><td><code>PUT /api/own/inbounds/{id}</code></td><td>Changes an inbound, the same way. Secrets left empty are kept</td></tr>
+            <tr><td><code>GET /api/own/core</code>, <code>PUT /api/own/core</code></td><td>The core settings, as <code>core</code>, a JSON text</td></tr>
+            <tr><td><code>GET /api/own/logs</code></td><td>The last 500 lines of xray's log, as <code>lines</code></td></tr>
+            <tr><td><code>DELETE /api/own/inbounds/{id}</code></td><td>Removes an inbound and its server</td></tr>
+            <tr><td><code>GET /api/tunnels</code></td><td>The WireGuard &amp; OpenVPN page: what the machine allows, and the servers</td></tr>
+            <tr><td><code>POST /api/tunnels</code></td><td>Adds a server from <code>kind</code> (<code>wireguard</code> or <code>openvpn</code>), <code>name</code>, <code>port</code> and <code>spec</code>, its settings as <code>GET /api/tunnels</code> shows them</td></tr>
+            <tr><td><code>PUT /api/tunnels/{id}</code>, <code>DELETE</code></td><td>Changes or removes one, and its server</td></tr>
+            <tr><td><code>GET /api/tunnels/{id}/logs</code></td><td>The last 500 lines of an OpenVPN server's log, as <code>lines</code></td></tr>
+            <tr><td><code>GET /api/settings</code></td><td>The panel's name, address, data limit and who counts data</td></tr>
+          </tbody>
+        </table>
+        <p>Answers are JSON. A request that fails answers with an <code>error</code> to show people.</p>
+        <h3 id="keeping-it-safe">Keeping it safe</h3>
+        <ul class="list">
+          <li>A key that can't change things can only make <code>GET</code> requests, and gets <code>403</code> for anything else.</li>
+          <li>No key can change your password, the panel's settings or the keys themselves, or update the panel: those need you signed in on the page.</li>
+          <li>Each key may make 300 requests a minute. After that it gets <code>429</code> until the minute is up.</li>
+          <li>A wrong key gets <code>401</code>. Settings shows when each key was last used and its last four characters. Remove one there, and anything using it stops at once.</li>
+          <li>Send keys only over HTTPS, and give each script its own, so you can remove one without the others.</li>
+        </ul>
+      </section>
+      <nav class="steps-nav" aria-label="Previous and next page"><a class="prev" href="../panel-sub/" rel="prev"><small>Previous</small><b>Subscription links</b></a><a class="next" href="../panel-care/" rel="next"><small>Next</small><b>Looking after it</b></a></nav>
+      <p class="report">Something wrong or missing here? <a href="https://github.com/Parsa3323/Leonida/issues">Tell us on GitHub</a></p>
+      <footer class="foot">
+        <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
+        <span class="muted">Free, with its source on GitHub</span>
+        <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
+      </footer>
+    </article>
+  </div>
+  <script src="../docs.js?v=18"></script>
+  <script src="../../search.js?v=4" data-root="../../"></script>
+</body>
+</html>

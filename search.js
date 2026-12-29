@@ -1,8 +1,7 @@
-// One search for the whole site, ranked like the panel's: the home page, every
-// part of the docs, the changelog and the links, from the search box on either page.
+// The docs' search, made like the panel's: every part of the docs, the home
+// page, the changelog and the links, in a box over the page.
 (() => {
   const root = document.currentScript.dataset.root || "./";
-  const onDocs = document.body.classList.contains("docs-page");
 
   const svg = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -42,8 +41,7 @@
       if (v && !li.id) li.id = `v${v.replace(/\./g, "-")}`;
     });
   };
-  if (onDocs) docIds(document);
-  else versionIds(document);
+  docIds(document);
   // A link from the other page may point at an id that only exists now.
   if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 
@@ -76,14 +74,14 @@
       const h2 = s.querySelector("h2");
       if (!h2) continue;
       const title = clean(h2.textContent);
-      out.push({ group: "Docs", title, place: "Docs", text: text(s), url: `${root}docs/#${s.id}`, icon: ICON.doc });
+      out.push({ group: "Docs", title, place: "Docs", text: text(s), url: `${root}docs/${s.dataset.page}/`, icon: ICON.doc });
       heads(s).forEach((h) => {
         const name = clean(h.firstChild?.textContent || h.textContent).replace(/^"|"$/g, "").replace(/\.$/, "");
         // A heading's text runs to the next heading; a setting's or a paragraph's is its own.
         let t = "";
         if (h.tagName !== "H3") t = text(h.parentElement);
         else for (let n = h.nextElementSibling; n && n.tagName !== "H3"; n = n.nextElementSibling) t += " " + text(n);
-        out.push({ group: "Docs", title: name, place: title, text: clean(t), url: `${root}docs/#${h.id}`, icon: ICON.doc });
+        out.push({ group: "Docs", title: name, place: title, text: clean(t), url: `${root}docs/${s.dataset.page}/#${h.id}`, icon: ICON.doc });
       });
     }
     return out;
@@ -100,18 +98,21 @@
     { group: "Links", title: "GitHub", words: "source code repository issues", url: "https://github.com/Parsa3323/Leonida", icon: ICON.out },
   ];
 
+  // Shown before anything is typed.
+  const start = [
+    ...[["Install", "install"], ["Add servers", "add"], ["Connect", "connect"], ["Leonida on Android", "android"], ["Settings", "settings"], ["Leonida Panel", "panel"], ["When something goes wrong", "problems"]]
+      .map(([title, page]) => ({ group: "Go to", title, url: `${root}docs/${page}/`, icon: ICON.doc })),
+    ...fixed.filter((r) => r.group === "Links"),
+  ];
+
   let all = null;
   const load = async () => {
     if (all) return;
-    const here = onDocs ? fromDocs(document) : fromHome(document);
-    let there = [];
-    try {
-      there = onDocs ? fromHome(await page(root)) : fromDocs(await page(`${root}docs/`));
-    } catch {
-      // Offline or opened from a file: this page alone is still searched.
-    }
-    all = [...fixed, ...here, ...there];
-    boxes.forEach((b) => b.draw());
+    // Every page of the docs is read from the one that has them all.
+    const read = (url, from) => page(url).then(from).catch(() => []);
+    const [home, docs] = await Promise.all([read(root, fromHome), read(`${root}docs/all/`, fromDocs)]);
+    all = [...fixed, ...home, ...docs];
+    draw();
   };
 
   // How well `q` matches `t`: higher is better, 0 is no match.
@@ -157,7 +158,7 @@
   const find = (value) => {
     const q = value.trim().toLowerCase();
     const words = q.split(/\s+/).filter(Boolean);
-    if (!q) return { q, words, shown: [] };
+    if (!q) return { q, words, shown: start };
     let shown = (all ?? fixed)
       .map((r) => ({ r, s: rank(r, q, words) }))
       .filter((x) => x.s > 0)
@@ -182,123 +183,112 @@
     } else location.href = url.href;
   };
 
-  // Each search box on the page: an input with the list under it.
-  const boxes = [...document.querySelectorAll(".search")].map((wrap, n) => {
-    const input = wrap.querySelector("input");
-    const results = wrap.querySelector(".results");
-    const toc = wrap.closest(".toc");
+  const opener = document.querySelector(".search-open");
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  if (mac) opener.querySelector("kbd").textContent = "⌘K";
+  const box = document.createElement("dialog");
+  box.className = "search-box";
+  box.setAttribute("aria-label", "Search");
+  box.innerHTML = `<div class="search-input">${ICON.search}<span class="search-field"><span class="search-ghost" aria-hidden="true"><span></span></span><input placeholder="Search pages, settings and versions" aria-label="Search" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="search-results"></span><kbd class="key" hidden>Tab</kbd></div>
+    <ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>
+    <footer class="search-foot"><span><kbd class="key">↑</kbd><kbd class="key">↓</kbd> Move</span><span><kbd class="key">Enter</kbd> Open</span><span><kbd class="key">Tab</kbd> Complete</span><span><kbd class="key">Esc</kbd> Close</span></footer>`;
+  document.body.append(box);
+  const input = box.querySelector("input"), list = box.querySelector("ul"), ghost = box.querySelector(".search-ghost"), tab = box.querySelector(".search-input .key");
+  let shown = [], at = 0, rest = "";
+
+  const pick = (i, scroll = true) => {
+    at = i;
+    list.querySelectorAll("[role=option]").forEach((li, k) => li.setAttribute("aria-selected", String(k === at)));
+    const li = document.getElementById(`search-${at}`);
+    if (scroll) li?.scrollIntoView({ block: "nearest" });
+    if (li) input.setAttribute("aria-activedescendant", li.id);
+    else input.removeAttribute("aria-activedescendant");
+  };
+  const draw = () => {
+    const found = find(input.value);
+    shown = found.shown;
+    const best = shown[0];
     // The rest of the best match's name, shown faintly after what's typed.
-    const ghost = document.createElement("span");
-    ghost.className = "search-ghost";
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.innerHTML = "<span></span>";
-    input.after(ghost);
-    let shown = [];
-    let at = 0;
-    let rest = "";
-
-    const draw = () => {
-      if (document.activeElement !== input && !wrap.contains(document.activeElement)) return;
-      const found = find(input.value);
-      shown = found.shown;
-      at = Math.min(at, Math.max(shown.length - 1, 0));
-      const best = shown[0];
-      rest = input.value && best && best.title.toLowerCase().startsWith(input.value.toLowerCase()) ? best.title.slice(input.value.length) : "";
-      ghost.firstChild.textContent = input.value;
-      while (ghost.childNodes.length > 1) ghost.lastChild.remove();
-      ghost.append(rest);
-      wrap.classList.toggle("completing", !!rest);
-      if (!found.q) { close(false); return; }
-
-      let html = "";
-      let group = "";
-      shown.forEach((r, i) => {
-        const g = i === 0 ? "Best match" : r.group;
-        if (g !== group) { html += `<li class="r-group" role="presentation">${g}</li>`; group = g; }
-        // Where in its text it matched, when the name alone doesn't say.
-        let snip = "";
-        const title = r.title.toLowerCase();
-        if (r.text && !found.words.every((w) => has(title, w))) {
-          const lower = r.text.toLowerCase();
-          const hit = found.words.map((w) => lower.indexOf(w)).filter((x) => x >= 0).sort((a, b) => a - b)[0] ?? 0;
-          const from = Math.max(0, hit - 40);
-          snip = `<span class="r-text">${bold((from ? "…" : "") + r.text.slice(from, from + 140), found.words)}…</span>`;
-        }
-        const place = r.place && r.place !== r.title ? `<span class="r-place">${esc(r.place)}</span>` : "";
-        html += `<li role="option" id="r${n}-${i}" aria-selected="${i === at}"><a href="${esc(r.url)}" data-i="${i}" tabindex="-1">${r.icon}<span class="r-body"><span class="r-title">${bold(r.title, found.words)}</span>${place}${snip}</span></a></li>`;
-      });
-      if (!shown.length) html = `<li class="r-none">${all ? `Nothing matches “${esc(input.value.trim())}”` : "Loading…"}</li>`;
-      else html += `<li class="r-keys" role="presentation"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd>Enter</kbd> Open</span>${rest ? "<span><kbd>Tab</kbd> Complete</span>" : ""}<span><kbd>Esc</kbd> Close</span></li>`;
-      results.innerHTML = html;
-      results.hidden = false;
-      results.scrollTop = 0;
-      input.setAttribute("aria-expanded", "true");
-      input.setAttribute("aria-activedescendant", shown.length ? `r${n}-${at}` : "");
-    };
-
-    const pick = (i) => {
-      if (!shown.length) return;
-      at = (i + shown.length) % shown.length;
-      results.querySelectorAll("[role=option]").forEach((li, k) => li.setAttribute("aria-selected", String(k === at)));
-      results.querySelector(`#r${n}-${at}`)?.scrollIntoView({ block: "nearest" });
-      input.setAttribute("aria-activedescendant", `r${n}-${at}`);
-    };
-
-    const close = (leave = true) => {
-      results.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-      if (leave) {
-        wrap.classList.remove("open");
-        toc?.classList.remove("searching");
+    rest = input.value && best && best.title.toLowerCase().startsWith(input.value.toLowerCase()) ? best.title.slice(input.value.length) : "";
+    ghost.firstChild.textContent = input.value;
+    while (ghost.childNodes.length > 1) ghost.lastChild.remove();
+    ghost.append(rest);
+    tab.hidden = !rest;
+    let html = "", group = "";
+    shown.forEach((r, i) => {
+      const g = found.q && i === 0 ? "Best match" : r.group;
+      if (g !== group) html += `<li class="search-group" role="presentation">${g}</li>`;
+      group = g;
+      // Where in its text it matched, when the name alone doesn't say.
+      let sub = r.place && r.place !== r.title ? esc(r.place) : "";
+      const title = r.title.toLowerCase();
+      if (r.text && !found.words.every((w) => has(title, w))) {
+        const lower = r.text.toLowerCase();
+        const hit = found.words.map((w) => lower.indexOf(w)).filter((x) => x >= 0).sort((a, b) => a - b)[0] ?? 0;
+        const from = hit > 24 ? r.text.indexOf(" ", hit - 24) + 1 : 0;
+        sub += `${sub ? " · " : ""}${bold((from ? "…" : "") + r.text.slice(from, from + 110), found.words)}`;
       }
-    };
+      html += `<li role="option" id="search-${i}" aria-selected="false"><a href="${esc(r.url)}" data-i="${i}" tabindex="-1">${r.icon}<span class="search-name"><span>${esc(r.title)}</span>${sub ? `<small>${sub}</small>` : ""}</span>${ICON.enter.replace("<svg", '<svg class="search-enter"')}</a></li>`;
+    });
+    list.innerHTML = html || `<li class="search-none">${all ? `Nothing matches “${esc(input.value.trim())}”` : "Loading…"}</li>`;
+    pick(Math.min(at, Math.max(shown.length - 1, 0)), false);
+  };
+  const open = () => {
+    if (box.open) return;
+    input.value = "";
+    at = 0;
+    box.showModal();
+    input.focus();
+    draw();
+    list.scrollTop = 0;
+    load();
+  };
+  const run = (r) => {
+    if (!r) return;
+    box.close();
+    go(r);
+  };
 
-    input.addEventListener("input", () => { at = 0; draw(); });
-    input.addEventListener("focus", () => {
-      wrap.classList.add("open");
-      toc?.classList.add("searching");
-      toc?.classList.remove("open");
-      load();
-      if (input.value) draw();
-    });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown") { e.preventDefault(); pick(at + 1); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); pick(at - 1); }
-      else if (e.key === "Enter" && shown[at]) { e.preventDefault(); const r = shown[at]; close(); input.blur(); go(r); }
-      else if ((e.key === "Tab" || (e.key === "ArrowRight" && input.selectionStart === input.value.length)) && rest) {
-        e.preventDefault();
-        input.value = shown[0].title;
-        at = 0;
-        draw();
-      } else if (e.key === "Escape") { input.value = ""; draw(); close(); input.blur(); }
-    });
-    results.addEventListener("mousemove", (e) => {
-      const a = e.target.closest("a[data-i]");
-      if (a && +a.dataset.i !== at) pick(+a.dataset.i);
-    });
-    results.addEventListener("click", (e) => {
-      const a = e.target.closest("a[data-i]");
-      if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  opener.addEventListener("click", open);
+  input.addEventListener("input", () => { at = 0; draw(); list.scrollTop = 0; });
+  input.addEventListener("keydown", (e) => {
+    const n = shown.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      close();
-      input.blur();
-      go(shown[+a.dataset.i]);
-    });
-    // The list keeps focus inside while it's used, and closes when you leave.
-    results.addEventListener("mousedown", (e) => e.preventDefault());
-    input.addEventListener("blur", () => setTimeout(() => { if (!wrap.contains(document.activeElement)) close(); }, 0));
-    return { draw, input };
+      if (n) pick((at + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      run(shown[at]);
+    } else if (e.key === "Tab" || (e.key === "ArrowRight" && rest && input.selectionStart === input.value.length)) {
+      e.preventDefault();
+      if (!rest) return;
+      input.value = shown[0].title;
+      at = 0;
+      draw();
+    }
+  });
+  list.addEventListener("mousemove", (e) => {
+    const a = e.target.closest("a[data-i]");
+    if (a && +a.dataset.i !== at) pick(+a.dataset.i, false);
+  });
+  list.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-i]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    run(shown[+a.dataset.i]);
+  });
+  // The dark around the box closes it.
+  box.addEventListener("mousedown", (e) => {
+    if (e.target !== box) return;
+    const b = box.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) box.close();
   });
 
   document.addEventListener("keydown", (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-    if (((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) {
-      // The box people can see: the sidebar's in the docs, the bar's at home.
-      const b = boxes.find((x) => x.input.offsetParent !== null) ?? boxes[0];
-      if (!b) return;
+    if ((e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) {
       e.preventDefault();
-      b.input.focus();
-      b.input.select();
+      open();
     }
   });
 })();

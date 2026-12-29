@@ -29,7 +29,8 @@
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="home.css?v=26">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -51,6 +52,7 @@
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Leonida for AI assistants">
 </head>
 <body>
+  <canvas id="field" aria-hidden="true"></canvas>
   <header class="nav">
     <a class="brand" href="#top" aria-label="Leonida, home">
       <span class="mark" aria-hidden="true"></span>Leonida
@@ -61,59 +63,143 @@
       <a class="docs-link" href="docs/">Docs</a>
       <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
     </nav>
-    <div class="search" role="search">
-      <input id="search" type="search" placeholder="Search" aria-label="Search Leonida's site and docs" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="results" aria-expanded="false">
-      <kbd aria-hidden="true">/</kbd>
-      <ol id="results" class="results" role="listbox" aria-label="Results" hidden></ol>
-    </div>
     <a class="button small" id="download-top" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
   </header>
 
   <main id="top">
-    <section class="hero">
+    <section class="hero" id="hero">
+      <canvas class="sky" id="sky" aria-hidden="true"></canvas>
       <div class="hero-text">
-        <ol class="route" aria-hidden="true">
-          <li><span class="node"></span>This computer</li>
-          <li class="link"></li>
-          <li><span class="node"></span><span class="server">Your server</span></li>
-        </ol>
-        <h1>V2Ray, OpenVPN and WireGuard in one window</h1>
-        <p class="lede">Paste a link or drop in an <code>.ovpn</code> or WireGuard file, pick a server and slide to connect. Leonida takes your browsers, every app, or only the apps you choose.</p>
+        <h1>Anywhere is one slide away</h1>
+        <p class="lede">Paste a V2Ray link, or drop in an <b>.ovpn</b> or WireGuard file. Pick a server and slide.</p>
         <div class="actions">
           <a class="button" id="download" href="https://github.com/Parsa3323/Leonida/releases/latest">Download for Windows</a>
-          <a class="text-link" href="https://github.com/Parsa3323/Leonida/releases/latest" id="other">macOS and Linux</a>
+          <a class="text-link" href="#get" id="other">macOS, Linux and Android</a>
+        </div>
+        <div class="try">
+          <div class="slide" id="slide">
+            <span class="slide-fill" aria-hidden="true"></span>
+            <span class="slide-ring" aria-hidden="true"></span>
+            <span class="slide-label" aria-hidden="true">Slide to connect</span>
+            <button class="knob" id="knob" type="button" role="switch" aria-checked="false" aria-label="Try the slider: connect the earth to a server">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+          </div>
+          <p class="where"><span id="where" role="status"></span><button class="text-link" id="next" type="button" hidden>Another country</button></p>
         </div>
       </div>
-
-      <figure class="demo">
-        <div class="window" id="window">
-          <iframe id="app" src="demo/index.html" title="Leonida, running with sample servers" width="900" height="620" loading="eager"></iframe>
-          <img class="still" src="img/connected.png" width="900" height="620" alt="Leonida, connected to a server in Frankfurt">
-        </div>
-        <figcaption>The real interface, running here with sample servers. Slide to connect, test the servers, open the settings.</figcaption>
-      </figure>
     </section>
 
-    <section class="features reveal" id="features">
-      <h2>What it does</h2>
+    <section class="tour" id="tour" aria-label="Leonida, close up">
+      <div class="stage">
+        <ol class="steps" id="steps">
+          <li><h2>This is the whole app</h2><p><span class="wide-only">Your connection on the left, your servers on the right.</span> It runs right here, with sample servers in it.</p></li>
+          <li><h2>Every server in one list</h2><p>V2Ray, OpenVPN and WireGuard side by side, with the data and days your subscription has left.</p></li>
+          <li><h2>You see which one is fast</h2><p>Each server is tested when Leonida opens and after every refresh.</p></li>
+          <li><h2>Slide, and it's on</h2><p>The line to your server turns green, and the clock starts.</p></li>
+          <li><h2>Choose what goes through it</h2><p>All apps, only some, or all but some.</p></li>
+          <li><h2>Now you try</h2><p>Slide it, test the servers, open the settings. Nothing here connects for real.</p></li>
+        </ol>
+        <div class="rig" id="rig">
+          <canvas id="ticks" aria-hidden="true"></canvas>
+          <div class="window" id="window">
+            <iframe id="app" data-src="demo/index.html" data-phone="demo/phone.html" title="Leonida, running with sample servers" width="900" height="620" loading="eager"></iframe>
+          </div>
+          <div class="floats" id="floats" aria-hidden="true">
+            <div class="float row f1" data-step="1"><img src="demo/assets/de-C_OVVCjL.svg" alt="" width="24" height="18"><b>Frankfurt</b><span>VLESS</span></div>
+            <div class="float row f2" data-step="1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18"/></svg><b>Office</b><span>OpenVPN</span></div>
+            <div class="float row f3" data-step="1"><img src="demo/assets/gb-DUhWlZHU.svg" alt="" width="24" height="18"><b>London</b><span>VMess</span></div>
+            <div class="float row f4" data-step="1"><img src="demo/assets/nl-BnOa6UiA.svg" alt="" width="24" height="18"><b>Amsterdam</b><span>WireGuard</span></div>
+            <div class="float row f5" data-step="1"><img src="demo/assets/us-C73uVeEr.svg" alt="" width="24" height="18"><b>New York</b><span>Shadowsocks</span></div>
+            <div class="float pings" data-step="2">
+              <div data-ms="30"><span><img src="demo/assets/de-C_OVVCjL.svg" alt="" width="24" height="18">Frankfurt</span><b><u>30</u><small>ms</small></b></div>
+              <div data-ms="45"><span><img src="demo/assets/gb-DUhWlZHU.svg" alt="" width="24" height="18">London</span><b><u>45</u><small>ms</small></b></div>
+              <div data-ms="112"><span><img src="demo/assets/us-C73uVeEr.svg" alt="" width="24" height="18">New York</span><b><u>112</u><small>ms</small></b></div>
+              <div data-ms="238"><span><img src="demo/assets/jp-BIMmfxpO.svg" alt="" width="24" height="18">Tokyo</span><b><u>238</u><small>ms</small></b></div>
+            </div>
+            <div class="float bigslide" data-step="3"><i></i><span>Slide to connect</span><u><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></u></div>
+            <div class="float ways" data-step="4">
+              <div class="way in"><small>Through the tunnel</small><i></i><em><img src="demo/assets/de-C_OVVCjL.svg" alt="" width="24" height="18">Frankfurt</em><b>Browser</b><b>Telegram</b><b>Discord</b></div>
+              <div class="way"><small>Straight to the internet</small><i></i><em>Internet</em><b>Steam</b><b>Mail</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="links" data-scrub aria-labelledby="links">
+      <div class="stream" aria-hidden="true">
+        <p>vless://7c1e0b52@fra.example.net:443?security=tls&amp;type=ws#Frankfurt &nbsp; vmess://eyJhZGQiOiJsb24uZXhhbXBsZS5uZXQi</p>
+        <p>client &nbsp; dev tun &nbsp; proto udp &nbsp; remote vpn.example.com 1194 &nbsp; cipher AES-256-GCM &nbsp; auth-user-pass</p>
+        <p>trojan://k3y@par.example.net:443#Paris &nbsp; ss://YWVzLTI1Ni1nY206@nyc.example.net:8388#New%20York</p>
+        <p>[Interface] &nbsp; Address = 10.8.0.2/32 &nbsp; [Peer] &nbsp; Endpoint = ams.example.net:51820 &nbsp; AllowedIPs = 0.0.0.0/0</p>
+      </div>
+      <div class="made">
+        <h2 id="links">It all becomes a list you can read</h2>
+        <ul class="rows" aria-hidden="true">
+          <li><img src="demo/assets/de-C_OVVCjL.svg" alt="" width="24" height="18">Frankfurt<span>VLESS</span></li>
+          <li><img src="demo/assets/gb-DUhWlZHU.svg" alt="" width="24" height="18">London<span>VMess</span></li>
+          <li><img src="demo/assets/fr-B66ExMN0.svg" alt="" width="24" height="18">Paris<span>Trojan</span></li>
+          <li><img src="demo/assets/us-C73uVeEr.svg" alt="" width="24" height="18">New York<span>Shadowsocks</span></li>
+          <li><img src="demo/assets/nl-BnOa6UiA.svg" alt="" width="24" height="18">Amsterdam<span>WireGuard</span></li>
+          <li><img src="demo/assets/fi-DWUIkfjL.svg" alt="" width="24" height="18">Helsinki<span>OpenVPN</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <h2 class="reveal">What it does</h2>
       <ul class="grid">
-        <li><span class="icon" style="--i:url(img/link.svg)"></span><strong>Every common link</strong><p>VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles, side by side</p></li>
-        <li><span class="icon" style="--i:url(img/list.svg)"></span><strong>Subscriptions</strong><p>Add a URL to get all its servers, with the data and days you have left</p></li>
-        <li><span class="icon" style="--i:url(img/gauge.svg)"></span><strong>Latency at a glance</strong><p>Every server is tested when Leonida opens and after each refresh, and the fastest come first</p></li>
-        <li><span class="icon" style="--i:url(img/apps.svg)"></span><strong>App by app</strong><p>Send all apps through V2Ray, OpenVPN or WireGuard, only some, or all but some</p></li>
-        <li><span class="icon" style="--i:url(img/lock.svg)"></span><strong>Logins kept safe</strong><p>OpenVPN passwords stay in your system's own password store, and only if you say so</p></li>
-        <li><span class="icon" style="--i:url(img/shield.svg)"></span><strong>Careful with profiles</strong><p>An OpenVPN profile that tries to run programs or load plugins is blocked</p></li>
-        <li><span class="icon" style="--i:url(img/tray.svg)"></span><strong>Out of the way</strong><p>Close the window and Leonida waits in the tray, where its helmet turns green while you're connected</p></li>
-        <li><span class="icon" style="--i:url(img/update.svg)"></span><strong>Updates in the background</strong><p>Leonida, xray and, on Windows, OpenVPN keep themselves up to date</p></li>
+        <li class="wide reveal">
+          <strong>App by app</strong><p>Send all apps through V2Ray, OpenVPN or WireGuard, only some, or all but some</p>
+          <div class="scene apps" id="apps"></div>
+        </li>
+        <li class="reveal">
+          <strong>Latency at a glance</strong><p>Every server is tested when Leonida opens and after each refresh, and the fastest come first</p>
+          <div class="scene race" id="race" aria-hidden="true"></div>
+        </li>
+        <li class="reveal">
+          <strong>Subscriptions</strong><p>Add a URL to get all its servers, with the data and days you have left</p>
+          <div class="scene left" aria-hidden="true"><span class="big"><b id="gb">100.0</b> GB</span><span class="bar"><i></i></span><span class="ends"><span>left of 100 GB</span><span>22 days left</span></span></div>
+        </li>
+        <li class="wide reveal">
+          <strong>Updates in the background</strong><p>Leonida, xray and, on Windows, OpenVPN keep themselves up to date, and download only what changed</p>
+          <div class="scene sizes" aria-hidden="true"><span>The whole app<b>59 MB</b></span><i></i><span>What changed<b>about 4 MB</b></span><i class="small"></i></div>
+        </li>
+        <li class="plain reveal"><span class="icon" style="--i:url(img/link.svg)"></span><strong>Every common link</strong><p>VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN profiles, side by side</p></li>
+        <li class="plain reveal"><span class="icon" style="--i:url(img/lock.svg)"></span><strong>Logins kept safe</strong><p>OpenVPN passwords stay in your system's own password store, and only if you say so</p></li>
+        <li class="plain reveal"><span class="icon" style="--i:url(img/shield.svg)"></span><strong>Careful with profiles</strong><p>An OpenVPN profile that tries to run programs or load plugins is blocked</p></li>
+        <li class="plain reveal"><span class="icon" style="--i:url(img/tray.svg)"></span><strong>Out of the way</strong><p>Close the window and Leonida waits in the tray, where its helmet turns green while you're connected</p></li>
       </ul>
     </section>
 
-    <section class="screens reveal" aria-labelledby="screens">
-      <h2 id="screens">Up close</h2>
-      <div class="shots">
-        <figure><img src="img/settings.png" width="900" height="620" loading="lazy" alt="The settings, with two apps chosen for the tunnel"><figcaption>Choose what goes through the tunnel</figcaption></figure>
-        <figure><img src="img/login.png" width="900" height="620" loading="lazy" alt="The OpenVPN sign-in window"><figcaption>Sign in to OpenVPN once</figcaption></figure>
+    <section class="phones" data-scrub aria-labelledby="phones">
+      <div class="phones-in">
+        <div class="phones-text">
+          <h2 id="phones">In your pocket too</h2>
+          <p>The Android app reads the same links and files. Connect from a widget or the Quick Settings tile without opening it, and see on the earth where your server is.</p>
+          <a class="text-link" href="docs/android/">Leonida on Android</a>
+        </div>
+        <div class="trio">
+          <img class="p2" src="img/phone-2.webp" width="618" height="1286" loading="lazy" alt="Profiles on a phone: every server with its flag, protocol and latency">
+          <img class="p3" src="img/phone-3.webp" width="618" height="1286" loading="lazy" alt="Settings on a phone: choosing which apps go through the tunnel">
+          <img class="p1" src="img/phone-1.webp" width="618" height="1286" loading="lazy" alt="Leonida on a phone, connected to Frankfurt, with Germany filled with its flag on the earth">
+        </div>
       </div>
+    </section>
+
+    <section class="panel-part" data-scrub aria-labelledby="panel">
+      <h2 id="panel" class="reveal">Run servers for other people</h2>
+      <p class="reveal">Leonida Panel is a small server you run yourself. Add your servers once, make an account for each person, and their list stays up to date. Its data stays on your machine.</p>
+      <a class="text-link reveal" href="docs/panel/">How the panel works</a>
+      <ul class="people" aria-label="People in the panel, with their data and days left">
+        <li class="on reveal"><i></i><div><b>ali</b><small>Office team</small></div><div><b>12 GB of 50 GB</b><small>20 days left</small></div></li>
+        <li class="on reveal"><i></i><div><b>leila</b></div><div><b>4 servers</b><small>No end</small></div></li>
+        <li class="low reveal"><i></i><div><b>mina</b></div><div><b>19 GB of 20 GB</b><small>1 day left</small></div></li>
+        <li class="on reveal"><i></i><div><b>nima</b><small>Family</small></div><div><b>0 KB of 100 GB</b><small>41 days left</small></div></li>
+        <li class="off reveal"><i></i><div><b>reza</b><small>Paused</small></div><div><b>1.2 GB of 10 GB</b><small>Turned off</small></div></li>
+      </ul>
+      <div class="lean"><img src="img/panel.png" width="2400" height="1440" loading="lazy" alt="Leonida Panel: users, with their servers, data and days left"></div>
     </section>
 
     <section class="connects reveal" aria-labelledby="connects">
@@ -140,62 +226,76 @@
       <h2>Changelog</h2>
       <p class="muted">The main changes of each version.</p>
       <ol class="versions">
-        <li>
+        <li class="card" id="v0-8-2">
           <h3>0.8.2</h3>
-          <ul>
-            <li>Updates download only what changed, starting with the one after this: about 4 MB instead of 59 on Android, and 1 MB instead of 20 on Windows</li>
-            <li>Critical updates download right away and install by themselves as soon as the VPN is off. Serious ones can also turn off connecting, or take Leonida offline, until they're installed</li>
-            <li>Smart servers from a Leonida Panel are now called Leoray, which finds another server by itself when one stops answering</li>
-            <li>On the phone, connections carry on when it changes between Wi-Fi and mobile data</li>
-            <li>OpenVPN connects faster to profiles with several servers, and shows profiles by their own name</li>
-            <li>The phone app lags less on slower phones, and opens without the animation</li>
-          </ul>
+          <p class="when"><time datetime="2026-12-28">28 December 2026</time></p>
+          <div>
+            <ul>
+              <li><b>Small updates</b> Only what changed is downloaded, starting with the update after this one: about 4 MB instead of 59 on Android, and 1 MB instead of 20 on Windows</li>
+              <li><b>Critical updates</b> They download right away and install by themselves as soon as the VPN is off. Serious ones can also turn off connecting, or take Leonida offline, until they're installed</li>
+              <li><b>Leoray</b> The new name of smart servers from a Leonida Panel. It finds another server by itself when one stops answering</li>
+              <li><b>Wi-Fi to mobile data</b> On the phone, connections carry on when it changes between the two</li>
+              <li><b>OpenVPN</b> Connects faster to profiles with several servers, and shows profiles by their own name</li>
+              <li><b>Slower phones</b> The phone app lags less on them, and opens without the animation</li>
+            </ul>
+          </div>
         </li>
-        <li>
+        <li class="card" id="v0-8-1">
           <h3>0.8.1</h3>
-          <ul>
-            <li>OpenVPN connects faster, most of all on phones and Macs</li>
-            <li>The phone's <a href="docs/#a-pages">connection page</a> shows the earth, with your server's country filled with its flag</li>
-            <li>The phone finds the country of servers whose names don't say one, like most OpenVPN files</li>
-            <li>A phone notification tells you when the VPN is on but nothing gets through</li>
-            <li>The phone app opens faster, and swiping quickly between pages no longer gets stuck</li>
-            <li>The phone's power saving mode turns on Leonida's battery saving too</li>
-          </ul>
+          <p class="when"><time datetime="2026-12-28">28 December 2026</time></p>
+          <div>
+            <ul>
+              <li><b>Faster OpenVPN</b> It connects sooner, most of all on phones and Macs</li>
+              <li><b>The earth</b> The phone's <a href="docs/android-pages/">connection page</a> shows it, with your server's country filled with its flag</li>
+              <li><b>Countries found</b> The phone finds the country of servers whose names don't say one, like most OpenVPN files</li>
+              <li><b>Nothing gets through?</b> A phone notification tells you when the VPN is on but no traffic passes</li>
+              <li><b>Opens faster</b> And swiping quickly between pages no longer gets stuck</li>
+              <li><b>Power saving</b> The phone's own mode turns on Leonida's battery saving too</li>
+            </ul>
+          </div>
         </li>
-        <li>
+        <li class="card" id="v0-8-0">
           <h3>0.8.0</h3>
-          <p><img src="img/0.8.0-phone.png" width="2005" height="2825" loading="lazy" style="display:block;width:100%;max-width:640px;height:auto;margin:12px 0 16px;border-radius:12px" alt="Leonida on a phone before and after 0.8.0: Connection, Profiles and Settings"></p>
-          <ul>
-            <li>A new look on the phone, for <a href="docs/#a-pages">all three pages</a>, with a ring of lines that lights up as you connect</li>
-            <li>The home screen widgets match it, and there's a new square one</li>
-            <li>The + in Profiles opens into its menu, and holding a server blurs the page behind it</li>
-            <li>The first time Leonida opens on the phone, a heavy T falls into the helmet</li>
-            <li>The phone app uses much less battery while connected</li>
-            <li>Apps on the phone no longer get stuck on servers without IPv6</li>
-          </ul>
+          <p class="when"><time datetime="2026-12-27">27 December 2026</time></p>
+          <div>
+            <div class="compare" id="compare">
+              <img src="img/0.8.0-before.webp" width="1200" height="773" loading="lazy" alt="Leonida on a phone before 0.8.0: Connection, Profiles and Settings">
+              <img class="after" src="img/0.8.0-after.webp" width="1200" height="773" loading="lazy" alt="The same three pages in 0.8.0">
+              <span>Before</span><span>After</span><i></i>
+              <input type="range" min="0" max="100" step="0.1" value="50" aria-label="Compare the phone app before and after 0.8.0">
+            </div>
+            <ul>
+              <li><b>A new look on the phone</b> For <a href="docs/android-pages/">all three pages</a>, with a ring of lines that lights up as you connect</li>
+              <li><b>Widgets to match</b> The home screen ones look the same, and there's a new square one</li>
+              <li><b>Menus</b> The + in Profiles opens into its menu, and holding a server blurs the page behind it</li>
+              <li><b>An opening</b> The first time Leonida opens on the phone, a heavy T falls into the helmet</li>
+              <li><b>Battery</b> The phone app uses much less of it while connected</li>
+              <li><b>Servers without IPv6</b> Apps on the phone no longer get stuck on them</li>
+            </ul>
+          </div>
         </li>
         <li>
           <h3>0.7.7</h3>
           <ul>
-            <li>Fewer ways around the VPN: OpenVPN no longer lets IPv6 or name lookups out next to it, and a Mac and Linux look names up <a href="docs/#tunnel">inside the tunnel</a></li>
+            <li>Fewer ways around the VPN: OpenVPN no longer lets IPv6 or name lookups out next to it, and a Mac and Linux look names up <a href="docs/tunnel/">inside the tunnel</a></li>
             <li>After a crash, Leonida clears up a connection that was left running</li>
-            <li>Testing the servers sorts them, with the <a href="docs/#s-general">fastest first</a></li>
-            <li>On the phone, <a href="docs/#a-assistants">assistants and Samsung routines</a> can connect and disconnect Leonida</li>
+            <li>Testing the servers sorts them, with the <a href="docs/settings-general/">fastest first</a></li>
+            <li>On the phone, <a href="docs/android-assistants/">assistants and Samsung routines</a> can connect and disconnect Leonida</li>
           </ul>
         </li>
         <li>
           <h3>0.7.6</h3>
           <ul>
-            <li>Leonida Panel: <a href="docs/#panel-smart">smart servers</a>, one server that picks the right one for each person with a flow you draw</li>
-            <li>Leonida Panel: <a href="docs/#panel-packs">packs</a>, to give people many servers at once</li>
-            <li>Leonida Panel: a <a href="docs/#panel-sub">subscription link</a> opens a page in a browser, with OpenVPN and WireGuard files to download</li>
+            <li>Leonida Panel: <a href="docs/panel-smart/">smart servers</a>, one server that picks the right one for each person with a flow you draw</li>
+            <li>Leonida Panel: <a href="docs/panel-packs/">packs</a>, to give people many servers at once</li>
+            <li>Leonida Panel: a <a href="docs/panel-sub/">subscription link</a> opens a page in a browser, with OpenVPN and WireGuard files to download</li>
             <li>On the phone, a page no longer gets stuck halfway during a swipe</li>
           </ul>
         </li>
         <li>
           <h3>0.7.5</h3>
           <ul>
-            <li>On the phone, <a href="docs/#s-tunnel">block connections without the VPN</a>, so apps wait while it drops or changes servers</li>
+            <li>On the phone, <a href="docs/settings-tunnel/">block connections without the VPN</a>, so apps wait while it drops or changes servers</li>
             <li>On the phone, swipe sideways to change pages, and a subscription's name stays at the top while you scroll through its servers</li>
             <li>The servers widget updates without flickering</li>
             <li>On the phone, your servers and logins are left out of Android's backups</li>
@@ -213,7 +313,7 @@
         <li>
           <h3>0.7.3</h3>
           <ul>
-            <li>Change which apps are tunneled, and on a computer the system proxy, <a href="docs/#s-tunnel">without reconnecting</a>, with an option in Settings</li>
+            <li>Change which apps are tunneled, and on a computer the system proxy, <a href="docs/settings-tunnel/">without reconnecting</a>, with an option in Settings</li>
             <li>A failed connection turns the slider red, and on the phone the screen shakes with a tick for every swing</li>
             <li>A subscription that can't be refreshed says so under its own name, and pulling the list down on the phone also looks for a new version</li>
           </ul>
@@ -237,7 +337,7 @@
         <li>
           <h3>0.7.0</h3>
           <ul>
-            <li>Leonida Panel is a <a href="docs/#screen-mode">host, a middleman or both</a>, and can pass any server through itself so people never reach the server's own address</li>
+            <li>Leonida Panel is a <a href="docs/panel-screens/#screen-mode">host, a middleman or both</a>, and can pass any server through itself so people never reach the server's own address</li>
             <li>After a sudden shutdown, Leonida gives the internet back and keeps its servers and settings</li>
             <li>On the phone, home screen widgets, a quick settings tile and a QR code scanner for adding servers</li>
           </ul>
@@ -253,7 +353,7 @@
         <li>
           <h3>0.6.0</h3>
           <ul>
-            <li><a href="docs/#devices">Pair your phone and computers</a>, and connect through another's VPN on the same Wi-Fi with one tap, even while your own is on</li>
+            <li><a href="docs/devices/">Pair your phone and computers</a>, and connect through another's VPN on the same Wi-Fi with one tap, even while your own is on</li>
             <li>Leonida Panel runs WireGuard and OpenVPN servers, with a key or login for each person</li>
             <li>Updates on the phone download in their own notification, pause and carry on after Leonida closes</li>
           </ul>
@@ -291,7 +391,7 @@
         <li>
           <h3>0.5.0</h3>
           <ul>
-            <li><a href="docs/#android">Leonida for Android</a>, in the same style, with V2Ray and WireGuard through Android's VPN and haptics you can feel</li>
+            <li><a href="docs/android/">Leonida for Android</a>, in the same style, with V2Ray and WireGuard through Android's VPN and haptics you can feel</li>
             <li>A live notification with the speed each way and a Disconnect button</li>
             <li>Choose which apps on the phone go through Leonida</li>
             <li>Share the phone's connection over its hotspot: a computer with Leonida finds the phone and connects through it</li>
@@ -324,7 +424,7 @@
         <li>
           <h3>0.3.0</h3>
           <ul>
-            <li><a href="docs/#panel">Leonida Panel</a>: run your own with Docker, add servers, make accounts and choose who gets which</li>
+            <li><a href="docs/panel/">Leonida Panel</a>: run your own with Docker, add servers, make accounts and choose who gets which</li>
             <li>Sign in to a panel with a username, a sign-in link or its QR code, and your servers stay up to date</li>
             <li>Data limits for each user, each server and the whole panel, counted by Leonida</li>
             <li>One device per panel account</li>
@@ -361,7 +461,17 @@
           </ul>
         </li>
       </ol>
-      <a class="text-link all-versions" href="https://github.com/Parsa3323/Leonida/blob/main/CHANGELOG.md">Every version</a>
+      <a class="all-versions" href="https://github.com/Parsa3323/Leonida/blob/main/CHANGELOG.md">Every version, on GitHub</a>
+    </section>
+
+    <section class="get" id="get" aria-labelledby="get-title">
+      <h2 id="get-title" class="reveal">Get Leonida</h2>
+      <ul class="systems reveal">
+        <li><a data-os="Windows" href="https://github.com/Parsa3323/Leonida/releases/latest"><span class="icon" style="--i:url(img/os-windows.svg)"></span>Windows<small>Installer</small></a></li>
+        <li><a data-os="macOS" href="https://github.com/Parsa3323/Leonida/releases/latest"><span class="icon" style="--i:url(img/os-macos.svg)"></span>macOS<small>Intel and Apple silicon</small></a></li>
+        <li><a data-os="Linux" href="https://github.com/Parsa3323/Leonida/releases/latest"><span class="icon" style="--i:url(img/os-linux.svg)"></span>Linux<small>AppImage</small></a></li>
+        <li><a data-os="Android" href="https://github.com/Parsa3323/Leonida/releases/latest"><span class="icon" style="--i:url(img/os-android.svg)"></span>Android<small>APK</small></a></li>
+      </ul>
     </section>
   </main>
 
@@ -370,7 +480,10 @@
     <span class="muted">Free, with its source on GitHub</span>
     <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
   </footer>
-  <script src="site.js?v=19"></script>
-  <script src="search.js?v=2" data-root="./"></script>
+  <script src="site.js?v=21"></script>
+  <script src="field.js?v=3" defer></script>
+  <script src="geo.js?v=1" defer></script>
+  <script src="world.js?v=1" defer></script>
+  <script src="home.js?v=20" defer></script>
 </body>
 </html>

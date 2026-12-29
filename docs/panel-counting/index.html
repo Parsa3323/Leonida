@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Counting on your servers · Leonida Panel docs</title>
+  <meta name="description" content="If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes…">
+  <link rel="canonical" href="https://leonidaclient.cv/docs/panel-counting/">
+  <meta name="theme-color" content="#0e0e0f">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Leonida">
+  <meta property="og:url" content="https://leonidaclient.cv/docs/panel-counting/">
+  <meta property="og:title" content="Counting on your servers · Leonida Panel docs">
+  <meta property="og:description" content="If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes…">
+  <meta property="og:image" content="https://leonidaclient.cv/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Leonida connected through a server in Frankfurt, next to its name">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Counting on your servers · Leonida Panel docs">
+  <meta name="twitter:description" content="If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes…">
+  <meta name="twitter:image" content="https://leonidaclient.cv/img/og.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Counting on your servers · Leonida Panel docs","description":"If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes…","url":"https://leonidaclient.cv/docs/panel-counting/","image":"https://leonidaclient.cv/img/og.png","isPartOf":{"@id":"https://leonidaclient.cv/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Leonida","item":"https://leonidaclient.cv/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://leonidaclient.cv/docs/"},{"@type":"ListItem","position":3,"name":"Counting on your servers","item":"https://leonidaclient.cv/docs/panel-counting/"}]}]}</script>
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css?v=8">
+  <link rel="stylesheet" href="../docs.css?v=24">
+</head>
+<body class="docs-page">
+  <header class="nav">
+    <a class="brand" href="../../" aria-label="Leonida, home">
+      <span class="mark" aria-hidden="true"></span>Leonida
+    </a>
+    <a class="crumb" href="../">Docs</a>
+    <nav aria-label="Sections">
+      <a href="../../#features">Features</a>
+      <a href="../../#changelog">Changelog</a>
+      <a href="../" aria-current="true">Docs</a>
+      <a href="https://github.com/Parsa3323/Leonida">GitHub</a>
+    </nav>
+    <a class="button small" href="https://github.com/Parsa3323/Leonida/releases/latest">Download</a>
+  </header>
+
+  <div class="docs">
+    <aside class="toc" aria-label="Docs">
+      <button class="search-open" type="button" aria-haspopup="dialog" aria-label="Search the docs">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search</span>
+        <kbd class="key">Ctrl K</kbd>
+      </button>
+      <button class="toc-toggle" aria-expanded="false" aria-controls="toc-list">Leonida Panel <span class="here">Counting on servers</span></button>
+      <nav class="toc-list" id="toc-list" aria-label="Pages">
+        <details open>
+          <summary>Start<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../install/">Install</a></li>
+            <li><a href="../first-run/">First run</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Use it<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../add/">Add servers</a></li>
+            <li><a href="../subscriptions/">Subscriptions</a></li>
+            <li><a href="../panel-account/">Panel accounts</a></li>
+            <li><a href="../connect/">Connect</a></li>
+            <li><a href="../openvpn-login/">OpenVPN sign-in</a></li>
+            <li><a href="../tunnel/">What goes through the tunnel</a></li>
+            <li><a href="../devices/">Paired devices</a></li>
+            <li><a href="../tray/">Tray and notifications</a></li>
+            <li><a href="../updates/">Updates</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Android<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../android/">Install on Android</a></li>
+            <li><a href="../android-pages/">The three pages</a></li>
+            <li><a href="../android-connect/">Connect on a phone</a></li>
+            <li><a href="../android-notify/">Notifications</a></li>
+            <li><a href="../android-assistants/">Assistants and routines</a></li>
+            <li><a href="../android-apps/">Choosing apps</a></li>
+            <li><a href="../android-hotspot/">Share over the hotspot</a></li>
+            <li><a href="../android-updates/">Updates on Android</a></li>
+            <li><a href="../android-differences/">What's different</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Settings<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../settings/">How settings work</a></li>
+            <li><a href="../settings-tunnel/">Tunnel</a></li>
+            <li><a href="../settings-general/">General</a></li>
+            <li><a href="../settings-proxy/">Proxy</a></li>
+            <li><a href="../settings-sites/">Sites</a></li>
+            <li><a href="../settings-v2ray/">V2Ray</a></li>
+            <li><a href="../settings-openvpn/">OpenVPN</a></li>
+            <li><a href="../settings-wireguard/">WireGuard</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>Leonida Panel<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../panel/">What it is</a></li>
+            <li><a href="../panel-ways/">Two ways to run it</a></li>
+            <li><a href="../panel-setup/">Set it up</a></li>
+            <li><a href="../panel-https/">HTTPS</a></li>
+            <li><a href="../panel-screens/">Every screen</a></li>
+            <li><a href="../panel-use/">Servers and users</a></li>
+            <li><a href="../panel-counting/" class="current" aria-current="page">Counting on servers</a></li>
+            <li><a href="../panel-others/">Marzban and other panels</a></li>
+            <li><a href="../panel-xray/">Servers it runs itself</a></li>
+            <li><a href="../panel-vpn/">WireGuard and OpenVPN servers</a></li>
+            <li><a href="../panel-smart/">Smart servers</a></li>
+            <li><a href="../panel-packs/">Packs</a></li>
+            <li><a href="../panel-sub/">Subscription links</a></li>
+            <li><a href="../panel-api/">The API</a></li>
+            <li><a href="../panel-care/">Looking after it</a></li>
+          </ol>
+        </details>
+        <details open>
+          <summary>More<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+          <ol>
+            <li><a href="../problems/">When something goes wrong</a></li>
+            <li><a href="../data/">Where your data lives</a></li>
+            <li><a href="../safety/">Profile safety</a></li>
+            <li><a href="../build/">Build it yourself</a></li>
+          </ol>
+        </details>
+      </nav>
+    </aside>
+
+    <article class="doc">
+      <p class="crumbs"><a href="../">Docs</a><span aria-hidden="true">/</span>Leonida Panel</p>
+      <section id="panel-counting">
+        <h1>Counting on your servers</h1>
+        <p>If you run your own VLESS, VMess or Trojan servers with xray, they can count the data instead of Leonida. The count is exact, and nothing a person changes on their computer affects it.</p>
+        <ol class="steps">
+          <li>In <b>Settings</b>, under <b>Who counts data</b>, choose <b>Servers count it</b> and save.</li>
+          <li>On each server, turn on xray's API and its counting for each person. Add this to the server's xray config, next to <code>inbounds</code>, and restart xray:
+<pre><code>"api": {
+  "tag": "api",
+  "listen": "127.0.0.1:10085",
+  "services": ["HandlerService", "StatsService"]
+},
+"stats": {},
+"policy": {
+  "levels": { "0": { "statsUserUplink": true, "statsUserDownlink": true } }
+}</code></pre></li>
+          <li>Click the server on the panel and type the API address in <b>xray API address</b>, like <code>127.0.0.1:10085</code> when the panel runs on the same machine. The panel finds the inbound by the port in the server's link. If it can't, for example behind a CDN on another port, type the inbound's tag.</li>
+        </ol>
+        <p>The server's window then says how many people are let in, or what went wrong. From then on the panel gives each person a key of their own on that server and puts it in the link their Leonida gets. Every 30 seconds it reads what each key used. When a limit is reached, or an account is turned off, ends or is removed, the panel takes that key off the server, so the person is cut off even with a link copied out of Leonida. The key in the link you pasted stays yours. If xray restarts, the panel puts the keys back within 30 seconds.</p>
+        <p>Shadowsocks, WireGuard and OpenVPN servers, and servers without an API address, are still counted by Leonida. Going back to <b>Leonida reports it</b> takes the panel's keys off the servers, and people get the link you pasted again.</p>
+        <p><b>Keep the API private.</b> xray's API has no password, and anyone who reaches it can add their own users. Let it listen on <code>127.0.0.1</code> when the panel is on the same machine, or on a private network address, and never open its port to the internet. With the Docker setup, the panel reaches the machine it runs on as <code>host.docker.internal</code>: let xray's API listen on <code>172.17.0.1:10085</code> and type <code>host.docker.internal:10085</code> in the panel. If a firewall such as ufw is on, allow that port from Docker's networks only.</p>
+        <figure class="shot">
+          <img src="../../img/panel-counting.png" width="1200" height="720" alt="The panel's Settings with Who counts data set to Servers count it" loading="lazy">
+          <figcaption>Who counts data, in Settings</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="../../img/panel-counting-server.png" width="1200" height="720" alt="A VLESS server's window with the xray API address and inbound tag the panel counts data with" loading="lazy">
+          <figcaption>A server counting its own data</figcaption>
+        </figure>
+      </section>
+      <nav class="steps-nav" aria-label="Previous and next page"><a class="prev" href="../panel-use/" rel="prev"><small>Previous</small><b>Servers and users</b></a><a class="next" href="../panel-others/" rel="next"><small>Next</small><b>Marzban and other panels</b></a></nav>
+      <p class="report">Something wrong or missing here? <a href="https://github.com/Parsa3323/Leonida/issues">Tell us on GitHub</a></p>
+      <footer class="foot">
+        <span class="brand small"><span class="mark" aria-hidden="true"></span>Leonida</span>
+        <span class="muted">Free, with its source on GitHub</span>
+        <a href="https://github.com/Parsa3323/Leonida">Parsa3323/Leonida</a>
+      </footer>
+    </article>
+  </div>
+  <script src="../docs.js?v=18"></script>
+  <script src="../../search.js?v=4" data-root="../../"></script>
+</body>
+</html>

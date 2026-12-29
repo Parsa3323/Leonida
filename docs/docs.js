@@ -1,34 +1,69 @@
-// Mark the section being read in the contents, and fold the contents on phones.
-const links = [...document.querySelectorAll(".toc a")];
-const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
-const sections = [...document.querySelectorAll(".doc section")];
-// The section being read is the last one whose heading has passed the bars at the top.
-const mark = () => {
-  const line = window.innerWidth > 900 ? 120 : 160;
-  const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-  const top = end ? sections.at(-1) : sections.filter((s) => s.getBoundingClientRect().top <= line).pop();
-  links.forEach((a) => a.classList.toggle("current", !!top && byId.get(top.id) === a));
-  // On phones the contents bar names the section.
-  const here = document.querySelector(".toc-toggle .here");
-  if (here) here.textContent = top ? byId.get(top.id)?.textContent ?? "" : "";
+// The docs' contents on phones, the heading being read, and buttons that copy.
+const toc = document.querySelector(".toc"), toggle = document.querySelector(".toc-toggle");
+const open = (v) => {
+  toc.classList.toggle("open", v);
+  toggle.setAttribute("aria-expanded", String(v));
+  if (v) find();
 };
-addEventListener("scroll", mark, { passive: true });
-addEventListener("resize", mark);
-mark();
+toggle.addEventListener("click", () => open(!toc.classList.contains("open")));
+document.addEventListener("click", (e) => !toc.contains(e.target) && open(false));
+document.addEventListener("keydown", (e) => e.key === "Escape" && open(false));
 
-const toc = document.querySelector(".toc");
-document.addEventListener("click", (e) => {
-  if (toc.classList.contains("open") && !toc.contains(e.target)) {
-    toc.classList.remove("open");
-    toggle.setAttribute("aria-expanded", "false");
-  }
+// The contents stay where they were from page to page, with this page in sight.
+const list = document.querySelector(".toc-list"), here = list.querySelector(".current");
+const find = () => {
+  if (!here) return;
+  const a = here.getBoundingClientRect(), b = list.getBoundingClientRect();
+  if (a.top < b.top + 40 || a.bottom > b.bottom - 40) list.scrollTop += a.top - b.top - b.height / 2;
+};
+try {
+  list.scrollTop = sessionStorage.getItem("contents") ?? 0;
+  addEventListener("pagehide", () => sessionStorage.setItem("contents", list.scrollTop));
+} catch {
+  // Storage is off: it starts from the top.
+}
+find();
+
+// Mark the heading being read: the last one that has passed the bar at the top.
+const links = [...document.querySelectorAll(".onpage a")];
+const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+const mark = () => {
+  const end = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  let at = heads.findLastIndex((h) => h.getBoundingClientRect().top <= 130);
+  // At the very end, the last ones may be too low to ever get there.
+  if (end && location.hash) at = Math.max(at, heads.findIndex((h) => `#${h.id}` === location.hash));
+  links.forEach((a, i) => a.classList.toggle("current", i === Math.max(0, at)));
+};
+if (links.length) {
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+  mark();
+}
+
+// A link to each heading.
+document.querySelectorAll(".doc h3[id]").forEach((h) => {
+  const a = document.createElement("a");
+  a.className = "anchor";
+  a.href = `#${h.id}`;
+  a.setAttribute("aria-label", `Link to ${h.textContent.trim()}`);
+  h.append(a);
 });
-const toggle = document.querySelector(".toc-toggle");
-toggle.addEventListener("click", () => {
-  const open = toc.classList.toggle("open");
-  toggle.setAttribute("aria-expanded", String(open));
+
+document.querySelectorAll(".doc pre").forEach((pre) => {
+  const box = document.createElement("div"), b = document.createElement("button");
+  box.className = "code";
+  b.type = "button";
+  b.textContent = "Copy";
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(pre.innerText.trimEnd());
+      b.textContent = "Copied";
+    } catch {
+      getSelection().selectAllChildren(pre);
+      b.textContent = "Selected";
+    }
+    setTimeout(() => (b.textContent = "Copy"), 1600);
+  });
+  pre.replaceWith(box);
+  box.append(pre, b);
 });
-links.forEach((a) => a.addEventListener("click", () => {
-  toc.classList.remove("open");
-  toggle.setAttribute("aria-expanded", "false");
-}));
