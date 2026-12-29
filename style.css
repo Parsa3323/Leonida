@@ -181,6 +181,8 @@ h2 { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01
 .connects thead th { color: var(--text-3); font-weight: 400; font-size: 14px; }
 .connects tbody th { color: var(--text-2); font-weight: 400; width: 160px; }
 
+.ad .muted { margin: 0 0 8px; font-size: 13px; }
+.ad iframe { display: block; width: 100%; height: 100px; border: 0; border-radius: 12px; background: var(--surface); }
 .changelog .muted { margin-top: 8px; }
 .versions { margin-top: 40px; display: grid; gap: 40px; }
 .versions > li { display: grid; grid-template-columns: 160px 1fr; gap: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
