@@ -292,27 +292,26 @@ section + section { padding-top: 160px; }
   .steps p { margin-top: 8px; font-size: 15px; line-height: 21px; max-width: 320px; }
   .rig { flex: none; height: min(calc(100svh - 248px), 720px); width: auto; aspect-ratio: 384 / 800; }
   .tour .window { border-radius: 34px; box-shadow: 0 0 0 5px #000, 0 0 0 6.5px #55555b, 0 32px 56px rgba(0, 0, 0, 0.6); }
-  /* The pieces are as wide as the phone at most, so it's never hidden behind them. */
-  .float { font-size: 12.5px; }
-  .float img { width: 18px; }
-  .float.row { width: 74%; height: 40px; padding: 0 12px; gap: 8px; border-radius: 12px; white-space: nowrap; }
-  .f1 { left: 2%; } .f2 { left: 22%; } .f3 { left: 5%; } .f4 { left: 17%; } .f5 { left: 6%; }
-  .float.f4 { width: 80%; } .float.f5 { width: 85%; }
-  .float.pings { left: 9%; right: 9%; top: 50%; height: 184px; margin-top: -92px; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pings div { display: flex; flex-direction: column; justify-content: space-between; padding: 12px; border-radius: 14px; }
-  .pings span { gap: 6px; }
+  /* Sized from the screen, not the phone, which gets narrow when the browser's bars show. */
+  .float { left: 50%; right: auto; font-size: 14px; }
+  .float img { flex: none; width: 20px; }
+  .float.row { width: 218px; height: 46px; padding: 0 14px; gap: 9px; border-radius: 13px; white-space: nowrap; }
+  .f1 { margin-left: -134px; } .f2 { margin-left: -92px; } .f3 { margin-left: -126px; } .f4 { margin-left: -86px; } .f5 { margin-left: -118px; }
+  .float.pings, .bigslide, .ways { width: min(76vw, 300px); margin-left: max(-38vw, -150px); }
+  .float.pings { left: 50%; right: auto; top: 50%; height: 220px; margin-top: -110px; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pings div { display: flex; flex-direction: column; justify-content: space-between; padding: 14px; border-radius: 16px; }
+  .pings span { gap: 7px; }
   .pings b { gap: 3px; margin: 0; }
-  .pings u { font-size: 30px; }
-  .pings small { font-size: 12px; }
+  .pings u { font-size: 36px; }
+  .pings small { font-size: 13px; }
   .pings .best { transform: scale(1.04); }
-  .bigslide { left: 8%; right: 8%; }
-  .bigslide span { font-size: 12.5px; }
-  .ways { left: -2%; right: -2%; height: 176px; margin-top: -88px; padding: 4px 12px; border-radius: 14px; }
-  .way small { font-size: 12px; }
-  .way i { right: 84px; }
-  .way em { width: 78px; gap: 5px; font-size: 11.5px; }
-  .way em img { flex: none; width: 16px; }
-  .way b { height: 28px; margin-top: -14px; padding: 0 6px; border-radius: 8px; font-size: 11.5px; }
+  .bigslide span { font-size: 14px; }
+  .ways { height: 204px; margin-top: -102px; padding: 6px 14px; border-radius: 16px; }
+  .way small { font-size: 13px; }
+  .way i { right: 96px; }
+  .way em { width: 88px; gap: 6px; font-size: 13px; }
+  .way em img { width: 18px; }
+  .way b { height: 32px; margin-top: -16px; padding: 0 9px; border-radius: 9px; font-size: 13px; }
   .way b:nth-of-type(2):not(:last-child) { display: none; }
 
   .links { padding-top: 88px !important; --top: 88px; --tall: 120px; }

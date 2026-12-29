@@ -72,7 +72,7 @@ const page = ({ me, up, url, title, about, article, rail = "", index = true, ext
   const data = {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "TechArticle", headline: plain(title), description: about, url, image: "https://leonidaclient.cv/img/og.png", isPartOf: { "@id": "https://leonidaclient.cv/#site" } },
+      { "@type": "TechArticle", headline: plain(title), description: about, url, image: "https://leonidaclient.cv/img/share.jpg", isPartOf: { "@id": "https://leonidaclient.cv/#site" } },
       { "@type": "BreadcrumbList", itemListElement: trail.map((t, i) => ({ "@type": "ListItem", position: i + 1, ...t })) },
     ],
   };

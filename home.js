@@ -445,7 +445,7 @@
   let swept = -1e9, beat = 0, energy = 0, marks = [];
   const lay = () => {
     const w = rig.clientWidth, h = rig.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-    U = small ? w / 540 : w / 900;
+    U = small ? Math.min(innerWidth * 0.76, 300) / 454 : w / 900;
     rig.style.setProperty("--u", U);
     ticks.width = (w + 180) * dpr;
     ticks.height = (h + 180) * dpr;
