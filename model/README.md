@@ -1,6 +1,11 @@
-# Leo-1, Leonida's server model
+# Leo-1, Leonida's model
 
-What **Advanced server sorting** in Settings, Leoteligence uses. It comes in three sizes: Leo-1-flash (0.2 MB), Leo-1 (2.4 MB) and Leo-1-pro (52 MB). A neural network looks at the last 16 things that happened with each server on this device (tests, connections that worked, failed or dropped, speeds), its protocol, the time, and how the other servers did, and says how good the server is likely to be now, from 0 to 100.
+One file does all that Settings, Leoteligence has. It comes in three sizes: Leo-1-flash (0.3 MB), Leo-1 (2.6 MB) and Leo-1-pro (52 MB). It has a neural network for each thing it does, as they look at different things:
+
+- **Smart network mixing** decides between Wi-Fi and mobile data. It's the same in every size, and [`mix/`](mix/README.md) has how it's trained.
+- **Advanced server sorting** is what the rest of this page is about, and what the size changes.
+
+For sorting, a neural network looks at the last 16 things that happened with each server on this device (tests, connections that worked, failed or dropped, speeds), its protocol, the time, and how the other servers did, and says how good the server is likely to be now, from 0 to 100.
 
 It's trained on simulated networks, as nobody's connections are collected. `simulate.py` says what they have in them. So the results below say how it does there, and not on real networks.
 
@@ -15,7 +20,7 @@ python export.py pro 2048 4 leo-1-pro
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
-Leo-1-flash comes with the app (`leo-1-flash.model` here), and does the sorting while another size isn't downloaded. Leo-1-mix, which decides between Wi-Fi and mobile data, is in `mix/`.
+Leo-1-flash and Leo-1 come with the app (the `.model` files here). Leo-1-pro is a download, and Leo-1 does the work until it's there.
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
 

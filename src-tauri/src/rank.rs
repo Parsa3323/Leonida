@@ -18,7 +18,8 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Leo-1, in three sizes. A changed model gets a new number.
+/// Leo-1, in three sizes, each with all it does in one file. A changed
+/// model gets a new number.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
@@ -43,6 +44,15 @@ impl Size {
         format!("{}.model", self.name())
     }
 
+    /// Those that come with the app.
+    fn inside(self) -> Option<&'static [u8]> {
+        match self {
+            Size::Flash => Some(include_bytes!("../../model/leo-1-flash.model")),
+            Size::Base => Some(LEO),
+            Size::Pro => None,
+        }
+    }
+
     /// Only exactly the file with this hash is used.
     fn hash(self) -> String {
         let all: HashMap<String, String> =
@@ -57,8 +67,8 @@ const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
     None => "https://github.com/Parsa3323/Leonida/releases/download/leo-1",
 };
-/// The smallest comes with the app, and does it while another isn't here.
-const FLASH: &[u8] = include_bytes!("../../model/leo-1-flash.model");
+/// Does it too while another one isn't here.
+const LEO: &[u8] = include_bytes!("../../model/leo-1.model");
 /// More than any model of ours, so a wrong answer can't fill the disk.
 const LARGEST: usize = 120_000_000;
 
@@ -172,15 +182,12 @@ pub fn saw(state: &AppState, what: &[(String, Seen)]) {
     }
 }
 
-/// Turned off: what it knew and the model go.
+/// Turned off: what it knew goes.
 pub fn forget(state: &AppState) {
     let Ok(dir) = data_dir(state) else { return };
     *HISTORY.lock().unwrap() = None;
     for f in ["history.json", "ranks.json"] {
         let _ = std::fs::remove_file(dir.join(f));
-    }
-    for m in Size::ALL {
-        let _ = std::fs::remove_file(dir.join(m.file()));
     }
 }
 
@@ -258,6 +265,31 @@ fn features(servers: &[(usize, &[Event])], t: u64, clock: &Clock) -> Vec<f32> {
         ]);
     }
     x
+}
+
+/// "LEO-1", how long the part that mixes networks is, that, and the one that
+/// sorts servers.
+fn parts(file: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (size, rest) = file.strip_prefix(b"LEO-1")?.split_first_chunk()?;
+    rest.split_at_checked(u32::from_le_bytes(*size) as usize)
+}
+
+/// The part that mixes networks, of the model that's picked.
+#[cfg(any(target_os = "android", test))]
+pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
+    use std::io::Read;
+    let read = |file: &[u8]| crate::ways::pick::Net::read(parts(file)?.0);
+    // It's at the start, so not all of a large one has to be read.
+    let file = || {
+        let mut start = Vec::new();
+        let file = std::fs::File::open(dir?.join(size.file())).ok()?;
+        file.take(1_000_000).read_to_end(&mut start).ok()?;
+        read(&start)
+    };
+    size.inside()
+        .and_then(read)
+        .or_else(file)
+        .or_else(|| read(LEO))
 }
 
 /// Layers of numbers: "LEOR1", how many layers, then each one's inputs,
@@ -361,10 +393,12 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
         return HashMap::new();
     }
     // Only in memory for the moment it's needed.
-    let Some(model) = std::fs::read(dir.join(size.file()))
-        .ok()
-        .and_then(|b| Model::read(&b))
-        .or_else(|| Model::read(FLASH))
+    let sorter = |file: &[u8]| Model::read(parts(file)?.1);
+    let Some(model) = size
+        .inside()
+        .and_then(sorter)
+        .or_else(|| sorter(&std::fs::read(dir.join(size.file())).ok()?))
+        .or_else(|| sorter(LEO))
     else {
         return HashMap::new();
     };
@@ -400,7 +434,7 @@ pub async fn rank_servers(app: AppHandle) -> Result<HashMap<String, f32>, String
 /// Whether a model is here. The setting shows it, or how to get it.
 #[tauri::command]
 pub fn has_model(model: Size, state: State<AppState>) -> bool {
-    model == Size::Flash || data_dir(&state).is_ok_and(|d| d.join(model.file()).exists())
+    model.inside().is_some() || data_dir(&state).is_ok_and(|d| d.join(model.file()).exists())
 }
 
 /// Gets a model, once, and only keeps exactly the one that's meant. The
@@ -412,13 +446,10 @@ pub async fn get_model(model: Size, app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let dir = data_dir(&state).map_err(|_| "App data folder is unavailable")?;
     let part = dir.join("model.part");
-    if model != Size::Flash && !dir.join(model.file()).exists() {
+    if model.inside().is_none() && !dir.join(model.file()).exists() {
         let got = fetch(&app, model, &part).await;
-        // Turned off, or another one picked, while it was on its way.
-        let wanted = {
-            let d = state.data.lock().unwrap();
-            d.settings.intelligent() && d.settings.sort_model == model
-        };
+        // Another one picked while it was on its way.
+        let wanted = state.data.lock().unwrap().settings.sort_model == model;
         if got.is_err() || !wanted {
             let _ = std::fs::remove_file(&part);
             return got;
@@ -499,13 +530,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_one_in_the_app_is_whole() {
-        let hash: String = Sha256::digest(FLASH)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(hash, Size::Flash.hash());
-        assert!(Model::read(FLASH).is_some());
+    fn the_ones_in_the_app_are_whole() {
+        for size in [Size::Flash, Size::Base] {
+            let file = size.inside().unwrap();
+            let hash = Sha256::digest(file);
+            let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(hash, size.hash());
+            let (mixes, sorts) = parts(file).unwrap();
+            assert!(crate::ways::pick::Net::read(mixes).is_some());
+            assert!(Model::read(sorts).is_some());
+        }
     }
 
     #[test]
@@ -551,7 +585,9 @@ mod tests {
     }
 
     fn agrees(dir: &Path, size: Size) {
-        let model = Model::read(&std::fs::read(dir.join(size.file())).unwrap()).unwrap();
+        let file = std::fs::read(dir.join(size.file())).unwrap();
+        let model = Model::read(parts(&file).unwrap().1).unwrap();
+        assert!(mixer(Some(dir), size).is_some());
         #[derive(Deserialize)]
         struct Case {
             now: u64,

@@ -1,5 +1,5 @@
-"""Writes a trained model as the file Leonida reads, its hash in models.json,
-and cases to check Leonida against.
+"""Writes a trained model as the file Leonida reads, with all that Leo-1 does
+in it, its hash in models.json, and cases to check Leonida against.
 python export.py <name> <width> <layers> <as>, like large 2048 4 leo-1-pro"""
 import hashlib, json, os, struct, sys
 import torch
@@ -19,7 +19,12 @@ def main():
     for l in linear:
         out += struct.pack("<II", l.in_features, l.out_features)
         out += l.weight.detach().numpy().astype("<f4").tobytes() + l.bias.detach().numpy().astype("<f4").tobytes()
-    open(f"{OUT}/{file}", "wb").write(out)
+    # What mixes networks goes first, as it's read alone when connecting.
+    mixing = open(f"{HERE}/mix/mixing.part", "rb").read()
+    out = b"LEO-1" + struct.pack("<I", len(mixing)) + mixing + out
+    # The app has these two in it.
+    for place in [OUT] + ([] if sys.argv[4].endswith("pro") else [HERE]):
+        open(f"{place}/{file}", "wb").write(out)
     path = f"{HERE}/models.json"
     all_ = json.load(open(path)) if os.path.exists(path) else {}
     all_[sys.argv[4]] = hashlib.sha256(out).hexdigest()

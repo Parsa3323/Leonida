@@ -6,7 +6,7 @@
 pub mod both;
 pub mod chain;
 #[cfg(any(target_os = "android", test))]
-mod pick;
+pub mod pick;
 pub mod ssh;
 
 use std::future::Future;
@@ -290,7 +290,10 @@ mod tests {
         if raw.ends_with("#both") {
             let port = crate::xray::server(&raw)?.1;
             let at = ([127, 0, 0, 1], port).into();
-            let both = both::Both::new(true, Arc::new(move |_| Some(both::Exit::Through(at))));
+            let both = both::Both::new(
+                crate::rank::mixer(None, Default::default()),
+                Arc::new(move |_| Some(both::Exit::Through(at))),
+            );
             assert!(both::between(&mut config, both).await?);
         }
         let ports = (free(), free());

@@ -2,8 +2,8 @@
 //! one of the two, so many at once get the speed of both. The server is where
 //! they come together, so sites still see one address.
 //!
-//! The usual way takes turns. The smart one has a model of Leonida's own,
-//! Leo-1-mix, pick the network a connection should be done first on.
+//! The usual way takes turns. The smart one has Leonida's own model,
+//! Leo-1, pick the network a connection should be done first on.
 
 use super::pick::{Net, Picker};
 use super::{Opening, Stream, Way};
@@ -28,9 +28,6 @@ static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(fa
 
 /// How fast each network was and how long it took, for the next time.
 static LEARNED: Mutex<Option<[(f64, f64); 2]>> = Mutex::new(None);
-
-/// Leo-1-mix, which comes with the app. `model/mix` trains it.
-const MODEL: &[u8] = include_bytes!("../../../model/mix/leo-1-mix.model");
 
 /// Where a connection leaves from.
 type Leave = Arc<dyn Fn(usize) -> Option<Exit> + Send + Sync>;
@@ -96,11 +93,10 @@ async fn dial(at: SocketAddr, exit: Option<Exit>) -> io::Result<TcpStream> {
 }
 
 impl Both {
-    pub fn new(smart: bool, leave: Leave) -> Self {
-        let mut picker = Picker::new(smart);
-        if smart {
-            picker.model = Net::read(MODEL).map(Arc::new);
-        }
+    /// The smart way with a model.
+    pub fn new(smart: Option<Net>, leave: Leave) -> Self {
+        let mut picker = Picker::new(smart.is_some());
+        picker.model = smart.map(Arc::new);
         if let Some(l) = *LEARNED.lock().unwrap() {
             for (road, (speed, delay)) in picker.roads.iter_mut().zip(l) {
                 (road.speed, road.delay) = (speed, delay);
@@ -208,7 +204,7 @@ fn fits(out: &Value) -> bool {
 
 /// Puts it between a finished `config` and the server.
 #[cfg(target_os = "android")]
-pub async fn join(config: &mut Value, smart: bool) -> Result<(), String> {
+pub async fn join(config: &mut Value, smart: Option<Net>) -> Result<(), String> {
     use std::sync::atomic::Ordering::SeqCst;
     let leave = |road: usize| {
         let handle = NETWORKS[road].load(SeqCst);
@@ -353,7 +349,7 @@ mod tests {
     fn model_beats_taking_turns() {
         use world::{Dice, How, KINDS, day, mean, networks};
         const COUNT: u64 = 40;
-        let model = Arc::new(Net::read(MODEL).unwrap());
+        let model = Arc::new(crate::rank::mixer(None, Default::default()).unwrap());
         let one = |kind: usize| {
             let mut all = [0.0; 3];
             for n in 0..COUNT {
@@ -419,7 +415,10 @@ mod tests {
                 let leave: Leave = Arc::new(move |r| {
                     (only.is_none_or(|o| o == r)).then_some(Exit::Through(ways[r]))
                 });
-                let both = Arc::new(Both::new(smart, leave));
+                let both = Arc::new(Both::new(
+                    smart.then(|| crate::rank::mixer(None, Default::default()).unwrap()),
+                    leave,
+                ));
                 let t = Instant::now();
                 let mut all = tokio::task::JoinSet::new();
                 for n in 0..30 {

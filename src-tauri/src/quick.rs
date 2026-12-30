@@ -102,7 +102,11 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     }
     xray::tunnel(&mut config, &settings, Some(&server));
     if settings.both {
-        let joined = crate::ways::both::join(&mut config, settings.both_smart);
+        let smart = settings
+            .both_smart
+            .then(|| crate::rank::mixer(Some(dir), settings.sort_model))
+            .flatten();
+        let joined = crate::ways::both::join(&mut config, smart);
         tauri::async_runtime::block_on(joined)?;
     }
     let defaults = Settings::default().dns;

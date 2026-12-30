@@ -1087,15 +1087,16 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
 }
 
 const MODELS: { size: ModelSize; name: string; about: string }[] = [
-  { size: "flash", name: "Leo-1-flash", about: "Comes with Leonida. The lightest, for older phones" },
-  { size: "base", name: "Leo-1", about: "2.4 MB. Right for most devices" },
-  { size: "pro", name: "Leo-1-pro", about: "52 MB. The largest, and uses the most battery" },
+  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones" },
+  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices" },
+  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and uses the most battery" },
 ];
 
-/** What Leonida's own models do. Each of them has its own switch. */
+/** What Leonida's own model does: which one, then a switch for each thing. */
 function LeoteligencePage({ values, setNow, platform }: Page) {
   const phone = platform === "android";
-  const on = values.sort_by_ping && values.sort_smart;
+  const sorts = values.sort_by_ping && values.sort_smart;
+  const mixes = phone && values.both && values.both_smart;
   const model = values.sort_model;
   const [here, setHere] = useState<boolean | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
@@ -1104,7 +1105,7 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
   picked.current = model;
   const get = async (size: ModelSize) => {
     setError(null);
-    if (size !== "flash") setPercent(0);
+    setPercent(size === "pro" ? 0 : null);
     const told = listen<number>("model-progress", (e) => setPercent(e.payload));
     let failed: string | null = null;
     await api.getModel(size).catch((e) => (failed = String(e)));
@@ -1117,40 +1118,29 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
     window.dispatchEvent(new Event("model-here"));
   };
   useEffect(() => {
-    if (on) void api.hasModel(model).then(setHere, () => {});
-  }, [on, model]);
+    void api.hasModel(model).then(setHere, () => {});
+  }, [model]);
   const m = MODELS.find((m) => m.size === model)!;
-  const missing = on && here === false && percent === null;
+  const missing = here === false && percent === null;
   return (
     <>
-    <Group title="Servers">
-      <Switch
-        name="Advanced server sorting"
+    <Group title="Model">
+      <Pick
+        name={m.name}
         about={
-          values.sort_by_ping
-            ? "The servers likely to work best come first, not just the lowest ping. It learns from tests, drops and speeds on this device, and none of that leaves it"
-            : "Turn on Sort by ping in General first"
+          error ? `${error}. Leo-1 does it for now`
+          : percent !== null ? `Downloading ${m.name}, ${percent}%`
+          : missing ? `52 MB to download. Leo-1 does it for now`
+          : m.about
         }
-        value={on}
-        disabled={!values.sort_by_ping}
-        onChange={(sort_smart) => {
-          setNow({ sort_smart });
-          if (sort_smart) void get(model);
+        value={model}
+        options={MODELS.map((m) => [m.size, m.name])}
+        onChange={(sort_model) => {
+          picked.current = sort_model;
+          setNow({ sort_model });
+          void get(sort_model);
         }}
       />
-      {on && (
-        <Pick
-          name="Model"
-          about={error ? `${error}. Leo-1-flash does it for now` : (percent !== null ? `Downloading ${m.name}, ${percent}%` : missing ? `${m.name} isn't downloaded, so Leo-1-flash does it for now` : m.about)}
-          value={model}
-          options={MODELS.map((m) => [m.size, m.name])}
-          onChange={(sort_model) => {
-            picked.current = sort_model;
-            setNow({ sort_model });
-            void get(sort_model);
-          }}
-        />
-      )}
       {missing && (
         <div className="setting">
           <div className="setting-text" />
@@ -1158,19 +1148,25 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
         </div>
       )}
     </Group>
-    <Group title="Wi-Fi and mobile data">
+    <Group title="What it does">
+      <Switch
+        name="Advanced server sorting"
+        about="The servers likely to work best come first, not just the lowest ping. It learns from tests, drops and speeds on this device, and none of that leaves it"
+        value={sorts}
+        onChange={(on) => setNow(on ? { sort_by_ping: true, sort_smart: true } : { sort_smart: false })}
+      />
       <Switch
         name="Smart network mixing"
         about={
-          !phone
-            ? "On your phone, Leo-1-mix decides what goes over Wi-Fi and what over mobile data. Turn it on there"
-            : "Uses Wi-Fi and mobile data together, and Leo-1-mix picks the one where each connection should finish first. It uses your mobile data, and starts when you connect"
+          phone
+            ? "Uses Wi-Fi and mobile data together, and picks the one where each connection should finish first. It uses your mobile data, and starts when you connect"
+            : "Uses Wi-Fi and mobile data together, and picks the faster one for each connection. Only on phones, so turn it on there"
         }
-        value={phone && values.both && values.both_smart}
+        value={mixes}
         disabled={!phone}
         onChange={(on) => setNow(on ? { both: true, both_smart: true } : { both_smart: false })}
       />
-      {phone && values.both && values.both_smart && (
+      {mixes && (
         <p className="hint">
           For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
         </p>

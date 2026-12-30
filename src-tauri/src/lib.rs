@@ -1149,7 +1149,11 @@ fn start_core(
         xray::tunnel(&mut config, settings, server);
         #[cfg(target_os = "android")]
         if settings.both {
-            let joined = ways::both::join(&mut config, settings.both_smart);
+            let smart = settings
+                .both_smart
+                .then(|| rank::mixer(data_dir(&state).ok().as_deref(), settings.sort_model))
+                .flatten();
+            let joined = ways::both::join(&mut config, smart);
             tauri::async_runtime::block_on(joined)?;
         }
         let defaults = Settings::default().dns;
