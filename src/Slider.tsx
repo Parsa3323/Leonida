@@ -229,7 +229,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   const touch = { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up };
 
   return (
-    <>
+    <div className="slider-place">
     {/* A finger that just misses the slider still means the slider. */}
     {isPhone && <div className="slider-reach" aria-hidden="true" {...touch} />}
     <div
@@ -272,6 +272,6 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
         )}
       </button>
     </div>
-    </>
+    </div>
   );
 }

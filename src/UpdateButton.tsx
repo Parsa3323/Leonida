@@ -47,7 +47,8 @@ export default function UpdateButton({ phone = false }: { phone?: boolean }) {
       </span>
     );
   }
-  if (state.progress !== null) {
+  // One that's ready can be installed, whatever else still downloads.
+  if (state.progress !== null && !state.ready) {
     return (
       <span
         className="update"

@@ -484,8 +484,10 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .dialog { width: calc(100vw - 32px); max-width: 420px; }
 .android .slider { height: 64px; border-radius: 32px; }
 .android .slider-fill { border-radius: 32px; }
-/* Around the slider a sideways finger moves the knob, not the page */
-.slider-reach { position: absolute; top: -40px; left: -24px; right: -24px; height: 148px; touch-action: pan-y; }
+/* Around the slider a sideways finger moves the knob, not the page. Measured
+   from the slider: without that it lies over the top bar and takes its taps. */
+.slider-place { position: relative; }
+.slider-reach { position: absolute; top: -42px; left: -24px; right: -24px; height: 148px; touch-action: pan-y; }
 .android .held { position: relative; }
 /* Each on a layer of its own all the time, so nothing is redrawn as it moves. */
 .android .slider-fill, .android .slider-knob { will-change: transform; }
@@ -1050,7 +1052,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .score:hover:enabled { color: var(--text); }
 .score:disabled { cursor: default; opacity: 1; }
 .score .bad { color: var(--warn); }
-.android .score { align-self: center; font-size: 14px; }
+.android .score { position: relative; z-index: 1; align-self: center; font-size: 14px; }
 .safety { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
 .safety li { display: flex; gap: 8px; }
 .safety svg { flex: none; margin-top: 2px; color: var(--text-2); }
