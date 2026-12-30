@@ -463,7 +463,7 @@ pub async fn get_model(model: Size, app: AppHandle) -> Result<(), String> {
 }
 
 async fn fetch(app: &AppHandle, model: Size, part: &Path) -> Result<(), String> {
-    const FAILED: &str = "Couldn't download it. Try again in a moment";
+    const FAILED: &str = "The download stopped. Check your internet";
     let mut res = crate::trusting(reqwest::Client::builder())
         .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(std::time::Duration::from_secs(20))
@@ -473,8 +473,12 @@ async fn fetch(app: &AppHandle, model: Size, part: &Path) -> Result<(), String> 
         .get(format!("{FROM}/{}", model.file()))
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| FAILED)?;
+        .map_err(|_| "Couldn't reach GitHub. Check your internet")?
+        .error_for_status()
+        .map_err(|e| match e.status() {
+            Some(reqwest::StatusCode::NOT_FOUND) => "It isn't online yet",
+            _ => "GitHub can't send it right now",
+        })?;
     let whole = res.content_length().unwrap_or(0).max(1);
     let mut file = std::fs::File::create(part).map_err(|e| e.to_string())?;
     let (mut hash, mut got, mut shown) = (Sha256::new(), 0usize, 101);
@@ -494,7 +498,7 @@ async fn fetch(app: &AppHandle, model: Size, part: &Path) -> Result<(), String> 
     file.sync_all().map_err(|e| e.to_string())?;
     let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if hash != model.hash() {
-        return Err("The download was damaged. Try again".into());
+        return Err("The download was damaged".into());
     }
     Ok(())
 }
