@@ -1131,6 +1131,11 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
     };
   }, []);
   const [asks, setAsks] = useState<ModelSize | null>(null);
+  // The first one is only downloaded after a yes. A no leaves a button.
+  const first = now && !now.have.length && !values.model_ok ? now.best : null;
+  useEffect(() => {
+    if (first) setAsks(first);
+  }, [first]);
   // Only the question goes, not the settings page.
   useEffect(() => {
     if (!asks) return;
@@ -1148,6 +1153,35 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
   const getting = now.size === model && !now.here ? now : null;
   // Does it until the picked one is here.
   const meanwhile = (["base", "flash", "pro"] as const).find((s) => now.have.includes(s));
+  const asked = asks && named(asks);
+  const question = asked && createPortal(
+    <ConfirmDialog
+      title={`Download ${asked.name}?`}
+      text={
+        meanwhile
+          ? `${asked.warning} It's ${asked.weighs}, and downloads in the background. ${named(meanwhile).name} does everything until it's here.`
+          : `Leoteligence needs a model, which runs on this ${phone ? "phone" : "computer"}. ${asked.name} suits it best. It's ${asked.weighs}, and downloads in the background.`
+      }
+      action="Download"
+      cancel={meanwhile ? "Cancel" : "Not now"}
+      danger={false}
+      onCancel={() => setAsks(null)}
+      onConfirm={() => {
+        setNow({ sort_model: asked.size, model_ok: true });
+        setAsks(null);
+      }}
+    />,
+    document.querySelector(".app") ?? document.body,
+  );
+  if (first)
+    return (
+      <div className="model-first">
+        <b>No model yet</b>
+        <small>{named(first).name} suits this {phone ? "phone" : "computer"} best. It's {named(first).weighs}</small>
+        <button type="button" className="ghost" onClick={() => setNow({ sort_model: first, model_ok: true })}>Download</button>
+        {question}
+      </div>
+    );
   if (!meanwhile)
     return (
       <div className="model-first">
@@ -1161,7 +1195,6 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
         {now.error && <button type="button" className="ghost" onClick={() => void api.getModel()}>Try again</button>}
       </div>
     );
-  const asked = asks && named(asks);
   return (
     <>
     <section className="group">
@@ -1204,20 +1237,7 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
       />
       {mixes && <Together phone={phone} />}
     </Group>
-    {asked && createPortal(
-      <ConfirmDialog
-        title={`Download ${asked.name}?`}
-        text={`${asked.warning} It's ${asked.weighs}, and downloads in the background. ${named(meanwhile).name} does everything until it's here.`}
-        action="Download"
-        danger={false}
-        onCancel={() => setAsks(null)}
-        onConfirm={() => {
-          setNow({ sort_model: asked.size });
-          setAsks(null);
-        }}
-      />,
-      document.querySelector(".app") ?? document.body,
-    )}
+    {question}
     </>
   );
 }

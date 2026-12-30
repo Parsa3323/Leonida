@@ -1,7 +1,7 @@
 //! Gets the model that's picked, in the background and without anyone having
 //! to stay on its page. What's cut off, by the internet or by the system
 //! ending Leonida, goes on from where it was, also after starting again.
-//! Leo-1 is the one that's picked at first, so everyone gets that one.
+//! Nothing is downloaded before they said yes to it in Leoteligence.
 
 use crate::rank::Size;
 use crate::{AppState, data_dir};
@@ -25,6 +25,8 @@ pub struct Getting {
     here: bool,
     /// All that are here.
     have: Vec<Size>,
+    /// What this device should start with.
+    best: Size,
     percent: u64,
     /// Cut off, and tried again in a moment.
     waiting: bool,
@@ -65,7 +67,31 @@ pub fn get_model(app: AppHandle) {
     start(&app);
 }
 
-/// Sees to it that the picked model is here.
+/// Leo-1, or Leo-1-flash on a device with little memory or few cores.
+fn best() -> Size {
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    suits(memory(), cores)
+}
+
+fn suits(megabytes: Option<u64>, cores: usize) -> Size {
+    // A phone sold with 4 GB says a bit less.
+    if megabytes.is_some_and(|m| m < 3400) || cores < 4 {
+        Size::Flash
+    } else {
+        Size::Base
+    }
+}
+
+/// All of the device's memory, in MB, where the system says it in a file.
+/// Computers without one are told apart by their cores.
+fn memory() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = text.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    let kb: u64 = kb.trim().trim_end_matches("kB").trim().parse().ok()?;
+    Some(kb / 1024)
+}
+
+/// Sees to it that the picked model is here, once they said yes.
 pub fn start(app: &AppHandle) {
     let mut now = NOW.lock().unwrap();
     if now.running {
@@ -87,27 +113,33 @@ fn tell(app: &AppHandle, is: Getting) {
 
 async fn run(app: AppHandle) {
     let state = app.state::<AppState>();
-    let picked = || state.data.lock().unwrap().settings.sort_model;
+    let picked = || {
+        let d = state.data.lock().unwrap();
+        (d.settings.sort_model, d.settings.model_ok)
+    };
+    let best = best();
     // Ends it, unless another one was picked at the last moment.
-    let ends = |size: Size| {
+    let ends = |was: (Size, bool)| {
         let mut now = NOW.lock().unwrap();
-        now.running = picked() != size;
+        now.running = picked() != was;
         !now.running
     };
     let (mut tries, mut damaged) = (0, false);
     loop {
-        let size = picked();
+        let was = picked();
+        let (size, yes) = was;
         let is = |here, percent, waiting, error| Getting {
             size,
             here,
             have: data_dir(&state).map(|d| here_in(&d)).unwrap_or_default(),
+            best,
             percent,
             waiting,
             error,
         };
         let Ok(dir) = data_dir(&state) else {
             tell(&app, is(false, 0, false, Some("There's no place for it")));
-            if ends(size) {
+            if ends(was) {
                 return;
             }
             continue;
@@ -115,7 +147,14 @@ async fn run(app: AppHandle) {
         clean(&dir, size);
         if dir.join(size.file()).exists() {
             tell(&app, is(true, 100, false, None));
-            if ends(size) {
+            if ends(was) {
+                return;
+            }
+            continue;
+        }
+        if !yes {
+            tell(&app, is(false, 0, false, None));
+            if ends(was) {
                 return;
             }
             continue;
@@ -126,7 +165,7 @@ async fn run(app: AppHandle) {
             &format!("{}/{}", crate::rank::FROM, size.file()),
             &part,
             &size.hash(),
-            || picked() == size,
+            || picked() == was,
             |percent| {
                 *far.lock().unwrap() = percent;
                 tell(&app, is(false, percent, false, None));
@@ -161,7 +200,7 @@ async fn run(app: AppHandle) {
             Err(Stop::No(why)) => why,
         };
         tell(&app, is(false, 0, false, Some(why)));
-        if ends(size) {
+        if ends(was) {
             return;
         }
     }
@@ -320,6 +359,15 @@ mod tests {
         (url, asked)
     }
     type Asked = std::sync::Arc<Mutex<Vec<usize>>>;
+
+    #[test]
+    fn suits_the_device() {
+        assert_eq!(suits(Some(1900), 8), Size::Flash);
+        assert_eq!(suits(Some(3600), 8), Size::Base);
+        assert_eq!(suits(Some(11_000), 8), Size::Base);
+        assert_eq!(suits(None, 2), Size::Flash);
+        assert_eq!(suits(None, 16), Size::Base);
+    }
 
     #[tokio::test]
     async fn goes_on_where_it_stopped() {

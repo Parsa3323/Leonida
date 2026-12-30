@@ -85,6 +85,8 @@ export interface Settings {
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
   sort_model: ModelSize;
+  /** They said yes to downloading it. */
+  model_ok: boolean;
 
   system_proxy: boolean;
   bypass: string[];
@@ -192,6 +194,8 @@ export interface ModelState {
   here: boolean;
   /** All that are here. */
   have: ModelSize[];
+  /** What this device should start with. */
+  best: ModelSize;
   percent: number;
   /** Cut off, and tried again in a moment. */
   waiting: boolean;

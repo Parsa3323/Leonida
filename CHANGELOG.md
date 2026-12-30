@@ -4,7 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- Leoteligence, a new tab in Settings for Leonida's own models. The first is Advanced server sorting, which puts the servers likely to work best first, from their tests, connections, drops and speeds. One model, Leo-1, does everything there. It downloads by itself, and Leo-1-flash, for older phones, and the larger Leo-1-pro are downloads you can pick. It's off until you turn it on, and what it learns from never leaves the device.
+- Leoteligence, a new tab in Settings for Leonida's own models. The first is Advanced server sorting, which puts the servers likely to work best first, from their tests, connections, drops and speeds. One model, Leo-1, does everything there. Leoteligence asks before it downloads the size that suits your device, Leo-1 or Leo-1-flash. The larger Leo-1-pro is one you can pick. It's off until you turn it on, and what it learns from never leaves the device.
 - SSH servers: any server you can sign in to with SSH works as a VPN, with a password or a private key. Leonida remembers the server's own key and won't connect if it changes.
 - Proxy Chain: connect through up to five of your servers, one after another. Only the first sees your device, and sites only see the last.
 - Use two networks together: Wi-Fi and mobile data on the phone, and Wi-Fi, a cable or a phone over USB on a computer. So what opens several connections gets the speed of both. Smart network mixing, in Leoteligence, has Leo-1 pick the network where each connection should finish first. Both are off at first.

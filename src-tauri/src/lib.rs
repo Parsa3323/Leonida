@@ -1726,7 +1726,11 @@ fn set_settings(settings: Settings, app: AppHandle, state: State<AppState>) -> R
     if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
         rank::forget(&state);
     }
-    if state.data.lock().unwrap().settings.sort_model != before.sort_model {
+    let model = {
+        let d = state.data.lock().unwrap();
+        (d.settings.sort_model, d.settings.model_ok)
+    };
+    if model != (before.sort_model, before.model_ok) {
         leo::start(&app);
     }
     #[cfg(mobile)]
