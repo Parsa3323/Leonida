@@ -13,7 +13,7 @@ import AccountDialog from "./AccountDialog";
 import SshDialog from "./SshDialog";
 import ChainDialog from "./ChainDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
-import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
+import { type ModelState, api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
 import ShareDialog from "./ShareDialog";
@@ -163,9 +163,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Goes up once the model is downloaded. */
   const [modelAt, setModelAt] = useState(0);
   useEffect(() => {
-    const got = () => setModelAt((n) => n + 1);
-    window.addEventListener("model-here", got);
-    return () => window.removeEventListener("model-here", got);
+    const got = listen<ModelState>("model", (e) => e.payload.here && setModelAt((n) => n + 1));
+    return () => void got.then((off) => off());
   }, []);
   const sortedBy = useRef(pings);
   /** From Leonida's own model, with Advanced server sorting on. */

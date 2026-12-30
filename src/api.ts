@@ -186,6 +186,16 @@ export interface Ping {
 /** Leo-1-flash, Leo-1 and Leo-1-pro. */
 export type ModelSize = "flash" | "base" | "pro";
 
+/** How far the picked model is. */
+export interface ModelState {
+  size: ModelSize;
+  here: boolean;
+  percent: number;
+  /** Cut off, and tried again in a moment. */
+  waiting: boolean;
+  error: string | null;
+}
+
 /** Whether a panel should install its critical update. */
 export interface PanelQuestion {
   /** The account it is for. */
@@ -263,9 +273,10 @@ export const api = {
   rankServers: () => invoke<Record<string, number>>("rank_servers"),
   /** Those a computer could use together. */
   networks: () => invoke<string[]>("networks"),
-  hasModel: (model: ModelSize) => invoke<boolean>("has_model", { model }),
-  /** Downloads the model. Tells how far it is with "model-progress", in percent. */
-  getModel: (model: ModelSize) => invoke<void>("get_model", { model }),
+  /** The picked model. "model" tells when it changes. It's downloaded on its own. */
+  modelState: () => invoke<ModelState | null>("model_state"),
+  /** Tries again now. */
+  getModel: () => invoke<void>("get_model"),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),

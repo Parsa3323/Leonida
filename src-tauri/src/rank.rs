@@ -12,11 +12,10 @@ use crate::{AppState, data_dir};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager};
 
 /// Leo-1, in three sizes, each with all it does in one file. A changed
 /// model gets a new number.
@@ -30,7 +29,7 @@ pub enum Size {
 }
 
 impl Size {
-    const ALL: [Self; 3] = [Size::Flash, Size::Base, Size::Pro];
+    pub const ALL: [Self; 3] = [Size::Flash, Size::Base, Size::Pro];
 
     fn name(self) -> &'static str {
         match self {
@@ -40,12 +39,17 @@ impl Size {
         }
     }
 
-    fn file(self) -> String {
+    /// What's here of one that's on its way.
+    pub fn part(self) -> String {
+        format!("{}.part", self.name())
+    }
+
+    pub fn file(self) -> String {
         format!("{}.model", self.name())
     }
 
     /// Those that come with the app.
-    fn inside(self) -> Option<&'static [u8]> {
+    pub fn inside(self) -> Option<&'static [u8]> {
         match self {
             Size::Flash => Some(include_bytes!("../../model/leo-1-flash.model")),
             Size::Base => Some(LEO),
@@ -54,7 +58,7 @@ impl Size {
     }
 
     /// Only exactly the file with this hash is used.
-    fn hash(self) -> String {
+    pub fn hash(self) -> String {
         let all: HashMap<String, String> =
             serde_json::from_str(include_str!("../../model/models.json")).unwrap_or_default();
         all.get(self.name()).cloned().unwrap_or_default()
@@ -63,14 +67,12 @@ impl Size {
 
 /// Where they're downloaded from. Development builds can take them from
 /// elsewhere, to try one before it's out.
-const FROM: &str = match option_env!("LEONIDA_MODELS") {
+pub const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
     None => "https://github.com/Parsa3323/Leonida/releases/download/leo-1",
 };
 /// Does it too while another one isn't here.
 const LEO: &[u8] = include_bytes!("../../model/leo-1.model");
-/// More than any model of ours, so a wrong answer can't fill the disk.
-const LARGEST: usize = 120_000_000;
 
 const EVENTS: usize = 16;
 const PER_EVENT: usize = 9;
@@ -429,78 +431,6 @@ pub async fn rank_servers(app: AppHandle) -> Result<HashMap<String, f32>, String
     tauri::async_runtime::spawn_blocking(move || rank(&app.state::<AppState>()))
         .await
         .map_err(|e| e.to_string())
-}
-
-/// Whether a model is here. The setting shows it, or how to get it.
-#[tauri::command]
-pub fn has_model(model: Size, state: State<AppState>) -> bool {
-    model.inside().is_some() || data_dir(&state).is_ok_and(|d| d.join(model.file()).exists())
-}
-
-/// Gets a model, once, and only keeps exactly the one that's meant. The
-/// other sizes go, as one is enough.
-#[tauri::command]
-pub async fn get_model(model: Size, app: AppHandle) -> Result<(), String> {
-    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _one = ONE.lock().await;
-    let state = app.state::<AppState>();
-    let dir = data_dir(&state).map_err(|_| "App data folder is unavailable")?;
-    let part = dir.join("model.part");
-    if model.inside().is_none() && !dir.join(model.file()).exists() {
-        let got = fetch(&app, model, &part).await;
-        // Another one picked while it was on its way.
-        let wanted = state.data.lock().unwrap().settings.sort_model == model;
-        if got.is_err() || !wanted {
-            let _ = std::fs::remove_file(&part);
-            return got;
-        }
-        std::fs::rename(&part, dir.join(model.file())).map_err(|e| e.to_string())?;
-    }
-    for other in Size::ALL.into_iter().filter(|m| *m != model) {
-        let _ = std::fs::remove_file(dir.join(other.file()));
-    }
-    Ok(())
-}
-
-async fn fetch(app: &AppHandle, model: Size, part: &Path) -> Result<(), String> {
-    const FAILED: &str = "The download stopped. Check your internet";
-    let mut res = crate::trusting(reqwest::Client::builder())
-        .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(20))
-        .read_timeout(std::time::Duration::from_secs(60))
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(format!("{FROM}/{}", model.file()))
-        .send()
-        .await
-        .map_err(|_| "Couldn't reach GitHub. Check your internet")?
-        .error_for_status()
-        .map_err(|e| match e.status() {
-            Some(reqwest::StatusCode::NOT_FOUND) => "It isn't online yet",
-            _ => "GitHub can't send it right now",
-        })?;
-    let whole = res.content_length().unwrap_or(0).max(1);
-    let mut file = std::fs::File::create(part).map_err(|e| e.to_string())?;
-    let (mut hash, mut got, mut shown) = (Sha256::new(), 0usize, 101);
-    while let Some(bytes) = res.chunk().await.map_err(|_| FAILED)? {
-        got += bytes.len();
-        if got > LARGEST {
-            return Err(FAILED.into());
-        }
-        hash.update(&bytes);
-        file.write_all(&bytes).map_err(|e| e.to_string())?;
-        let percent = (got as u64 * 100 / whole).min(100);
-        if percent != shown {
-            shown = percent;
-            let _ = app.emit("model-progress", percent);
-        }
-    }
-    file.sync_all().map_err(|e| e.to_string())?;
-    let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if hash != model.hash() {
-        return Err("The download was damaged".into());
-    }
-    Ok(())
 }
 
 /// The most the connection carried, measured while its page shows the speed.

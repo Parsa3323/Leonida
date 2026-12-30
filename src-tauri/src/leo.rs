@@ -1,0 +1,361 @@
+//! Gets the model that's picked, in the background and without anyone having
+//! to stay on its page. What's cut off, by the internet or by the system
+//! ending Leonida, goes on from where it was, also after starting again.
+
+use crate::rank::Size;
+use crate::{AppState, data_dir};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::Notify;
+
+/// More than any model of ours, so a wrong answer can't fill the disk.
+const LARGEST: u64 = 120_000_000;
+
+/// What the page shows.
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct Getting {
+    size: Size,
+    here: bool,
+    percent: u64,
+    /// Cut off, and tried again in a moment.
+    waiting: bool,
+    /// Why it isn't tried again on its own.
+    error: Option<&'static str>,
+}
+
+struct Now {
+    running: bool,
+    is: Option<Getting>,
+}
+
+static NOW: Mutex<Now> = Mutex::new(Now {
+    running: false,
+    is: None,
+});
+/// Another one was picked, or it should be tried again right away.
+static WAKE: Notify = Notify::const_new();
+
+#[derive(Debug, PartialEq)]
+enum Stop {
+    /// Another one was picked.
+    Changed,
+    /// It may work in a moment.
+    CutOff,
+    Damaged,
+    No(&'static str),
+}
+
+/// How far it is, for a page that was just opened.
+#[tauri::command]
+pub fn model_state() -> Option<Getting> {
+    NOW.lock().unwrap().is.clone()
+}
+
+#[tauri::command]
+pub fn get_model(app: AppHandle) {
+    start(&app);
+}
+
+/// Sees to it that the picked model is here, and that nothing else is.
+pub fn start(app: &AppHandle) {
+    let mut now = NOW.lock().unwrap();
+    if now.running {
+        WAKE.notify_one();
+        return;
+    }
+    now.running = true;
+    tauri::async_runtime::spawn(run(app.clone()));
+}
+
+fn tell(app: &AppHandle, is: Getting) {
+    let mut now = NOW.lock().unwrap();
+    if now.is.as_ref() != Some(&is) {
+        now.is = Some(is.clone());
+        drop(now);
+        let _ = app.emit("model", is);
+    }
+}
+
+async fn run(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let picked = || state.data.lock().unwrap().settings.sort_model;
+    // Ends it, unless another one was picked at the last moment.
+    let ends = |size: Size| {
+        let mut now = NOW.lock().unwrap();
+        now.running = picked() != size;
+        !now.running
+    };
+    let (mut tries, mut damaged) = (0, false);
+    loop {
+        let size = picked();
+        let is = |here, percent, waiting, error| Getting {
+            size,
+            here,
+            percent,
+            waiting,
+            error,
+        };
+        let Ok(dir) = data_dir(&state) else {
+            tell(&app, is(false, 0, false, Some("There's no place for it")));
+            if ends(size) {
+                return;
+            }
+            continue;
+        };
+        clean(&dir, size);
+        if size.inside().is_some() || dir.join(size.file()).exists() {
+            tell(&app, is(true, 100, false, None));
+            if ends(size) {
+                return;
+            }
+            continue;
+        }
+        let part = dir.join(size.part());
+        let far = Mutex::new(0);
+        let got = fetch(
+            &format!("{}/{}", crate::rank::FROM, size.file()),
+            &part,
+            &size.hash(),
+            || picked() == size,
+            |percent| {
+                *far.lock().unwrap() = percent;
+                tell(&app, is(false, percent, false, None));
+            },
+        )
+        .await;
+        let far = *far.lock().unwrap();
+        let why = match got {
+            Ok(()) => match std::fs::rename(&part, dir.join(size.file())) {
+                Ok(()) => continue,
+                Err(_) => "Couldn't save it",
+            },
+            Err(Stop::Changed) => {
+                (tries, damaged) = (0, false);
+                continue;
+            }
+            Err(Stop::CutOff) => {
+                tell(&app, is(false, far, true, None));
+                // Soon at first, then less and less.
+                let wait = Duration::from_secs([3, 10, 30, 60, 300][tries.min(4)]);
+                tries += 1;
+                if tokio::time::timeout(wait, WAKE.notified()).await.is_ok() {
+                    tries = 0;
+                }
+                continue;
+            }
+            Err(Stop::Damaged) if !damaged => {
+                damaged = true;
+                continue;
+            }
+            Err(Stop::Damaged) => "The download was damaged",
+            Err(Stop::No(why)) => why,
+        };
+        tell(&app, is(false, 0, false, Some(why)));
+        if ends(size) {
+            return;
+        }
+    }
+}
+
+/// Other sizes and what was begun of them go, as one is enough.
+fn clean(dir: &Path, size: Size) {
+    let _ = std::fs::remove_file(dir.join("model.part"));
+    for other in Size::ALL.into_iter().filter(|m| *m != size) {
+        let _ = std::fs::remove_file(dir.join(other.file()));
+        let _ = std::fs::remove_file(dir.join(other.part()));
+    }
+}
+
+fn hex(hash: Sha256) -> String {
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Goes on with what's in `part`. Done only once it has exactly this hash.
+async fn fetch(
+    url: &str,
+    part: &Path,
+    wanted: &str,
+    still: impl Fn() -> bool,
+    tell: impl Fn(u64),
+) -> Result<(), Stop> {
+    let path = part.to_path_buf();
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        let (mut hash, mut had) = (Sha256::new(), 0u64);
+        if let Ok(mut f) = std::fs::File::open(path) {
+            let mut some = vec![0; 1 << 16];
+            while let Ok(n @ 1..) = f.read(&mut some) {
+                hash.update(&some[..n]);
+                had += n as u64;
+            }
+        }
+        (hash, had)
+    });
+    let (mut hash, mut had) = read.await.map_err(|_| Stop::CutOff)?;
+    // Leonida was ended just before it was put in place.
+    if had > 0 && hex(hash.clone()) == wanted {
+        return Ok(());
+    }
+    let client = crate::trusting(reqwest::Client::builder())
+        .user_agent(concat!("Leonida/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|_| Stop::CutOff)?;
+    let mut ask = client.get(url);
+    if had > 0 {
+        ask = ask.header("Range", format!("bytes={had}-"));
+    }
+    let mut res = ask.send().await.map_err(|_| Stop::CutOff)?;
+    match res.status().as_u16() {
+        200 | 206 => {}
+        404 | 410 => return Err(Stop::No("It isn't online yet")),
+        // There's no more of it than what's here, which isn't right.
+        416 => {
+            let _ = std::fs::remove_file(part);
+            return Err(Stop::Damaged);
+        }
+        _ => return Err(Stop::CutOff),
+    }
+    let goes_on = res.status().as_u16() == 206
+        && res
+            .headers()
+            .get("content-range")
+            .and_then(|r| r.to_str().ok())
+            .is_some_and(|r| r.starts_with(&format!("bytes {had}-")));
+    if !goes_on {
+        if res.status().as_u16() == 206 {
+            let _ = std::fs::remove_file(part);
+            return Err(Stop::Damaged);
+        }
+        (hash, had) = (Sha256::new(), 0);
+    }
+    let whole = (had + res.content_length().unwrap_or(0)).max(1);
+    if whole > LARGEST {
+        return Err(Stop::No("It's too large"));
+    }
+    const FULL: Stop = Stop::No("There's no room for it");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(goes_on)
+        .truncate(!goes_on)
+        .open(part)
+        .map_err(|_| FULL)?;
+    let percent = |had: u64| (had * 100 / whole).min(100);
+    tell(percent(had));
+    while let Some(bytes) = res.chunk().await.map_err(|_| Stop::CutOff)? {
+        if !still() {
+            return Err(Stop::Changed);
+        }
+        had += bytes.len() as u64;
+        if had > LARGEST {
+            return Err(Stop::No("It's too large"));
+        }
+        hash.update(&bytes);
+        file.write_all(&bytes).map_err(|_| FULL)?;
+        tell(percent(had));
+    }
+    file.sync_all().map_err(|_| FULL)?;
+    if had < whole {
+        return Err(Stop::CutOff);
+    }
+    if hex(hash) != wanted {
+        drop(file);
+        let _ = std::fs::remove_file(part);
+        return Err(Stop::Damaged);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Gives what's asked for, though the first answers end early.
+    async fn server(body: Vec<u8>, ends: Vec<usize>, ranges: bool) -> (String, Asked) {
+        let asked = Asked::default();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/m", l.local_addr().unwrap());
+        let seen = asked.clone();
+        tokio::spawn(async move {
+            let mut ends = ends.into_iter();
+            while let Ok((mut c, _)) = l.accept().await {
+                let mut b = [0; 4096];
+                let n = c.read(&mut b).await.unwrap();
+                let text = String::from_utf8_lossy(&b[..n]).to_lowercase();
+                let from = text.split("range: bytes=").nth(1).map_or(0, |r| {
+                    r.split('-').next().unwrap().parse::<usize>().unwrap()
+                });
+                seen.lock().unwrap().push(from);
+                let from = if ranges { from } else { 0 };
+                let rest = &body[from..];
+                let head = if from > 0 {
+                    let (last, all) = (body.len() - 1, body.len());
+                    format!("206 Partial Content\r\nContent-Range: bytes {from}-{last}/{all}")
+                } else {
+                    "200 OK".into()
+                };
+                let head = format!("HTTP/1.1 {head}\r\nContent-Length: {}\r\n\r\n", rest.len());
+                let _ = c.write_all(head.as_bytes()).await;
+                let _ = c
+                    .write_all(&rest[..ends.next().unwrap_or(rest.len())])
+                    .await;
+            }
+        });
+        (url, asked)
+    }
+    type Asked = std::sync::Arc<Mutex<Vec<usize>>>;
+
+    #[tokio::test]
+    async fn goes_on_where_it_stopped() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let dir = std::env::temp_dir().join(format!("leo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body: Vec<u8> = (0..300_000u32).map(|i| (i * 7 / 3) as u8).collect();
+        let hash = hex(Sha256::new_with_prefix(&body));
+        let get = async |url: &str, part: &Path, hash: &str| {
+            fetch(url, part, hash, || true, |_| {}).await
+        };
+
+        // Cut off, then the rest of it.
+        let part = dir.join("a");
+        let (url, asked) = server(body.clone(), vec![100_000], true).await;
+        assert_eq!(get(&url, &part, &hash).await, Err(Stop::CutOff));
+        let had = std::fs::read(&part).unwrap().len();
+        assert_eq!(had, 100_000);
+        assert_eq!(get(&url, &part, &hash).await, Ok(()));
+        assert_eq!(*asked.lock().unwrap(), [0, had]);
+        assert_eq!(std::fs::read(&part).unwrap(), body);
+        // It's all here already, so nothing is asked for.
+        assert_eq!(get(&url, &part, &hash).await, Ok(()));
+        assert_eq!(asked.lock().unwrap().len(), 2);
+
+        // One that can't go on sends all of it again.
+        let part = dir.join("b");
+        let (url, _) = server(body.clone(), vec![50_000], false).await;
+        assert_eq!(get(&url, &part, &hash).await, Err(Stop::CutOff));
+        assert_eq!(get(&url, &part, &hash).await, Ok(()));
+        assert_eq!(std::fs::read(&part).unwrap(), body);
+
+        // What was here isn't from this file: it goes, and the next is right.
+        let part = dir.join("c");
+        std::fs::write(&part, [9; 1000]).unwrap();
+        let (url, _) = server(body.clone(), vec![], true).await;
+        assert_eq!(get(&url, &part, &hash).await, Err(Stop::Damaged));
+        assert!(!part.exists());
+        assert_eq!(get(&url, &part, &hash).await, Ok(()));
+
+        // Another one was picked.
+        let part = dir.join("d");
+        let stopped = fetch(&url, &part, &hash, || false, |_| {}).await;
+        assert_eq!(stopped, Err(Stop::Changed));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

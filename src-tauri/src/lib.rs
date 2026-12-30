@@ -16,6 +16,7 @@ mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]
 mod flow;
+mod leo;
 mod live;
 #[cfg(mobile)]
 mod mobile;
@@ -1716,7 +1717,7 @@ async fn networks() -> Vec<String> {
 
 /// For the next connect.
 #[tauri::command]
-fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String> {
+fn set_settings(settings: Settings, app: AppHandle, state: State<AppState>) -> Result<(), String> {
     // Says what's wrong now rather than on the next connect.
     openvpn::options(&settings, openvpn::Routes::All)?;
     let launch = settings.launch;
@@ -1724,6 +1725,9 @@ fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String
     state.save();
     if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
         rank::forget(&state);
+    }
+    if state.data.lock().unwrap().settings.sort_model != before.sort_model {
+        leo::start(&app);
     }
     #[cfg(mobile)]
     {
@@ -3091,6 +3095,7 @@ pub fn run() {
             watch_core(app.handle().clone());
             theme::watch(app.handle());
             updates::spawn(app.handle());
+            leo::start(app.handle());
             // Phones answer computers on their hotspot from the start;
             // computers only once they have paired devices, so a firewall
             // doesn't ask about Leonida for nothing.
@@ -3141,9 +3146,9 @@ pub fn run() {
             held,
             take_shortcut,
             rank::rank_servers,
-            rank::has_model,
+            leo::model_state,
             networks,
-            rank::get_model,
+            leo::get_model,
             #[cfg(mobile)]
             scan_qr,
             #[cfg(mobile)]

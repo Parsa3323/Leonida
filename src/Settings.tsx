@@ -3,7 +3,7 @@ import { brief } from "./brief";
 import { step, press as pickUp } from "./haptics";
 import { listen } from "@tauri-apps/api/event";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
-import { api, type AppRule, type ModelSize, type Settings as Values, type TunnelMode } from "./api";
+import { api, type AppRule, type ModelSize, type ModelState, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
@@ -1117,56 +1117,41 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
   const sorts = values.sort_by_ping && values.sort_smart;
   const mixes = values.both && values.both_smart;
   const model = values.sort_model;
-  const [here, setHere] = useState<boolean | null>(null);
-  const [percent, setPercent] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const picked = useRef(model);
-  picked.current = model;
-  const get = async (size: ModelSize) => {
-    setError(null);
-    setPercent(size === "pro" ? 0 : null);
-    const told = listen<number>("model-progress", (e) => setPercent(e.payload));
-    let failed: string | null = null;
-    await api.getModel(size).catch((e) => (failed = String(e)));
-    void told.then((f) => f());
-    // Another one was picked meanwhile, which tells for itself.
-    if (picked.current !== size) return;
-    setError(failed);
-    setPercent(null);
-    setHere(await api.hasModel(size).catch(() => false));
-    window.dispatchEvent(new Event("model-here"));
-  };
+  const [now, setGetting] = useState<ModelState | null>(null);
+  // It's downloaded on its own, so this only watches.
   useEffect(() => {
-    void api.hasModel(model).then(setHere, () => {});
-  }, [model]);
+    let left = false;
+    const told = listen<ModelState>("model", (e) => setGetting(e.payload));
+    void told.then(() => api.modelState()).then((s) => !left && setGetting(s), () => {});
+    return () => {
+      left = true;
+      void told.then((off) => off());
+    };
+  }, []);
   const m = MODELS.find((m) => m.size === model)!;
-  const missing = here === false && percent === null;
+  const getting = now?.size === model && !now.here ? now : null;
   return (
     <>
-    <Group title="Model">
+    <section className="group">
       <Pick
-        name={m.name}
+        name="Model"
         about={
-          error ? `${error}. Leo-1 does it for now`
-          : percent !== null ? `Downloading ${m.name}, ${percent}%`
-          : missing ? `52 MB to download. Leo-1 does it for now`
-          : m.about
+          !getting ? m.about
+          : getting.error ? `${getting.error}. Leo-1 does it for now`
+          : getting.waiting ? `Waiting for the internet, ${getting.percent}% done`
+          : `Downloading in the background, ${getting.percent}%`
         }
         value={model}
         options={MODELS.map((m) => [m.size, m.name])}
-        onChange={(sort_model) => {
-          picked.current = sort_model;
-          setNow({ sort_model });
-          void get(sort_model);
-        }}
+        onChange={(sort_model) => setNow({ sort_model })}
       />
-      {missing && (
+      {getting?.error && (
         <div className="setting">
           <div className="setting-text" />
-          <button type="button" className="ghost" onClick={() => void get(model)}>Download</button>
+          <button type="button" className="ghost" onClick={() => void api.getModel()}>Try again</button>
         </div>
       )}
-    </Group>
+    </section>
     <Group title="What it does">
       <Switch
         name="Advanced server sorting"
