@@ -1,9 +1,9 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
+import { useModel } from "./model";
 import { step, press as pickUp } from "./haptics";
-import { listen } from "@tauri-apps/api/event";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
-import { api, type AppRule, type ModelState, type Settings as Values, type TunnelMode } from "./api";
+import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
@@ -384,6 +384,7 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
 function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onReset: () => void }) {
   const phone = platform === "android";
   const leo = useLeo(phone);
+  const here = !!useModel()?.here;
   return (
     <>
       <Group title="Start">
@@ -408,9 +409,22 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         <Switch
           name="Advanced security"
-          about="After connecting, tests how safe the server is and gives it a score"
+          about={leo("After connecting, tests how safe the server is", null, true)}
           value={values.safety}
+          disabled={!here}
           onChange={(safety) => set({ safety })}
+        />
+        <Pick
+          name="Safety warnings"
+          about={{ low: "Only shows the score", medium: "Warns at 6 out of 10 or less", max: "Warns about any problem, even one" }[values.safety_level]}
+          value={values.safety_level}
+          disabled={!here || !values.safety}
+          options={[
+            ["low", "Low"],
+            ["medium", "Medium"],
+            ["max", "Max"],
+          ]}
+          onChange={(safety_level) => setNow({ safety_level })}
         />
       </Group>
       {phone && (
@@ -1152,21 +1166,12 @@ function Together({ phone }: { phone: boolean }) {
 }
 
 /**
- * What an option that uses Leo-1 says. It downloads on its own, and until it's
- * here the option works without it.
+ * What an option that uses Leo-1 says. It downloads on its own. Until it's
+ * here an option works without it, unless it `must` have it.
  */
 function useLeo(phone: boolean) {
-  const [now, setNow] = useState<ModelState | null>(null);
-  useEffect(() => {
-    let left = false;
-    const told = listen<ModelState>("model", (e) => setNow(e.payload));
-    void told.then(() => api.modelState()).then((s) => !left && setNow(s), () => {});
-    return () => {
-      left = true;
-      void told.then((off) => off());
-    };
-  }, []);
-  return (does: string, needs: string | null) => {
+  const now = useModel();
+  return (does: string, needs: string | null, must = false) => {
     const far =
       !now || now.here ? ""
       : now.waits === "vpn" ? "Downloads when the VPN is off"
@@ -1175,6 +1180,7 @@ function useLeo(phone: boolean) {
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
+    if (far && must) return `${far}. It needs Leo-1 to work`;
     if (far) return `${far}. You can turn it on, but it's not smart yet`;
     if (!now) return does;
     // The old one works until the new one is here.

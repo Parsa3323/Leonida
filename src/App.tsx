@@ -16,7 +16,8 @@ import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
 import { type ModelState, api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, type SafetyReport, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
-import Safety, { scoreOf } from "./Safety";
+import Safety, { verdict } from "./Safety";
+import { useModel } from "./model";
 import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
@@ -597,7 +598,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [reports, setReports] = useState<Record<string, SafetyReport>>({});
   const [checking, setChecking] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
-  const checksSafety = !!settings?.safety;
+  // Leo-1 does part of it, so it waits for that.
+  const checksSafety = !!useModel()?.here && !!settings?.safety;
   useEffect(() => {
     if (!checksSafety) return setReports({});
     void api.safetyReports().then((r) => setReports((now) => ({ ...r, ...now })), () => {});
@@ -1148,6 +1150,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
   }
   const report = checksSafety && current ? reports[current.id] : undefined;
+  const told = report && verdict(report, settings?.safety_level ?? "medium");
   const checkingThis = checking && connected && status.profile_id === current?.id;
   if (currentSub) {
     const left = dataLeft(currentSub);
@@ -1657,12 +1660,12 @@ export default function App({ initial }: { initial: Initial | null }) {
               <button className="score" disabled={!report} onClick={() => setSafetyOpen(true)}>
                 {(report || checkingThis) && (
                   <>
-                    {report?.tests.some((t) => t.fine === false) && !checkingThis ? (
+                    {told?.warns && !checkingThis ? (
                       <ShieldAlert className="bad" size={16} strokeWidth={1.5} aria-label="Problems found" />
                     ) : (
                       <Shield size={16} strokeWidth={1.5} aria-hidden />
                     )}
-                    <span>{checkingThis || !report ? "Checking safety" : report.score === null ? "Safety not checked" : `Safety ${scoreOf(report)}`}</span>
+                    <span>{checkingThis || !told ? "Checking safety" : told.text}</span>
                   </>
                 )}
               </button>

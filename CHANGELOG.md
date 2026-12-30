@@ -5,7 +5,7 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - Check the server, in General, works with OpenVPN too.
-- Advanced security, in General: after connecting, Leonida tests the server and gives it a score out of 10, with the reasons. It looks for missing encryption, fake certificates, changed pages, leaks of your IP address and site names, and a server that isn't in the country it says. Leo-1 helps with one part: noticing when a server acts differently than before. It's off until you turn it on.
+- Advanced security, in General: after connecting, Leonida tests the server and gives it a score out of 10, with the reasons. It looks for missing encryption, fake certificates, changed pages, leaks of your IP address and site names, and a server that isn't in the country it says. Leo-1 helps with one part: noticing when a server acts differently than before. You pick when it warns: Low never does, Medium does at 6 out of 10 or less, and Max does for any problem. It's off until you turn it on, and needs Leo-1 to be downloaded.
 - IP ranges, in Tunnel: use the VPN only for the addresses you write down, or for all but those.
 - Advanced server sorting, in General: Leonida's own model, Leo-1, puts the servers that work best for you first, from their tests, connections, drops and speeds. Leo-1 downloads by itself, 1 MB or less, but not on mobile data or a VPN. The option goes on once it's here, and you can turn it off. Leo-1 updates along with Leonida, and the old one works until the new one is ready. What it learns from never leaves the device.
 - SSH servers: any server you can sign in to with SSH works as a VPN, with a password or a private key. Leonida remembers the server's own key and won't connect if it changes.

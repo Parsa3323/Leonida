@@ -37,9 +37,10 @@ export function Switch({ name, about, value, disabled, onChange }: Base & { valu
 
 type Option = string | number;
 
-export function Pick<T extends Option>({ name, about, value, options, onChange }: Base & {
+export function Pick<T extends Option>({ name, about, value, options, disabled, onChange }: Base & {
   value: T;
   options: [T, string][];
+  disabled?: boolean;
   onChange: (v: T) => void;
 }) {
   const id = useId();
@@ -91,6 +92,7 @@ export function Pick<T extends Option>({ name, about, value, options, onChange }
           className={`ghost ${open ? "active" : ""}`}
           aria-labelledby={`${id} ${id}v`}
           aria-haspopup="menu"
+          disabled={disabled}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >

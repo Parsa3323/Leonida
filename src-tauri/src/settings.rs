@@ -95,6 +95,9 @@ pub struct Settings {
     /// Test each server that's connected to, and score how safe it looks
     /// (see `safety`).
     pub safety: bool,
+    /// When that score is a warning: "low" for never, "medium" from 6 down, or
+    /// "max" for any problem.
+    pub safety_level: String,
     /// Which addresses go through the server: "" for all of them, "only" those
     /// in `ranges`, or all "except" those.
     pub ranges_mode: String,
@@ -238,6 +241,7 @@ impl Default for Settings {
             sort_by_ping: true,
             sort_smart: false,
             safety: false,
+            safety_level: "medium".into(),
             ranges_mode: String::new(),
             ranges: Vec::new(),
             leo_came: false,

@@ -40,7 +40,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Leo-1.** Leonida's own small model, which downloads by itself, for two options. Advanced server sorting puts the servers likely to work best first, not just the ones with the lowest ping. It learns from what your device saw, and none of that leaves it. Smart network mixing has it use two networks at once, like Wi-Fi and mobile data or a cable, and pick one for each connection
 
-<img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Advanced security.** After connecting, Leonida tests the server and gives it a score out of 10, with the reasons: whether it's encrypted, shows fake certificates, changes pages, leaks your address, or isn't in the country it says. It can't prove that a server is safe, only find problems
+<img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Advanced security.** After connecting, Leonida tests the server and gives it a score out of 10, with the reasons: whether it's encrypted, shows fake certificates, changes pages, leaks your address, or isn't in the country it says. You choose if it warns never, at 6 out of 10 or less, or about any problem. It can't prove that a server is safe, only find problems. It needs Leo-1, which downloads on its own
 
 <img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off. Only what changed is downloaded, often a few MB. Critical updates download right away, and install as soon as the VPN is off
 
