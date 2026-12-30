@@ -3,6 +3,7 @@
 use crate::openvpn;
 use crate::profile::decode_b64;
 use crate::settings::{Mode, Settings};
+use crate::ways::{chain, ssh};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -474,12 +475,42 @@ fn around(proxy: Value, s: &Settings) -> Value {
 
 /// The config for a share link.
 pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
-    let proxy = if crate::wireguard::is_link(raw_link) {
-        crate::wireguard::outbound(&crate::wireguard::parse_link(raw_link)?, settings)
-    } else {
-        outbound(&parse_link(raw_link)?, settings)?
+    let one = |link: &str| -> Result<Value, String> {
+        if crate::wireguard::is_link(link) {
+            Ok(crate::wireguard::outbound(
+                &crate::wireguard::parse_link(link)?,
+                settings,
+            ))
+        } else {
+            outbound(&parse_link(link)?, settings)
+        }
     };
-    let mut c = around(proxy, settings);
+    let mut c = if chain::is_link(raw_link) {
+        let mut hops = chain::parse(raw_link)?
+            .iter()
+            .map(|l| one(l))
+            .collect::<Result<Vec<_>, _>>()?;
+        let last = hops.len() - 1;
+        for (i, hop) in hops.iter_mut().enumerate() {
+            if i < last {
+                hop["tag"] = json!(hop_tag(i));
+                // Only what the apps open is put together, at the end.
+                if let Some(h) = hop.as_object_mut() {
+                    h.remove("mux");
+                }
+            }
+            if i > 0 {
+                hop["streamSettings"]["sockopt"]["dialerProxy"] = json!(hop_tag(i - 1));
+            }
+        }
+        let mut c = around(hops.pop().unwrap_or_default(), settings);
+        if let Some(all) = c["outbounds"].as_array_mut() {
+            all.extend(hops);
+        }
+        c
+    } else {
+        around(one(raw_link)?, settings)
+    };
     // To compare addresses xray looks every site up, which mustn't happen at
     // the system's own name servers.
     if settings.domain_strategy != "AsIs" {
@@ -583,8 +614,30 @@ pub fn listen(config: &mut Value, (socks, http): (u16, u16)) {
     config["inbounds"][1]["port"] = json!(http);
 }
 
-/// The server a link points at.
+/// The servers of a proxy chain before its last, from 0.
+fn hop_tag(i: usize) -> String {
+    format!("hop-{i}")
+}
+
+/// What connects to the server from this device: a chain's first.
+pub fn dialer(config: &mut Value) -> &mut Value {
+    let first = hop_tag(0);
+    let at = config["outbounds"]
+        .as_array()
+        .and_then(|l| l.iter().position(|o| o["tag"] == first.as_str()))
+        .unwrap_or(0);
+    &mut config["outbounds"][at]
+}
+
+/// The server a link points at. A chain's is the first, which is the one
+/// connected to from here.
 pub fn server(raw_link: &str) -> Result<(String, u16), String> {
+    if chain::is_link(raw_link) {
+        return server(&chain::parse(raw_link)?[0]);
+    }
+    if ssh::is_link(raw_link) {
+        return ssh::parse(raw_link).map(|l| (l.host, l.port));
+    }
     if crate::wireguard::is_link(raw_link) {
         return crate::wireguard::parse_link(raw_link).map(|w| (w.host, w.port));
     }
@@ -596,8 +649,16 @@ pub fn server(raw_link: &str) -> Result<(String, u16), String> {
 /// address: while the tunnel is up, looking up its name would need the
 /// tunnel.
 pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
-    if let Some(server) = server {
-        let out = &mut config["outbounds"][0]["settings"];
+    let out = dialer(config);
+    if out["protocol"] == "socks" && out["settings"]["servers"][0]["address"] == "127.0.0.1" {
+        // One of `ways`: it's Leonida that connects to the server, which has
+        // to go around the tunnel.
+        if let Some(server) = server {
+            let own = json!({ "type": "field", "inboundTag": ["tun"], "ip": [server], "outboundTag": "direct" });
+            first(config, own);
+        }
+    } else if let Some(server) = server {
+        let out = &mut out["settings"];
         for list in ["vnext", "servers"] {
             if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
                 s["address"] = json!(server);

@@ -53,6 +53,7 @@ mod updates;
 #[path = "updates_mobile.rs"]
 mod updates;
 mod usage;
+mod ways;
 mod wireguard;
 pub mod xray;
 
@@ -300,6 +301,37 @@ fn import_text(
     state.data.lock().unwrap().profiles.extend(added.clone());
     state.save();
     Ok(added)
+}
+
+/// Makes a proxy chain of these servers, first to last. It keeps their links
+/// as they are now.
+#[tauri::command]
+fn add_chain(ids: Vec<String>, name: String, state: State<AppState>) -> Result<Profile, String> {
+    let mut chain = {
+        let d = state.data.lock().unwrap();
+        let of: Vec<&Profile> = ids
+            .iter()
+            .filter_map(|id| d.profiles.iter().find(|p| p.id == *id))
+            .collect();
+        if of.len() != ids.len() || of.iter().any(|p| p.smart.is_some()) {
+            return Err("One of these servers isn't in Leonida anymore".into());
+        }
+        let links: Vec<String> = of.iter().map(|p| p.raw.trim().to_string()).collect();
+        ways::chain::check(&links)?;
+        let mut chain = profile::parse(&ways::chain::to_link(&links), id_gen("p")())?;
+        // Its link has theirs in it.
+        chain.panel_no_share = of.iter().any(|p| p.panel_no_share);
+        chain
+    };
+    if !name.trim().is_empty() {
+        chain.name = name.trim().into();
+    }
+    let fragment =
+        percent_encoding::utf8_percent_encode(&chain.name, percent_encoding::NON_ALPHANUMERIC);
+    chain.raw = format!("{}#{fragment}", chain.raw);
+    state.data.lock().unwrap().profiles.push(chain.clone());
+    state.save();
+    Ok(chain)
 }
 
 #[tauri::command]
@@ -793,9 +825,12 @@ fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSe
 
 /// How long a server takes to answer, in milliseconds.
 async fn ping_one(p: &Profile, wait: Duration) -> Option<u32> {
+    // A chain's first server is the one that answers here.
+    let first = ways::chain::parse(&p.raw).ok().map(|mut l| l.remove(0));
+    let raw = first.as_deref().unwrap_or(&p.raw);
     // UDP, so a handshake rather than a connect.
-    if wireguard::is_link(&p.raw)
-        && let Ok(wg) = wireguard::parse_link(&p.raw)
+    if wireguard::is_link(raw)
+        && let Ok(wg) = wireguard::parse_link(raw)
     {
         return wireguard::ping(&wg, wait).await;
     }
@@ -1005,6 +1040,7 @@ pub fn renew(app: &AppHandle) {
         return;
     }
     let Ok(dir) = data_dir(&state) else { return };
+    ways::renew();
     let mut core = state.core.lock().unwrap();
     match core.take() {
         Some(Core::Proxy {
@@ -1111,6 +1147,11 @@ fn start_core(
     #[cfg(mobile)]
     {
         xray::tunnel(&mut config, settings, server);
+        #[cfg(target_os = "android")]
+        if settings.both {
+            let joined = ways::both::join(&mut config, settings.both_smart);
+            tauri::async_runtime::block_on(joined)?;
+        }
         let defaults = Settings::default().dns;
         let dns = if settings.dns.is_empty() {
             &defaults
@@ -1246,6 +1287,7 @@ fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
     let stopped = core.map_or(Ok(()), |core| stop_core(state, core, hold));
+    ways::close();
     // OpenVPN on a phone runs inside Android's VPN, without a core here.
     #[cfg(mobile)]
     mobile::stop(hold);
@@ -2596,7 +2638,6 @@ async fn connect_profile(
     let shared = share_with(&state, profile.panel_no_share, &mut settings);
     #[cfg(mobile)]
     let hotspot = settings.share;
-    let config = xray::config(&profile.raw, &settings)?;
     let mut server = None;
     if settings.mode != Mode::Proxy {
         let (host, port) = xray::server(&profile.raw)?;
@@ -2618,6 +2659,8 @@ async fn connect_profile(
             return Err(format!("Couldn't find the server {host}").into());
         }
     }
+    let raw = ways::ready(&profile.raw, server.as_deref(), &dir).await?;
+    let config = xray::config(&raw, &settings).inspect_err(|_| ways::close())?;
     let handle = app.clone();
     let (warning, tunnel) = tauri::async_runtime::spawn_blocking(move || {
         start_core(
@@ -2630,7 +2673,9 @@ async fn connect_profile(
         )
     })
     .await
-    .map_err(|e| e.to_string())??;
+    .map_err(|e| e.to_string())
+    .flatten()
+    .inspect_err(|_| ways::close())?;
     #[cfg(mobile)]
     {
         let me = state.data.lock().unwrap().pairing.id.clone();
@@ -3085,6 +3130,7 @@ pub fn run() {
             get_state,
             import_text,
             remove_profile,
+            add_chain,
             add_subscription,
             panel_login,
             panel_password,

@@ -435,6 +435,12 @@ object Native {
   external fun patch(old: String, delta: String, signature: String, out: String, temp: String): Boolean
   /** Twice the paired devices using the connection, plus one when it's offered on the hotspot. */
   external fun sharing(): Int
+  /** Whether the connection uses Wi-Fi and mobile data together. */
+  external fun both(): Boolean
+  /** Wi-Fi (0) or mobile data (1) by Android's handle of it, or 0 when it's gone. */
+  external fun network(which: Int, handle: Long)
+  /** What Leonida runs for the widgets' connection itself: false ends it, true is for another network. */
+  external fun way(on: Boolean)
 }
 
 /** The small widget: one button. */

@@ -5,11 +5,13 @@ import PhoneHome from "./PhoneHome";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, Terminal, Waypoints, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
 import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
 import AccountDialog from "./AccountDialog";
+import SshDialog from "./SshDialog";
+import ChainDialog from "./ChainDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
 import { api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
@@ -57,7 +59,7 @@ function formatUptime(ms: number) {
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
-    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Leoray", newer: "Needs update" }[p.protocol] ?? p.protocol);
+    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Leoray", ssh: "SSH", chain: "Chain", newer: "Needs update" }[p.protocol] ?? p.protocol);
 
 /** Settings that can change on the connection in use. */
 const LIVE = new Set<string>(["mode", "apps", "system_proxy", "bypass", "live_changes"]);
@@ -1131,6 +1133,28 @@ export default function App({ initial }: { initial: Initial | null }) {
     arrive(listScroll.current, subs.map((s) => s.id).filter(fresh), profiles.filter((p) => !p.subscription_id).map((p) => p.id).filter(fresh));
   }, [platform, subs, profiles]);
 
+  /** Making a server here: one over SSH, or a chain of those there are. */
+  const [maker, setMaker] = useState<"ssh" | "chain" | null>(null);
+  const [makerError, setMakerError] = useState<string | null>(null);
+  const openMaker = (what: "ssh" | "chain") => {
+    setMenuOpen(false);
+    setMakerError(null);
+    setMaker(what);
+  };
+  const linkable = profiles.filter((p) => p.kind === "v2ray" && !p.smart && !p.paired_device && !["chain", "newer", "smart"].includes(p.protocol) && !isInfo(p));
+  const make = async (how: () => Promise<Profile[]>) => {
+    setMakerError(null);
+    try {
+      const added = await how();
+      setProfiles((list) => [...list, ...added]);
+      if (added[0] && !connected) setSelected(added[0].id);
+      setMaker(null);
+      void pingAll(true);
+    } catch (e) {
+      setMakerError(brief(e));
+    }
+  };
+
   /** What "Add" offers. */
   const addItems = (
     <>
@@ -1160,6 +1184,20 @@ export default function App({ initial }: { initial: Initial | null }) {
         <span>
           Paste
           <small>Share links or config text</small>
+        </span>
+      </button>
+      <button role="menuitem" onClick={() => openMaker("ssh")}>
+        <Terminal size={16} strokeWidth={1.5} />
+        <span>
+          SSH server
+          <small>Any server you can sign in to</small>
+        </span>
+      </button>
+      <button role="menuitem" disabled={linkable.length < 2} onClick={() => openMaker("chain")}>
+        <Waypoints size={16} strokeWidth={1.5} />
+        <span>
+          Proxy Chain
+          <small>One server through another</small>
         </span>
       </button>
       {platform === "android" && (
@@ -1251,7 +1289,12 @@ export default function App({ initial }: { initial: Initial | null }) {
                 setSharing({
                   title: `Share ${cleanName(p.name).text}`,
                   text: p.raw,
-                  note: "Anyone with it can use this server as you",
+                  note:
+                    p.protocol === "ssh"
+                      ? "It has the login of your SSH server, so anyone with it can sign in there as you"
+                      : p.protocol === "chain"
+                        ? "Anyone with it can use all of these servers as you"
+                        : "Anyone with it can use this server as you",
                 }),
             },
           ]
@@ -1377,6 +1420,19 @@ export default function App({ initial }: { initial: Initial | null }) {
           name={cleanName(profiles.find((p) => p.id === login.id)?.name ?? "").text}
           onCancel={() => setLogin(null)}
           onSubmit={(c, save) => connectTo(login.id, c, save)}
+        />
+      )}
+      {maker === "ssh" && (
+        <SshDialog busy={busy} error={makerError} onCancel={() => setMaker(null)} onSubmit={(link) => void make(() => api.importText(link))} />
+      )}
+      {maker === "chain" && (
+        <ChainDialog
+          servers={linkable}
+          label={protocolLabel}
+          busy={busy}
+          error={makerError}
+          onCancel={() => setMaker(null)}
+          onSubmit={(ids, name) => void make(async () => [await api.addChain(ids, name)])}
         />
       )}
       {removing && (
@@ -1649,7 +1705,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="vmess://, vless://, trojan://, ss://, wireguard:// links, one per line, or an .ovpn or WireGuard file's text"
+                  placeholder="vmess://, vless://, trojan://, ss://, wireguard://, ssh:// links, one per line, or an .ovpn or WireGuard file's text"
                   rows={4}
                   autoFocus
                 />

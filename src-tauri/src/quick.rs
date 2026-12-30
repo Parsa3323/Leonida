@@ -74,7 +74,6 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     }
     // Sharing starts when the app connects, not from here.
     settings.share = false;
-    let mut config = xray::config(&profile.raw, &settings)?;
     let (host, port) = xray::server(&profile.raw)?;
     let mut server = None;
     for attempt in 0..3 {
@@ -90,6 +89,9 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         }
     }
     let server = server.ok_or_else(|| format!("Couldn't find the server {host}"))?;
+    let ready = crate::ways::ready(&profile.raw, Some(&server), dir);
+    let raw = tauri::async_runtime::block_on(ready)?;
+    let mut config = xray::config(&raw, &settings)?;
     xray::listen(&mut config, xray::free_ports(&settings));
     let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
@@ -99,6 +101,10 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         xray::count(&mut config, port, false);
     }
     xray::tunnel(&mut config, &settings, Some(&server));
+    if settings.both {
+        let joined = crate::ways::both::join(&mut config, settings.both_smart);
+        tauri::async_runtime::block_on(joined)?;
+    }
     let defaults = Settings::default().dns;
     let dns = if settings.dns.is_empty() {
         &defaults
@@ -194,6 +200,8 @@ fn servers(dir: &Path) -> String {
                 "ss" => "Shadowsocks",
                 "wireguard" => "WireGuard",
                 "smart" => "Leoray",
+                "ssh" => "SSH",
+                "chain" => "Chain",
                 crate::NEWER => "Needs update",
                 other => other,
             }

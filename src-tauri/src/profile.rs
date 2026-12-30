@@ -4,6 +4,7 @@
 //! protocol, host, port). The full config is kept as `raw` and handed to
 //! the V2Ray / OpenVPN core when connecting.
 
+use crate::ways;
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -119,6 +120,40 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
             smart: None,
             panel_icon: None,
         });
+    }
+
+    let plain = |protocol: &str, name: Option<String>, host: String, port: u16| Profile {
+        id: id.clone(),
+        name: name.unwrap_or_else(|| host.clone()),
+        kind: Kind::V2ray,
+        protocol: protocol.into(),
+        host: Some(host),
+        port: Some(port),
+        subscription_id: None,
+        raw: input.to_string(),
+        panel_server: None,
+        panel_updates: false,
+        panel_no_share: false,
+        paired_device: None,
+        smart: None,
+        panel_icon: None,
+    };
+    if ways::ssh::is_link(input) {
+        let ssh = ways::ssh::parse(input)?;
+        return Ok(plain("ssh", ssh.name, ssh.host, ssh.port));
+    }
+    if ways::chain::is_link(input) {
+        let links = ways::chain::parse(input)?;
+        for link in &links {
+            parse(link, String::new())?;
+        }
+        let (host, port) = crate::xray::server(&links[0])?;
+        let name = input
+            .split_once('#')
+            .map(|(_, f)| percent_decode(f))
+            .filter(|n| !n.is_empty());
+        let name = name.unwrap_or_else(|| "Proxy chain".into());
+        return Ok(plain("chain", Some(name), host, port));
     }
 
     if let Some((scheme, rest)) = input.split_once("://") {

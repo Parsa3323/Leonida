@@ -65,6 +65,8 @@ export interface Settings {
   live_changes: boolean;
   /** Phones: the connection as a live update on the lock screen and in the status bar. */
   battery_saver: boolean;
+  both: boolean;
+  both_smart: boolean;
   /** Phones: apps can't use the internet without the VPN, from connecting until disconnecting. */
   block_outside: boolean;
   /** Load something small through the server after connecting, to see that it works. */
@@ -255,6 +257,8 @@ export const api = {
   /** Questions from panels about their critical updates, after looking again. */
   panelAsks: () => invoke<PanelQuestion[]>("panel_asks"),
   panelAnswer: (sub: string, id: string, update: boolean) => invoke<void>("panel_answer", { sub, id, update }),
+  /** A chain of these servers, first to last. */
+  addChain: (ids: string[], name: string) => invoke<Profile>("add_chain", { ids, name }),
   /** How good each server is likely to be, 0 to 100. Empty unless Advanced server sorting is on and its model is here. */
   rankServers: () => invoke<Record<string, number>>("rank_servers"),
   hasModel: (model: ModelSize) => invoke<boolean>("has_model", { model }),

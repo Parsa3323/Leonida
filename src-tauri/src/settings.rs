@@ -54,6 +54,10 @@ pub struct Settings {
     /// Phones: use less when the battery is low, and disconnect and close when
     /// it's nearly empty.
     pub battery_saver: bool,
+    /// Phones: the server's connections go over Wi-Fi and mobile data both.
+    pub both: bool,
+    /// Each over the one it should be done first on, rather than in turns.
+    pub both_smart: bool,
     /// Phones: from connecting until the user disconnects, apps can't use the
     /// internet without the VPN, also while it drops or changes servers.
     pub block_outside: bool,
@@ -203,6 +207,8 @@ impl Default for Settings {
             mtu: 1500,
             live_changes: false,
             battery_saver: true,
+            both: false,
+            both_smart: false,
             block_outside: false,
             launch: false,
             auto_connect: false,

@@ -1025,3 +1025,18 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .critical.asks p { flex-basis: calc(100% - 48px); }
 .android .critical.asks button { flex: 1; height: 40px; border-radius: 20px; background: var(--raised, #2a2a2d); font-size: 14px; }
 .android .critical.asks .primary { background: var(--text); }
+
+/* Adding an SSH server, and a proxy chain */
+.dialog .field-row { display: flex; gap: 12px; }
+.dialog .field-row label { flex: 1; min-width: 0; }
+.dialog .field-row .port { flex: 0 0 88px; }
+.dialog .field-row .field { width: 100%; }
+.dialog .key-file { align-self: flex-start; max-width: 100%; }
+.dialog .key-file bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dialog.chain { width: 440px; max-height: calc(100vh - var(--titlebar) - 48px); }
+.chain-hops, .chain-rest { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.chain-hops { flex: none; }
+.chain-hops .item, .chain-hops .item:hover { padding-right: 4px; background: #2e2e32; cursor: default; }
+.chain-hops .hop { flex: none; width: 16px; text-align: center; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chain-rest { flex: 1 1 auto; min-height: 88px; max-height: 320px; overflow-y: auto; margin: 0 -12px; padding: 0; }
+.chain-rest .item:disabled { opacity: 0.4; }

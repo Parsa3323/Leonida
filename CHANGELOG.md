@@ -5,6 +5,9 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - Leoteligence, a new tab in Settings for Leonida's own models. The first is Advanced server sorting, which puts the servers likely to work best first, from their tests, connections, drops and speeds. Pick Leo-1-flash, Leo-1 or Leo-1-pro. It's off until you turn it on, and what it learns from never leaves the device.
+- SSH servers: any server you can sign in to with SSH works as a VPN, with a password or a private key. Leonida remembers the server's own key and won't connect if it changes.
+- Proxy Chain: connect through up to five of your servers, one after another. Only the first sees your device, and sites only see the last.
+- On the phone, use Wi-Fi and mobile data together, so what opens several connections gets the speed of both. Smart network mixing, in Leoteligence, learns how fast each network is and puts every connection where it should finish first. Both are off at first.
 - Critical updates for Leonida Panel. Its settings choose what happens when one comes out: it installs automatically, it warns, or it's ignored. A switch downloads them automatically, so they're ready to install.
 - People in the panel have a role, User or Admin. When a critical update comes out and the panel is set to warn, admins are asked in their Leonida whether to install it, in a notification that stays until someone answers.
 - When no admin can be reached, the panel asks its owner with a browser notification instead.

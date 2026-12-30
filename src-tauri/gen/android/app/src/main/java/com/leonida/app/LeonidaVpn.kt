@@ -114,6 +114,7 @@ class LeonidaVpn : VpnService() {
             synchronized(lock) {
                 if (gen != my || quickPid != old) return@Thread
                 Process.killProcess(old)
+                Native.way(true)
             }
             // Its ports are free again once it's gone.
             Thread.sleep(300)
@@ -273,6 +274,7 @@ class LeonidaVpn : VpnService() {
         ticker.removeCallbacksAndMessages(null)
         ticker.post(ticking)
         ticker.post(::battery)
+        Both.start(this)
         Outside.changed(this)
     }
 
@@ -579,6 +581,7 @@ class LeonidaVpn : VpnService() {
                 if (gen != my) return@Thread
                 Outside.connecting = false
                 shut(hold = true)
+                Native.way(false)
                 val why = e.message ?: "Leonida couldn't connect"
                 problem = why
                 ticker.post { android.widget.Toast.makeText(applicationContext, why, android.widget.Toast.LENGTH_LONG).show() }
@@ -617,7 +620,9 @@ class LeonidaVpn : VpnService() {
             if (quickPid > 0) {
                 Process.killProcess(quickPid)
                 quickPid = 0
+                Native.way(false)
             }
+            Both.stop(this)
             unrelay()
             old?.close()
         }

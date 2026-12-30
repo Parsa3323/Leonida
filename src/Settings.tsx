@@ -254,6 +254,21 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           />
         </Group>
       )}
+      {phone && (
+        <Group title="Faster internet">
+          <Switch
+            name="Use Wi-Fi and mobile data together"
+            about="Pages, videos and downloads that open several connections use the speed of both. It uses your mobile data, and starts when you connect"
+            value={values.both}
+            onChange={(both) => setNow({ both })}
+          />
+          {values.both && (
+            <p className="hint">
+              For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
+            </p>
+          )}
+        </Group>
+      )}
       <Group title="While connected">
         <Switch
           name="Change apps without reconnecting"
@@ -1078,7 +1093,7 @@ const MODELS: { size: ModelSize; name: string; about: string }[] = [
 ];
 
 /** What Leonida's own models do. Each of them has its own switch. */
-function LeoteligencePage({ values, setNow }: Page) {
+function LeoteligencePage({ values, setNow, platform }: Page) {
   const on = values.sort_by_ping && values.sort_smart;
   const model = values.sort_model;
   const [here, setHere] = useState<boolean | null>(null);
@@ -1106,6 +1121,7 @@ function LeoteligencePage({ values, setNow }: Page) {
   const m = MODELS.find((m) => m.size === model)!;
   const missing = on && here === false && percent === null;
   return (
+    <>
     <Group title="Servers">
       <Switch
         name="Advanced server sorting"
@@ -1141,5 +1157,21 @@ function LeoteligencePage({ values, setNow }: Page) {
         </div>
       )}
     </Group>
+    {platform === "android" && (
+      <Group title="Wi-Fi and mobile data">
+        <Switch
+          name="Smart network mixing"
+          about={
+            values.both
+              ? "Learns how fast each network is and puts every connection where it should finish first, instead of taking turns. Starts when you connect"
+              : "Turn on Use Wi-Fi and mobile data together in Tunnel first"
+          }
+          value={values.both && values.both_smart}
+          disabled={!values.both}
+          onChange={(both_smart) => setNow({ both_smart })}
+        />
+      </Group>
+    )}
+    </>
   );
 }
