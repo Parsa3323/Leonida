@@ -925,6 +925,7 @@ dependencies = [
  "mime_guess",
  "rcgen",
  "reqwest",
+ "ring",
  "rusqlite",
  "rust-embed",
  "rustls",

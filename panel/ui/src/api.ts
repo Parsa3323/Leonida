@@ -8,7 +8,28 @@ export interface UpdateInfo {
   ready: boolean;
   busy: boolean;
   error: string | null;
+  care: Care;
 }
+
+/** How a critical update of the panel is going. */
+export interface Care {
+  /** The newest version, when this panel is missing something critical. */
+  critical: string | null;
+  /** The question that's open. `browser` is set when admins can't be reached, and `why` says it. */
+  ask: { id: string; version: string; shown: number; browser: boolean; why: string | null } | null;
+  /** Admins signed in to Leonida. */
+  admins: number;
+  /** The address is one admins can be asked over safely. */
+  private: boolean;
+  /** Browsers that get notifications. */
+  browsers: number;
+  updating: boolean;
+  failed: string | null;
+  last: { version: string; update: boolean; by: string; at: number } | null;
+}
+
+export type CriticalAction = "install" | "warn" | "ignore";
+export type Role = "user" | "admin";
 
 export interface Server {
   id: number;
@@ -326,6 +347,8 @@ export interface User {
   packs: number[];
   data_limit: number | null;
   used: number;
+  /** Admins are asked about the panel's critical updates, in their Leonida. */
+  role: Role;
 }
 
 /** Servers given to people together. */
@@ -353,6 +376,7 @@ export interface UserInput {
   servers: number[];
   packs: number[];
   data_limit: number | null;
+  role?: Role;
 }
 
 export interface PanelSettings {
@@ -372,6 +396,9 @@ export interface PanelSettings {
   own_host?: string;
   /** What the panel is for. */
   mode?: Mode;
+  /** What happens with the panel's critical updates. */
+  critical?: CriticalAction;
+  critical_download?: boolean;
 }
 
 export type Counting = "client" | "server";
@@ -433,6 +460,10 @@ export const api = {
   update: () => call<UpdateInfo>("GET", "/update"),
   downloadUpdate: () => call<{ version: string }>("POST", "/update/download"),
   installUpdate: () => call<{ version: string }>("POST", "/update/install"),
+  answerUpdate: (id: string, update: boolean) => call("POST", "/update/answer", { id, update }),
+  pushKey: () => call<{ key: string }>("GET", "/push"),
+  addPush: (endpoint: string) => call("POST", "/push", { endpoint }),
+  tryPush: () => call("POST", "/push/try"),
   checkCode: (code: string) => call("POST", "/setup/code", { code }),
   setup: (s: { code: string; username: string; password: string; name: string; address: string; mode: Mode }) => call("POST", "/setup", s),
   login: (username: string, password: string) => call("POST", "/login", { username, password }),

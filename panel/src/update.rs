@@ -3,8 +3,8 @@
 //! It reads the version of the newest image. When the owner asks, it takes
 //! the panel's program out of that image, checks it against the digest the
 //! registry gives and keeps it ready in the data folder. When they ask again,
-//! it runs it in its place. Nothing downloads or installs on its own. The
-//! data folder survives the container, so a restarted container runs the
+//! it runs it in its place. Only critical updates can download or install on
+//! their own, when the settings say so (see `ask`). The data folder survives the container, so a restarted container runs the
 //! newer program kept there until its own image catches up.
 
 use std::path::{Path, PathBuf};
@@ -31,11 +31,27 @@ const REGISTRY: &str = "https://ghcr.io";
 const PROGRAM: &str = "usr/local/bin/leonida-panel";
 /// Set on the program the panel hands over to, so it doesn't hand over again.
 const HANDOFF: &str = "PANEL_HANDOFF";
-const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Often enough that a critical update isn't found a day late.
+const CHECK_EVERY: Duration = Duration::from_secs(3600);
+/// The image's label with the critical versions, like `0.150.0,0.162.0`.
+const CRITICAL: &str = "com.leonida.panel.critical";
+
+/// Lets a development build act as if this critical version were out, to try
+/// what the panel does then. Released panels don't have it.
+#[cfg(debug_assertions)]
+fn pretend() -> Option<String> {
+    std::env::var("PANEL_PRETEND_CRITICAL").ok()
+}
+#[cfg(not(debug_assertions))]
+fn pretend() -> Option<String> {
+    None
+}
 
 #[derive(Default, Clone)]
 pub struct State {
     pub latest: Option<String>,
+    /// The versions that fixed something nobody should go without.
+    pub critical: Vec<String>,
     /// The version downloaded and ready to install.
     pub ready: Option<String>,
     pub busy: bool,
@@ -44,6 +60,7 @@ pub struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     latest: None,
+    critical: Vec::new(),
     ready: None,
     busy: false,
     error: None,
@@ -66,7 +83,28 @@ fn arch() -> Option<&'static str> {
 }
 
 pub fn supported() -> bool {
-    arch().is_some()
+    arch().is_some() || pretend().is_some()
+}
+
+/// The version this one counts as.
+pub fn here() -> &'static str {
+    if pretend().is_some() {
+        "0.0.1"
+    } else {
+        VERSION
+    }
+}
+
+/// The newest version, when this one is missing something critical.
+pub fn critical() -> Option<String> {
+    let s = state();
+    let latest = s.latest?;
+    missing(here(), &latest, &s.critical).then_some(latest)
+}
+
+/// Whether one of the critical versions came after `here`, and is in `latest`.
+fn missing(here: &str, latest: &str, critical: &[String]) -> bool {
+    newer(latest, here) && critical.iter().any(|c| newer(c, here) && !newer(c, latest))
 }
 
 /// Whether version a is newer than b, like 1.10.0 over 1.9.2.
@@ -253,19 +291,35 @@ impl Registry {
             .map_err(|e| e.to_string())
     }
 
-    async fn version(&self, manifest: &Value) -> Result<String, String> {
+    /// The image's version, and the critical ones up to it.
+    async fn version(&self, manifest: &Value) -> Result<(String, Vec<String>), String> {
         let digest = manifest["config"]["digest"].as_str().unwrap_or_default();
         let config: Value = serde_json::from_slice(&self.blob(digest, 1 << 20).await?)
             .map_err(|e| e.to_string())?;
-        config["config"]["Labels"]["org.opencontainers.image.version"]
+        let labels = &config["config"]["Labels"];
+        let critical = labels[CRITICAL].as_str().unwrap_or_default();
+        let critical = critical.split(',').map(str::trim);
+        let version = labels["org.opencontainers.image.version"]
             .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| "The image doesn't say its version".into())
+            .ok_or("The image doesn't say its version")?;
+        Ok((
+            version.to_string(),
+            critical
+                .filter(|c| !c.is_empty())
+                .map(str::to_string)
+                .collect(),
+        ))
     }
 }
 
 /// Reads the newest version, and keeps it for the owner to see.
 pub async fn check() -> Result<String, String> {
+    if let Some(v) = pretend() {
+        let mut s = STATE.lock().unwrap();
+        s.latest = Some(v.clone());
+        s.critical = vec![v.clone()];
+        return Ok(v);
+    }
     let arch = arch().ok_or("This panel can't update itself")?;
     let result = async {
         let reg = Registry::open(IMAGE).await?;
@@ -274,13 +328,14 @@ pub async fn check() -> Result<String, String> {
     .await;
     let mut s = STATE.lock().unwrap();
     match &result {
-        Ok(v) => {
+        Ok((v, critical)) => {
             s.latest = Some(v.clone());
+            s.critical = critical.clone();
             s.error = None;
         }
         Err(e) => s.error = Some(e.clone()),
     }
-    result
+    result.map(|(v, _)| v)
 }
 
 pub async fn run() {
@@ -313,6 +368,11 @@ fn program_in(layer: &[u8]) -> Result<Option<Vec<u8>>, String> {
 
 /// Fetches the newest program and keeps it ready in the data folder.
 pub async fn download() -> Result<String, String> {
+    if let Some(v) = pretend() {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        STATE.lock().unwrap().ready = Some(v.clone());
+        return Ok(v);
+    }
     let data = DATA.get().ok_or("The panel can't update itself")?;
     let arch = arch().ok_or("This panel can't update itself")?;
     {
@@ -345,6 +405,12 @@ pub fn install() -> Result<String, String> {
         .ready
         .clone()
         .ok_or("Download the update first")?;
+    if pretend().is_some() {
+        println!("Pretending to install {version}");
+        let mut s = STATE.lock().unwrap();
+        (s.latest, s.ready) = (None, None);
+        return Ok(version);
+    }
     std::fs::rename(ready(data), kept(data))
         .map_err(|e| format!("Couldn't install the update: {e}"))?;
     Ok(version)
@@ -353,7 +419,7 @@ pub fn install() -> Result<String, String> {
 async fn fetch(data: &Path, arch: &str) -> Result<String, String> {
     let reg = Registry::open(IMAGE).await?;
     let manifest = reg.manifest(arch).await?;
-    let version = reg.version(&manifest).await?;
+    let (version, _) = reg.version(&manifest).await?;
     if !newer(&version, VERSION) {
         return Err("This is already the newest panel".into());
     }
@@ -400,6 +466,9 @@ async fn fetch(data: &Path, arch: &str) -> Result<String, String> {
 /// owner's request gets its answer first.
 pub fn restart() {
     let Some(data) = DATA.get() else { return };
+    if pretend().is_some() {
+        return;
+    }
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(500));
         run_instead(&kept(data));
@@ -417,6 +486,20 @@ mod tests {
         assert!(!newer("1.2.3", "1.2.3"));
         assert!(!newer("1.2.3", "dev"));
         assert!(!newer("dev", "1.0.0"));
+    }
+
+    #[test]
+    fn knows_what_is_missing() {
+        let c = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(missing("0.10.0", "0.12.0", &c(&["0.11.0"])));
+        assert!(missing("0.10.0", "0.12.0", &c(&["0.3.0", "0.12.0"])));
+        // It has them all, or there are none.
+        assert!(!missing("0.11.0", "0.12.0", &c(&["0.11.0"])));
+        assert!(!missing("0.10.0", "0.12.0", &c(&[])));
+        // One that isn't out here yet, or isn't a version.
+        assert!(!missing("0.10.0", "0.12.0", &c(&["0.13.0", "x"])));
+        assert!(!missing("dev", "0.12.0", &c(&["0.12.0"])));
+        assert!(!missing("0.12.0", "0.12.0", &c(&["0.12.0"])));
     }
 
     #[test]
@@ -446,7 +529,7 @@ mod tests {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let reg = Registry::open("linuxserver/syncthing").await.unwrap();
         let m = reg.manifest("amd64").await.unwrap();
-        let v = reg.version(&m).await.unwrap();
+        let (v, _) = reg.version(&m).await.unwrap();
         assert!(!v.is_empty(), "{v}");
         let small = m["layers"].as_array().unwrap().last().unwrap();
         if small["size"].as_u64().unwrap() < 20 << 20 {
@@ -466,7 +549,7 @@ mod tests {
         let reg = Registry::open(IMAGE).await.unwrap();
         for arch in ["amd64", "arm64"] {
             let m = reg.manifest(arch).await.unwrap();
-            let v = reg.version(&m).await.unwrap();
+            let (v, _) = reg.version(&m).await.unwrap();
             let mut found = false;
             for layer in m["layers"].as_array().unwrap().iter().rev() {
                 let blob = reg

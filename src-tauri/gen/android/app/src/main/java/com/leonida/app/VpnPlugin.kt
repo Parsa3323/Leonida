@@ -83,6 +83,13 @@ class NotifyArgs {
 }
 
 @InvokeArg
+class AsksArgs {
+    var accounts: String = "[]"
+    var asks: String = "[]"
+    var dir: String = ""
+}
+
+@InvokeArg
 class UpdateArgs {
     var url: String = ""
     var version: String = ""
@@ -387,6 +394,13 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
     }
 
     /** A notification that the connection ended, which opens Leonida. */
+    @Command
+    fun panelAsks(invoke: Invoke) {
+        val args = invoke.parseArgs(AsksArgs::class.java)
+        val shown = PanelAsk.take(activity.applicationContext, args.accounts, args.asks, args.dir)
+        invoke.resolve(JSObject().put("shown", shown))
+    }
+
     @Command
     fun notify(invoke: Invoke) {
         val args = invoke.parseArgs(NotifyArgs::class.java)

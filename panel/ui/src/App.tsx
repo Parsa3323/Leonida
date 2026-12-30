@@ -40,8 +40,11 @@ import {
   serversOf,
   type User,
   type UserInput,
+  type Role,
 } from "./api";
 import DatePicker from "./DatePicker";
+import { CriticalBar, CriticalSettings } from "./Critical";
+import Select from "./Select";
 import Setup from "./Setup";
 import AutomationPage from "./Automation";
 import PacksPage, { PackIcon } from "./Packs";
@@ -263,6 +266,7 @@ function Panel({ onSignedOut }: { onSignedOut: () => void }) {
         <BuildNumber />
       </aside>
       <main className="panel">
+        <CriticalBar />
         {page === "users" && users && servers && <UsersPage key="users" want={want} users={users} servers={servers} packs={packs} address={address} counting={settings?.counting ?? "client"} outside={mode !== "host"} guard={guard} reload={reload} error={error} />}
         {page === "packs" && servers && users && <PacksPage key={`packs ${want?.to === "pack" ? want.n : ""}`} open={want?.to === "pack" ? want.id : null} packs={packs} servers={servers} users={users} guard={guard} reload={reload} error={error} />}
         {page === "servers" && servers && <ServersPage key="servers" want={want} servers={plain!} counting={settings?.counting ?? "client"} relaying={mode !== "host"} hosting={hosting} guard={guard} reload={reload} error={error} />}
@@ -493,6 +497,7 @@ function UsersPage({ want, users, servers, packs, address, counting, outside, gu
                       <span className={`dot ${ex.tone}`} aria-hidden="true" />
                       <span className="item-name">
                         <bdi>{u.username}</bdi>
+                        {u.role === "admin" && <span className="role">Admin</span>}
                         {u.note && <small>{u.note}</small>}
                       </span>
                       <span className={`item-usage with-ring ${u.data_limit && u.used >= u.data_limit ? "off" : ""}`}>{usageText(u.used, u.data_limit)}<UsageRing used={u.used} limit={u.data_limit} /></span>
@@ -1106,14 +1111,14 @@ export function Chips({ label, value, options, onChange, names = nameOf }: { lab
   );
 }
 
-export function Switch({ id, label, hint, on, onChange }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ id, label, hint, on, disabled, onChange }: { id: string; label: string; hint: string; on: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="switch-row">
       <span id={id}>
         {label}
         <small>{hint}</small>
       </span>
-      <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={id} onClick={() => onChange(!on)} />
+      <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={id} disabled={disabled} onClick={() => onChange(!on)} />
     </div>
   );
 }
@@ -2015,9 +2020,10 @@ export const MODES: { id: Mode; name: string; about: string }[] = [
   { id: "both", name: "Both", about: "The panel runs servers and passes people on to others" },
 ];
 
-type SettingsTab = "panel" | "password" | "keys";
+type SettingsTab = "panel" | "updates" | "password" | "keys";
 const SETTINGS_TABS: { id: SettingsTab; name: string }[] = [
   { id: "panel", name: "Panel" },
+  { id: "updates", name: "Updates" },
   { id: "password", name: "Password" },
   { id: "keys", name: "API keys" },
 ];
@@ -2189,6 +2195,7 @@ function SettingsPage({ settings, guard, onSaved }: { settings: PanelSettings; g
           </div>
         </form>
         </>}
+        {tab === "updates" && <CriticalSettings settings={settings} save={async (s) => onSaved(await guard(() => api.saveSettings(s)))} />}
         {tab === "password" && <form className="group" onSubmit={change.submit}>
           <div className="group-head"><h2>Your password</h2></div>
           <label className="setting">
@@ -2340,6 +2347,11 @@ function usageText(used: number, limit: number | null) {
   return used > 0 ? formatBytes(used) : "";
 }
 
+const ROLES = [
+  { value: "user", name: "User" },
+  { value: "admin", name: "Admin" },
+];
+
 function UserDialog({
   user,
   servers,
@@ -2373,6 +2385,7 @@ function UserDialog({
   const [password, setPassword] = useState(user ? "" : randomPassword());
   const [note, setNote] = useState(user?.note ?? "");
   const [enabled, setEnabled] = useState(user?.enabled ?? true);
+  const [role, setRole] = useState<Role>(user?.role ?? "user");
   const [ends, setEnds] = useState(toDate(user?.expire ?? null));
   const [limit, setLimit] = useState(limitToGb(user?.data_limit ?? null));
   const [chosen, setChosen] = useState<Set<number>>(new Set(user ? user.servers : packs.length ? [] : servers.filter((s) => !s.single).map((s) => s.id)));
@@ -2405,7 +2418,7 @@ function UserDialog({
       return n;
     });
   const { busy, error, submit } = useSubmit(() =>
-    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen], packs: theirs, data_limit: limitFromGb(limit) ?? null }, user?.id),
+    onSave({ username: username.trim(), password: password || undefined, note: note.trim(), enabled, expire: fromDate(ends), servers: [...chosen], packs: theirs, data_limit: limitFromGb(limit) ?? null, role }, user?.id),
   );
 
   return (
@@ -2427,6 +2440,11 @@ function UserDialog({
         Note
         <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Only you see it" />
       </label>
+      <div className="label">
+        Role
+        <Select label="Role" value={role} options={ROLES} onChange={(v) => setRole(v as Role)} />
+        <small>{role === "admin" ? "Their Leonida asks them about this panel's critical updates. They can't open or change anything else here" : "Uses the servers you give them"}</small>
+      </div>
       <label>
         Ends on
         <DatePicker value={ends} onChange={setEnds} empty="No end" />

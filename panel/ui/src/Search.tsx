@@ -55,7 +55,7 @@ export default function SearchBox({ users, servers, packs, hosting, onGo, onClos
       { key: "p-servers", group: "Go to", title: "Servers", icon: <ServerIcon {...ICON} />, go: { to: "page", page: "servers" } },
       { key: "p-automation", group: "Go to", title: "Automation", words: "smart server flow blocks", icon: <Workflow {...ICON} />, go: { to: "page", page: "automation" } },
       ...(hosting ? [{ key: "p-xray", group: "Go to", title: "Xray", words: "inbound reality vless vmess trojan own", icon: <Network {...ICON} />, go: { to: "page" as const, page: "xray" as const } }] : []),
-      { key: "p-settings", group: "Go to", title: "Settings", words: "name address limit counting password", icon: <Settings2 {...ICON} />, go: { to: "page", page: "settings" } },
+      { key: "p-settings", group: "Go to", title: "Settings", words: "name address limit counting password critical updates install warn ignore notifications", icon: <Settings2 {...ICON} />, go: { to: "page", page: "settings" } },
       { key: "a-user", group: "Actions", title: "Add user", words: "new account person", icon: <UserPlus {...ICON} />, go: { to: "new-user" } },
       { key: "a-paste", group: "Actions", title: "Paste servers", words: "add links vless vmess trojan wireguard ovpn", icon: <ClipboardPaste {...ICON} />, go: { to: "paste-servers" } },
       { key: "a-file", group: "Actions", title: "Add servers from a file", words: "upload ovpn conf wireguard", icon: <FileUp {...ICON} />, go: { to: "file-servers" } },
@@ -70,7 +70,7 @@ export default function SearchBox({ users, servers, packs, hosting, onGo, onClos
         group: "Users",
         title: u.username,
         sub: [u.note, used, state].filter(Boolean).join(" · "),
-        words: `${u.note} ${servers.filter((s) => serversOf(u, packs).has(s.id)).map((s) => s.name).join(" ")} ${packs.filter((p) => u.packs.includes(p.id)).map((p) => p.name).join(" ")}`,
+        words: `${u.role === "admin" ? "admin " : ""}${u.note} ${servers.filter((s) => serversOf(u, packs).has(s.id)).map((s) => s.name).join(" ")} ${packs.filter((p) => u.packs.includes(p.id)).map((p) => p.name).join(" ")}`,
         icon: <UserIcon {...ICON} />,
         go: { to: "user", id: u.id },
       });

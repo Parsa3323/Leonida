@@ -2,6 +2,12 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Critical updates for Leonida Panel. Its settings choose what happens when one comes out: it installs automatically, it warns, or it's ignored. A switch downloads them automatically, so they're ready to install.
+- People in the panel have a role, User or Admin. When a critical update comes out and the panel is set to warn, admins are asked in their Leonida whether to install it, in a notification that stays until someone answers.
+- When no admin can be reached, the panel asks its owner with a browser notification instead.
+
 ## 0.8.2
 
 - Critical updates: when a release is marked critical, every older Leonida from this version on downloads it right away, also while connected, and installs it by itself as soon as the VPN is off. A bar under the title shows how far it is.

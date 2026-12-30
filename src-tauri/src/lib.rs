@@ -22,6 +22,7 @@ mod mobile;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod names;
 mod nearby;
+mod notice;
 mod openvpn;
 mod pairing;
 mod panel;
@@ -322,6 +323,8 @@ struct Latest {
     title: Option<String>,
     /// Why a panel gives no servers right now.
     blocked: Option<String>,
+    /// The panel may have a question for this account.
+    watch: bool,
 }
 
 async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, String> {
@@ -335,6 +338,7 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
         usage: fetched.usage,
         title: fetched.title,
         blocked: None,
+        watch: false,
     })
 }
 
@@ -465,6 +469,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
         },
         title: Some(account.name),
         blocked: account.blocked,
+        watch: account.watch,
     })
 }
 
@@ -536,6 +541,7 @@ async fn sync_subscription(
             updated_at: now_ms(),
             panel: panel_user,
             blocked: fetched.blocked,
+            watch: fetched.watch,
         };
         match existing {
             Some(i) => d.subscriptions[i] = sub,
@@ -2945,6 +2951,8 @@ pub fn run() {
                 answer_devices(app.handle());
             }
             usage::spawn(app.handle().clone());
+            #[cfg(desktop)]
+            notice::spawn(app.handle().clone());
             Ok(())
         })
         // Closing the window can keep Leonida running in the tray.
@@ -2969,6 +2977,8 @@ pub fn run() {
             close_pairing,
             pair_device,
             forget_device,
+            notice::panel_asks,
+            notice::panel_answer,
             rename_device,
             find_devices,
             devices_using,

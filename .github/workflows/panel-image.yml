@@ -6,6 +6,10 @@ name: Panel image
 # new build only comes out when the panel itself changed. When that version is
 # already published, nothing is built. Panels made from these images find
 # newer ones there and update themselves. Nothing goes on the releases page.
+#
+# A build is critical when the commit it comes from says so, on a line of its
+# own in its message: "Panel-Critical: yes". The image lists every critical
+# build up to it, so panels know when they're missing one.
 
 on:
   push:
@@ -26,6 +30,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       image: ${{ steps.v.outputs.image }}
       new: ${{ steps.v.outputs.new }}
+      critical: ${{ steps.v.outputs.critical }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,6 +47,9 @@ jobs:
           image="${GITHUB_REPOSITORY_OWNER,,}/leonida-panel"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          critical=$(git log --format=%H --extended-regexp --grep='^Panel-Critical: yes$' HEAD -- panel \
+            | while read -r c; do echo "0.$(git rev-list --count "$c" -- panel).0"; done | paste -sd, -)
+          echo "critical=$critical" >> "$GITHUB_OUTPUT"
           if docker buildx imagetools inspect "ghcr.io/$image:$v" > /dev/null 2>&1; then
             echo "Build $v is already published"
             echo "new=false" >> "$GITHUB_OUTPUT"
@@ -79,6 +87,7 @@ jobs:
           build-args: |
             PANEL_VERSION=${{ needs.version.outputs.version }}
             PANEL_IMAGE=${{ needs.version.outputs.image }}
+            PANEL_CRITICAL=${{ needs.version.outputs.critical }}
           outputs: type=image,name=ghcr.io/${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: false
       - name: Keep the digest

@@ -178,6 +178,15 @@ export interface Ping {
   ms: number | null;
 }
 
+/** Whether a panel should install its critical update. */
+export interface PanelQuestion {
+  /** The account it is for. */
+  sub: string;
+  id: string;
+  version: string;
+  panel: string;
+}
+
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
@@ -237,6 +246,9 @@ export const api = {
   findCountries: (ids: string[]) => invoke<Record<string, string>>("find_countries", { ids }),
   /** Phones: the country the connection comes out in. */
   exitCountry: () => invoke<string | null>("exit_country"),
+  /** Questions from panels about their critical updates, after looking again. */
+  panelAsks: () => invoke<PanelQuestion[]>("panel_asks"),
+  panelAnswer: (sub: string, id: string, update: boolean) => invoke<void>("panel_answer", { sub, id, update }),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),

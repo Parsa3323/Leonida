@@ -141,6 +141,8 @@ pub struct User {
     /// Bytes they may use in all, or none for no limit.
     pub data_limit: Option<i64>,
     pub used: i64,
+    /// "user", or "admin": Leonida asks them about the panel's critical updates.
+    pub role: String,
 }
 
 #[derive(Deserialize)]
@@ -159,6 +161,9 @@ pub struct UserInput {
     pub packs: Option<Vec<i64>>,
     #[serde(default)]
     pub data_limit: Option<i64>,
+    /// Left out to keep the one they have.
+    #[serde(default)]
+    pub role: Option<String>,
 }
 
 /// Servers given to people together. A change to it reaches everyone with it.
@@ -233,6 +238,17 @@ pub struct Settings {
     /// passes people on to servers from elsewhere; or "both".
     #[serde(default = "both")]
     pub mode: String,
+    /// What happens with a critical update of the panel: "install", on its
+    /// own; "warn", an admin is asked; or "ignore".
+    #[serde(default = "warn")]
+    pub critical: String,
+    /// Critical updates download on their own, ready to install.
+    #[serde(default)]
+    pub critical_download: bool,
+}
+
+fn warn() -> String {
+    "warn".into()
 }
 
 fn both() -> String {
@@ -425,6 +441,10 @@ impl Db {
                  at INTEGER NOT NULL,
                  PRIMARY KEY (server_id, user_id)
              );
+             CREATE TABLE IF NOT EXISTS push (
+                 endpoint TEXT PRIMARY KEY,
+                 created INTEGER NOT NULL
+             );
              CREATE TABLE IF NOT EXISTS packs (
                  id INTEGER PRIMARY KEY,
                  name TEXT NOT NULL,
@@ -488,6 +508,15 @@ impl Db {
             ("settings", "own_core", "TEXT NOT NULL DEFAULT ''"),
             ("servers", "only_leonida", "INTEGER NOT NULL DEFAULT 0"),
             ("settings", "disguise", "TEXT NOT NULL DEFAULT ''"),
+            ("users", "role", "TEXT NOT NULL DEFAULT 'user'"),
+            ("settings", "critical", "TEXT NOT NULL DEFAULT 'warn'"),
+            (
+                "settings",
+                "critical_download",
+                "INTEGER NOT NULL DEFAULT 0",
+            ),
+            ("settings", "critical_last", "TEXT NOT NULL DEFAULT ''"),
+            ("settings", "push_key", "TEXT NOT NULL DEFAULT ''"),
         ] {
             let has: bool = c.query_row(
                 &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -548,7 +577,7 @@ impl Db {
         self.0
             .query_row(
                 "SELECT name, address, data_limit, (SELECT COALESCE(SUM(used), 0) FROM users),
-                        counting, own_host, sharing, relay_all, mode FROM settings",
+                        counting, own_host, sharing, relay_all, mode, critical, critical_download FROM settings",
                 [],
                 |r| {
                     Ok(Settings {
@@ -561,6 +590,8 @@ impl Db {
                         sharing: r.get(6)?,
                         relay_all: r.get(7)?,
                         mode: r.get(8)?,
+                        critical: r.get(9)?,
+                        critical_download: r.get(10)?,
                     })
                 },
             )
@@ -574,13 +605,15 @@ impl Db {
                 sharing: true,
                 relay_all: false,
                 mode: both(),
+                critical: warn(),
+                critical_download: false,
             })
     }
 
     pub fn set_settings(&self, s: &Settings) -> rusqlite::Result<()> {
         self.0.execute(
-            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6, relay_all = ?7, mode = ?8",
-            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing, s.relay_all, s.mode],
+            "UPDATE settings SET name = ?1, address = ?2, data_limit = ?3, counting = ?4, own_host = ?5, sharing = ?6, relay_all = ?7, mode = ?8, critical = ?9, critical_download = ?10",
+            params![s.name, s.address, s.data_limit, s.counting, s.own_host, s.sharing, s.relay_all, s.mode, s.critical, s.critical_download],
         )?;
         Ok(())
     }
@@ -1069,7 +1102,7 @@ impl Db {
 
     pub fn users(&self) -> rusqlite::Result<Vec<User>> {
         let mut q = self.0.prepare(
-            "SELECT id, username, note, enabled, expire, data_limit, used FROM users ORDER BY username COLLATE NOCASE",
+            "SELECT id, username, note, enabled, expire, data_limit, used, role FROM users ORDER BY username COLLATE NOCASE",
         )?;
         let mut users: Vec<User> = q
             .query_map([], |r| {
@@ -1083,6 +1116,7 @@ impl Db {
                     packs: Vec::new(),
                     data_limit: r.get(5)?,
                     used: r.get(6)?,
+                    role: r.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -1296,6 +1330,12 @@ impl Db {
                 t.last_insert_rowid()
             }
         };
+        if let Some(role) = &u.role {
+            t.execute(
+                "UPDATE users SET role = ?2 WHERE id = ?1",
+                params![id, role],
+            )?;
+        }
         for s in &u.servers {
             t.execute(
                 "INSERT OR IGNORE INTO user_servers (user_id, server_id)
@@ -1374,6 +1414,80 @@ impl Db {
     }
 
     /// The user's account, if they may still use it.
+    pub fn is_admin(&self, id: i64) -> bool {
+        self.0
+            .query_row(
+                "SELECT role = 'admin' FROM users WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap_or(false)
+    }
+
+    /// Admins who are signed in to Leonida, and may be.
+    pub fn admins_in_reach(&self) -> i64 {
+        self.0
+            .query_row(
+                "SELECT COUNT(*) FROM users u WHERE role = 'admin' AND enabled
+                 AND (expire IS NULL OR expire > ?1)
+                 AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id)",
+                [now()],
+                |r| r.get(0),
+            )
+            .unwrap_or(0)
+    }
+
+    /// The last answer about a critical update, as JSON.
+    pub fn critical_last(&self) -> String {
+        self.0
+            .query_row("SELECT critical_last FROM settings", [], |r| r.get(0))
+            .unwrap_or_default()
+    }
+
+    pub fn set_critical_last(&self, last: &str) -> rusqlite::Result<()> {
+        self.0
+            .execute("UPDATE settings SET critical_last = ?1", [last])?;
+        Ok(())
+    }
+
+    /// The key browsers know this panel's notifications by, kept for good.
+    pub fn push_key(&self) -> String {
+        self.0
+            .query_row("SELECT push_key FROM settings", [], |r| r.get(0))
+            .unwrap_or_default()
+    }
+
+    pub fn set_push_key(&self, key: &str) -> rusqlite::Result<()> {
+        self.0.execute("UPDATE settings SET push_key = ?1", [key])?;
+        Ok(())
+    }
+
+    /// The browsers that get notifications, the newest twenty.
+    pub fn push_endpoints(&self) -> rusqlite::Result<Vec<String>> {
+        self.0
+            .prepare("SELECT endpoint FROM push ORDER BY created DESC LIMIT 20")?
+            .query_map([], |r| r.get(0))?
+            .collect()
+    }
+
+    pub fn add_push(&self, endpoint: &str) -> rusqlite::Result<()> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO push (endpoint, created) VALUES (?1, ?2)",
+            params![endpoint, now()],
+        )?;
+        self.0.execute(
+            "DELETE FROM push WHERE endpoint NOT IN (SELECT endpoint FROM push ORDER BY created DESC LIMIT 20)",
+            [],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_push(&self, endpoint: &str) -> rusqlite::Result<()> {
+        self.0
+            .execute("DELETE FROM push WHERE endpoint = ?1", [endpoint])?;
+        Ok(())
+    }
+
     pub fn active_user(&self, id: i64) -> Option<(String, Option<i64>)> {
         let (name, enabled, expire): (String, bool, Option<i64>) = self
             .0
@@ -2199,6 +2313,7 @@ mod tests {
             servers: vec![1],
             packs: None,
             data_limit: None,
+            role: None,
         };
         let sam = db.save_user(None, &user, Some("h")).unwrap();
         assert_eq!(ids(&db, sam), [1]);

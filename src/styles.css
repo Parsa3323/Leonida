@@ -1017,3 +1017,11 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .pages { transition: opacity 160ms var(--ease); }
 .typing .android .backdrop { padding: 8px 0; }
 .typing .android .dialog { gap: 12px; padding: 20px; }
+
+/* A panel's question about its critical update */
+.critical .later { flex: none; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
+.critical .later:not(:disabled):hover { color: var(--text); }
+.android .critical.asks { flex-wrap: wrap; }
+.android .critical.asks p { flex-basis: calc(100% - 48px); }
+.android .critical.asks button { flex: 1; height: 40px; border-radius: 20px; background: var(--raised, #2a2a2d); font-size: 14px; }
+.android .critical.asks .primary { background: var(--text); }

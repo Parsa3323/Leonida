@@ -525,6 +525,37 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
+/// Hands over what panels ask, and the accounts to look for more with while
+/// Leonida is closed. Says whether the phone shows them.
+pub fn panel_asks(
+    accounts: &[(String, String, String)],
+    asks: &[crate::notice::Ask],
+    dir: &std::path::Path,
+) -> bool {
+    #[derive(Serialize)]
+    struct Asks {
+        accounts: String,
+        asks: String,
+        dir: String,
+    }
+    #[derive(Deserialize)]
+    struct Shown {
+        shown: bool,
+    }
+    let accounts: Vec<_> = accounts
+        .iter()
+        .map(|(sub, url, _)| serde_json::json!({ "sub": sub, "url": url }))
+        .collect();
+    let given = Asks {
+        accounts: serde_json::json!(accounts).to_string(),
+        asks: serde_json::json!(asks).to_string(),
+        dir: dir.to_string_lossy().into_owned(),
+    };
+    VPN.get()
+        .and_then(|vpn| vpn.run_mobile_plugin::<Shown>("panelAsks", given).ok())
+        .is_some_and(|s| s.shown)
+}
+
 /// Where an update's download is, kept by Android across restarts.
 #[derive(Deserialize)]
 pub struct UpdateStatus {

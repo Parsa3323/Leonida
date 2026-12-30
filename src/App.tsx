@@ -21,6 +21,7 @@ import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
 import CriticalUpdate from "./CriticalUpdate";
+import PanelAsks from "./PanelAsks";
 import { useUpdate } from "./UpdateButton";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
@@ -1324,6 +1325,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         }
       />
       <CriticalUpdate update={update} phone={platform === "android"} connected={connected} onDisconnect={() => void toggle(false)} />
+      <PanelAsks phone={platform === "android"} />
       {unlinking && (
         <ConfirmDialog
           title={throughName ? `Disconnect from ${cleanName(throughName).text}?` : `Stop sharing with ${usersNames}?`}

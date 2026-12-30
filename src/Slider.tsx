@@ -54,17 +54,35 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
    */
   const ring = useRef<HTMLSpanElement>(null);
   const played = useRef(on);
+  const running = useRef<Animation[]>([]);
+  /**
+   * Ends the ring for good: its page went away or the knob was taken. Left
+   * running, it would show up again on the way back, or over the next slide.
+   */
+  const hush = (soft: boolean) => {
+    const el = ring.current;
+    if (el && soft && running.current.some((a) => a.playState === "running")) {
+      const { opacity, transform } = getComputedStyle(el);
+      el.animate([{ opacity, transform }, { opacity: 0, transform }], { duration: 140, easing: "linear" });
+    }
+    running.current.forEach((a) => a.cancel());
+    running.current = [];
+  };
   useEffect(() => {
+    if (!on || pending) hush(true);
     if (!on) played.current = false;
     if (!on || pending || played.current) return;
     // Until it's off again: a disconnect that fails isn't a new connection.
     played.current = true;
     const el = ring.current;
-    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("saving")) return;
+    // Connected from another page: nobody is there to see it.
+    if (!el || !track.current?.clientWidth || matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("saving")) return;
     const time = { duration: 1300, delay: 110, fill: "backwards" } as const;
     // One curve for the size from start to end, and the light on its own.
-    el.animate({ transform: ["scale(0.75)", "scale(8.4)"] }, { ...time, easing: "cubic-bezier(0.25, 0.4, 0.35, 1)" });
-    el.animate({ opacity: [0, 0.35, 0.8, 1, 0.92, 0.7, 0.36, 0.1, 0], offset: [0, 0.05, 0.13, 0.22, 0.36, 0.52, 0.7, 0.86, 1] }, time);
+    running.current = [
+      el.animate({ transform: ["scale(0.75)", "scale(8.4)"] }, { ...time, easing: "cubic-bezier(0.25, 0.4, 0.35, 1)" }),
+      el.animate({ opacity: [0, 0.35, 0.8, 1, 0.92, 0.7, 0.36, 0.1, 0], offset: [0, 0.05, 0.13, 0.22, 0.36, 0.52, 0.7, 0.86, 1] }, time),
+    ];
   }, [on, pending]);
 
   const max = () => {
@@ -92,6 +110,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     let was = t.clientWidth;
     const fit = () => {
       const now = t.clientWidth;
+      if (now === 0) hush(false);
       if (now === was || start.current) return;
       const shown = was === 0;
       was = now;
@@ -121,6 +140,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     trail.current = [{ x: e.clientX, t: e.timeStamp }];
     step.current = Math.round((from / (max() || 1)) * 4);
     setDragging(true);
+    hush(true);
     press();
   };
 

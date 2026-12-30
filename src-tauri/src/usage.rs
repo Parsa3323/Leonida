@@ -71,6 +71,9 @@ pub async fn report(app: &AppHandle) {
         match panel::report(&url, &token, &used).await {
             Ok(answer) => {
                 forget(&state, &sub, &used);
+                if answer.ask {
+                    crate::notice::check(app, false).await;
+                }
                 if answer.blocked.is_some() || !answer.stop.is_empty() {
                     stop(app, &sub, &answer.stop, answer.blocked);
                 }

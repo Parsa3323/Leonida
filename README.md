@@ -118,6 +118,13 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 
 <img src="docs/panel-smart.png" alt="The flow editor, with the list of blocks on the left and blocks joined by lines">
 
+### Keeping it up to date
+
+- On Linux, the panel finds its own updates and installs them with a click. Under **Settings → Updates**, choose what a critical one does: **Install automatically**, **Warn** or **Ignore**. A switch downloads them automatically, ready to install
+- **Warn** asks the people whose role is **Admin**, in their Leonida, whether to update. The notification stays until someone answers. That's all the role allows: admins can't open or change anything else in the panel
+- When no admin is signed in or can be reached, the panel asks you with a browser notification instead. It asks for your permission when you choose Warn. Browsers only allow it on a panel with an `https://` address, or on the same computer
+- Questions and answers only go over `https://`. Each question can be answered once, and the panel checks who's answering each time
+
 ### For scripts
 
 - An API for bots and scripts, with keys that only read or can also change things
@@ -178,6 +185,7 @@ src/                    React interface
   LoginDialog.tsx       OpenVPN sign-in
   UpdateButton.tsx      download ring and update button
   CriticalUpdate.tsx    bar for an update that can't wait
+  PanelAsks.tsx         bar for a panel's question about its critical update
 src-tauri/src/          Rust backend
   lib.rs                app state and commands
   profile.rs            share links and .ovpn files
@@ -191,6 +199,7 @@ src-tauri/src/          Rust backend
   sysproxy.rs           system proxy
   updates.rs            background updates
   critical.rs           which updates can't wait, and what they block
+  notice.rs             a panel asking whether to install its critical update
   delta.rs, swap.rs     updates that download only what changed
   usage.rs              data used on panel servers, for their limits
   wireguard.rs          WireGuard files and links, and the handshake test
@@ -224,6 +233,8 @@ The words at the start pick the level. Someone who skipped several critical rele
 | `**Critical update.**` | Everything works. It installs once the VPN is off |
 | `**Critical update, no connecting.**` | Leonida can't connect. A connection that's on stays until the update is downloaded |
 | `**Critical update, quarantine.**` | Leonida disconnects at once and uses the internet only to update |
+
+To make a build of the panel critical, add the line `Panel-Critical: yes` to the message of a commit that changes `panel/`. Panels older than that build then do what their owner chose, also when a later build is the newest.
 
 With the last two, people who can reach GitHub only through the VPN may have to get the update another way, so keep them for real emergencies.
 

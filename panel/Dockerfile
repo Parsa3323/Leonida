@@ -40,8 +40,11 @@ RUN apk add --no-cache curl unzip \
 
 FROM alpine:3
 ARG PANEL_VERSION=dev
+# The versions up to this one that fixed something nobody should go without.
+ARG PANEL_CRITICAL=
 LABEL org.opencontainers.image.version=${PANEL_VERSION} \
-      org.opencontainers.image.title="Leonida Panel"
+      org.opencontainers.image.title="Leonida Panel" \
+      com.leonida.panel.critical=${PANEL_CRITICAL}
 RUN adduser -D -H -u 10001 panel && mkdir /data && chown panel /data
 # For the WireGuard and OpenVPN servers on the panel's VPN page, the newest
 # Alpine has each time the image is built for a release. The panel

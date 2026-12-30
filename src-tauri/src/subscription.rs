@@ -24,6 +24,9 @@ pub struct Subscription {
     /// Why the panel gives no servers right now, like a used-up data limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<String>,
+    /// The panel may have a question for this account (see `notice`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watch: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]

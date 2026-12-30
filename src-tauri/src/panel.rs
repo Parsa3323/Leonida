@@ -80,6 +80,9 @@ pub struct Account {
     /// Why there are no servers, like a used-up data limit.
     #[serde(default)]
     pub blocked: Option<String>,
+    /// The panel may have a question for this account.
+    #[serde(default)]
+    pub watch: bool,
 }
 
 /// The panel's answer to a usage report.
@@ -90,6 +93,23 @@ pub struct Reported {
     pub stop: Vec<i64>,
     #[serde(default)]
     pub blocked: Option<String>,
+    /// The panel has a question for this account now.
+    #[serde(default)]
+    pub ask: bool,
+}
+
+/// A question from the panel: whether to install its critical update.
+#[derive(Deserialize)]
+pub struct Notice {
+    pub id: String,
+    pub version: String,
+    #[serde(default)]
+    pub panel: String,
+}
+
+#[derive(Deserialize)]
+struct Notices {
+    ask: Option<Notice>,
 }
 
 #[derive(Deserialize)]
@@ -228,6 +248,55 @@ pub async fn report(address: &str, token: &str, used: &[(i64, u64)]) -> Result<R
         return Err(Failed::Other(format!("The panel answered {status}")));
     }
     Ok(res.json().await.unwrap_or_default())
+}
+
+/// The panel's open question for this account, if there is one.
+pub async fn notice(address: &str, token: &str) -> Result<Option<Notice>, Failed> {
+    let res = client()
+        .map_err(Failed::Other)?
+        .get(format!("{address}/api/client/notice"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| Failed::Other(unreachable(e)))?;
+    match res.status().as_u16() {
+        200 => {
+            let text = res.text().await.map_err(|e| Failed::Other(e.to_string()))?;
+            serde_json::from_str::<Notices>(&text)
+                .map(|n| n.ask)
+                .map_err(|e| Failed::Other(e.to_string()))
+        }
+        401 | 403 => Err(Failed::SignIn("Signed out".into())),
+        n => Err(Failed::Other(format!("The panel answered {n}"))),
+    }
+}
+
+/// Answers it, or says that it shows on this device. Gives false when it was
+/// answered already.
+pub async fn reply(
+    address: &str,
+    token: &str,
+    id: &str,
+    update: Option<bool>,
+) -> Result<bool, String> {
+    let body = match update {
+        Some(update) => serde_json::json!({ "id": id, "update": update }),
+        None => serde_json::json!({ "id": id, "shown": true }),
+    };
+    let res = client()?
+        .post(format!("{address}/api/client/notice"))
+        .bearer_auth(token)
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(unreachable)?;
+    match res.status().as_u16() {
+        200 => Ok(true),
+        409 => Ok(false),
+        401 | 403 => Err("Sign in to this panel again".into()),
+        n => Err(format!("The panel answered {n}")),
+    }
 }
 
 /// Tells the panel which of its servers this device could reach, so it can

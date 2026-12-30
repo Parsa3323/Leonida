@@ -13,10 +13,12 @@
 //! `leonida-panel reset-owner` forgets the owner's account, so a new one can
 //! be made with a fresh setup code.
 
+mod ask;
 mod counting;
 mod db;
 mod flow;
 mod own;
+mod push;
 mod relay;
 mod remote;
 mod smart;
@@ -71,6 +73,8 @@ struct App {
     relay: relay::RelayState,
     /// Smart servers' timed parts.
     smart: smart::SmartState,
+    /// Asking about the panel's critical updates.
+    ask: ask::AskState,
     /// Requests made with each API key this minute, to keep a runaway script
     /// from swamping the panel.
     key_hits: Mutex<HashMap<i64, (u32, Instant)>>,
@@ -452,6 +456,8 @@ fn clean_settings(
         sharing: true,
         relay_all: false,
         mode: "both".into(),
+        critical: "warn".into(),
+        critical_download: false,
     };
     if !valid_name(&s.name) {
         return Err(fail(StatusCode::BAD_REQUEST, "Give the panel a name"));
@@ -634,6 +640,20 @@ async fn put_settings(
         .get("relay_all")
         .and_then(Value::as_bool)
         .unwrap_or_else(|| db.settings().relay_all);
+    s.critical = match raw.get("critical").and_then(Value::as_str) {
+        Some(c) if ["install", "warn", "ignore"].contains(&c) => c.to_string(),
+        Some(_) => {
+            return Err(fail(
+                StatusCode::BAD_REQUEST,
+                "Choose install, warn or ignore",
+            ));
+        }
+        None => db.settings().critical,
+    };
+    s.critical_download = raw
+        .get("critical_download")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| db.settings().critical_download);
     // A panel that only hosts has nothing to pass on.
     if s.mode == "host" {
         s.relay_all = false;
@@ -649,6 +669,7 @@ async fn put_settings(
         db.clear_unused_relay_ports()?;
     }
     app.relay.wake.notify_one();
+    app.ask.wake.notify_one();
     app.changed();
     Ok(Json(db.settings()))
 }
@@ -974,6 +995,12 @@ async fn list_users(State(app): State<Shared>, _: Owner) -> Result<Json<Value>> 
 async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<Value>> {
     u.username = u.username.trim().to_string();
     u.data_limit = check_limit(u.data_limit)?;
+    if u.role
+        .as_deref()
+        .is_some_and(|r| !["user", "admin"].contains(&r))
+    {
+        return Err(fail(StatusCode::BAD_REQUEST, "Choose user or admin"));
+    }
     if !valid_name(&u.username) || u.username.contains(char::is_whitespace) {
         return Err(fail(
             StatusCode::BAD_REQUEST,
@@ -1020,11 +1047,34 @@ async fn save_user(app: &App, id: Option<i64>, mut u: UserInput) -> Result<Json<
     }
 }
 
+/// Only the owner on the page gives out roles. An API key can't make an admin,
+/// nor get in as one by changing their password.
+fn check_role(app: &App, jar: &CookieJar, id: Option<i64>, u: &UserInput) -> Result<()> {
+    if owner(app, jar).is_ok() {
+        return Ok(());
+    }
+    let is = id.is_some_and(|id| app.db.lock().unwrap().is_admin(id));
+    let same = u
+        .role
+        .as_deref()
+        .is_none_or(|r| r == if is { "admin" } else { "user" });
+    let password = u.password.as_deref().is_some_and(|p| !p.is_empty());
+    if !same || (is && password) {
+        return Err(fail(
+            StatusCode::FORBIDDEN,
+            "An API key can't change roles, or an admin's password. Do it on the panel's page",
+        ));
+    }
+    Ok(())
+}
+
 async fn add_user(
     State(app): State<Shared>,
     _: Owner,
+    jar: CookieJar,
     Json(u): Json<UserInput>,
 ) -> Result<Json<Value>> {
+    check_role(&app, &jar, None, &u)?;
     save_user(&app, None, u).await
 }
 
@@ -1032,8 +1082,10 @@ async fn update_user(
     State(app): State<Shared>,
     _: Owner,
     Path(id): Path<i64>,
+    jar: CookieJar,
     Json(u): Json<UserInput>,
 ) -> Result<Json<Value>> {
+    check_role(&app, &jar, Some(id), &u)?;
     save_user(&app, Some(id), u).await
 }
 
@@ -1814,6 +1866,8 @@ async fn client_servers(State(app): State<Shared>, headers: HeaderMap) -> Result
         "used": allowance.used,
         "limit": allowance.limit,
         "blocked": allowance.blocked,
+        // Whether this account's Leonida looks for questions from the panel.
+        "watch": db.is_admin(id),
     })))
 }
 
@@ -1867,6 +1921,7 @@ async fn client_usage(
         used.push((u.server, bytes));
     }
     db.add_usage(id, &token, &used)?;
+    let asks = db.is_admin(id) && ask::private(&db.settings().address) && app.ask.open();
     let allowance = db.allowance(id)?;
     let left: Vec<i64> = db.servers_of(id)?.into_iter().map(|s| s.id).collect();
     let stop: Vec<i64> = if allowance.blocked.is_some() {
@@ -1876,6 +1931,7 @@ async fn client_usage(
     };
     Ok(Json(json!({
         "stop": stop,
+        "ask": asks,
         "blocked": allowance.blocked,
         "used": allowance.used,
         "limit": allowance.limit,
@@ -1969,10 +2025,11 @@ async fn get_update(State(app): State<Shared>, jar: CookieJar) -> Result<Json<Va
         "version": update::VERSION,
         "supported": update::supported(),
         "latest": s.latest,
-        "available": s.latest.as_deref().is_some_and(|l| update::newer(l, update::VERSION)),
-        "ready": s.ready.as_deref().is_some_and(|r| update::newer(r, update::VERSION)),
+        "available": s.latest.as_deref().is_some_and(|l| update::newer(l, update::here())),
+        "ready": s.ready.as_deref().is_some_and(|r| update::newer(r, update::here())),
         "busy": s.busy,
         "error": s.error,
+        "care": ask::view(&app),
     })))
 }
 
@@ -2040,11 +2097,13 @@ async fn main() {
         tunnels: tunnels::TunnelState::default(),
         relay: relay::RelayState::default(),
         smart: smart::SmartState::default(),
+        ask: ask::AskState::default(),
         key_hits: Mutex::new(HashMap::new()),
     });
     tokio::spawn(counting::run(app.clone()));
     tokio::spawn(remote::run(app.clone()));
     tokio::spawn(update::run());
+    tokio::spawn(ask::run(app.clone()));
     tokio::spawn(own::run(app.clone()));
     tokio::spawn(tunnels::run(app.clone()));
     tokio::spawn(relay::run(app.clone()));
@@ -2061,6 +2120,9 @@ async fn main() {
         .route("/update", get(get_update))
         .route("/update/download", post(download_update))
         .route("/update/install", post(install_update))
+        .route("/update/answer", post(ask::owner_reply))
+        .route("/push", get(ask::push_key).post(ask::push_add))
+        .route("/push/try", post(ask::push_try))
         .route("/servers", get(list_servers).post(add_server))
         .route("/servers/{id}", put(update_server).delete(remove_server))
         .route("/users", get(list_users).post(add_user))
@@ -2074,6 +2136,7 @@ async fn main() {
         .route("/client/usage", post(client_usage))
         .route("/{kind}/{id}/reset", post(reset_usage))
         .route("/client/logout", post(client_logout))
+        .route("/client/notice", get(ask::notice).post(ask::reply))
         .route("/client/reach", post(smart::report))
         .route("/smart", post(smart::add))
         .route("/smart/{id}", get(smart::get).put(smart::update))
@@ -2148,6 +2211,8 @@ mod tests {
             sharing: true,
             relay_all: false,
             mode: "both".into(),
+            critical: "warn".into(),
+            critical_download: false,
         };
         assert_eq!(relay_host(&s), "vpn.example.com");
         s.address = "http://[2001:db8::1]:8080".into();
