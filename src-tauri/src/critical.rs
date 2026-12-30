@@ -167,6 +167,11 @@ fn read(dir: &Path, current: &str) -> Option<(Level, String)> {
         .then(|| (Level::named(level), version.to_string()))
 }
 
+/// Held by tests that change the level, and by those that use the internet,
+/// which a quarantine would stop halfway.
+#[cfg(test)]
+pub static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +192,7 @@ mod tests {
 
     #[test]
     fn a_level_lasts_until_the_update() {
+        let _alone = ALONE.blocking_lock();
         let dir = std::env::temp_dir().join(format!("leonida-level-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         keep(&dir, Some((Level::Block, "0.9.0")));

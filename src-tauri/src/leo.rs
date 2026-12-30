@@ -425,6 +425,7 @@ mod tests {
 
     #[tokio::test]
     async fn goes_on_where_it_stopped() {
+        let _alone = crate::critical::ALONE.lock().await;
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let dir = std::env::temp_dir().join(format!("leo-{}", std::process::id()));
