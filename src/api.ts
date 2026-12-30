@@ -98,7 +98,7 @@ export interface Settings {
   sort_smart: boolean;
   /** Test each server that's connected to, and score how safe it looks. */
   safety: boolean;
-  /** When that score is a warning: never, from 6 down, or for any problem. */
+  /** When that score is a warning: from 2 down, from 6 down, or for any problem. */
   safety_level: "low" | "medium" | "max";
   /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */
   ranges_mode: "" | "only" | "except";

@@ -26,7 +26,7 @@ export const scoreOf = (r: SafetyReport) => (r.score === null ? "Couldn't check"
 
 /** What the line above the slider says at each level, if anything. Only the highest one also says when all is well. */
 export function verdict(r: SafetyReport, level: "low" | "medium" | "max"): { warns: boolean; text: string } | null {
-  const warns = level === "max" ? r.tests.some((t) => t.fine === false) : level === "medium" && r.score !== null && r.score <= 6;
+  const warns = level === "max" ? r.tests.some((t) => t.fine === false) : r.score !== null && r.score <= (level === "medium" ? 6 : 2);
   if (!warns && level !== "max") return null;
   return { warns, text: r.score === null ? "Safety not checked" : warns ? `Safety ${scoreOf(r)}` : "Secure" };
 }

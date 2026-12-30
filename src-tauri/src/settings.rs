@@ -95,7 +95,7 @@ pub struct Settings {
     /// Test each server that's connected to, and score how safe it looks
     /// (see `safety`).
     pub safety: bool,
-    /// When that score is a warning: "low" for never, "medium" from 6 down, or
+    /// When that score is a warning: "low" from 2 down, "medium" from 6 down, or
     /// "max" for any problem.
     pub safety_level: String,
     /// Which addresses go through the server: "" for all of them, "only" those

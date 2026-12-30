@@ -416,7 +416,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         <Pick
           name="Safety warnings"
-          about={{ low: "Never warns", medium: "Only shows up at 6 out of 10 or less", max: "Shows if it's secure, and warns about any problem" }[values.safety_level]}
+          about={{ low: "Only shows up at 2 out of 10 or less", medium: "Only shows up at 6 out of 10 or less", max: "Shows if it's secure, and warns about any problem" }[values.safety_level]}
           value={values.safety_level}
           disabled={!here || !values.safety}
           options={[
