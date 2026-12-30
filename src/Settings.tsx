@@ -17,7 +17,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Leo", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
+const TABS = ["Tunnel", "General", "Leosense", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -1074,7 +1074,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
-        {tab === "Leo" && <LeoPage {...page} />}
+        {tab === "Leosense" && <LeosensePage {...page} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
@@ -1114,7 +1114,7 @@ function Together({ phone }: { phone: boolean }) {
 }
 
 /** What Leonida's own model does: which one, then a switch for each thing. */
-function LeoPage({ values, setNow, platform }: Page) {
+function LeosensePage({ values, setNow, platform }: Page) {
   const phone = platform === "android";
   const sorts = values.sort_by_ping && values.sort_smart;
   const mixes = values.both && values.both_smart;
@@ -1160,7 +1160,7 @@ function LeoPage({ values, setNow, platform }: Page) {
       text={
         meanwhile
           ? `${asked.warning} It's ${asked.weighs}, and downloads in the background. ${named(meanwhile).name} does everything until it's here.`
-          : `Leo needs a model, which runs on this ${phone ? "phone" : "computer"}. ${asked.name} suits it best. It's ${asked.weighs}, and downloads in the background.`
+          : `Leosense needs a model, which runs on this ${phone ? "phone" : "computer"}. ${asked.name} suits it best. It's ${asked.weighs}, and downloads in the background.`
       }
       action="Download"
       cancel={meanwhile ? "Cancel" : "Not now"}
