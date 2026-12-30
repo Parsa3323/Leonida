@@ -1,5 +1,10 @@
 //! Gets the model that suits this device once Leonida opens, in the background.
-//! Not over mobile data or a VPN. What's cut off, by the internet or by the system
+//! Not over mobile data or a VPN.
+//!
+//! Each version of Leonida knows the hash of its own model. When that isn't the
+//! one that's here, after an update, the new one is downloaded next to it. The
+//! old one is used until the new one has the right hash and can be read, and
+//! stays if any of that fails. What's cut off, by the internet or by the system
 //! ending Leonida, goes on from where it was, also after starting again.
 
 use crate::rank::Size;
@@ -20,7 +25,10 @@ const LARGEST: u64 = 20_000_000;
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct Getting {
     name: &'static str,
+    /// One that works is here, maybe an older one.
     here: bool,
+    /// This version's own is here.
+    newest: bool,
     percent: u64,
     /// What it waits for: "mobile" or "vpn" to end, or the "internet".
     waits: Option<&'static str>,
@@ -101,7 +109,9 @@ pub fn start(app: &AppHandle) {
         WAKE.notify_one();
         return;
     }
-    if now.failed.is_some_and(|at| at.elapsed() < LATER) {
+    if now.is.as_ref().is_some_and(|is| is.newest)
+        || now.failed.is_some_and(|at| at.elapsed() < LATER)
+    {
         return;
     }
     now.running = true;
@@ -125,6 +135,21 @@ fn connected(app: &AppHandle) -> bool {
     !matches!(*now, crate::Status::Disconnected)
 }
 
+/// Both options go on once, when the model is here for the first time. After
+/// that they're the user's.
+fn turn_on(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    {
+        let s = &mut state.data.lock().unwrap().settings;
+        if s.leo_came {
+            return;
+        }
+        (s.leo_came, s.sort_smart, s.both_smart) = (true, true, true);
+    }
+    state.save();
+    let _ = app.emit("settings", ());
+}
+
 fn tell(app: &AppHandle, is: Getting) {
     let mut now = NOW.lock().unwrap();
     if now.is.as_ref() != Some(&is) {
@@ -137,13 +162,14 @@ fn tell(app: &AppHandle, is: Getting) {
 async fn run(app: AppHandle) {
     let state = app.state::<AppState>();
     let size = best();
-    let is = |here, percent, waits, error| Getting {
+    let is = |here, newest, percent, waits, error| Getting {
         name: match size {
             Size::Flash => "Leo-1-flash",
             Size::Lite => "Leo-1-lite",
             Size::Base => "Leo-1",
         },
         here,
+        newest,
         percent,
         waits,
         error,
@@ -159,22 +185,30 @@ async fn run(app: AppHandle) {
     loop {
         NOW.lock().unwrap().again = false;
         let Ok(dir) = data_dir(&state) else {
-            tell(&app, is(false, 0, None, Some("There's no place for it")));
+            tell(
+                &app,
+                is(false, false, 0, None, Some("There's no place for it")),
+            );
             ends(true);
             return;
         };
         clean(&dir, size);
-        if dir.join(size.file()).exists() {
-            tell(&app, is(true, 100, None, None));
+        let file = dir.join(size.file());
+        let whole = std::fs::read(&file)
+            .is_ok_and(|file| hex(Sha256::new_with_prefix(&file)) == size.hash());
+        if whole {
+            turn_on(&app);
+            tell(&app, is(true, true, 100, None, None));
             if ends(false) {
                 return;
             }
             continue;
         }
+        let here = size.usable(&dir).is_some_and(|f| crate::rank::works(&f));
         let asks = app.clone();
         let why = tauri::async_runtime::spawn_blocking(move || held(&asks)).await;
         if let Some(why) = why.ok().flatten() {
-            tell(&app, is(false, far, Some(why), None));
+            tell(&app, is(here, false, far, Some(why), None));
             if ends(false) {
                 return;
             }
@@ -183,25 +217,33 @@ async fn run(app: AppHandle) {
         let part = dir.join(size.part());
         let so_far = Mutex::new(far);
         let got = fetch(
-            &format!("{}/{}", crate::rank::FROM, size.file()),
+            &format!("{}/{}", crate::rank::FROM, size.online()),
             &part,
             &size.hash(),
             || !connected(&app),
             |percent| {
                 *so_far.lock().unwrap() = percent;
-                tell(&app, is(false, percent, None, None));
+                tell(&app, is(here, false, percent, None, None));
             },
         )
         .await;
         far = *so_far.lock().unwrap();
         let why = match got {
-            Ok(()) => match std::fs::rename(&part, dir.join(size.file())) {
-                Ok(()) => continue,
+            Ok(()) if !crate::rank::works(&part) => {
+                let _ = std::fs::remove_file(&part);
+                "It can't be read"
+            }
+            // All at once, so there's always a whole one.
+            Ok(()) => match std::fs::rename(&part, &file) {
+                Ok(()) => {
+                    crate::rank::replaced();
+                    continue;
+                }
                 Err(_) => "Couldn't save it",
             },
             Err(Stop::Changed) => continue,
             Err(Stop::CutOff) => {
-                tell(&app, is(false, far, Some("internet"), None));
+                tell(&app, is(here, false, far, Some("internet"), None));
                 // Soon at first, then less and less.
                 let wait = Duration::from_secs([3, 10, 30, 60, 300][tries.min(4)]);
                 tries += 1;
@@ -217,7 +259,7 @@ async fn run(app: AppHandle) {
             Err(Stop::Damaged) => "The download was damaged",
             Err(Stop::No(why)) => why,
         };
-        tell(&app, is(false, 0, None, Some(why)));
+        tell(&app, is(here, false, 0, None, Some(why)));
         ends(true);
         return;
     }

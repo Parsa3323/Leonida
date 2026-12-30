@@ -33,6 +33,9 @@ def main():
     all_ = json.load(open(path)) if os.path.exists(path) else {}
     all_[to] = hashlib.sha256(out).hexdigest()
     json.dump(all_, open(path, "w", newline="\n"), indent=2)
+    # As it's named online, next to the ones older versions of Leonida use.
+    os.makedirs(f"{OUT}/upload", exist_ok=True)
+    open(f"{OUT}/upload/{to}-{all_[to][:8]}.model", "wb").write(out)
     print(len(out) / 1e6, "MB")
 
     e, now, cases = {}, 2_000_000_000, []

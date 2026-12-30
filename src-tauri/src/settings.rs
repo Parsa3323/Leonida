@@ -92,6 +92,8 @@ pub struct Settings {
     /// Put the servers likely to work best first instead, as Leonida's own
     /// model sees it (see `rank`).
     pub sort_smart: bool,
+    /// Leo-1 was here once, and turned on what uses it.
+    pub leo_came: bool,
 
     // Proxy
     pub system_proxy: bool,
@@ -221,6 +223,7 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
+            leo_came: false,
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
                 .map(String::from)

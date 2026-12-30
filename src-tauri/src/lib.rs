@@ -1717,11 +1717,16 @@ async fn networks() -> Vec<String> {
 
 /// For the next connect.
 #[tauri::command]
-fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String> {
+fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), String> {
     // Says what's wrong now rather than on the next connect.
     openvpn::options(&settings, openvpn::Routes::All)?;
     let launch = settings.launch;
-    let before = std::mem::replace(&mut state.data.lock().unwrap().settings, settings);
+    let before = {
+        let now = &mut state.data.lock().unwrap().settings;
+        // The page may not know yet.
+        settings.leo_came |= now.leo_came;
+        std::mem::replace(now, settings)
+    };
     state.save();
     if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
         rank::forget(&state);
@@ -1759,8 +1764,15 @@ async fn apply_live(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn default_settings() -> Settings {
-    Settings::default()
+fn default_settings(state: State<AppState>) -> Settings {
+    // What Leo-1 turned on is the usual once it was here.
+    let came = state.data.lock().unwrap().settings.leo_came;
+    Settings {
+        leo_came: came,
+        sort_smart: came,
+        both_smart: came,
+        ..Settings::default()
+    }
 }
 
 /// Open the folder with the logs.

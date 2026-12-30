@@ -1148,6 +1148,9 @@ function useLeo(phone: boolean) {
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
     if (far) return `${far}. You can turn it on, but it's not smart yet`;
-    return now ? `${does}. Uses ${now.name}` : does;
+    if (!now) return does;
+    // The old one works until the new one is here.
+    const news = !now.newest && !now.waits && !now.error ? `, updating ${now.percent}%` : "";
+    return `${does}. Uses ${now.name}${news}`;
   };
 }

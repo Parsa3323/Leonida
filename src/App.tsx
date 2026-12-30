@@ -163,8 +163,15 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Goes up once the model is downloaded. */
   const [modelAt, setModelAt] = useState(0);
   useEffect(() => {
-    const got = listen<ModelState>("model", (e) => e.payload.here && setModelAt((n) => n + 1));
-    return () => void got.then((off) => off());
+    const got = listen<ModelState>("model", (e) => e.payload.newest && setModelAt((n) => n + 1));
+    // It turns its options on when it's first here.
+    const read = () => void api.getSettings().then(setSettings, () => {});
+    const on = listen("settings", read);
+    void on.then(read);
+    return () => {
+      void got.then((off) => off());
+      void on.then((off) => off());
+    };
   }, []);
   // It downloads on its own, but not over a VPN or mobile data. So it's asked
   // for again once one of these may have ended.

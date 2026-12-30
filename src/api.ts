@@ -84,6 +84,8 @@ export interface Settings {
   sort_by_ping: boolean;
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
+  /** Leo-1 was here once, and turned on what uses it. */
+  leo_came: boolean;
 
   system_proxy: boolean;
   bypass: string[];
@@ -186,7 +188,10 @@ export interface Ping {
 /** Leo-1, which downloads on its own. */
 export interface ModelState {
   name: string;
+  /** One that works is here, maybe an older one. */
   here: boolean;
+  /** This version's own is here. */
+  newest: boolean;
   percent: number;
   waits: "mobile" | "vpn" | "internet" | null;
   error: string | null;

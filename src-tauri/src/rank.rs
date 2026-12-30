@@ -17,8 +17,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
-/// Leo-1, in three sizes, each with all it does in one file. A changed
-/// model gets a new number.
+/// Leo-1, in three sizes, each with all it does in one file.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
@@ -50,15 +49,22 @@ impl Size {
         format!("{}.model", self.name())
     }
 
-    /// The one to use: the picked one, or another while that one isn't here.
-    fn usable(self, dir: &Path) -> Option<std::path::PathBuf> {
+    /// What it's called where it's downloaded from. It has a part of the hash, so
+    /// a new one goes next to those that older versions of Leonida ask for.
+    pub fn online(self) -> String {
+        format!("{}-{}.model", self.name(), &self.hash()[..8])
+    }
+
+    /// The one to use: this one, or another while this one isn't here. It may
+    /// be from an older Leonida, until the new one is here.
+    pub fn usable(self, dir: &Path) -> Option<std::path::PathBuf> {
         [self, Size::Base, Size::Lite, Size::Flash]
             .into_iter()
             .map(|size| dir.join(size.file()))
             .find(|file| file.exists())
     }
 
-    /// Only exactly the file with this hash is used.
+    /// Only exactly the file with this hash is put in place.
     pub fn hash(self) -> String {
         let all: HashMap<String, String> =
             serde_json::from_str(include_str!("../../model/models.json")).unwrap_or_default();
@@ -281,6 +287,20 @@ fn parts(file: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(u32::from_le_bytes(*size) as usize)
 }
 
+/// Whether this Leonida can read all of it.
+pub fn works(file: &Path) -> bool {
+    std::fs::read(file).is_ok_and(|file| {
+        parts(&file).is_some_and(|(mixes, sorts)| {
+            crate::ways::pick::Net::read(mixes).is_some() && Model::read(sorts).is_some()
+        })
+    })
+}
+
+/// A new one is here, so what the old one said is left.
+pub fn replaced() {
+    *LAST.lock().unwrap() = None;
+}
+
 /// The part that mixes networks. None while there's no model here yet.
 #[cfg(any(target_os = "android", desktop))]
 pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
@@ -501,7 +521,10 @@ mod tests {
             let (mixes, sorts) = parts(&file).unwrap();
             assert!(crate::ways::pick::Net::read(mixes).is_some());
             assert!(Model::read(sorts).is_some());
+            assert!(works(&dir.join(size.file())));
+            assert!(size.online().ends_with(&format!("-{}.model", &hash[..8])));
         }
+        assert!(!works(&dir.join("models.json")));
         // Nothing does it without any.
         assert_eq!(
             Size::Flash.usable(&dir),

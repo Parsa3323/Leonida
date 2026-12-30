@@ -23,9 +23,11 @@ python export.py pro-less leo-1
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
-None of them come with the app. It downloads the one that suits the device when it opens: Leo-1, or Leo-1-flash with little memory or few cores. Not over mobile data or a VPN. Until it's here, both options work without it. Leo-1-lite is only for tests.
+None of them come with the app. It downloads the one that suits the device when it opens: Leo-1, or Leo-1-flash with little memory or few cores. Not over mobile data or a VPN. Until it's here, both options work without it, and once it is, both go on by themselves, one time. Leo-1-lite is only for tests.
 
-Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
+**A new model** goes out with a new version of Leonida, which has its hash from `models.json`. Add the files in `out/upload` to the "leo-1" release on GitHub, and leave the old ones there, as older versions still ask for them by name. After an update, Leonida downloads the new one in the background. The old one is used until the new one has the right hash and can be read, and stays if anything fails.
+
+Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`.
 
 ## What it takes
 
