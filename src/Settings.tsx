@@ -1087,9 +1087,9 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
 }
 
 const MODELS: { size: ModelSize; name: string; about: string; weighs: string; warning: string }[] = [
-  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones", weighs: "0.3 MB", warning: "It's the lightest, and not as good at sorting as Leo-1." },
-  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices", weighs: "2.6 MB", warning: "It's right for most devices." },
-  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and uses the most battery", weighs: "52 MB", warning: "It's the best at sorting, but uses the most battery and can be slow on older devices." },
+  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones", weighs: "0.2 MB", warning: "It's the lightest, and not as good at sorting as Leo-1." },
+  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices", weighs: "0.3 MB", warning: "It's right for most devices." },
+  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and takes the most work", weighs: "1 MB", warning: "It's the best at sorting, and takes a little more work than Leo-1." },
 ];
 
 /** Which networks are used together, and with what kind of server. */

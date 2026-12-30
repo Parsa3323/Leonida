@@ -1,33 +1,37 @@
 """Writes a trained model as the file Leonida reads, with all that Leo-1 does
 in it, its hash in models.json, and cases to check Leonida against.
-python export.py <name> <width> <layers> <as>, like large 2048 4 leo-1-pro"""
+python export.py <name> <as>, like pro-less leo-1-pro"""
 import hashlib, json, os, struct, sys
 import torch
+from shrink import build
 from simulate import world
-from train import OUT, net
+from train import OUT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
-    name, width, layers = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-    file = f"{sys.argv[4]}.model"
-    m = net(width, layers)
-    m.load_state_dict(torch.load(f"{OUT}/{name}.pt", weights_only=True, map_location="cpu"))
-    linear = [x for x in m if isinstance(x, torch.nn.Linear)]
-    out = b"LEOR1" + struct.pack("<I", len(linear))
-    for l in linear:
-        out += struct.pack("<II", l.in_features, l.out_features)
-        out += l.weight.detach().numpy().astype("<f4").tobytes() + l.bias.detach().numpy().astype("<f4").tobytes()
+    name, to = sys.argv[1], sys.argv[2]
+    file = f"{to}.model"
+    kept = list(torch.load(f"{OUT}/{name}.pt", weights_only=True, map_location="cpu").values())
+    out, layers = b"LEOR2" + struct.pack("<I", len(kept) // 2), []
+    for w, b in zip(kept[::2], kept[1::2]):
+        # A byte for each weight, and how much each output is scaled.
+        scale = w.abs().amax(1).clamp_min(1e-9) / 127
+        small = (w / scale[:, None]).round().clamp(-127, 127)
+        layers.append((small * scale[:, None], b))
+        out += struct.pack("<II", w.shape[1], w.shape[0]) + scale.numpy().astype("<f4").tobytes() + b.numpy().astype("<f4").tobytes()
+        out += small.T.contiguous().numpy().astype("i1").tobytes()
+    m = build(layers)
     # What mixes networks goes first, as it's read alone when connecting.
     mixing = open(f"{HERE}/mix/mixing.part", "rb").read()
     out = b"LEO-1" + struct.pack("<I", len(mixing)) + mixing + out
-    # The app has these two in it.
-    for place in [OUT] + ([] if sys.argv[4].endswith("pro") else [HERE]):
+    # These two are small enough to keep here, for the tests.
+    for place in [OUT] + ([] if to.endswith("pro") else [HERE]):
         open(f"{place}/{file}", "wb").write(out)
     path = f"{HERE}/models.json"
     all_ = json.load(open(path)) if os.path.exists(path) else {}
-    all_[sys.argv[4]] = hashlib.sha256(out).hexdigest()
+    all_[to] = hashlib.sha256(out).hexdigest()
     json.dump(all_, open(path, "w", newline="\n"), indent=2)
     print(len(out) / 1e6, "MB")
 

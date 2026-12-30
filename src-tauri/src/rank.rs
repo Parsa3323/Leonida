@@ -113,6 +113,12 @@ impl Seen {
 type History = HashMap<String, Vec<Event>>;
 static HISTORY: Mutex<Option<History>> = Mutex::new(None);
 
+/// What was sorted, when, and how. It's the same for a while when nothing
+/// new was seen.
+type Last = (u64, std::time::Instant, HashMap<String, f32>);
+static LAST: Mutex<Option<Last>> = Mutex::new(None);
+const AGAIN: std::time::Duration = std::time::Duration::from_secs(600);
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -284,19 +290,21 @@ pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
     crate::ways::pick::Net::read(parts(&start)?.0)
 }
 
-/// Layers of numbers: "LEOR1", how many layers, then each one's inputs,
-/// outputs, weights and biases, all little endian.
-struct Model(Vec<Layer>);
+/// Layers of numbers: "LEOR2", how many layers, then each one's inputs and
+/// outputs, how much each output is scaled, what's added to it, and one byte
+/// for each weight, input after input. All little endian.
+struct Model<'a>(Vec<Layer<'a>>);
 
-struct Layer {
+struct Layer<'a> {
     inputs: usize,
-    weights: Vec<f32>,
+    scales: Vec<f32>,
     biases: Vec<f32>,
+    weights: &'a [u8],
 }
 
-impl Model {
-    fn read(bytes: &[u8]) -> Option<Self> {
-        let mut rest = bytes.strip_prefix(b"LEOR1")?;
+impl<'a> Model<'a> {
+    fn read(bytes: &'a [u8]) -> Option<Self> {
+        let mut rest = bytes.strip_prefix(b"LEOR2")?;
         let mut take = |n: usize| {
             let (a, b) = rest.split_at_checked(n)?;
             rest = b;
@@ -317,11 +325,12 @@ impl Model {
             if inputs != size || outputs == 0 {
                 return None;
             }
-            let bytes = inputs.checked_mul(outputs)?.checked_mul(4)?;
+            let each = outputs.checked_mul(4)?;
             layers.push(Layer {
                 inputs,
-                weights: floats(take(bytes)?),
-                biases: floats(take(outputs * 4)?),
+                scales: floats(take(each)?),
+                biases: floats(take(each)?),
+                weights: take(inputs.checked_mul(outputs)?)?,
             });
             size = outputs;
         }
@@ -331,36 +340,40 @@ impl Model {
     /// How good each server is likely to be, from 0 to 1.
     fn run(&self, mut x: Vec<f32>) -> Vec<f32> {
         for (i, l) in self.0.iter().enumerate() {
-            let n = x.len() / l.inputs;
             let outputs = l.biases.len();
-            let mut y = vec![0.0; n * outputs];
-            // Each row of weights meets every server while it's at hand,
-            // which saves most of the time spent on reading them.
-            for (o, (w, b)) in l.weights.chunks_exact(l.inputs).zip(&l.biases).enumerate() {
-                for (s, x) in x.chunks_exact(l.inputs).enumerate() {
-                    y[s * outputs + o] = dot(w, x) + b;
+            let mut y = vec![0.0; x.len() / l.inputs * outputs];
+            let mut row = vec![0.0; outputs];
+            for (n, weights) in l.weights.chunks_exact(outputs).enumerate() {
+                let mut ready = false;
+                for (x, y) in x.chunks_exact(l.inputs).zip(y.chunks_exact_mut(outputs)) {
+                    // Most are, so most of the work is left out.
+                    if x[n] == 0.0 {
+                        continue;
+                    }
+                    if !ready {
+                        ready = true;
+                        for ((r, w), s) in row.iter_mut().zip(weights).zip(&l.scales) {
+                            *r = f32::from(*w as i8) * s;
+                        }
+                    }
+                    for (y, r) in y.iter_mut().zip(&row) {
+                        *y += x[n] * r;
+                    }
                 }
             }
-            if i + 1 < self.0.len() {
-                y.iter_mut().for_each(|v| *v = v.max(0.0));
+            let last = i + 1 == self.0.len();
+            for y in y.chunks_exact_mut(outputs) {
+                for (y, b) in y.iter_mut().zip(&l.biases) {
+                    *y += b;
+                    if !last {
+                        *y = y.max(0.0);
+                    }
+                }
             }
             x = y;
         }
         x
     }
-}
-
-/// In sixteens, so the processor does many at once.
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    let (a, ra) = a.as_chunks::<16>();
-    let (b, rb) = b.as_chunks::<16>();
-    let mut sums = [0f32; 16];
-    for (a, b) in a.iter().zip(b) {
-        for i in 0..16 {
-            sums[i] += a[i] * b[i];
-        }
-    }
-    sums.iter().sum::<f32>() + ra.iter().zip(rb).map(|(a, b)| a * b).sum::<f32>()
 }
 
 /// Every server's place, from 0 to 100, by its id. Empty while it's off,
@@ -384,12 +397,38 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     if !on || servers.is_empty() {
         return HashMap::new();
     }
+    let Some(file) = size.usable(&dir) else {
+        return HashMap::new();
+    };
+    // Which servers, what was seen of them, and by which model.
+    let same = {
+        use std::hash::{Hash, Hasher};
+        let mut history = HISTORY.lock().unwrap();
+        let all = history.get_or_insert_with(|| read(&dir));
+        let mut h = std::hash::DefaultHasher::new();
+        file.hash(&mut h);
+        for (id, k, p) in &servers {
+            (id, p).hash(&mut h);
+            for e in all.get(k).into_iter().flatten() {
+                (e.0, e.1, e.2.to_bits()).hash(&mut h);
+            }
+        }
+        h.finish()
+    };
+    // Connecting changes the page a few times, and nothing that's seen here.
+    let mut last = LAST.lock().unwrap();
+    if let Some((was, at, ranks)) = &*last
+        && *was == same
+        && at.elapsed() < AGAIN
+        && dir.join("ranks.json").exists()
+    {
+        return ranks.clone();
+    }
     // Only in memory for the moment it's needed.
-    let model = size
-        .usable(&dir)
-        .and_then(|file| std::fs::read(file).ok())
-        .and_then(|file| Model::read(parts(&file)?.1));
-    let Some(model) = model else {
+    let Ok(file) = std::fs::read(file) else {
+        return HashMap::new();
+    };
+    let Some(model) = parts(&file).and_then(|(_, sorts)| Model::read(sorts)) else {
         return HashMap::new();
     };
     let x = {
@@ -411,6 +450,7 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     if let Ok(text) = serde_json::to_vec(&ranks) {
         let _ = std::fs::write(dir.join("ranks.json"), text);
     }
+    *last = Some((same, std::time::Instant::now(), ranks.clone()));
     ranks
 }
 
@@ -490,15 +530,19 @@ mod tests {
 
     #[test]
     fn reads_only_whole_models() {
-        let mut m = b"LEOR1".to_vec();
+        let mut m = b"LEOR2".to_vec();
         m.extend(1u32.to_le_bytes());
         m.extend((INPUTS as u32).to_le_bytes());
         m.extend(1u32.to_le_bytes());
-        m.extend((0..INPUTS).flat_map(|_| 0.5f32.to_le_bytes()));
         m.extend(0.25f32.to_le_bytes());
+        m.extend(0.5f32.to_le_bytes());
+        m.extend((0..INPUTS).map(|n| if n == 0 { -2i8 as u8 } else { 2 }));
         let model = Model::read(&m).unwrap();
-        assert_eq!(model.run(vec![0.0; INPUTS * 2]), [0.25, 0.25]);
-        assert_eq!(model.run(vec![1.0; INPUTS]), [INPUTS as f32 / 2.0 + 0.25]);
+        assert_eq!(model.run(vec![0.0; INPUTS * 2]), [0.5, 0.5]);
+        assert_eq!(
+            model.run(vec![1.0; INPUTS]),
+            [INPUTS as f32 / 2.0 - 1.0 + 0.5]
+        );
         assert!(Model::read(&m[..m.len() - 1]).is_none());
         m.push(0);
         assert!(Model::read(&m).is_none());

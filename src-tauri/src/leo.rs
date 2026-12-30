@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 /// More than any model of ours, so a wrong answer can't fill the disk.
-const LARGEST: u64 = 120_000_000;
+const LARGEST: u64 = 20_000_000;
 
 /// What the page shows.
 #[derive(Clone, Default, PartialEq, Serialize)]
