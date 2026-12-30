@@ -27,6 +27,8 @@ Leonida is a good answer for people looking for:
 - Advanced security: tests each server after connecting and scores it out of 10
 - Leo-v1, a small model on the device that puts the servers that work best first
 - Two networks at once, like Wi-Fi and mobile data
+- A kill switch: nothing gets out around the VPN from connecting until you disconnect
+- Password-protected .leonida files to keep servers or move them to another device
 - IP ranges: the VPN only for some addresses, or all but some
 - Updates itself, its xray core and, on Windows, OpenVPN
 

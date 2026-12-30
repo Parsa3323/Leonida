@@ -142,11 +142,11 @@
       <p class="crumbs"><a href="../">Docs</a><span aria-hidden="true">/</span>Use it</p>
       <section id="add">
         <h1>Add servers</h1>
-        <details class="onpage-small" open><summary>On this page<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><ol><li><a href="#links-leonida-reads">Links Leonida reads</a></li><li><a href="#ssh-servers">SSH servers</a></li><li><a href="#proxy-chain">Proxy Chain</a></li><li><a href="#removing-one">Removing one</a></li></ol></details>
+        <details class="onpage-small" open><summary>On this page<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><ol><li><a href="#links-leonida-reads">Links Leonida reads</a></li><li><a href="#leonida-files">Files with a password</a></li><li><a href="#ssh-servers">SSH servers</a></li><li><a href="#proxy-chain">Proxy Chain</a></li><li><a href="#removing-one">Removing one</a></li></ol></details>
         <p>Use <b>Add</b> at the top of the profile list. It takes a subscription, a file or a link, and can make an SSH server or a chain.</p>
         <dl class="rows">
           <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="../subscriptions/">Subscriptions</a>.</dd></div>
-          <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. The file's name becomes the server's name. An OpenVPN profile can also name itself, and without either it shows the server's address.</dd></div>
+          <div><dt>File</dt><dd>A <a href="#leonida-files">Leonida file</a> (<code>.leonida</code>), an OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. The file's name becomes the server's name. An OpenVPN profile can also name itself, and without either it shows the server's address.</dd></div>
           <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file.</dd></div>
           <div><dt>SSH server</dt><dd>A server you can sign in to with SSH, with a password or a private key. See <a href="#ssh-servers">SSH servers</a>.</dd></div>
           <div><dt>Proxy Chain</dt><dd>Servers you already have, used one after another. See <a href="#proxy-chain">Proxy Chain</a>.</dd></div>
@@ -168,6 +168,15 @@
         <p>Profiles you add yourself go under <b>Local</b>. Servers from a subscription go under the subscription's name. A flag in front of a server comes from the country named in it.</p>
         <p>To use a server or subscription on another device, right-click it, or hold it on a phone, and choose <b>Share</b> for its QR code and link. Anyone with the link can use it as you.</p>
         <p>After connecting, Leonida loads an empty page from Cloudflare or Google through it, and tells you if nothing gets through. <b>Check the server</b> in Settings turns this off.</p>
+        <h3 id="leonida-files">Files with a password</h3>
+        <p>A <code>.leonida</code> file holds as many of your servers as you like, and only opens with the password you give it. Use it to keep a copy, or to move servers to another device. It works for V2Ray, WireGuard, OpenVPN, SSH and proxy chains.</p>
+        <ol>
+          <li>Right-click a server or subscription, or hold it on a phone, and choose <b>Export</b>.</li>
+          <li>Choose the servers, and a password of at least 8 characters. Saved OpenVPN logins only go in if you turn that on.</li>
+          <li>The file goes to Downloads. On a phone, this needs Android 10 or later.</li>
+          <li>On the other device, choose <b>Add</b>, then <b>File</b>, and enter the password.</li>
+        </ol>
+        <p>Nobody can open the file without the password, so don't lose it. Servers from a panel that doesn't allow sharing can't be exported. <a href="https://github.com/Parsa3323/Leonida/blob/main/docs/leonida-file.md">The format</a> is written down for other programs.</p>
         <h3 id="ssh-servers">SSH servers</h3>
         <p>Any server you can sign in to with SSH works as a VPN, with nothing to install on it. Type its address, port and username, and a password or a private key. The first time, Leonida remembers the server's own key, and it won't connect if that key ever changes. Sharing an SSH server gives away its login, so whoever has the link can sign in there as you.</p>
         <h3 id="proxy-chain">Proxy Chain</h3>
@@ -185,7 +194,7 @@
     </article>
     <aside class="onpage" aria-label="On this page">
       <p>On this page</p>
-      <ol><li><a href="#links-leonida-reads">Links Leonida reads</a></li><li><a href="#ssh-servers">SSH servers</a></li><li><a href="#proxy-chain">Proxy Chain</a></li><li><a href="#removing-one">Removing one</a></li></ol>
+      <ol><li><a href="#links-leonida-reads">Links Leonida reads</a></li><li><a href="#leonida-files">Files with a password</a></li><li><a href="#ssh-servers">SSH servers</a></li><li><a href="#proxy-chain">Proxy Chain</a></li><li><a href="#removing-one">Removing one</a></li></ol>
     </aside>
   </div>
   <script src="../docs.js?v=19"></script>
