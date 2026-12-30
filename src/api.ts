@@ -47,6 +47,18 @@ export type Status =
   | { state: "disconnected" }
   | { state: "connected"; profile_id: string; since: number; warning: string | null; tunnel: boolean; via: string | null };
 
+/** What the tests of a server found. */
+export interface SafetyReport {
+  /** Out of 10. Null if nothing could be loaded through it. */
+  score: number | null;
+  /** `fine` is null when it couldn't be told. */
+  tests: { name: string; fine: boolean | null }[];
+  /** The country it came out in, and the one its name says. */
+  exit: string | null;
+  said: string | null;
+  at: number;
+}
+
 export type TunnelMode = "proxy" | "all" | "only" | "except";
 
 export interface AppRule {
@@ -84,6 +96,11 @@ export interface Settings {
   sort_by_ping: boolean;
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
+  /** Test each server that's connected to, and score how safe it looks. */
+  safety: boolean;
+  /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */
+  ranges_mode: "" | "only" | "except";
+  ranges: string[];
   /** Leo-1 was here once, and turned on what uses it. */
   leo_came: boolean;
 
@@ -263,6 +280,9 @@ export const api = {
   /** Phones: the shortcut Leonida was opened with from its icon, once. */
   /** Phones: these servers' countries, by profile, for those that can be told. */
   findCountries: (ids: string[]) => invoke<Record<string, string>>("find_countries", { ids }),
+  /** Tests the server in use. `said` is the country its name tells. */
+  checkSafety: (said: string | null) => invoke<SafetyReport>("check_safety", { said }),
+  safetyReports: () => invoke<Record<string, SafetyReport>>("safety_reports"),
   /** Phones: the country the connection comes out in. */
   exitCountry: () => invoke<string | null>("exit_country"),
   /** Questions from panels about their critical updates, after looking again. */

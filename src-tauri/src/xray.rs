@@ -415,7 +415,17 @@ fn rules(s: &Settings) -> Vec<Value> {
     let local = ["127.0.0.0/8", "169.254.0.0/16", "::1/128", "fe80::/10"];
     let lan = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
     rule("direct", "ip", json!(local));
-    if s.lan_direct {
+    let around: Vec<String> = crate::ranges::around(s)
+        .iter()
+        .map(|(ip, len)| format!("{ip}/{len}"))
+        .collect();
+    if !around.is_empty() {
+        rule("direct", "ip", json!(around));
+    }
+    // With only some addresses chosen, everything else is around it already.
+    // The local network or a country mustn't take what was chosen.
+    let picked = crate::ranges::chosen(s) && s.ranges_mode == "only";
+    if s.lan_direct && !picked {
         rule("direct", "ip", json!(lan));
     }
     let sites = match s.country.as_str() {
@@ -424,7 +434,7 @@ fn rules(s: &Settings) -> Vec<Value> {
         "ru" => "geosite:category-ru",
         _ => "",
     };
-    if !sites.is_empty() {
+    if !sites.is_empty() && !picked {
         rule("direct", "domain", json!([sites]));
         rule("direct", "ip", json!([format!("geoip:{}", s.country)]));
     }
@@ -434,6 +444,58 @@ fn rules(s: &Settings) -> Vec<Value> {
         );
     }
     rules
+}
+
+/// When xray looks a site up to compare its address. For chosen ranges it
+/// always has to.
+fn strategy(s: &Settings) -> &str {
+    if crate::ranges::chosen(s) {
+        "IPOnDemand"
+    } else {
+        &s.domain_strategy
+    }
+}
+
+/// Two more ports on localhost, for `safety`: one that always goes through the
+/// server, and one that never does, whatever the rules say.
+pub fn check_ports(config: &mut Value) -> Option<(u16, u16)> {
+    let free = || std::net::TcpListener::bind(("127.0.0.1", 0)).ok();
+    // Both held at once, so they differ.
+    let held = (free()?, free()?);
+    let port = |l: &std::net::TcpListener| l.local_addr().ok().map(|a| a.port());
+    let ports = (port(&held.0)?, port(&held.1)?);
+    for (tag, port, out) in [("check", ports.0, "proxy"), ("around", ports.1, "direct")] {
+        config["inbounds"]
+            .as_array_mut()?
+            .push(json!({ "tag": tag, "listen": "127.0.0.1", "port": port, "protocol": "http" }));
+        first(
+            config,
+            json!({ "type": "field", "inboundTag": [tag], "outboundTag": out }),
+        );
+    }
+    Some(ports)
+}
+
+/// Whether what goes to a link's server is encrypted. A chain's first one is
+/// what the network here sees. None for a link that can't be read.
+pub fn encrypted(raw: &str) -> Option<bool> {
+    if chain::is_link(raw) {
+        return encrypted(chain::parse(raw).ok()?.first()?);
+    }
+    if ssh::is_link(raw) || crate::wireguard::is_link(raw) {
+        return Some(true);
+    }
+    let l = parse_link(raw).ok()?;
+    let p = |k: &str| l.params.get(k).map_or("", String::as_str);
+    let tls = matches!(p("security"), "tls" | "reality");
+    Some(match l.protocol.as_str() {
+        "hysteria2" => true,
+        "trojan" => tls || p("security").is_empty(),
+        "vless" => tls || !matches!(p("encryption"), "" | "none"),
+        "vmess" => tls || !matches!(p("encryption"), "none" | "zero"),
+        "ss" => tls || !matches!(l.user.split(':').next(), Some("none" | "plain")),
+        _ => tls,
+    })
 }
 
 /// SOCKS and HTTP inbounds on localhost, and `proxy` as the way out.
@@ -469,7 +531,7 @@ fn around(proxy: Value, s: &Settings) -> Value {
             { "tag": "direct", "protocol": "freedom" },
             { "tag": "block", "protocol": "blackhole" }
         ],
-        "routing": { "domainStrategy": s.domain_strategy, "rules": rules(s) }
+        "routing": { "domainStrategy": strategy(s), "rules": rules(s) }
     })
 }
 
@@ -513,7 +575,7 @@ pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
     };
     // To compare addresses xray looks every site up, which mustn't happen at
     // the system's own name servers.
-    if settings.domain_strategy != "AsIs" {
+    if strategy(settings) != "AsIs" {
         look_up(&mut c, over_tcp(settings));
     }
     Ok(c)
@@ -882,6 +944,72 @@ mod tests {
             domain_strategy: "IPIfNonMatch".into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn only_some_addresses() {
+        let link = "vless://id@h.example:443?security=tls#x";
+        let with = |mode: &str| {
+            let s = Settings {
+                ranges_mode: mode.into(),
+                ranges: vec!["10.0.0.0/8".into()],
+                lan_direct: true,
+                ..Default::default()
+            };
+            super::config(link, &s).unwrap()["routing"].clone()
+        };
+        let direct = |r: &Value, ip: &str| {
+            r["rules"].as_array().unwrap().iter().any(|r| {
+                r["outboundTag"] == "direct"
+                    && r["ip"]
+                        .as_array()
+                        .is_some_and(|l| l.iter().any(|x| x == ip))
+            })
+        };
+        let only = with("only");
+        assert_eq!(only["domainStrategy"], "IPOnDemand");
+        // The local network doesn't take back what was chosen.
+        assert!(!direct(&only, "10.0.0.0/8"));
+        assert!(direct(&only, "128.0.0.0/1") && direct(&only, "::/0"));
+        let except = with("except");
+        assert!(direct(&except, "10.0.0.0/8") && !direct(&except, "128.0.0.0/1"));
+        assert_eq!(with("")["domainStrategy"], "AsIs");
+    }
+
+    #[test]
+    fn knows_what_is_encrypted() {
+        for (link, fine) in [
+            ("vless://id@h.example:443?security=tls", true),
+            ("vless://id@h.example:443?security=reality&pbk=x", true),
+            ("vless://id@h.example:80?type=ws", false),
+            (
+                "vless://id@h.example:80?encryption=mlkem768x25519plus.x",
+                true,
+            ),
+            ("trojan://p@h.example:443", true),
+            ("trojan://p@h.example:80?security=none", false),
+            ("ss://bm9uZTpw@h.example:80", false),
+            ("ss://YWVzLTI1Ni1nY206cA==@h.example:80", true),
+            ("hysteria2://p@h.example:443", true),
+        ] {
+            assert_eq!(encrypted(link), Some(fine), "{link}");
+        }
+    }
+
+    #[test]
+    fn checks_go_their_own_way() {
+        let mut c = config("vless://id@h.example:443?security=tls#x").unwrap();
+        let (through, around) = check_ports(&mut c).unwrap();
+        assert_ne!(through, around);
+        let rules = c["routing"]["rules"].as_array().unwrap();
+        let out = |tag: &str| {
+            let r = rules[..2].iter().find(|r| r["inboundTag"][0] == tag);
+            r.unwrap()["outboundTag"].clone()
+        };
+        assert_eq!(
+            (out("check"), out("around")),
+            (json!("proxy"), json!("direct"))
+        );
     }
 
     #[test]

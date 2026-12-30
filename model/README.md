@@ -1,8 +1,9 @@
 # Leo-1, Leonida's model
 
-One file does two options in Settings. It comes in three sizes: Leo-1-flash (0.2 MB), Leo-1-lite (0.3 MB) and Leo-1 (1 MB). It has a neural network for each thing it does, as they look at different things:
+One file works for three options in Settings. It comes in three sizes: Leo-1-flash (0.2 MB), Leo-1-lite (0.4 MB) and Leo-1 (1 MB). It has a neural network for each thing it does, as they look at different things:
 
 - **Smart network mixing** decides between Wi-Fi and mobile data. It's the same in every size, and [`mix/`](mix/README.md) has how it's trained.
+- **Advanced security** uses it for one thing: noticing when a server starts acting differently than it used to. Everything else there is fixed rules. It's the same in every size, and [`change/`](change/README.md) has how it's trained.
 - **Advanced server sorting** is what the rest of this page is about, and what the size changes.
 
 For sorting, a neural network looks at the last 16 things that happened with each server on this device (tests, connections that worked, failed or dropped, speeds), its protocol, the time, and how the other servers did, and says how good the server is likely to be now, from 0 to 100.

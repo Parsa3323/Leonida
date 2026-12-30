@@ -25,7 +25,8 @@ def main():
     m = build(layers)
     # What mixes networks goes first, as it's read alone when connecting.
     mixing = open(f"{HERE}/mix/mixing.part", "rb").read()
-    out = b"LEO-1" + struct.pack("<I", len(mixing)) + mixing + out
+    noticing = open(f"{HERE}/change/change.part", "rb").read()
+    out = b"LEO-1" + struct.pack("<I", len(mixing)) + mixing + struct.pack("<I", len(noticing)) + noticing + out
     # Small enough to keep here, for the tests.
     for place in [OUT] + [HERE]:
         open(f"{place}/{file}", "wb").write(out)

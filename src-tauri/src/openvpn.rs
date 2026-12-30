@@ -331,25 +331,28 @@ pub enum Routes {
     Leonida,
 }
 
+/// Options that say which addresses go through.
+const WHERE: &[&str] = &[
+    "redirect-gateway",
+    "redirect-private",
+    "route",
+    "route-ipv6",
+];
+
 /// A profile without its own say in what goes through.
 fn without_routes(config: &str) -> String {
-    const ROUTES: &[&str] = &[
-        "block-outside-dns",
-        "dhcp-option",
-        "dns",
-        "redirect-gateway",
-        "redirect-private",
-        "register-dns",
-        "route",
-        "route-ipv6",
-    ];
+    const NAMES: &[&str] = &["block-outside-dns", "dhcp-option", "dns", "register-dns"];
+    without(&without(config, NAMES), WHERE)
+}
+
+fn without(config: &str, options: &[&str]) -> String {
     let keep = |l: &&str| {
         let mut words = l.split_whitespace();
         let mut option = words.next().unwrap_or("");
         while option == "setenv" && words.next() == Some("opt") {
             option = words.next().unwrap_or("");
         }
-        !ROUTES.contains(&option.trim_start_matches("--"))
+        !options.contains(&option.trim_start_matches("--"))
     };
     config
         .lines()
@@ -369,6 +372,9 @@ pub fn for_phone(config: &str, s: &Settings) -> Result<String, String> {
         Routes::All
     };
     let mut out = runnable(config, Routes::Profile);
+    if crate::ranges::chosen(s) {
+        out = without(&out, WHERE);
+    }
     // A profile whose last line has no line break would run into ours.
     if !out.ends_with('\n') {
         out.push('\n');
@@ -446,6 +452,22 @@ fn no_dns(config: &str, log: &str) -> bool {
 pub fn options(s: &Settings, routes: Routes) -> Result<String, String> {
     let mut o: Vec<String> = Vec::new();
     match routes {
+        // Only the chosen addresses, instead of what the profile and its
+        // server say.
+        Routes::Profile | Routes::All
+            if crate::ranges::chosen(s) && !(cfg!(desktop) && s.ovpn_routes) =>
+        {
+            o.extend(
+                [
+                    "redirect-gateway",
+                    "redirect-private",
+                    "route ",
+                    "route-ipv6 ",
+                ]
+                .map(|w| format!("pull-filter ignore \"{w}\"")),
+            );
+            o.extend(crate::ranges::openvpn_routes(s));
+        }
         Routes::Profile => {}
         Routes::All if has_ipv6() => {
             // To a server without IPv6 it ends there, rather than going
@@ -647,6 +669,8 @@ pub fn tunnel(config: &str, data: &Path) -> Result<Tunnel, String> {
 pub fn routes(s: &Settings) -> Routes {
     match s.mode {
         _ if s.ovpn_routes => Routes::Profile,
+        // Leonida sorts the addresses itself where it can.
+        _ if crate::ranges::chosen(s) && !cfg!(target_os = "macos") => Routes::Leonida,
         // OpenVPN alone doesn't keep every name inside there, see `names`.
         Mode::All if cfg!(target_os = "linux") => Routes::Leonida,
         Mode::All if !s.live_changes || cfg!(target_os = "macos") => Routes::All,
@@ -1201,6 +1225,11 @@ pub fn start(
     }
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let config_path = data.join("profile.ovpn");
+    let mut config = config.to_string();
+    if routes == Routes::All && crate::ranges::chosen(settings) {
+        config = without(&config, WHERE);
+    }
+    let config = config.as_str();
     let mut text = runnable(config, routes) + "\n" + &quick_options(config, settings) + &options;
     if routes == Routes::All && has_ipv6() {
         text = format!("{OWN_IPV6}{}", text.trim_start_matches('\u{feff}'));
@@ -1509,6 +1538,25 @@ mod tests {
         assert!(!out.contains("<auth-user-pass>"));
         assert!(out.contains("data-ciphers-fallback AES-128-CBC"));
         assert!(out.lines().any(|l| l == "disable-dco"));
+    }
+
+    #[test]
+    fn only_chosen_ranges() {
+        let s = Settings {
+            ranges_mode: "only".into(),
+            ranges: vec!["10.0.0.0/8".into()],
+            ..Default::default()
+        };
+        let profile = "client\nremote vpn.example.com 1194\nredirect-gateway def1\nroute 192.0.2.0 255.255.255.0\nroute-delay 2\n";
+        let out = for_phone(profile, &s).unwrap();
+        let has = |line: &str| out.lines().any(|l| l == line);
+        assert!(has("route 10.0.0.0 255.0.0.0 vpn_gateway"));
+        assert!(has("pull-filter ignore \"redirect-gateway\""));
+        assert!(has("route-delay 2"));
+        assert!(!has("redirect-gateway def1") && !has("route 192.0.2.0 255.255.255.0"));
+        if !cfg!(target_os = "macos") {
+            assert_eq!(routes(&s), Routes::Leonida);
+        }
     }
 
     #[test]

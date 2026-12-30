@@ -27,14 +27,15 @@ mod notice;
 mod openvpn;
 mod pairing;
 mod panel;
-#[cfg(any(mobile, test))]
 mod place;
 pub mod profile;
 #[cfg(target_os = "android")]
 mod quick;
+mod ranges;
 mod rank;
 #[cfg(target_os = "android")]
 mod relay;
+mod safety;
 mod settings;
 mod smart;
 pub mod subscription;
@@ -170,6 +171,9 @@ struct AppState {
     stats_port: Mutex<Option<u16>>,
     /// xray's HTTP proxy for this device, on localhost.
     http_port: Mutex<Option<u16>>,
+    /// For `safety` and chosen ranges: a way in that always goes through the
+    /// server, and one that never does.
+    check_ports: Mutex<Option<(u16, u16)>>,
     /// For changing the connection in use. Taken before any other lock.
     live: Mutex<Option<live::Live>>,
     /// Bytes used on each panel account's servers that the panel hasn't
@@ -1135,6 +1139,10 @@ fn start_core(
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
     *state.http_port.lock().unwrap() = Some(ports.1);
+    let checks = (settings.safety || ranges::chosen(settings))
+        .then(|| xray::check_ports(&mut config))
+        .flatten();
+    *state.check_ports.lock().unwrap() = checks;
     // Counted for panels with data limits.
     let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
@@ -1294,6 +1302,7 @@ fn start_core(
 fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     // Waits for a change under way to finish.
     *state.live.lock().unwrap() = None;
+    *state.check_ports.lock().unwrap() = None;
     // The counts end with the connection.
     usage::collect(state);
     #[cfg(mobile)]
@@ -1720,6 +1729,7 @@ async fn networks() -> Vec<String> {
 fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), String> {
     // Says what's wrong now rather than on the next connect.
     openvpn::options(&settings, openvpn::Routes::All)?;
+    ranges::check(&settings)?;
     let launch = settings.launch;
     let before = {
         let now = &mut state.data.lock().unwrap().settings;
@@ -1728,8 +1738,15 @@ fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), St
         std::mem::replace(now, settings)
     };
     state.save();
-    if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
+    let (remembers, safety) = {
+        let s = &state.data.lock().unwrap().settings;
+        (s.remembers(), s.safety)
+    };
+    if before.remembers() && !remembers {
         rank::forget(&state);
+    }
+    if before.safety && !safety {
+        safety::forget(&state);
     }
     #[cfg(mobile)]
     {
@@ -2763,7 +2780,12 @@ async fn watch_answers(app: AppHandle, start: Status) {
         return;
     };
     let started = Instant::now();
-    let Some(port) = *app.state::<AppState>().http_port.lock().unwrap() else {
+    let port = {
+        let state = app.state::<AppState>();
+        let sure = state.check_ports.lock().unwrap().map(|p| p.0);
+        sure.or(*state.http_port.lock().unwrap())
+    };
+    let Some(port) = port else {
         return;
     };
     let Some(client) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
@@ -3191,6 +3213,8 @@ pub fn run() {
             forget_login,
             get_settings,
             set_settings,
+            safety::check_safety,
+            safety::safety_reports,
             apply_live,
             default_settings,
             open_logs,

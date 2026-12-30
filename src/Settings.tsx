@@ -86,6 +86,7 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const typed = useDeferredValue(search);
   const file = useRef<HTMLInputElement>(null);
   const chooses = values.mode === "only" || values.mode === "except";
+  const ranged = values.ranges_mode !== "" && values.ranges.length > 0;
 
   // Takes a moment, so start before it's asked for: on a phone as soon as
   // this page opens.
@@ -240,17 +241,38 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
         </section>
       )}
 
+      <Group title="IP ranges">
+        <Pick
+          name="Use the VPN for"
+          value={values.ranges_mode}
+          options={[
+            ["", "All addresses"],
+            ["only", "Only these"],
+            ["except", "All but these"],
+          ]}
+          onChange={(ranges_mode) => (values.ranges.length ? set : setNow)({ ranges_mode })}
+        />
+        {values.ranges_mode && (
+          <Lines
+            name="Addresses"
+            about="One range or address on each line"
+            value={values.ranges}
+            placeholder={"10.0.0.0/8\n10.0.0.1-10.0.0.50"}
+            onChange={(ranges) => set({ ranges })}
+          />
+        )}
+      </Group>
       {phone && (
         <Group title="Without the VPN">
           <Switch
             name="Block connections without the VPN"
             about={
-              chooses
-                ? "Only when all apps go through the tunnel"
+              chooses || ranged
+                ? "Only when everything goes through the tunnel"
                 : "From connecting until you disconnect, nothing gets out around the VPN, even while it drops or changes servers"
             }
-            value={values.block_outside && !chooses}
-            disabled={chooses}
+            value={values.block_outside && !chooses && !ranged}
+            disabled={chooses || ranged}
             onChange={(block_outside) => setNow({ block_outside })}
           />
         </Group>
@@ -383,6 +405,12 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           about="After connecting, loads a tiny page from Cloudflare or Google through it, and tells you if nothing gets through. Not for OpenVPN"
           value={values.check_server}
           onChange={(check_server) => setNow({ check_server })}
+        />
+        <Switch
+          name="Advanced security"
+          about="After connecting, tests how safe the server is and gives it a score"
+          value={values.safety}
+          onChange={(safety) => set({ safety })}
         />
       </Group>
       {phone && (

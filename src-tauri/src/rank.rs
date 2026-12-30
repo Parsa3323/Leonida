@@ -134,7 +134,7 @@ fn now() -> u64 {
 }
 
 /// The same server after a refresh, without saying which one it is.
-fn key(p: &Profile) -> String {
+pub fn key(p: &Profile) -> String {
     let mut h = Sha256::new();
     h.update(p.subscription_id.as_deref().unwrap_or_default());
     h.update([0]);
@@ -176,7 +176,7 @@ pub fn saw(state: &AppState, what: &[(String, Seen)]) {
             .filter_map(|(id, s)| Some((key(d.profiles.iter().find(|p| &p.id == id)?), *s)))
             .collect();
         let known: std::collections::HashSet<_> = d.profiles.iter().map(key).collect();
-        (d.settings.intelligent(), keys, known)
+        (d.settings.remembers(), keys, known)
     };
     let Ok(dir) = data_dir(state) else { return };
     if !on || keys.is_empty() {
@@ -280,18 +280,25 @@ fn features(servers: &[(usize, &[Event])], t: u64, clock: &Clock) -> Vec<f32> {
     x
 }
 
-/// "LEO-1", how long the part that mixes networks is, that, and the one that
-/// sorts servers.
-fn parts(file: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (size, rest) = file.strip_prefix(b"LEO-1")?.split_first_chunk()?;
-    rest.split_at_checked(u32::from_le_bytes(*size) as usize)
+/// "LEO-1", then how long the part that mixes networks is and that part, the
+/// same for the one that notices changes, and the one that sorts servers.
+fn parts(file: &[u8]) -> Option<[&[u8]; 3]> {
+    let part = |bytes: &[u8]| -> Option<usize> {
+        Some(u32::from_le_bytes(*bytes.first_chunk()?) as usize)
+    };
+    let rest = file.strip_prefix(b"LEO-1")?;
+    let (mixes, rest) = rest.get(4..)?.split_at_checked(part(rest)?)?;
+    let (notices, sorts) = rest.get(4..)?.split_at_checked(part(rest)?)?;
+    Some([mixes, notices, sorts])
 }
 
 /// Whether this Leonida can read all of it.
 pub fn works(file: &Path) -> bool {
     std::fs::read(file).is_ok_and(|file| {
-        parts(&file).is_some_and(|(mixes, sorts)| {
-            crate::ways::pick::Net::read(mixes).is_some() && Model::read(sorts).is_some()
+        parts(&file).is_some_and(|[mixes, notices, sorts]| {
+            crate::ways::pick::Net::read(mixes).is_some()
+                && Model::read(notices, NOTICES).is_some()
+                && Model::read(sorts, INPUTS).is_some()
         })
     })
 }
@@ -309,7 +316,7 @@ pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
     let mut start = Vec::new();
     let file = std::fs::File::open(size.usable(dir?)?).ok()?;
     file.take(1_000_000).read_to_end(&mut start).ok()?;
-    crate::ways::pick::Net::read(parts(&start)?.0)
+    crate::ways::pick::Net::read(parts(&start)?[0])
 }
 
 /// Layers of numbers: "LEOR2", how many layers, then each one's inputs and
@@ -325,7 +332,7 @@ struct Layer<'a> {
 }
 
 impl<'a> Model<'a> {
-    fn read(bytes: &'a [u8]) -> Option<Self> {
+    fn read(bytes: &'a [u8], inputs: usize) -> Option<Self> {
         let mut rest = bytes.strip_prefix(b"LEOR2")?;
         let mut take = |n: usize| {
             let (a, b) = rest.split_at_checked(n)?;
@@ -341,7 +348,7 @@ impl<'a> Model<'a> {
                 .collect()
         };
         let mut layers = Vec::new();
-        let mut size = INPUTS;
+        let mut size = inputs;
         for _ in 0..int(take(4)?)? {
             let (inputs, outputs) = (int(take(4)?)?, int(take(4)?)?);
             if inputs != size || outputs == 0 {
@@ -398,6 +405,55 @@ impl<'a> Model<'a> {
     }
 }
 
+/// What the model looks at to see whether a server changed: everything kept of
+/// it, and for a test how it did next to the others.
+const NOTICES: usize = KEEP * 11;
+
+fn noticing(events: &[Event], others: &[&[Event]], t: u64) -> Vec<f32> {
+    let mut x = Vec::with_capacity(NOTICES);
+    for e in events.iter().rev().take(KEEP) {
+        let minutes = t.saturating_sub(e.0) as f32 / 60.0;
+        // Tested at the same moment, so what happened here moved them all.
+        let mut beside: Vec<f32> = match e.1 {
+            0 => others
+                .iter()
+                .filter_map(|o| Some(o.iter().find(|o| o.0 == e.0 && o.1 == 0)?.2))
+                .collect(),
+            _ => Vec::new(),
+        };
+        beside.sort_by(f32::total_cmp);
+        let middle = beside.get(beside.len().saturating_sub(1) / 2);
+        x.extend((0..6).map(|k| f32::from(k == e.1.min(5))));
+        x.extend([
+            e.2,
+            minutes.ln_1p() / 10.0,
+            (std::f32::consts::TAU * minutes / 1440.0).cos(),
+            middle.map_or(0.0, |m| e.2 - m),
+            f32::from(middle.is_some()),
+        ]);
+    }
+    x.resize(NOTICES, 0.0);
+    x
+}
+
+/// Whether this server acts differently than it used to. None while the model
+/// isn't here, or too little was seen to tell. Blocks.
+pub fn changed(state: &AppState, server: &Profile) -> Option<bool> {
+    let dir = data_dir(state).ok()?;
+    let file = std::fs::read(crate::leo::best().usable(&dir)?).ok()?;
+    let model = Model::read(parts(&file)?[1], NOTICES)?;
+    let mut history = HISTORY.lock().unwrap();
+    let all = history.get_or_insert_with(|| read(&dir));
+    let this = key(server);
+    let events = all.get(&this)?;
+    if events.len() < 8 {
+        return None;
+    }
+    let others = all.iter().filter(|(k, _)| **k != this);
+    let others: Vec<_> = others.map(|(_, e)| e.as_slice()).collect();
+    Some(model.run(noticing(events, &others, now())).first()? > &0.0)
+}
+
 /// Every server's place, from 0 to 100, by its id. Empty while it's off,
 /// and what shows them sorts by ping then. Blocks.
 pub fn rank(state: &AppState) -> HashMap<String, f32> {
@@ -447,7 +503,7 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     let Ok(file) = std::fs::read(file) else {
         return HashMap::new();
     };
-    let Some(model) = parts(&file).and_then(|(_, sorts)| Model::read(sorts)) else {
+    let Some(model) = parts(&file).and_then(|[.., sorts]| Model::read(sorts, INPUTS)) else {
         return HashMap::new();
     };
     let x = {
@@ -518,9 +574,10 @@ mod tests {
             let hash = Sha256::digest(&file);
             let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
             assert_eq!(hash, size.hash());
-            let (mixes, sorts) = parts(&file).unwrap();
+            let [mixes, notices, sorts] = parts(&file).unwrap();
             assert!(crate::ways::pick::Net::read(mixes).is_some());
-            assert!(Model::read(sorts).is_some());
+            assert!(Model::read(notices, NOTICES).is_some());
+            assert!(Model::read(sorts, INPUTS).is_some());
             assert!(works(&dir.join(size.file())));
             assert!(size.online().ends_with(&format!("-{}.model", &hash[..8])));
         }
@@ -558,15 +615,15 @@ mod tests {
         m.extend(0.25f32.to_le_bytes());
         m.extend(0.5f32.to_le_bytes());
         m.extend((0..INPUTS).map(|n| if n == 0 { -2i8 as u8 } else { 2 }));
-        let model = Model::read(&m).unwrap();
+        let model = Model::read(&m, INPUTS).unwrap();
         assert_eq!(model.run(vec![0.0; INPUTS * 2]), [0.5, 0.5]);
         assert_eq!(
             model.run(vec![1.0; INPUTS]),
             [INPUTS as f32 / 2.0 - 1.0 + 0.5]
         );
-        assert!(Model::read(&m[..m.len() - 1]).is_none());
+        assert!(Model::read(&m[..m.len() - 1], INPUTS).is_none());
         m.push(0);
-        assert!(Model::read(&m).is_none());
+        assert!(Model::read(&m, INPUTS).is_none());
     }
 
     /// The same numbers as the trainer's own, for servers written down by
@@ -582,7 +639,7 @@ mod tests {
 
     fn agrees(dir: &Path, size: Size) {
         let file = std::fs::read(dir.join(size.file())).unwrap();
-        let model = Model::read(parts(&file).unwrap().1).unwrap();
+        let model = Model::read(parts(&file).unwrap()[2], INPUTS).unwrap();
         assert!(mixer(Some(dir), size).is_some());
         #[derive(Deserialize)]
         struct Case {
@@ -619,5 +676,46 @@ mod tests {
         let t = std::time::Instant::now();
         model.run(vec![0.1; INPUTS * 50]);
         println!("{}, 50 servers: {:?}", size.name(), t.elapsed());
+    }
+
+    /// The part that notices changes: the trainer's numbers, and servers
+    /// that stayed the same or didn't.
+    #[test]
+    #[ignore = "needs a trained model in model/change/out"]
+    fn notices_changes() {
+        #[derive(Deserialize)]
+        struct Cases {
+            x: Vec<Vec<f32>>,
+            says: Vec<f32>,
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model");
+        let file = std::fs::read(root.join("leo-1.model")).unwrap();
+        let model = Model::read(parts(&file).unwrap()[1], NOTICES).unwrap();
+        let cases = std::fs::read(root.join("change/out/cases.json")).unwrap();
+        let cases: Cases = serde_json::from_slice(&cases).unwrap();
+        for (x, says) in cases.x.into_iter().zip(cases.says) {
+            let got = model.run(x)[0];
+            assert!((got - says).abs() < 0.01, "{got} {says}");
+        }
+
+        // Tested every three hours next to three others, 24 times.
+        let t0 = 2_000_000_000;
+        let at = |i: u32| t0 + u64::from(i) * 3 * 3600;
+        let ping = |i: u32, ms: u32| Seen::Ping(ms + i * 7 % 9).at(at(i));
+        let now = at(23) + 600;
+        let says = |change: &dyn Fn(u32) -> u32, all: &dyn Fn(u32) -> u32| {
+            let it: Vec<_> = (0..24).map(|i| ping(i, change(i))).collect();
+            let others: Vec<Vec<_>> = [90, 110, 160]
+                .map(|ms| (0..24).map(|i| ping(i, ms + all(i))).collect())
+                .into();
+            let others: Vec<&[Event]> = others.iter().map(Vec::as_slice).collect();
+            model.run(noticing(&it, &others, now))[0]
+        };
+        let none = |_| 0;
+        assert!(says(&|_| 100, &none) < 0.0);
+        assert!(says(&|i| if i < 14 { 100 } else { 420 }, &none) > 0.0);
+        // Another network here slowed all of them.
+        let slower = |i| if i < 14 { 0 } else { 100 };
+        assert!(says(&|i| 100 + slower(i), &slower) < 0.0);
     }
 }

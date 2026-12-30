@@ -92,6 +92,13 @@ pub struct Settings {
     /// Put the servers likely to work best first instead, as Leonida's own
     /// model sees it (see `rank`).
     pub sort_smart: bool,
+    /// Test each server that's connected to, and score how safe it looks
+    /// (see `safety`).
+    pub safety: bool,
+    /// Which addresses go through the server: "" for all of them, "only" those
+    /// in `ranges`, or all "except" those.
+    pub ranges_mode: String,
+    pub ranges: Vec<String>,
     /// Leo-1 was here once, and turned on what uses it.
     pub leo_came: bool,
 
@@ -187,6 +194,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// What happens with servers is kept, for the options that go by it.
+    pub fn remembers(&self) -> bool {
+        self.intelligent() || self.safety
+    }
+
     pub fn intelligent(&self) -> bool {
         self.sort_by_ping && self.sort_smart
     }
@@ -195,7 +207,9 @@ impl Settings {
     /// tunnel.
     #[cfg(any(mobile, test))]
     pub fn blocks_outside(&self) -> bool {
-        self.block_outside && !matches!(self.mode, Mode::Only | Mode::Except)
+        self.block_outside
+            && !matches!(self.mode, Mode::Only | Mode::Except)
+            && !crate::ranges::chosen(self)
     }
 }
 
@@ -223,6 +237,9 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
+            safety: false,
+            ranges_mode: String::new(),
+            ranges: Vec::new(),
             leo_came: false,
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]

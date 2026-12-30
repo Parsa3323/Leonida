@@ -13,9 +13,10 @@ import AccountDialog from "./AccountDialog";
 import SshDialog from "./SshDialog";
 import ChainDialog from "./ChainDialog";
 import PanelDialog, { readLink, type PanelSignIn } from "./PanelDialog";
-import { type ModelState, api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, Settings as Values, Status, Subscription } from "./api";
+import { type ModelState, api, Credentials, dataLeft, daysLeft, formatBytes, isLoginRequest, LoginRequest, NearbyDevice, NearbyPhone, Profile, type SafetyReport, Settings as Values, Status, Subscription } from "./api";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
+import Safety, { scoreOf } from "./Safety";
 import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import Flag from "./Flag";
@@ -592,6 +593,36 @@ export default function App({ initial }: { initial: Initial | null }) {
     const t = window.setTimeout(() => void api.exitCountry().then((c) => c && foundPlaces({ [p.id]: c }), () => {}), 1000);
     return () => clearTimeout(t);
   }, [usedId]);
+  /** Advanced security: what the tests of each server found last. */
+  const [reports, setReports] = useState<Record<string, SafetyReport>>({});
+  const [checking, setChecking] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const checksSafety = !!settings?.safety;
+  useEffect(() => {
+    if (!checksSafety) return setReports({});
+    void api.safetyReports().then((r) => setReports((now) => ({ ...r, ...now })), () => {});
+  }, [checksSafety]);
+  const checkSafety = async () => {
+    const on = connection.current;
+    const p = on.state === "connected" && profilesNow.current.find((x) => x.id === on.profile_id);
+    if (!p) return;
+    setChecking(true);
+    try {
+      const r = await api.checkSafety(cleanName((on.state === "connected" && on.via) || p.name).country);
+      setReports((now) => ({ ...now, [p.id]: r }));
+    } catch {
+      // Disconnected meanwhile: the last report stays.
+    } finally {
+      setChecking(false);
+    }
+  };
+  const connectedAt = connected ? status.since : 0;
+  useEffect(() => {
+    if (!checksSafety || !connectedAt) return;
+    // After the first pages, so it doesn't slow them down.
+    const t = window.setTimeout(() => void checkSafety(), 3000);
+    return () => clearTimeout(t);
+  }, [checksSafety, connectedAt]);
   const retry = useRef(0);
   /** Counts connects and disconnects, as each starts and ends. */
   const turns = useRef(0);
@@ -1116,6 +1147,21 @@ export default function App({ initial }: { initial: Initial | null }) {
   if (current && settings) {
     rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
   }
+  const report = checksSafety && current ? reports[current.id] : undefined;
+  if (checksSafety && current && current.protocol !== "newer") {
+    rows.push([
+      "Safety",
+      report ? (
+        <button className="row-link" onClick={() => setSafetyOpen(true)}>
+          {checking && connected && status.profile_id === current.id ? "Checking" : scoreOf(report)}
+        </button>
+      ) : checking ? (
+        "Checking"
+      ) : (
+        "Checked when you connect"
+      ),
+    ]);
+  }
   if (currentSub) {
     const left = dataLeft(currentSub);
     const days = daysLeft(currentSub, now);
@@ -1472,6 +1518,16 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
+      {safetyOpen && report && current && (
+        <Safety
+          name={cleanName(current.name).text}
+          report={report}
+          profileOnly={platform === "android" && current.kind === "openvpn"}
+          checking={checking}
+          onAgain={connected && status.profile_id === current.id ? () => void checkSafety() : undefined}
+          onClose={() => setSafetyOpen(false)}
+        />
+      )}
       {sharing && <ShareDialog {...sharing} onClose={() => setSharing(null)} />}
       {removingProfile && (
         <ConfirmDialog
@@ -1643,6 +1699,9 @@ export default function App({ initial }: { initial: Initial | null }) {
               </div>
             )}
             {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
+            {connected && switching !== "off" && !status.warning && report && report.score !== null && report.score <= 5 && (
+              <p className="note-warn"><button className="row-link" onClick={() => setSafetyOpen(true)}>This server may not be safe</button></p>
+            )}
           </div>
         </aside>
 

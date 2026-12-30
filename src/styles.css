@@ -1044,3 +1044,13 @@ button.update:active .update-dot { transform: scale(0.92); }
 .chain-hops .hop { flex: none; width: 16px; text-align: center; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .chain-rest { flex: 1 1 auto; min-height: 88px; max-height: 320px; overflow-y: auto; margin: 0 -12px; padding: 0; }
 .chain-rest .item:disabled { opacity: 0.4; }
+
+/* Advanced security: the score, and why. Above the sheet it opens from */
+.app .safety-back { z-index: 13; }
+.row-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 4px; cursor: pointer; }
+.row-link:hover { text-decoration-color: currentColor; }
+.safety { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
+.safety li { display: flex; gap: 8px; }
+.safety svg { flex: none; margin-top: 2px; color: var(--text-2); }
+.safety .bad, .safety .bad svg { color: var(--warn); }
+.safety .unknown { color: var(--text-2); }
