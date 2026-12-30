@@ -57,6 +57,8 @@ const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
     None => "https://github.com/Parsa3323/Leonida/releases/download/leo-1",
 };
+/// The smallest comes with the app, and does it while another isn't here.
+const FLASH: &[u8] = include_bytes!("../../model/leo-1-flash.model");
 /// More than any model of ours, so a wrong answer can't fill the disk.
 const LARGEST: usize = 120_000_000;
 
@@ -337,7 +339,7 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
     sums.iter().sum::<f32>() + ra.iter().zip(rb).map(|(a, b)| a * b).sum::<f32>()
 }
 
-/// Every server's place, from 0 to 100, by its id. Empty without the model,
+/// Every server's place, from 0 to 100, by its id. Empty while it's off,
 /// and what shows them sorts by ping then. Blocks.
 pub fn rank(state: &AppState) -> HashMap<String, f32> {
     let Ok(dir) = data_dir(state) else {
@@ -362,6 +364,7 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     let Some(model) = std::fs::read(dir.join(size.file()))
         .ok()
         .and_then(|b| Model::read(&b))
+        .or_else(|| Model::read(FLASH))
     else {
         return HashMap::new();
     };
@@ -397,7 +400,7 @@ pub async fn rank_servers(app: AppHandle) -> Result<HashMap<String, f32>, String
 /// Whether a model is here. The setting shows it, or how to get it.
 #[tauri::command]
 pub fn has_model(model: Size, state: State<AppState>) -> bool {
-    data_dir(&state).is_ok_and(|d| d.join(model.file()).exists())
+    model == Size::Flash || data_dir(&state).is_ok_and(|d| d.join(model.file()).exists())
 }
 
 /// Gets a model, once, and only keeps exactly the one that's meant. The
@@ -409,7 +412,7 @@ pub async fn get_model(model: Size, app: AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let dir = data_dir(&state).map_err(|_| "App data folder is unavailable")?;
     let part = dir.join("model.part");
-    if !dir.join(model.file()).exists() {
+    if model != Size::Flash && !dir.join(model.file()).exists() {
         let got = fetch(&app, model, &part).await;
         // Turned off, or another one picked, while it was on its way.
         let wanted = {
@@ -494,6 +497,16 @@ pub mod speed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_one_in_the_app_is_whole() {
+        let hash: String = Sha256::digest(FLASH)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(hash, Size::Flash.hash());
+        assert!(Model::read(FLASH).is_some());
+    }
 
     #[test]
     fn remembers_little_and_nothing_twice() {

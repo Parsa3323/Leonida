@@ -15,6 +15,8 @@ python export.py pro 2048 4 leo-1-pro
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
+Leo-1-flash comes with the app (`leo-1-flash.model` here), and does the sorting while another size isn't downloaded. Leo-1-mix, which decides between Wi-Fi and mobile data, is in `mix/`.
+
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
 
 ## Results

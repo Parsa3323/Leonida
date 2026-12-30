@@ -5,6 +5,8 @@
 #[cfg(any(target_os = "android", test))]
 pub mod both;
 pub mod chain;
+#[cfg(any(target_os = "android", test))]
+mod pick;
 pub mod ssh;
 
 use std::future::Future;
