@@ -416,7 +416,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         <Pick
           name="Safety warnings"
-          about={{ low: "Only shows the score", medium: "Warns at 6 out of 10 or less", max: "Warns about any problem, even one" }[values.safety_level]}
+          about={{ low: "Never warns", medium: "Only shows up at 6 out of 10 or less", max: "Shows if it's secure, and warns about any problem" }[values.safety_level]}
           value={values.safety_level}
           disabled={!here || !values.safety}
           options={[
@@ -1181,7 +1181,7 @@ function useLeo(phone: boolean) {
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
     if (far && must) return `${far}. It needs Leo-1 to work`;
-    if (far) return `${far}. You can turn it on, but it's not smart yet`;
+    if (far) return `${far}. Until then, it uses the simpler version`;
     if (!now) return does;
     // The old one works until the new one is here.
     const news = !now.newest && !now.waits && !now.error ? `, updating ${now.percent}%` : "";

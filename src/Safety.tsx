@@ -24,12 +24,11 @@ const FOUND: Record<string, (r: SafetyReport) => [string, string, string]> = {
 
 export const scoreOf = (r: SafetyReport) => (r.score === null ? "Couldn't check" : `${r.score} out of 10`);
 
-/** What the line above the slider says at each level, and if it's a warning. */
-export function verdict(r: SafetyReport, level: "low" | "medium" | "max"): { warns: boolean; text: string } {
-  const problem = r.tests.some((t) => t.fine === false);
-  if (r.score === null) return { warns: level === "max" && problem, text: "Safety not checked" };
-  const safe = level === "max" ? !problem : r.score > 6;
-  return { warns: !safe && level !== "low", text: safe ? "Secure" : `Safety ${scoreOf(r)}` };
+/** What the line above the slider says at each level, if anything. Only the highest one also says when all is well. */
+export function verdict(r: SafetyReport, level: "low" | "medium" | "max"): { warns: boolean; text: string } | null {
+  const warns = level === "max" ? r.tests.some((t) => t.fine === false) : level === "medium" && r.score !== null && r.score <= 6;
+  if (!warns && level !== "max") return null;
+  return { warns, text: r.score === null ? "Safety not checked" : warns ? `Safety ${scoreOf(r)}` : "Secure" };
 }
 
 interface Props {

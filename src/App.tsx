@@ -1152,6 +1152,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const report = checksSafety && current ? reports[current.id] : undefined;
   const told = report && verdict(report, settings?.safety_level ?? "medium");
   const checkingThis = checking && connected && status.profile_id === current?.id;
+  const checkingTold = checkingThis && settings?.safety_level === "max";
   if (currentSub) {
     const left = dataLeft(currentSub);
     const days = daysLeft(currentSub, now);
@@ -1656,16 +1657,16 @@ export default function App({ initial }: { initial: Initial | null }) {
             {error && platform !== "android" && <p className="error connect-error">{error}</p>}
             {slow && switching === "on" && platform !== "android" && <p className="note-slow">Taking more time than expected</p>}
             {/* Keeps its place while there's nothing to say, so the slider doesn't move. */}
-            {checksSafety && current && current.protocol !== "newer" && (
-              <button className="score" disabled={!report} onClick={() => setSafetyOpen(true)}>
-                {(report || checkingThis) && (
+            {checksSafety && settings?.safety_level !== "low" && current && current.protocol !== "newer" && (
+              <button className="score" disabled={!told} onClick={() => setSafetyOpen(true)}>
+                {(told || checkingTold) && (
                   <>
-                    {told?.warns && !checkingThis ? (
+                    {told?.warns && !checkingTold ? (
                       <ShieldAlert className="bad" size={16} strokeWidth={1.5} aria-label="Problems found" />
                     ) : (
                       <Shield size={16} strokeWidth={1.5} aria-hidden />
                     )}
-                    <span>{checkingThis || !told ? "Checking safety" : told.text}</span>
+                    <span>{checkingTold || !told ? "Checking safety" : told.text}</span>
                   </>
                 )}
               </button>
