@@ -266,7 +266,7 @@
     [AW, AH] = small ? [384, 800] : [900, 620];
     tour.classList.toggle("on-phone", small);
     const src = small ? frame.dataset.phone : frame.dataset.src;
-    if (frame.getAttribute("src") === src) return;
+    if (frame.getAttribute("src") && frame.src === new URL(src, location.href).href) return;
     frame.style.cssText = `width:${AW}px;height:${AH}px`;
     frame.src = src;
   };
@@ -497,7 +497,8 @@
     setTimeout(() => step >= 0 && act(), 600);
   });
   pick();
-  addEventListener("resize", pick);
+  addEventListener("resize", () => tour.closest("[data-away]") || pick());
+  addEventListener("home", pick);
   if (frame.contentDocument?.readyState === "complete" && frame.contentDocument.URL !== "about:blank") sharpen();
 
   // ---- What follows the scroll: 0 as it enters at the bottom, 1 as it leaves ----
@@ -514,7 +515,17 @@
   document.querySelectorAll(".rows li").forEach((li, i) => li.style.setProperty("--i", i));
 
   let before = performance.now(), painted = false, power = 1, lead = 1;
+  // While the docs are open in its place, the home page rests.
+  let resting = false;
+  const away = () => hero.closest("[data-away]") !== null;
+  addEventListener("home", () => {
+    if (!resting) return;
+    resting = false;
+    before = performance.now();
+    requestAnimationFrame(tick);
+  });
   const tick = (now) => {
+    if (away()) return void (resting = true);
     const dt = Math.min(64, now - before);
     before = now;
     const top = hero.getBoundingClientRect();

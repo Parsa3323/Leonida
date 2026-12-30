@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), ".."), SITE = join(DOCS, "..");
-const V = { style: 9, docs: 24, js: 18, search: 4 };
+const V = { style: 9, docs: 24, js: 19, search: 5, go: 1 };
 const source = readFileSync(join(DOCS, "_src/docs.html"), "utf8").replace(/\r\n/g, "\n");
 const plain = (h) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 const attr = (s) => s.replace(/"/g, "&quot;");
@@ -116,6 +116,7 @@ ${article}
 ${rail}  </div>
   <script src="${up}docs.js?v=${V.js}"></script>
   <script src="${site}search.js?v=${V.search}" data-root="${site}"></script>
+  <script src="${site}go.js?v=${V.go}"></script>
 </body>
 </html>
 `;

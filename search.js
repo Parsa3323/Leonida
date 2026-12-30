@@ -1,7 +1,7 @@
 // The docs' search, made like the panel's: every part of the docs, the home
 // page, the changelog and the links, in a box over the page.
 (() => {
-  const root = document.currentScript.dataset.root || "./";
+  const root = new URL(document.currentScript.dataset.root || "./", location.href).href;
 
   const svg = (d) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -42,6 +42,7 @@
     });
   };
   docIds(document);
+  addEventListener("docs", () => docIds(document));
   // A link from the other page may point at an id that only exists now.
   if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 
@@ -176,6 +177,7 @@
   const go = (r) => {
     const url = new URL(r.url, location.href);
     if (url.origin !== location.origin) { location.href = url.href; return; }
+    if (window.GO?.(url.href, true)) return;
     if (url.pathname === location.pathname && url.hash) {
       history.pushState(null, "", url.hash);
       document.getElementById(decodeURIComponent(url.hash.slice(1)))?.scrollIntoView({ behavior: "smooth" });
@@ -285,6 +287,8 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    // The home page has no search.
+    if (!opener.isConnected) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if ((e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) {
       e.preventDefault();
