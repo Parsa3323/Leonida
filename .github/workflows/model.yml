@@ -1,0 +1,47 @@
+name: Leo-v1
+
+# Puts Leonida's model where Leonida downloads it from: a pre-release called
+# leo-v1, so it's never taken for the newest Leonida. Each file has a part of
+# its hash in its name. New ones are added and old ones stay, as older versions
+# of Leonida ask for theirs.
+
+on:
+  push:
+    branches: [main]
+    paths: ["model/*.model", model/models.json, .github/workflows/model.yml]
+  # A release makes sure of it before it's published.
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    name: Put Leo-v1 online
+    runs-on: ubuntu-latest
+    concurrency: leo-v1
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir out
+          for name in $(jq -r 'keys[]' model/models.json); do
+            hash=$(jq -r --arg n "$name" '.[$n]' model/models.json)
+            echo "$hash  model/$name.model" | sha256sum -c
+            cp "model/$name.model" "out/$name-${hash:0:8}.model"
+          done
+          gh release view leo-v1 > /dev/null 2>&1 || gh release create leo-v1 --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "Leo-v1" \
+            --notes "Leonida's own model. Leonida downloads the file that suits the device by itself, so there's nothing to do here."
+          there=$(gh release view leo-v1 --json assets --jq '.assets[].name')
+          for file in out/*; do
+            grep -qxF "${file#out/}" <<< "$there" || gh release upload leo-v1 "$file"
+          done
+          # The way Leonida gets them, without signing in.
+          for file in out/*; do
+            curl -sSfL --retry 5 --retry-all-errors -o got "https://github.com/$GH_REPO/releases/download/leo-v1/${file#out/}"
+            cmp got "$file"
+          done

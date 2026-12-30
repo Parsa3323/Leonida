@@ -23,6 +23,11 @@ jobs:
       contents: read
     uses: ./.github/workflows/leaks.yml
 
+  model:
+    name: Leo-v1
+    needs: leaks
+    uses: ./.github/workflows/model.yml
+
   prepare:
     name: Draft the release
     needs: leaks
@@ -207,7 +212,7 @@ jobs:
   publish:
     name: Publish
     # Only when every system built, so nobody gets half a release.
-    needs: [prepare, build, android]
+    needs: [prepare, build, android, model]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

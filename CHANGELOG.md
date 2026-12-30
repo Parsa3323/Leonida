@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.9.0
 
 - Check the server, in General, works with OpenVPN too.
 - Advanced security, in General: after connecting, Leonida tests the server and gives it a score out of 10, with the reasons. It looks for missing encryption, fake certificates, changed pages, leaks of your IP address and site names, and a server that isn't in the country it says. Leo-v1 helps with one part: noticing when a server acts differently than before. You pick when it warns: Low only does for fake certificates or changed pages, Medium at 6 out of 10 or less, and Max does for any problem. It's on Low, can be turned off, and needs Leo-v1 to be downloaded.
