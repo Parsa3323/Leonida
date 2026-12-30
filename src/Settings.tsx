@@ -261,8 +261,8 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           name={phone ? "Use Wi-Fi and mobile data together" : "Use two networks together"}
           about={
             phone
-              ? "Pages, videos and downloads that open several connections use the speed of both. It uses your mobile data, and starts when you connect"
-              : "Wi-Fi, a cable or a phone over USB. Pages, videos and downloads that open several connections use the speed of both. Starts when you connect"
+              ? "Faster downloads. Uses your mobile data"
+              : "Faster downloads with Wi-Fi and a cable or phone"
           }
           value={values.both}
           onChange={(both) => setNow({ both })}
@@ -1087,9 +1087,9 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
 }
 
 const MODELS: { size: ModelSize; name: string; about: string; weighs: string; warning: string }[] = [
-  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones", weighs: "0.2 MB", warning: "It's the lightest, and not as good at sorting as Leo-1." },
-  { size: "lite", name: "Leo-1-lite", about: "Does everything below. Between Leo-1-flash and Leo-1", weighs: "0.3 MB", warning: "It's lighter than Leo-1, and almost as good at sorting." },
-  { size: "base", name: "Leo-1", about: "Does everything below. The best at sorting, and right for most devices", weighs: "1 MB", warning: "It's the best at sorting, and right for most devices." },
+  { size: "flash", name: "Leo-1-flash", about: "The lightest, for old devices", weighs: "0.2 MB", warning: "The lightest, for old devices." },
+  { size: "lite", name: "Leo-1-lite", about: "Lighter than Leo-1", weighs: "0.3 MB", warning: "Lighter than Leo-1, and almost as good." },
+  { size: "base", name: "Leo-1", about: "The best one for most devices", weighs: "1 MB", warning: "The best one for most devices." },
 ];
 
 /** Which networks are used together, and with what kind of server. */
@@ -1104,11 +1104,11 @@ function Together({ phone }: { phone: boolean }) {
   }, [phone]);
   const uses =
     now === null ? null
-    : now.length > 1 ? `Uses ${now[0]} and ${now[1]}.`
-    : `${now.length ? `Only ${now[0]} is connected now` : "No network is connected now"}. Plug in a cable, or a phone with USB tethering on, and it's used too.`;
+    : now.length > 1 ? `Using ${now[0]} and ${now[1]}.`
+    : now.length ? `Only ${now[0]} is connected. Plug in a cable or a phone.` : "No network is connected.";
   return (
     <p className="hint">
-      {uses} For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
+      {uses} Works with VLESS, VMess and Trojan servers
     </p>
   );
 }
@@ -1156,8 +1156,8 @@ function AutopilotPage({ values, setNow, platform }: Page) {
       title={`Download ${asked.name}?`}
       text={
         meanwhile
-          ? `${asked.warning} It's ${asked.weighs}, and downloads in the background. ${named(meanwhile).name} does everything until it's here.`
-          : `Autopilot needs a model, which runs on this ${phone ? "phone" : "computer"}. ${asked.name} suits it best. It's ${asked.weighs}, and downloads in the background.`
+          ? `${asked.warning} It's a ${asked.weighs} download.`
+          : `Autopilot needs it to work. It's a ${asked.weighs} download.`
       }
       action="Download"
       danger={false}
@@ -1172,8 +1172,8 @@ function AutopilotPage({ values, setNow, platform }: Page) {
   if (first)
     return (
       <div className="model-first">
-        <b>No model yet</b>
-        <small>{named(first).name} suits this {phone ? "phone" : "computer"} best. It's {named(first).weighs}</small>
+        <b>Let Leonida pick the best server for you</b>
+        <small>Needs a {named(first).weighs} download</small>
         <button type="button" className="ghost" onClick={() => setAsks(first)}>Download</button>
         {question}
       </div>
@@ -1217,21 +1217,22 @@ function AutopilotPage({ values, setNow, platform }: Page) {
     <Group title="What it does">
       <Switch
         name="Advanced server sorting"
-        about="The servers likely to work best come first, not just the lowest ping. It learns from tests, drops and speeds on this device, and none of that leaves it"
+        about={values.sort_by_ping ? "Puts the servers that work best for you first" : "Turn on Sort by ping in General first"}
         value={sorts}
-        onChange={(on) => setNow(on ? { sort_by_ping: true, sort_smart: true } : { sort_smart: false })}
+        disabled={!values.sort_by_ping}
+        onChange={(sort_smart) => setNow({ sort_smart })}
       />
       <Switch
         name="Smart network mixing"
         about={
-          phone
-            ? "Uses Wi-Fi and mobile data together, and picks the one where each connection should finish first. It uses your mobile data, and starts when you connect"
-            : "Uses two networks together, like Wi-Fi, a cable or a phone over USB, and picks the one where each connection should finish first. Starts when you connect"
+          !values.both ? `Turn on ${phone ? "Use Wi-Fi and mobile data together" : "Use two networks together"} in Tunnel first`
+          : phone ? "Picks Wi-Fi or mobile data, whichever is faster"
+          : "Picks whichever network is faster"
         }
         value={mixes}
-        onChange={(on) => setNow(on ? { both: true, both_smart: true } : { both_smart: false })}
+        disabled={!values.both}
+        onChange={(both_smart) => setNow({ both_smart })}
       />
-      {mixes && <Together phone={phone} />}
     </Group>
     {question}
     </>
