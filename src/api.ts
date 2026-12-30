@@ -185,8 +185,8 @@ export interface Ping {
   ms: number | null;
 }
 
-/** Leo-1-flash, Leo-1 and Leo-1-pro. */
-export type ModelSize = "flash" | "base" | "pro";
+/** Leo-1-flash, Leo-1-lite and Leo-1. */
+export type ModelSize = "flash" | "lite" | "base";
 
 /** How far the picked model is. */
 export interface ModelState {

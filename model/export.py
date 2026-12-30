@@ -1,6 +1,6 @@
 """Writes a trained model as the file Leonida reads, with all that Leo-1 does
 in it, its hash in models.json, and cases to check Leonida against.
-python export.py <name> <as>, like pro-less leo-1-pro"""
+python export.py <name> <as>, like pro-less leo-1"""
 import hashlib, json, os, struct, sys
 import torch
 from shrink import build
@@ -26,8 +26,8 @@ def main():
     # What mixes networks goes first, as it's read alone when connecting.
     mixing = open(f"{HERE}/mix/mixing.part", "rb").read()
     out = b"LEO-1" + struct.pack("<I", len(mixing)) + mixing + out
-    # These two are small enough to keep here, for the tests.
-    for place in [OUT] + ([] if to.endswith("pro") else [HERE]):
+    # Small enough to keep here, for the tests.
+    for place in [OUT] + [HERE]:
         open(f"{place}/{file}", "wb").write(out)
     path = f"{HERE}/models.json"
     all_ = json.load(open(path)) if os.path.exists(path) else {}

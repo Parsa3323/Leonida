@@ -1088,8 +1088,8 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
 
 const MODELS: { size: ModelSize; name: string; about: string; weighs: string; warning: string }[] = [
   { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones", weighs: "0.2 MB", warning: "It's the lightest, and not as good at sorting as Leo-1." },
-  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices", weighs: "0.3 MB", warning: "It's right for most devices." },
-  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and takes the most work", weighs: "1 MB", warning: "It's the best at sorting, and takes a little more work than Leo-1." },
+  { size: "lite", name: "Leo-1-lite", about: "Does everything below. Between Leo-1-flash and Leo-1", weighs: "0.3 MB", warning: "It's lighter than Leo-1, and almost as good at sorting." },
+  { size: "base", name: "Leo-1", about: "Does everything below. The best at sorting, and right for most devices", weighs: "1 MB", warning: "It's the best at sorting, and right for most devices." },
 ];
 
 /** Which networks are used together, and with what kind of server. */
@@ -1149,7 +1149,7 @@ function AutopilotPage({ values, setNow, platform }: Page) {
   if (!now) return null;
   const getting = now.size === model && !now.here ? now : null;
   // Does it until the picked one is here.
-  const meanwhile = (["base", "flash", "pro"] as const).find((s) => now.have.includes(s));
+  const meanwhile = (["base", "lite", "flash"] as const).find((s) => now.have.includes(s));
   const asked = asks && named(asks);
   const question = asked && createPortal(
     <ConfirmDialog

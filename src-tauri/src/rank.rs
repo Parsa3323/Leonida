@@ -23,19 +23,21 @@ use tauri::{AppHandle, Manager};
 #[serde(rename_all = "lowercase")]
 pub enum Size {
     Flash,
+    Lite,
+    /// Leo-1 itself, once called Leo-1-pro.
     #[default]
+    #[serde(alias = "pro")]
     Base,
-    Pro,
 }
 
 impl Size {
-    pub const ALL: [Self; 3] = [Size::Flash, Size::Base, Size::Pro];
+    pub const ALL: [Self; 3] = [Size::Flash, Size::Lite, Size::Base];
 
     fn name(self) -> &'static str {
         match self {
             Size::Flash => "leo-1-flash",
+            Size::Lite => "leo-1-lite",
             Size::Base => "leo-1",
-            Size::Pro => "leo-1-pro",
         }
     }
 
@@ -50,7 +52,7 @@ impl Size {
 
     /// The one to use: the picked one, or another while that one isn't here.
     fn usable(self, dir: &Path) -> Option<std::path::PathBuf> {
-        [self, Size::Base, Size::Flash, Size::Pro]
+        [self, Size::Base, Size::Lite, Size::Flash]
             .into_iter()
             .map(|size| dir.join(size.file()))
             .find(|file| file.exists())
@@ -494,7 +496,7 @@ mod tests {
     #[test]
     fn the_ones_here_are_whole() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model");
-        for size in [Size::Flash, Size::Base] {
+        for size in Size::ALL {
             let file = std::fs::read(dir.join(size.file())).unwrap();
             let hash = Sha256::digest(&file);
             let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
@@ -503,13 +505,12 @@ mod tests {
             assert!(crate::ways::pick::Net::read(mixes).is_some());
             assert!(Model::read(sorts).is_some());
         }
-        // Leo-1 does it while Leo-1-pro isn't here, and nothing does without any.
-        assert_eq!(Size::Pro.usable(&dir), Some(dir.join("leo-1.model")));
+        // Nothing does it without any.
         assert_eq!(
             Size::Flash.usable(&dir),
             Some(dir.join("leo-1-flash.model"))
         );
-        assert!(mixer(Some(&dir), Size::Pro).is_some());
+        assert!(mixer(Some(&dir), Size::Lite).is_some());
         assert!(mixer(Some(&dir.join("mix")), Size::Base).is_none());
     }
 
