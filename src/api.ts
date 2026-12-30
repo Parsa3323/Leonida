@@ -190,6 +190,8 @@ export type ModelSize = "flash" | "base" | "pro";
 export interface ModelState {
   size: ModelSize;
   here: boolean;
+  /** All that are here. */
+  have: ModelSize[];
   percent: number;
   /** Cut off, and tried again in a moment. */
   waiting: boolean;

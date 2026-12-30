@@ -48,13 +48,12 @@ impl Size {
         format!("{}.model", self.name())
     }
 
-    /// Those that come with the app.
-    pub fn inside(self) -> Option<&'static [u8]> {
-        match self {
-            Size::Flash => Some(include_bytes!("../../model/leo-1-flash.model")),
-            Size::Base => Some(LEO),
-            Size::Pro => None,
-        }
+    /// The one to use: the picked one, or another while that one isn't here.
+    fn usable(self, dir: &Path) -> Option<std::path::PathBuf> {
+        [self, Size::Base, Size::Flash, Size::Pro]
+            .into_iter()
+            .map(|size| dir.join(size.file()))
+            .find(|file| file.exists())
     }
 
     /// Only exactly the file with this hash is used.
@@ -71,8 +70,6 @@ pub const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
     None => "https://github.com/Parsa3323/Leonida/releases/download/leo-1",
 };
-/// Does it too while another one isn't here.
-const LEO: &[u8] = include_bytes!("../../model/leo-1.model");
 
 const EVENTS: usize = 16;
 const PER_EVENT: usize = 9;
@@ -276,22 +273,15 @@ fn parts(file: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(u32::from_le_bytes(*size) as usize)
 }
 
-/// The part that mixes networks, of the model that's picked.
+/// The part that mixes networks. None while there's no model here yet.
 #[cfg(any(target_os = "android", desktop))]
 pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
     use std::io::Read;
-    let read = |file: &[u8]| crate::ways::pick::Net::read(parts(file)?.0);
     // It's at the start, so not all of a large one has to be read.
-    let file = || {
-        let mut start = Vec::new();
-        let file = std::fs::File::open(dir?.join(size.file())).ok()?;
-        file.take(1_000_000).read_to_end(&mut start).ok()?;
-        read(&start)
-    };
-    size.inside()
-        .and_then(read)
-        .or_else(file)
-        .or_else(|| read(LEO))
+    let mut start = Vec::new();
+    let file = std::fs::File::open(size.usable(dir?)?).ok()?;
+    file.take(1_000_000).read_to_end(&mut start).ok()?;
+    crate::ways::pick::Net::read(parts(&start)?.0)
 }
 
 /// Layers of numbers: "LEOR1", how many layers, then each one's inputs,
@@ -395,13 +385,11 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
         return HashMap::new();
     }
     // Only in memory for the moment it's needed.
-    let sorter = |file: &[u8]| Model::read(parts(file)?.1);
-    let Some(model) = size
-        .inside()
-        .and_then(sorter)
-        .or_else(|| sorter(&std::fs::read(dir.join(size.file())).ok()?))
-        .or_else(|| sorter(LEO))
-    else {
+    let model = size
+        .usable(&dir)
+        .and_then(|file| std::fs::read(file).ok())
+        .and_then(|file| Model::read(parts(&file)?.1));
+    let Some(model) = model else {
         return HashMap::new();
     };
     let x = {
@@ -464,16 +452,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_ones_in_the_app_are_whole() {
+    fn the_ones_here_are_whole() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model");
         for size in [Size::Flash, Size::Base] {
-            let file = size.inside().unwrap();
-            let hash = Sha256::digest(file);
+            let file = std::fs::read(dir.join(size.file())).unwrap();
+            let hash = Sha256::digest(&file);
             let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
             assert_eq!(hash, size.hash());
-            let (mixes, sorts) = parts(file).unwrap();
+            let (mixes, sorts) = parts(&file).unwrap();
             assert!(crate::ways::pick::Net::read(mixes).is_some());
             assert!(Model::read(sorts).is_some());
         }
+        // Leo-1 does it while Leo-1-pro isn't here, and nothing does without any.
+        assert_eq!(Size::Pro.usable(&dir), Some(dir.join("leo-1.model")));
+        assert_eq!(
+            Size::Flash.usable(&dir),
+            Some(dir.join("leo-1-flash.model"))
+        );
+        assert!(mixer(Some(&dir), Size::Pro).is_some());
+        assert!(mixer(Some(&dir.join("mix")), Size::Base).is_none());
     }
 
     #[test]

@@ -293,7 +293,7 @@ mod tests {
             let port = crate::xray::server(&raw)?.1;
             let at = ([127, 0, 0, 1], port).into();
             let both = both::Both::new(
-                crate::rank::mixer(None, Default::default()),
+                crate::rank::mixer(Some("../model".as_ref()), Default::default()),
                 Arc::new(move |_| Some(both::Exit::Through(at))),
             );
             assert!(both::between(&mut config, both).await?);

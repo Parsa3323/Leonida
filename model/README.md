@@ -20,7 +20,7 @@ python export.py pro 2048 4 leo-1-pro
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
-Leo-1-flash and Leo-1 come with the app (the `.model` files here). Leo-1-pro is a download, and Leo-1 does the work until it's there.
+None of them come with the app. Leonida downloads Leo-1 by itself, and the other two when they're picked. Leo-1 does the work until they're there.
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
 

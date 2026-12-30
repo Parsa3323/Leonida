@@ -2820,6 +2820,8 @@ async fn watch_answers(app: AppHandle, start: Status) {
         if works && wanted && !told {
             let took = started.elapsed().as_millis() as u32;
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Connected(took))]);
+            // GitHub may only be reached through a server.
+            leo::start(&app);
         } else if !works && !told && online() {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
         }

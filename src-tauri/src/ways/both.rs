@@ -430,7 +430,8 @@ mod tests {
     fn model_beats_taking_turns() {
         use world::{Dice, How, KINDS, day, mean, networks};
         const COUNT: u64 = 40;
-        let model = Arc::new(crate::rank::mixer(None, Default::default()).unwrap());
+        let model =
+            Arc::new(crate::rank::mixer(Some("../model".as_ref()), Default::default()).unwrap());
         let one = |kind: usize| {
             let mut all = [0.0; 3];
             for n in 0..COUNT {
@@ -468,7 +469,7 @@ mod tests {
             for smart in [false, true] {
                 *LEARNED.lock().unwrap() = None;
                 let model = smart
-                    .then(|| crate::rank::mixer(None, Default::default()))
+                    .then(|| crate::rank::mixer(Some("../model".as_ref()), Default::default()))
                     .flatten();
                 let leave = move |r: usize| Some(Exit::Adapter(nets[r]));
                 let both = Both::new(model, Arc::new(leave));
@@ -523,7 +524,9 @@ mod tests {
                     (only.is_none_or(|o| o == r)).then_some(Exit::Through(ways[r]))
                 });
                 let both = Arc::new(Both::new(
-                    smart.then(|| crate::rank::mixer(None, Default::default()).unwrap()),
+                    smart.then(|| {
+                        crate::rank::mixer(Some("../model".as_ref()), Default::default()).unwrap()
+                    }),
                     leave,
                 ));
                 let t = Instant::now();

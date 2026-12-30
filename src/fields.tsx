@@ -1,6 +1,6 @@
 import { isPhone, toggled } from "./haptics";
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Download } from "lucide-react";
 
 interface Base {
   name: string;
@@ -37,9 +37,11 @@ export function Switch({ name, about, value, disabled, onChange }: Base & { valu
 
 type Option = string | number;
 
-export function Pick<T extends Option>({ name, about, value, options, onChange }: Base & {
+export function Pick<T extends Option>({ name, about, value, options, missing, onChange }: Base & {
   value: T;
   options: [T, string][];
+  /** Those that have to be downloaded first. */
+  missing?: T[];
   onChange: (v: T) => void;
 }) {
   const id = useId();
@@ -111,7 +113,7 @@ export function Pick<T extends Option>({ name, about, value, options, onChange }
                 }}
               >
                 {label}
-                {v === value && <Check size={16} strokeWidth={1.5} />}
+                {v === value ? <Check size={16} strokeWidth={1.5} /> : missing?.includes(v) && <Download size={16} strokeWidth={1.5} aria-label="Not downloaded" />}
               </button>
             ))}
           </div>

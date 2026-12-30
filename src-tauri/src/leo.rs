@@ -1,6 +1,7 @@
 //! Gets the model that's picked, in the background and without anyone having
 //! to stay on its page. What's cut off, by the internet or by the system
 //! ending Leonida, goes on from where it was, also after starting again.
+//! Leo-1 is the one that's picked at first, so everyone gets that one.
 
 use crate::rank::Size;
 use crate::{AppState, data_dir};
@@ -19,8 +20,11 @@ const LARGEST: u64 = 120_000_000;
 /// What the page shows.
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct Getting {
+    /// The one that's picked, and whether it's here.
     size: Size,
     here: bool,
+    /// All that are here.
+    have: Vec<Size>,
     percent: u64,
     /// Cut off, and tried again in a moment.
     waiting: bool,
@@ -61,7 +65,7 @@ pub fn get_model(app: AppHandle) {
     start(&app);
 }
 
-/// Sees to it that the picked model is here, and that nothing else is.
+/// Sees to it that the picked model is here.
 pub fn start(app: &AppHandle) {
     let mut now = NOW.lock().unwrap();
     if now.running {
@@ -96,6 +100,7 @@ async fn run(app: AppHandle) {
         let is = |here, percent, waiting, error| Getting {
             size,
             here,
+            have: data_dir(&state).map(|d| here_in(&d)).unwrap_or_default(),
             percent,
             waiting,
             error,
@@ -108,7 +113,7 @@ async fn run(app: AppHandle) {
             continue;
         };
         clean(&dir, size);
-        if size.inside().is_some() || dir.join(size.file()).exists() {
+        if dir.join(size.file()).exists() {
             tell(&app, is(true, 100, false, None));
             if ends(size) {
                 return;
@@ -162,11 +167,15 @@ async fn run(app: AppHandle) {
     }
 }
 
-/// Other sizes and what was begun of them go, as one is enough.
+fn here_in(dir: &Path) -> Vec<Size> {
+    let here = |size: &Size| dir.join(size.file()).exists();
+    Size::ALL.into_iter().filter(here).collect()
+}
+
+/// What was begun of another one goes, as it isn't wanted anymore.
 fn clean(dir: &Path, size: Size) {
     let _ = std::fs::remove_file(dir.join("model.part"));
     for other in Size::ALL.into_iter().filter(|m| *m != size) {
-        let _ = std::fs::remove_file(dir.join(other.file()));
         let _ = std::fs::remove_file(dir.join(other.part()));
     }
 }

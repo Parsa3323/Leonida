@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import ConfirmDialog from "./ConfirmDialog";
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
 import { step, press as pickUp } from "./haptics";
@@ -1084,10 +1086,10 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   );
 }
 
-const MODELS: { size: ModelSize; name: string; about: string }[] = [
-  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones" },
-  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices" },
-  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and uses the most battery" },
+const MODELS: { size: ModelSize; name: string; about: string; weighs: string; warning: string }[] = [
+  { size: "flash", name: "Leo-1-flash", about: "Does everything below. The lightest, for older phones", weighs: "0.3 MB", warning: "It's the lightest, and not as good at sorting as Leo-1." },
+  { size: "base", name: "Leo-1", about: "Does everything below. Right for most devices", weighs: "2.6 MB", warning: "It's right for most devices." },
+  { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and uses the most battery", weighs: "52 MB", warning: "It's the best at sorting, but uses the most battery and can be slow on older devices." },
 ];
 
 /** Which networks are used together, and with what kind of server. */
@@ -1128,8 +1130,38 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
       void told.then((off) => off());
     };
   }, []);
-  const m = MODELS.find((m) => m.size === model)!;
-  const getting = now?.size === model && !now.here ? now : null;
+  const [asks, setAsks] = useState<ModelSize | null>(null);
+  // Only the question goes, not the settings page.
+  useEffect(() => {
+    if (!asks) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setAsks(null);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [asks]);
+  const named = (size: ModelSize) => MODELS.find((m) => m.size === size)!;
+  const m = named(model);
+  if (!now) return null;
+  const getting = now.size === model && !now.here ? now : null;
+  // Does it until the picked one is here.
+  const meanwhile = (["base", "flash", "pro"] as const).find((s) => now.have.includes(s));
+  if (!meanwhile)
+    return (
+      <div className="model-first">
+        <b>{getting?.error ? `${m.name} isn't here yet` : `Downloading ${m.name}`}</b>
+        <div className="model-bar" role="progressbar" aria-label={`Downloading ${m.name}`} aria-valuenow={now.percent}>
+          <i style={{ transform: `scaleX(${now.percent / 100})` }} />
+        </div>
+        <small>
+          {now.error ?? (now.waiting ? "Waiting for the internet. It goes on by itself" : `${now.percent}% of ${m.weighs}`)}
+        </small>
+        {now.error && <button type="button" className="ghost" onClick={() => void api.getModel()}>Try again</button>}
+      </div>
+    );
+  const asked = asks && named(asks);
   return (
     <>
     <section className="group">
@@ -1137,13 +1169,14 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
         name="Model"
         about={
           !getting ? m.about
-          : getting.error ? `${getting.error}. Leo-1 does it for now`
+          : getting.error ? `${getting.error}. ${named(meanwhile).name} does it for now`
           : getting.waiting ? `Waiting for the internet, ${getting.percent}% done`
           : `Downloading in the background, ${getting.percent}%`
         }
         value={model}
         options={MODELS.map((m) => [m.size, m.name])}
-        onChange={(sort_model) => setNow({ sort_model })}
+        missing={MODELS.map((m) => m.size).filter((s) => !now.have.includes(s))}
+        onChange={(size) => (now.have.includes(size) ? setNow({ sort_model: size }) : setAsks(size))}
       />
       {getting?.error && (
         <div className="setting">
@@ -1171,6 +1204,20 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
       />
       {mixes && <Together phone={phone} />}
     </Group>
+    {asked && createPortal(
+      <ConfirmDialog
+        title={`Download ${asked.name}?`}
+        text={`${asked.warning} It's ${asked.weighs}, and downloads in the background. ${named(meanwhile).name} does everything until it's here.`}
+        action="Download"
+        danger={false}
+        onCancel={() => setAsks(null)}
+        onConfirm={() => {
+          setNow({ sort_model: asked.size });
+          setAsks(null);
+        }}
+      />,
+      document.querySelector(".app") ?? document.body,
+    )}
     </>
   );
 }
