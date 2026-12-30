@@ -20,7 +20,7 @@ python export.py pro 2048 4 leo-1-pro
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
-None of them come with the app. Autopilot asks first, and then downloads the one that suits the device: Leo-1, or Leo-1-flash with little memory or few cores. The others are downloaded when they're picked, and the one that's there does the work until then.
+None of them come with the app. Autopilot has a button that asks first, and then downloads the one that suits the device: Leo-1, or Leo-1-flash with little memory or few cores. The others are downloaded when they're picked, and the one that's there does the work until then.
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
 

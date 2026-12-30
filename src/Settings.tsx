@@ -1131,11 +1131,8 @@ function AutopilotPage({ values, setNow, platform }: Page) {
     };
   }, []);
   const [asks, setAsks] = useState<ModelSize | null>(null);
-  // The first one is only downloaded after a yes. A no leaves a button.
+  // The first one is only downloaded after they ask for it and say yes.
   const first = now && !now.have.length && !values.model_ok ? now.best : null;
-  useEffect(() => {
-    if (first) setAsks(first);
-  }, [first]);
   // Only the question goes, not the settings page.
   useEffect(() => {
     if (!asks) return;
@@ -1163,7 +1160,6 @@ function AutopilotPage({ values, setNow, platform }: Page) {
           : `Autopilot needs a model, which runs on this ${phone ? "phone" : "computer"}. ${asked.name} suits it best. It's ${asked.weighs}, and downloads in the background.`
       }
       action="Download"
-      cancel={meanwhile ? "Cancel" : "Not now"}
       danger={false}
       onCancel={() => setAsks(null)}
       onConfirm={() => {
@@ -1178,7 +1174,7 @@ function AutopilotPage({ values, setNow, platform }: Page) {
       <div className="model-first">
         <b>No model yet</b>
         <small>{named(first).name} suits this {phone ? "phone" : "computer"} best. It's {named(first).weighs}</small>
-        <button type="button" className="ghost" onClick={() => setNow({ sort_model: first, model_ok: true })}>Download</button>
+        <button type="button" className="ghost" onClick={() => setAsks(first)}>Download</button>
         {question}
       </div>
     );
