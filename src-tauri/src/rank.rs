@@ -1,4 +1,4 @@
-//! Advanced server sorting, part of Leoteligence: a model of Leonida's own puts the servers likely to
+//! Advanced server sorting, part of Leo: a model of Leonida's own puts the servers likely to
 //! work best first, where sorting by ping only knows which answers fastest.
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
