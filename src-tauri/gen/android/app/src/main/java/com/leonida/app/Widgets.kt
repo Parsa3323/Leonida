@@ -359,7 +359,10 @@ class ServerRows(private val context: Context) {
     val times = Outside.lastPings(context)
     if (times.length() > 0 && try { Native.sorts(dir) } catch (_: Throwable) { false }) {
       val rows = (0 until list.length()).map { list.getJSONObject(it) }
-      list = org.json.JSONArray(rows.sortedBy { rank(times.optInt(it.optString("id"), Int.MIN_VALUE)) })
+      // Only there while the sorting is set to Intelligent.
+      val ranks = try { org.json.JSONObject(java.io.File(dir, "ranks.json").readText()) } catch (_: Exception) { null }
+      list = if (ranks != null) org.json.JSONArray(rows.sortedByDescending { ranks.optDouble(it.optString("id"), -1.0) })
+      else org.json.JSONArray(rows.sortedBy { rank(times.optInt(it.optString("id"), Int.MIN_VALUE)) })
     }
   }
 

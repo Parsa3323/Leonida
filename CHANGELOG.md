@@ -4,6 +4,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- Leoteligence, a new tab in Settings for Leonida's own models. The first is Advanced server sorting, which puts the servers likely to work best first, from their tests, connections, drops and speeds. Pick Leo-1-flash, Leo-1 or Leo-1-pro. It's off until you turn it on, and what it learns from never leaves the device.
 - Critical updates for Leonida Panel. Its settings choose what happens when one comes out: it installs automatically, it warns, or it's ignored. A switch downloads them automatically, so they're ready to install.
 - People in the panel have a role, User or Admin. When a critical update comes out and the panel is set to warn, admins are asked in their Leonida whether to install it, in a notification that stays until someone answers.
 - When no admin can be reached, the panel asks its owner with a browser notification instead.

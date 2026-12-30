@@ -84,6 +84,11 @@ pub struct Settings {
     /// Put the fastest servers first after a test. The page and the servers
     /// widget do this, and the saved order stays as it is.
     pub sort_by_ping: bool,
+    /// Put the servers likely to work best first instead, as Leonida's own
+    /// model sees it (see `rank`).
+    pub sort_smart: bool,
+    /// Which size of the model does it.
+    pub sort_model: crate::rank::Size,
 
     // Proxy
     pub system_proxy: bool,
@@ -177,6 +182,10 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn intelligent(&self) -> bool {
+        self.sort_by_ping && self.sort_smart
+    }
+
     /// `block_outside` counts. Not while some apps are meant to go without the
     /// tunnel.
     #[cfg(any(mobile, test))]
@@ -206,6 +215,8 @@ impl Default for Settings {
             user_agent: String::new(),
             ping_secs: 3,
             sort_by_ping: true,
+            sort_smart: false,
+            sort_model: Default::default(),
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
                 .map(String::from)

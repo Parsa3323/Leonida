@@ -31,6 +31,7 @@ mod place;
 pub mod profile;
 #[cfg(target_os = "android")]
 mod quick;
+mod rank;
 #[cfg(target_os = "android")]
 mod relay;
 mod settings;
@@ -726,16 +727,31 @@ async fn ping_all(
         return Ok(());
     }
     let mut set = ping_set(&state, subscription.as_deref());
+    let mut seen = Vec::new();
     while let Some(r) = set.join_next().await {
         // A tunnel came up meanwhile.
         if tunneling(&state) {
             break;
         }
         if let Ok(p) = r {
+            seen.push(pinged(&p));
             let _ = on_ping.send(p);
         }
     }
+    tested(&state, &seen);
     Ok(())
+}
+
+/// All of them failing is this device's connection, not the servers.
+fn tested(state: &AppState, seen: &[(String, rank::Seen)]) {
+    if seen.iter().any(|(_, s)| *s != rank::Seen::Timeout) {
+        rank::saw(state, seen);
+    }
+}
+
+fn pinged(p: &Ping) -> (String, rank::Seen) {
+    let seen = p.ms.map_or(rank::Seen::Timeout, rank::Seen::Ping);
+    (p.id.clone(), seen)
 }
 
 /// Starts measuring every server, or one subscription's.
@@ -1017,6 +1033,13 @@ pub fn renew(app: &AppHandle) {
 
 /// The connection ended on its own: clean up what's left of it.
 fn dropped(app: &AppHandle, why: &str) {
+    let state = app.state::<AppState>();
+    let now = state.status.lock().unwrap().clone();
+    if let Status::Connected { profile_id, .. } = now
+        && online()
+    {
+        rank::saw(&state, &[(profile_id, rank::Seen::Dropped)]);
+    }
     // On a phone Leonida is usually out of sight, so say so.
     #[cfg(mobile)]
     mobile::notify(
@@ -1212,6 +1235,13 @@ fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     *state.live.lock().unwrap() = None;
     // The counts end with the connection.
     usage::collect(state);
+    #[cfg(mobile)]
+    {
+        let now = state.status.lock().unwrap().clone();
+        if let (Some(best), Status::Connected { profile_id, .. }) = (rank::speed::take(), now) {
+            rank::saw(state, &[(profile_id, rank::Seen::Speed(best))]);
+        }
+    }
     *state.via.lock().unwrap() = None;
     *state.stats_port.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
@@ -1308,7 +1338,25 @@ async fn connect(
     }
     let state = app.state::<AppState>();
     state.connecting.store(true, Ordering::SeqCst);
-    let mut result = connect_inner(id, credentials, save, &app).await;
+    let began = Instant::now();
+    let mut result = connect_inner(id.clone(), credentials, save, &app).await;
+    // The others are watched until something comes through.
+    let openvpn = {
+        let d = state.data.lock().unwrap();
+        d.profiles
+            .iter()
+            .any(|p| p.id == id && p.kind == profile::Kind::Openvpn)
+    };
+    if openvpn {
+        let took = began.elapsed().as_millis() as u32;
+        match &result {
+            Ok(_) => rank::saw(&state, &[(id, rank::Seen::Connected(took))]),
+            Err(ConnectError::Other(_)) if online() => {
+                rank::saw(&state, &[(id, rank::Seen::Failed)]);
+            }
+            Err(_) => {}
+        }
+    }
     // An update that can't wait came in between.
     if result.is_ok() && critical::quarantined() {
         let handle = app.clone();
@@ -1598,6 +1646,9 @@ fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String
     let launch = settings.launch;
     let before = std::mem::replace(&mut state.data.lock().unwrap().settings, settings);
     state.save();
+    if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
+        rank::forget(&state);
+    }
     #[cfg(mobile)]
     {
         let on = state.data.lock().unwrap().settings.battery_saver;
@@ -1782,10 +1833,14 @@ fn saving() -> String {
 #[cfg(mobile)]
 #[tauri::command]
 async fn traffic() -> Option<mobile::Traffic> {
-    tauri::async_runtime::spawn_blocking(mobile::traffic)
+    let t = tauri::async_runtime::spawn_blocking(mobile::traffic)
         .await
         .ok()
-        .flatten()
+        .flatten();
+    if let Some(t) = &t {
+        rank::speed::note(t.down.max(0) as u64);
+    }
+    t
 }
 
 /// Phones: what it had carried over the last two minutes.
@@ -2607,9 +2662,15 @@ const PAGES: [&str; 2] = [
 /// config looks connected. Load something small through it, and say so if
 /// nothing comes back. Once it works, the note goes and the watching ends.
 async fn watch_answers(app: AppHandle, start: Status) {
-    let Status::Connected { since: began, .. } = start else {
+    let Status::Connected {
+        since: began,
+        profile_id,
+        ..
+    } = start
+    else {
         return;
     };
+    let started = Instant::now();
     let Some(port) = *app.state::<AppState>().http_port.lock().unwrap() else {
         return;
     };
@@ -2672,6 +2733,13 @@ async fn watch_answers(app: AppHandle, start: Status) {
             }
             (*warning != before).then(|| now.clone())
         };
+        // Once for each connection.
+        if works && wanted && !told {
+            let took = started.elapsed().as_millis() as u32;
+            rank::saw(&state, &[(profile_id.clone(), rank::Seen::Connected(took))]);
+        } else if !works && !told && online() {
+            rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
+        }
         if let Some(status) = changed {
             let _ = app.emit("status", status);
             #[cfg(mobile)]
@@ -2993,6 +3061,9 @@ pub fn run() {
             trail,
             held,
             take_shortcut,
+            rank::rank_servers,
+            rank::has_model,
+            rank::get_model,
             #[cfg(mobile)]
             scan_qr,
             #[cfg(mobile)]

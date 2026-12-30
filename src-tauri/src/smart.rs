@@ -81,13 +81,27 @@ fn over_udp(p: &Profile) -> bool {
             .any(|t| raw.contains(t))
 }
 
+/// The hour here, with its minutes, and whether it's the weekend.
+pub fn clock() -> (f32, bool) {
+    let (minute, day) = here();
+    (minute as f32 / 60.0, day == 0 || day == 6)
+}
+
 /// Minutes into the day here.
 fn minute_now() -> u32 {
+    here().0
+}
+
+/// Minutes into the day here, and the day of the week from Sunday.
+fn here() -> (u32, u32) {
     #[cfg(windows)]
     {
         let mut t = unsafe { std::mem::zeroed() };
         unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
-        u32::from(t.wHour) * 60 + u32::from(t.wMinute)
+        (
+            u32::from(t.wHour) * 60 + u32::from(t.wMinute),
+            u32::from(t.wDayOfWeek),
+        )
     }
     #[cfg(unix)]
     {
@@ -96,7 +110,7 @@ fn minute_now() -> u32 {
             let now = libc::time(std::ptr::null_mut());
             libc::localtime_r(&now, &mut t);
         }
-        (t.tm_hour * 60 + t.tm_min) as u32
+        ((t.tm_hour * 60 + t.tm_min) as u32, t.tm_wday as u32)
     }
 }
 

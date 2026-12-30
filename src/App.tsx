@@ -158,7 +158,17 @@ export default function App({ initial }: { initial: Initial | null }) {
   settingsNow.current = settings;
   const [pings, setPings] = useState<PingMap>(savedPings);
   const [pinging, setPinging] = useState(false);
+  /** Goes up once the model is downloaded. */
+  const [modelAt, setModelAt] = useState(0);
+  useEffect(() => {
+    const got = () => setModelAt((n) => n + 1);
+    window.addEventListener("model-here", got);
+    return () => window.removeEventListener("model-here", got);
+  }, []);
   const sortedBy = useRef(pings);
+  /** From Leonida's own model, with Advanced server sorting on. */
+  const [ranks, setRanks] = useState<Record<string, number>>({});
+  const rankedBy = useRef(ranks);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
@@ -1089,8 +1099,20 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   const manual = profiles.filter((p) => !p.subscription_id);
   // Sorted by the last finished test: while one runs, rows stay where they are.
-  if (!pinging && !Object.values(pingingSubs).some(Boolean)) sortedBy.current = pings;
-  const order = (items: Profile[]) => (settings?.sort_by_ping ? byPing(items, sortedBy.current) : items);
+  const measuring = pinging || Object.values(pingingSubs).some(Boolean);
+  if (!measuring) [sortedBy.current, rankedBy.current] = [pings, ranks];
+  const intelligent = !!settings?.sort_by_ping && settings.sort_smart;
+  // After a test, and after a connection worked, failed or ended.
+  useEffect(() => {
+    if (!intelligent) return setRanks({});
+    if (!measuring) void api.rankServers().then(setRanks, () => {});
+  }, [intelligent, measuring, status.state, profiles.length, modelAt]);
+  const order = (items: Profile[]) => {
+    if (!settings?.sort_by_ping) return items;
+    const r = rankedBy.current;
+    if (intelligent && Object.keys(r).length) return [...items].sort((a, b) => (r[b.id] ?? -1) - (r[a.id] ?? -1));
+    return byPing(items, sortedBy.current);
+  };
   const groups: { sub: Subscription | null; items: Profile[] }[] = [
     ...(manual.length ? [{ sub: null, items: order(manual) }] : []),
     ...subs.map((s) => ({ sub: s, items: order(profiles.filter((p) => p.subscription_id === s.id && !isInfo(p))) })),

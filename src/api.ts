@@ -80,6 +80,9 @@ export interface Settings {
   user_agent: string;
   ping_secs: number;
   sort_by_ping: boolean;
+  /** Leonida's own model sorts them instead. */
+  sort_smart: boolean;
+  sort_model: ModelSize;
 
   system_proxy: boolean;
   bypass: string[];
@@ -178,6 +181,9 @@ export interface Ping {
   ms: number | null;
 }
 
+/** Leo-1-flash, Leo-1 and Leo-1-pro. */
+export type ModelSize = "flash" | "base" | "pro";
+
 /** Whether a panel should install its critical update. */
 export interface PanelQuestion {
   /** The account it is for. */
@@ -249,6 +255,11 @@ export const api = {
   /** Questions from panels about their critical updates, after looking again. */
   panelAsks: () => invoke<PanelQuestion[]>("panel_asks"),
   panelAnswer: (sub: string, id: string, update: boolean) => invoke<void>("panel_answer", { sub, id, update }),
+  /** How good each server is likely to be, 0 to 100. Empty unless Advanced server sorting is on and its model is here. */
+  rankServers: () => invoke<Record<string, number>>("rank_servers"),
+  hasModel: (model: ModelSize) => invoke<boolean>("has_model", { model }),
+  /** Downloads the model. Tells how far it is with "model-progress", in percent. */
+  getModel: (model: ModelSize) => invoke<void>("get_model", { model }),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),

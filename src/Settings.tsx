@@ -1,8 +1,9 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
 import { step, press as pickUp } from "./haptics";
+import { listen } from "@tauri-apps/api/event";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
-import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
+import { api, type AppRule, type ModelSize, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
@@ -14,7 +15,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
+const TABS = ["Tunnel", "General", "Leoteligence", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -1058,6 +1059,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
+        {tab === "Leoteligence" && <LeoteligencePage {...page} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
@@ -1066,5 +1068,78 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {tab === "WireGuard" && <WireGuardPage {...page} />}
       </div>
     </main>
+  );
+}
+
+const MODELS: { size: ModelSize; name: string; about: string }[] = [
+  { size: "flash", name: "Leo-1-flash", about: "0.2 MB. The lightest, for older phones" },
+  { size: "base", name: "Leo-1", about: "2.4 MB. Right for most devices" },
+  { size: "pro", name: "Leo-1-pro", about: "52 MB. The largest, and uses the most battery" },
+];
+
+/** What Leonida's own models do. Each of them has its own switch. */
+function LeoteligencePage({ values, setNow }: Page) {
+  const on = values.sort_by_ping && values.sort_smart;
+  const model = values.sort_model;
+  const [here, setHere] = useState<boolean | null>(null);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const picked = useRef(model);
+  picked.current = model;
+  const get = async (size: ModelSize) => {
+    setError(null);
+    setPercent(0);
+    const told = listen<number>("model-progress", (e) => setPercent(e.payload));
+    let failed: string | null = null;
+    await api.getModel(size).catch((e) => (failed = String(e)));
+    void told.then((f) => f());
+    // Another one was picked meanwhile, which tells for itself.
+    if (picked.current !== size) return;
+    setError(failed);
+    setPercent(null);
+    setHere(await api.hasModel(size).catch(() => false));
+    window.dispatchEvent(new Event("model-here"));
+  };
+  useEffect(() => {
+    if (on) void api.hasModel(model).then(setHere, () => {});
+  }, [on, model]);
+  const m = MODELS.find((m) => m.size === model)!;
+  const missing = on && here === false && percent === null;
+  return (
+    <Group title="Servers">
+      <Switch
+        name="Advanced server sorting"
+        about={
+          values.sort_by_ping
+            ? "The servers likely to work best come first, not just the lowest ping. It learns from tests, drops and speeds on this device, and none of that leaves it"
+            : "Turn on Sort by ping in General first"
+        }
+        value={on}
+        disabled={!values.sort_by_ping}
+        onChange={(sort_smart) => {
+          setNow({ sort_smart });
+          if (sort_smart) void get(model);
+        }}
+      />
+      {on && (
+        <Pick
+          name="Model"
+          about={error ?? (percent !== null ? `Downloading ${m.name}, ${percent}%` : missing ? `${m.name} isn't downloaded, so servers are sorted by ping` : m.about)}
+          value={model}
+          options={MODELS.map((m) => [m.size, m.name])}
+          onChange={(sort_model) => {
+            picked.current = sort_model;
+            setNow({ sort_model });
+            void get(sort_model);
+          }}
+        />
+      )}
+      {missing && (
+        <div className="setting">
+          <div className="setting-text" />
+          <button type="button" className="ghost" onClick={() => void get(model)}>Download</button>
+        </div>
+      )}
+    </Group>
   );
 }

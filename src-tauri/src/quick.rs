@@ -299,25 +299,30 @@ pub extern "system" fn Java_com_leonida_app_Native_sorts(
 
 fn pings(dir: &Path) -> String {
     let app = APP.lock().unwrap().clone();
-    let mut set = if let Some(app) = app {
-        tauri::async_runtime::block_on(async { ping_set(&app.state::<AppState>(), None) })
-    } else {
+    let alone = AppState::default();
+    let running = app.as_ref().map(|a| a.state::<AppState>());
+    let state: &AppState = running.as_deref().unwrap_or(&alone);
+    if app.is_none() {
         let Some(saved) = read_saved(&dir.join("state.json")) else {
             return "{}".into();
         };
-        let state = AppState::default();
-        *state.data.lock().unwrap() = saved;
-        tauri::async_runtime::block_on(async { ping_set(&state, None) })
-    };
+        *alone.data.lock().unwrap() = saved;
+        *alone.path.lock().unwrap() = Some(dir.join("state.json"));
+    }
+    let mut set = tauri::async_runtime::block_on(async { ping_set(state, None) });
+    let mut seen = Vec::new();
     let all = tauri::async_runtime::block_on(async {
         let mut all = serde_json::Map::new();
         while let Some(r) = set.join_next().await {
             if let Ok(p) = r {
+                seen.push(crate::pinged(&p));
                 all.insert(p.id, p.ms.map_or(-1, i64::from).into());
             }
         }
         all
     });
+    crate::tested(state, &seen);
+    crate::rank::rank(state);
     serde_json::Value::from(all).to_string()
 }
 

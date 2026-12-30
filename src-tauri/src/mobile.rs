@@ -210,7 +210,7 @@ pub fn change_openvpn(mode: &str, apps: &[String]) -> Result<(), String> {
 /// Bytes received and sent, only ever growing.
 #[derive(Serialize, Deserialize, Default)]
 pub struct Traffic {
-    down: i64,
+    pub down: i64,
     up: i64,
 }
 

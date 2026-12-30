@@ -38,6 +38,8 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
+<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Leoteligence.** Leonida's own models, if you want them. Advanced server sorting puts the servers likely to work best first, not just the ones with the lowest ping. It learns from what your device saw, and none of that leaves it
+
 <img src="docs/icons/update.svg" alt="" width="20" align="top">&nbsp; **Updates in the background.** Leonida, xray and, on Windows, OpenVPN update in the background, while the VPN is off. Only what changed is downloaded, often a few MB. Critical updates download right away, and install as soon as the VPN is off
 
 ## Screens
@@ -199,6 +201,7 @@ src-tauri/src/          Rust backend
   sysproxy.rs           system proxy
   updates.rs            background updates
   critical.rs           which updates can't wait, and what they block
+  rank.rs               Advanced server sorting: what this device saw, and the model
   notice.rs             a panel asking whether to install its critical update
   delta.rs, swap.rs     updates that download only what changed
   usage.rs              data used on panel servers, for their limits
