@@ -14,7 +14,7 @@
           const none = { find_devices: [], trail: [], devices_using: [], find_countries: {}, saving: "", held: false };
           if (cmd in none) return none[cmd];
           const r = await ask(cmd, args);
-          return cmd === "get_settings" || cmd === "default_settings" ? { bypass: [], ...r, sponsor: false, mode: r.mode === "proxy" ? "all" : r.mode } : r;
+          return cmd === "get_settings" || cmd === "default_settings" ? { bypass: [], ...r, mode: r.mode === "proxy" ? "all" : r.mode } : r;
         };
       }
     </script>
@@ -24,15 +24,9 @@
     <style>html{background:#0e0e0f}</style>
     <meta name="robots" content="noindex">
     <title>Leonida</title>
-    <script type="module" crossorigin src="./assets/index-CeWK9mSH.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-9Jdnmk0O.css">
-    <script>
-      // Not in a released version yet, so not here either.
-      new MutationObserver(() => {
-        for (const b of document.querySelectorAll('.settings .setting')) if (/^Show ads/.test(b.textContent.trim())) b.style.display = "none";
-      }).observe(document.documentElement, { childList: true, subtree: true });
-    </script>
-  </head>
+    <script type="module" crossorigin src="./assets/index-wu_rffAF.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D5gCWKeN.css">
+    </head>
 
   <body>
     <div id="root">

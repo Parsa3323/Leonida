@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DOCS = join(dirname(fileURLToPath(import.meta.url)), ".."), SITE = join(DOCS, "..");
-const V = { style: 8, docs: 24, js: 18, search: 4 };
+const V = { style: 9, docs: 24, js: 18, search: 4 };
 const source = readFileSync(join(DOCS, "_src/docs.html"), "utf8").replace(/\r\n/g, "\n");
 const plain = (h) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 const attr = (s) => s.replace(/"/g, "&quot;");

@@ -369,7 +369,6 @@ section + section { padding-top: 160px; }
   .connects td[colspan]::before { content: none; }
 
   /* The shape of the most common ad, so it fills the width. */
-  .ad iframe { height: auto; aspect-ratio: 300 / 250; max-height: 360px; }
 
   .versions { gap: 12px; margin-top: 24px; }
   .versions > .card { display: block; padding: 20px; border-radius: 20px; }
