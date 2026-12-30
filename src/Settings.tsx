@@ -402,7 +402,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
         />
         <Switch
           name="Check the server"
-          about="After connecting, loads a tiny page from Cloudflare or Google through it, and tells you if nothing gets through. Not for OpenVPN"
+          about="After connecting, loads a tiny page from Cloudflare or Google through it, and tells you if nothing gets through"
           value={values.check_server}
           onChange={(check_server) => setNow({ check_server })}
         />

@@ -48,11 +48,11 @@ export default function Safety({ name, report, profileOnly, checking, onAgain, o
   const place = (fine: boolean | null) => (fine === false ? 0 : fine ? 1 : 2);
   const tests = report.tests.filter((t) => FOUND[t.name]).sort((a, b) => place(a.fine) - place(b.fine));
   return (
-    <div className="backdrop safety-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="safety-title">
         <h2 id="safety-title">{scoreOf(report)}</h2>
         <p className="dialog-text">
-          <bdi>{name}</bdi>. {report.score === null && !problems ? (profileOnly ? "With OpenVPN on phones, only the profile can be checked" : "Nothing loaded through it") : sum}
+          <bdi>{name}</bdi>. {report.score === null && !problems ? (profileOnly ? "Only the profile could be checked" : "Nothing loaded through it") : sum}
         </p>
         <ul className="safety" aria-busy={checking}>
           {tests.map((t) => {

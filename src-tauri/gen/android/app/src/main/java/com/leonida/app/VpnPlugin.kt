@@ -230,6 +230,19 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         invoke.resolve(JSObject().put("vpn", vpn).put("mobile", mobile))
     }
 
+    /** The VPN's interface, and how many packets went into it and came out. None are counted before Android 12. */
+    @Command
+    fun tun(invoke: Invoke) {
+        val all = activity.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val vpn = all.allNetworks.firstOrNull { all.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        val name = vpn?.let { all.getLinkProperties(it)?.interfaceName } ?: return invoke.reject("No VPN")
+        val counts = android.os.Build.VERSION.SDK_INT >= 31
+        val sent = if (counts) android.net.TrafficStats.getTxPackets(name) else 0
+        val got = if (counts) android.net.TrafficStats.getRxPackets(name) else 0
+        invoke.resolve(JSObject().put("name", name).put("sent", sent).put("got", got))
+    }
+
     /** The phone's own address on its hotspot: a private IPv4 on a hotspot-like interface. */
     @Command
     fun hotspot(invoke: Invoke) {

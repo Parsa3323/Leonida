@@ -16,6 +16,8 @@ mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]
 mod flow;
+#[cfg(any(target_os = "android", test))]
+mod inside;
 mod leo;
 mod live;
 #[cfg(mobile)]
@@ -2687,9 +2689,13 @@ async fn connect_profile(
     }
     if profile.kind == profile::Kind::Openvpn {
         #[cfg(mobile)]
-        return connect_openvpn_phone(profile, credentials, save, settings, app).await;
+        let connected = connect_openvpn_phone(profile, credentials, save, settings, app).await;
         #[cfg(desktop)]
-        return connect_openvpn(profile, credentials, save, dir, settings, app).await;
+        let connected = connect_openvpn(profile, credentials, save, dir, settings, app).await;
+        if let Ok(status) = &connected {
+            tauri::async_runtime::spawn(watch_answers(app.clone(), status.clone()));
+        }
+        return connected;
     }
 
     let mut settings = settings;
@@ -2767,6 +2773,64 @@ const PAGES: [&str; 2] = [
     "http://www.gstatic.com/generate_204",
 ];
 
+/// Loads pages through the server in use. None where Leonida has no way in,
+/// or not everything goes through.
+async fn way_in(app: &AppHandle, openvpn: bool, settings: &Settings) -> Option<reqwest::Client> {
+    let b = trusting(reqwest::Client::builder()).timeout(Duration::from_secs(10));
+    let port = {
+        let state = app.state::<AppState>();
+        // OpenVPN on its own has no xray, and the port is from the last one.
+        let xray = !openvpn || state.core.lock().unwrap().is_some();
+        let sure = state.check_ports.lock().unwrap().map(|p| p.0);
+        xray.then(|| sure.or(*state.http_port.lock().unwrap()))
+            .flatten()
+    };
+    if let Some(port) = port.filter(|_| cfg!(desktop) || !openvpn) {
+        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok()?;
+        return b.proxy(proxy).build().ok();
+    }
+    // A profile that decides what goes through may not carry this page.
+    if !openvpn || settings.ovpn_routes {
+        return None;
+    }
+    #[cfg(target_os = "android")]
+    return into_tun(b.no_proxy(), settings).await?.build().ok();
+    #[cfg(not(target_os = "android"))]
+    {
+        let whole = openvpn::routes(settings) == openvpn::Routes::All && !ranges::chosen(settings);
+        whole.then(|| b.no_proxy().build().ok()).flatten()
+    }
+}
+
+/// Into the tunnel that OpenVPN has on a phone.
+#[cfg(target_os = "android")]
+async fn into_tun(
+    b: reqwest::ClientBuilder,
+    settings: &Settings,
+) -> Option<reqwest::ClientBuilder> {
+    let tun = tauri::async_runtime::spawn_blocking(mobile::tun)
+        .await
+        .ok()??;
+    let dns = if settings.dns.is_empty() {
+        Settings::default().dns
+    } else {
+        settings.dns.clone()
+    };
+    Some(inside::enter(b, &tun.name, dns))
+}
+
+/// Packets that went into OpenVPN's tunnel, and that came out.
+#[cfg(mobile)]
+async fn packets(openvpn: bool) -> Option<(i64, i64)> {
+    if !openvpn {
+        return None;
+    }
+    let tun = tauri::async_runtime::spawn_blocking(mobile::tun)
+        .await
+        .ok()??;
+    Some((tun.sent, tun.got))
+}
+
 /// xray starts whether or not the server works, so a dead one or a wrong
 /// config looks connected. Load something small through it, and say so if
 /// nothing comes back. Once it works, the note goes and the watching ends.
@@ -2780,26 +2844,21 @@ async fn watch_answers(app: AppHandle, start: Status) {
         return;
     };
     let started = Instant::now();
-    let port = {
+    let (openvpn, settings) = {
         let state = app.state::<AppState>();
-        let sure = state.check_ports.lock().unwrap().map(|p| p.0);
-        sure.or(*state.http_port.lock().unwrap())
+        let d = state.data.lock().unwrap();
+        let p = d.profiles.iter().find(|p| p.id == profile_id);
+        (
+            p.is_some_and(|p| p.kind == profile::Kind::Openvpn),
+            d.settings.clone(),
+        )
     };
-    let Some(port) = port else {
+    let Some(client) = way_in(&app, openvpn, &settings).await else {
         return;
     };
-    let Some(client) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
-        .ok()
-        .and_then(|p| {
-            trusting(reqwest::Client::builder())
-                .proxy(p)
-                .timeout(Duration::from_secs(10))
-                .build()
-                .ok()
-        })
-    else {
-        return;
-    };
+    // Counted on phones, where a page that doesn't load isn't proof enough.
+    #[cfg(mobile)]
+    let before = packets(openvpn).await;
     let mut told = false;
     for turn in 0..20 {
         if turn > 0 {
@@ -2823,11 +2882,25 @@ async fn watch_answers(app: AppHandle, start: Status) {
                 .await
                 .is_ok_and(|r| r.status().as_u16() == 204);
         }
+        #[cfg(mobile)]
+        if !works && openvpn {
+            let now = packets(true).await;
+            let Some(((sent, got), (sent_before, got_before))) = now.zip(before) else {
+                return;
+            };
+            if got > got_before {
+                // Something did come back, for this page or for an app.
+                works = true;
+            } else if sent < sent_before + 5 {
+                // Nothing went in, so nothing can be told yet.
+                continue;
+            }
+        }
         if !works {
             // Disconnecting cuts the page off too, and that's no fault of the
             // server: give it a moment to show.
             tokio::time::sleep(Duration::from_secs(1)).await;
-            if state.core.lock().unwrap().is_none() {
+            if !openvpn && state.core.lock().unwrap().is_none() {
                 return;
             }
         }
@@ -2848,7 +2921,8 @@ async fn watch_answers(app: AppHandle, start: Status) {
             (*warning != before).then(|| now.clone())
         };
         // Once for each connection.
-        if works && wanted && !told {
+        // For OpenVPN connecting itself already said so.
+        if works && wanted && !told && !openvpn {
             let took = started.elapsed().as_millis() as u32;
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Connected(took))]);
         } else if !works && !told && online() {

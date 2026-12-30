@@ -490,6 +490,19 @@ pub fn ready() {
     });
 }
 
+/// The VPN's interface, and the packets that went in and came out of it.
+#[derive(Deserialize)]
+pub struct Tun {
+    pub name: String,
+    pub sent: i64,
+    pub got: i64,
+}
+
+/// Blocks.
+pub fn tun() -> Option<Tun> {
+    VPN.get()?.run_mobile_plugin("tun", ()).ok()
+}
+
 /// "vpn" or "mobile" while the phone's internet is one of these.
 pub fn network() -> Option<&'static str> {
     #[derive(Deserialize)]

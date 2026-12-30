@@ -5,7 +5,7 @@ import PhoneHome from "./PhoneHome";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, Terminal, Waypoints, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, Trash2 } from "lucide-react";
+import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, Terminal, Waypoints, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, ShieldAlert, Trash2 } from "lucide-react";
 import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
 import { listen } from "@tauri-apps/api/event";
 import LoginDialog from "./LoginDialog";
@@ -1148,20 +1148,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
   }
   const report = checksSafety && current ? reports[current.id] : undefined;
-  if (checksSafety && current && current.protocol !== "newer") {
-    rows.push([
-      "Safety",
-      report ? (
-        <button className="row-link" onClick={() => setSafetyOpen(true)}>
-          {checking && connected && status.profile_id === current.id ? "Checking" : scoreOf(report)}
-        </button>
-      ) : checking ? (
-        "Checking"
-      ) : (
-        "Checked when you connect"
-      ),
-    ]);
-  }
+  const checkingThis = checking && connected && status.profile_id === current?.id;
   if (currentSub) {
     const left = dataLeft(currentSub);
     const days = daysLeft(currentSub, now);
@@ -1665,6 +1652,21 @@ export default function App({ initial }: { initial: Initial | null }) {
           <div className="connect">
             {error && platform !== "android" && <p className="error connect-error">{error}</p>}
             {slow && switching === "on" && platform !== "android" && <p className="note-slow">Taking more time than expected</p>}
+            {/* Keeps its place while there's nothing to say, so the slider doesn't move. */}
+            {checksSafety && current && current.protocol !== "newer" && (
+              <button className="score" disabled={!report} onClick={() => setSafetyOpen(true)}>
+                {(report || checkingThis) && (
+                  <>
+                    {report?.tests.some((t) => t.fine === false) && !checkingThis ? (
+                      <ShieldAlert className="bad" size={16} strokeWidth={1.5} aria-label="Problems found" />
+                    ) : (
+                      <Shield size={16} strokeWidth={1.5} aria-hidden />
+                    )}
+                    <span>{checkingThis || !report ? "Checking safety" : report.score === null ? "Safety not checked" : `Safety ${scoreOf(report)}`}</span>
+                  </>
+                )}
+              </button>
+            )}
             <Slider
               on={connected}
               threshold={platform === "android" ? 0.65 : undefined}
@@ -1699,9 +1701,6 @@ export default function App({ initial }: { initial: Initial | null }) {
               </div>
             )}
             {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
-            {connected && switching !== "off" && !status.warning && report && report.score !== null && report.score <= 5 && (
-              <p className="note-warn"><button className="row-link" onClick={() => setSafetyOpen(true)}>This server may not be safe</button></p>
-            )}
           </div>
         </aside>
 

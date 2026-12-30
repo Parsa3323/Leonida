@@ -84,6 +84,10 @@ fn score(tests: &[Test]) -> Option<u8> {
 /// `bundled`: goes by the list of certificates browsers start from, so what
 /// was added on this device doesn't count.
 fn client(port: Option<u16>, bundled: bool) -> Option<reqwest::Client> {
+    builder(port, bundled)?.build().ok()
+}
+
+fn builder(port: Option<u16>, bundled: bool) -> Option<reqwest::ClientBuilder> {
     let mut b = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -99,7 +103,7 @@ fn client(port: Option<u16>, bundled: bool) -> Option<reqwest::Client> {
     } else {
         b = crate::certificates(b);
     }
-    b.build().ok()
+    Some(b)
 }
 
 struct Trace {
@@ -315,12 +319,24 @@ pub async fn check_safety(said: Option<String>, app: AppHandle) -> Result<Report
     // OpenVPN sets the routes itself: like any app then, if all of them go
     // through. A phone's own apps can't be looked at from here.
     let alone = cfg!(desktop) && ports.is_none() && server.kind == Kind::Openvpn && apps;
-    let through = match ports {
+    #[allow(unused_mut)]
+    let mut through = match ports {
         Some((through, _)) => client(Some(through), true),
         None if alone => client(None, false),
         None => None,
     };
-    let around = ports.and_then(|(_, around)| client(Some(around), true));
+    #[allow(unused_mut)]
+    let mut around = ports.and_then(|(_, around)| client(Some(around), true));
+    // Into OpenVPN's tunnel, and around it as Android leaves Leonida out.
+    #[cfg(target_os = "android")]
+    if server.kind == Kind::Openvpn
+        && !settings.ovpn_routes
+        && let Some(b) = builder(None, true)
+        && let Some(b) = crate::into_tun(b, &settings).await
+    {
+        through = b.build().ok();
+        around = client(None, true);
+    }
 
     let mut tests = Vec::new();
     let mut test = |name: &str, fine: Option<bool>| {
