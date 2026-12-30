@@ -5,10 +5,12 @@
 //! Leonida quit or crashed, the helper stops xray and exits. It stays around
 //! between connects, so there's one admin prompt per run.
 
+use crate::barrier::{self, Lookup, Plan};
 use crate::child;
 use crate::engine::{lists_dir, xray_path};
-use std::io::{BufRead, BufReader, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,7 +48,7 @@ impl Helper {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let token = token();
+        let token = token()?;
         let mut prompt = spawn_elevated(&port.to_string(), &token)?;
 
         // On Linux the prompt may still be open.
@@ -92,11 +94,12 @@ impl Helper {
         Helper { stream, replies }
     }
 
-    fn ask(&mut self, request: &str, wait: u64) -> Result<(), Failed> {
+    fn ask(&mut self, request: &str, wait: u64) -> Result<String, Failed> {
         while self.replies.try_recv().is_ok() {}
         writeln!(self.stream, "{request}").map_err(|_| Failed::Gone)?;
         match self.replies.recv_timeout(Duration::from_secs(wait)) {
-            Ok(r) if r == "ok" => Ok(()),
+            Ok(r) if r == "ok" => Ok(String::new()),
+            Ok(r) if r.starts_with("ok ") => Ok(r[3..].to_string()),
             Ok(r) => Err(Failed::Refused(
                 r.strip_prefix("error ").unwrap_or(&r).to_string(),
             )),
@@ -106,12 +109,29 @@ impl Helper {
     }
 
     pub fn start(&mut self, config: &serde_json::Value) -> Result<(), Failed> {
-        self.ask(&format!("start {config}"), 45)
+        self.ask(&format!("start {config}"), 45).map(drop)
     }
 
     /// Done once xray is gone.
     pub fn stop(&mut self) -> Result<(), Failed> {
-        self.ask("stop", 20)
+        self.ask("stop", 20).map(drop)
+    }
+
+    /// Let nothing out but this, until `unblock`.
+    pub fn block(&mut self, plan: &Plan) -> Result<(), Failed> {
+        let plan = serde_json::json!(plan);
+        self.ask(&format!("block {plan}"), 20).map(drop)
+    }
+
+    pub fn unblock(&mut self) -> Result<(), Failed> {
+        self.ask("unblock", 20).map(drop)
+    }
+
+    /// Servers' addresses, while everything is blocked.
+    pub fn find(&mut self, ask: &Lookup) -> Result<HashMap<String, Ipv4Addr>, Failed> {
+        let ask = serde_json::json!(ask);
+        let found = self.ask(&format!("find {ask}"), 15)?;
+        serde_json::from_str(&found).map_err(|e| Failed::Refused(e.to_string()))
     }
 
     /// End the helper and wait until it's gone, so an update can replace it.
@@ -137,11 +157,16 @@ impl Drop for Helper {
 }
 
 /// So no other program can pass for the helper and receive the profile.
-fn token() -> String {
-    use std::hash::{BuildHasher, RandomState};
-    (0..4)
-        .map(|_| format!("{:016x}", RandomState::new().hash_one(0)))
-        .collect()
+fn token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| format!("This computer gave no random numbers: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Takes as long whatever is wrong, so a guess learns nothing from the time.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0
 }
 
 fn check_token(s: &TcpStream, token: &str) -> Option<BufReader<TcpStream>> {
@@ -149,11 +174,13 @@ fn check_token(s: &TcpStream, token: &str) -> Option<BufReader<TcpStream>> {
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     let mut reader = BufReader::new(s.try_clone().ok()?);
     let mut line = String::new();
-    reader.read_line(&mut line).ok()?;
+    // No more than a token, as anyone may connect here.
+    let mut start = (&mut reader).take(256);
+    start.read_line(&mut line).ok()?;
     // On Windows the reader's copy of the connection has its own timeout.
     s.set_read_timeout(None).ok()?;
     reader.get_ref().set_read_timeout(None).ok()?;
-    (line.trim() == token).then_some(reader)
+    same(line.trim(), token).then_some(reader)
 }
 
 /// Returns the prompt's process where it can still be open.
@@ -227,10 +254,14 @@ fn helper(port: u16, token: &str) -> std::io::Result<()> {
     for line in BufReader::new(stream.try_clone()?).lines() {
         let Ok(line) = line else { break };
         let mut reply = "ok".to_string();
-        if core.as_mut().is_some_and(|c| !c.stop()) {
+        let (what, with) = line.split_once(' ').unwrap_or((&line, ""));
+        // These leave the tunnel as it is.
+        if let Some(done) = barred(what, with) {
+            reply = done.unwrap_or_else(|e| format!("error {}", e.replace('\n', " ")));
+        } else if core.as_mut().is_some_and(|c| !c.stop()) {
             reply = "error The last tunnel is still closing. Try again in a moment".into();
-        } else if let Some(config) = line.strip_prefix("start ") {
-            match Core::start(config, stream.try_clone()?) {
+        } else if what == "start" {
+            match Core::start(with, stream.try_clone()?) {
                 Ok(c) => core = Some(c),
                 Err(e) => {
                     core = None;
@@ -246,6 +277,22 @@ fn helper(port: u16, token: &str) -> std::io::Result<()> {
         c.stop();
     }
     Ok(())
+}
+
+/// What Leonida asks for its kill switch. None if this is something else.
+fn barred(what: &str, with: &str) -> Option<Result<String, String>> {
+    let ok = |()| "ok".to_string();
+    Some(match what {
+        "block" => serde_json::from_str(with)
+            .map_err(|e| e.to_string())
+            .and_then(|plan| barrier::raise(&plan))
+            .map(ok),
+        "unblock" => barrier::lower().map(ok),
+        "find" => serde_json::from_str(with)
+            .map_err(|e| e.to_string())
+            .map(|ask| format!("ok {}", serde_json::json!(barrier::find(&ask)))),
+        _ => return None,
+    })
 }
 
 /// Have the system ask its own name servers again.
@@ -276,6 +323,12 @@ impl Core {
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        // The kill switch knows it by its group. Only an admin may set that.
+        #[cfg(target_os = "macos")]
+        if unsafe { libc::geteuid() } == 0 {
+            use std::os::unix::process::CommandExt;
+            cmd.gid(barrier::GROUP);
         }
         let mut child = cmd
             .spawn()
@@ -521,12 +574,75 @@ mod tests {
         );
     }
 
+    /// The kill switch around a real tunnel: with it up everything goes
+    /// through, and once it's gone, however that happened, nothing goes at all.
+    /// Needs admin, with xray next to the test program.
+    #[test]
+    #[ignore = "needs admin, and blocks this computer's internet for a moment"]
+    fn nothing_gets_out_without_it() {
+        struct Lower;
+        impl Drop for Lower {
+            fn drop(&mut self) {
+                let _ = barrier::lower();
+            }
+        }
+        let open = || {
+            let to = "1.1.1.1:443".parse().unwrap();
+            TcpStream::connect_timeout(&to, Duration::from_secs(5)).is_ok()
+        };
+        // Loads a page, as what's in the tunnel answers a connect by itself.
+        let loads = || {
+            let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+            Command::new("curl")
+                .args(["-s", "-m", "10", "-o", null, "https://1.1.1.1/"])
+                .status()
+                .unwrap()
+                .success()
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let settings = crate::settings::Settings::default();
+        let mut config = crate::xray::config("socks://127.0.0.1:9#t", &settings).unwrap();
+        // Straight out, in place of a server.
+        config["outbounds"][0] = serde_json::json!({ "tag": "proxy", "protocol": "freedom" });
+        crate::xray::tunnel(&mut config, &settings, None);
+        barrier::mark(&mut config);
+        let start = || {
+            let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            Core::start(&config.to_string(), notify).unwrap()
+        };
+        assert!(open() && loads(), "no internet to begin with");
+        let _end = Lower;
+        let mut plan = Plan::default();
+        for killed in [false, true] {
+            plan.tunnels.clear();
+            barrier::raise(&plan).unwrap();
+            assert!(!open(), "it got out before the tunnel");
+            let mut core = start();
+            plan.tunnels = vec![barrier::OWN];
+            barrier::raise(&plan).unwrap();
+            assert!(loads(), "nothing goes through the tunnel");
+            if killed {
+                let _ = core.child.kill();
+                let _ = core.child.wait();
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            assert!(core.stop());
+            assert!(!open() && !loads(), "it got out without the tunnel");
+        }
+        barrier::lower().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(open() && loads(), "still blocked");
+    }
+
     /// Leonida's and the helper's side together, without admin or xray.
     #[test]
     fn talks_to_the_helper() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let t = token();
+        let t = token().unwrap();
+        assert_eq!(t.len(), 64);
+        assert_ne!(t, token().unwrap());
+        assert!(same(&t, &t) && !same(&t, &t[1..]) && !same("ab", "ac"));
         let t2 = t.clone();
         let side = std::thread::spawn(move || helper(port, &t2));
         let (s, _) = listener.accept().unwrap();
@@ -539,6 +655,13 @@ mod tests {
         });
         let mut h = Helper { stream: s, replies };
         assert!(h.ask("stop", 5).is_ok());
+        let ask = Lookup {
+            hosts: vec!["192.0.2.4".into()],
+            dns: Vec::new(),
+        };
+        let found = h.find(&ask).ok().unwrap();
+        assert_eq!(found["192.0.2.4"], Ipv4Addr::new(192, 0, 2, 4));
+        assert!(matches!(h.ask("block {}", 5), Err(Failed::Refused(_))));
         h.close();
         side.join().unwrap().unwrap();
     }

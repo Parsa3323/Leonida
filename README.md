@@ -32,6 +32,10 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; **Logins kept safe.** OpenVPN passwords live in your system's own password store, only if you say so
 
+<img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; **Files with a password.** Save the servers you choose to one `.leonida` file that only opens with your password, and add it on any device with Leonida. [How the file works](docs/leonida-file.md)
+
+<img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **A kill switch.** Turn on Block connections without the VPN, and with all apps in the tunnel, nothing gets out around it from connecting until you disconnect, even while it drops or changes servers
+
 <img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Careful with profiles.** An OpenVPN profile that tries to run programs or load plugins is blocked
 
 <img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Safe through a sudden shutdown.** If the computer turns off while connected, the internet works again on the next start, and nothing saved is lost
@@ -200,8 +204,10 @@ src-tauri/src/          Rust backend
   live.rs               app and system proxy changes while connected
   relay.rs              swaps the tunnel under OpenVPN (Android)
   tunnel.rs             the tunnel for all or some apps
+  barrier/, guard.rs    the kill switch on computers
   openvpn.rs            OpenVPN
   credentials.rs        saved logins
+  vault.rs              .leonida files, behind a password
   sysproxy.rs           system proxy
   updates.rs            background updates
   critical.rs           which updates can't wait, and what they block

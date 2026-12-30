@@ -88,6 +88,8 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const file = useRef<HTMLInputElement>(null);
   const chooses = values.mode === "only" || values.mode === "except";
   const ranged = values.ranges_mode !== "" && values.ranges.length > 0;
+  /** Nothing is meant to go around the tunnel, so everything that does can be blocked. */
+  const blockable = !chooses && !ranged && (phone || (values.mode === "all" && !values.ovpn_routes));
 
   // Takes a moment, so start before it's asked for: on a phone as soon as
   // this page opens.
@@ -263,21 +265,21 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           />
         )}
       </Group>
-      {phone && (
-        <Group title="Without the VPN">
-          <Switch
-            name="Block connections without the VPN"
-            about={
-              chooses || ranged
+      <Group title="Without the VPN">
+        <Switch
+          name="Block connections without the VPN"
+          about={
+            blockable
+              ? "From connecting until you disconnect, nothing gets out around the VPN, even while it drops or changes servers"
+              : phone || values.mode === "all"
                 ? "Only when everything goes through the tunnel"
-                : "From connecting until you disconnect, nothing gets out around the VPN, even while it drops or changes servers"
-            }
-            value={values.block_outside && !chooses && !ranged}
-            disabled={chooses || ranged}
-            onChange={(block_outside) => setNow({ block_outside })}
-          />
-        </Group>
-      )}
+                : "Only with All apps"
+          }
+          value={values.block_outside && blockable}
+          disabled={!blockable}
+          onChange={(block_outside) => (phone || !block_outside ? setNow : set)({ block_outside })}
+        />
+      </Group>
       <Group title="Faster internet">
         <Switch
           name={phone ? "Use Wi-Fi and mobile data together" : "Use two networks together"}

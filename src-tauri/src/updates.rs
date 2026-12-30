@@ -300,7 +300,10 @@ async fn newest(app: &AppHandle) -> Result<Option<Update>, String> {
     }
     let handle = app.clone();
     app.updater_builder()
-        .on_before_exit(move || drop(crate::shutdown(&handle.state::<crate::AppState>(), false)))
+        .on_before_exit(move || {
+            let _ = crate::shutdown(&handle.state::<crate::AppState>(), false);
+            let _ = crate::guard::lower(&handle);
+        })
         .build()
         .map_err(|e| e.to_string())?
         .check()
@@ -426,6 +429,7 @@ pub fn install(app: &AppHandle, restart: bool) -> Result<bool, String> {
     #[cfg(windows)]
     if let Got::Beside(before) = &got {
         let _ = crate::shutdown(&app.state::<crate::AppState>(), false);
+        let _ = crate::guard::lower(app);
         crate::close_helper(&app.state::<crate::AppState>());
         let dir = here()?;
         let put = crate::swap::put(&dir, before).map_err(|e| e.to_string());
@@ -443,6 +447,7 @@ pub fn install(app: &AppHandle, restart: bool) -> Result<bool, String> {
         return Ok(false);
     };
     // It runs from the program that's about to be replaced.
+    let _ = crate::guard::lower(app);
     crate::close_helper(&app.state::<crate::AppState>());
     let result = update
         .clone()

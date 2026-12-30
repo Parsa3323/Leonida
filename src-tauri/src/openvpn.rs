@@ -12,7 +12,7 @@ use crate::credentials::Credentials;
 use crate::settings::{Mode, Settings};
 use crate::updates::{Version, parse_version};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -30,6 +30,12 @@ fn cmd(program: &str) -> Command {
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     c
+}
+
+/// The installed OpenVPN, if there is one.
+#[cfg(windows)]
+pub fn program() -> Option<PathBuf> {
+    find_binary().ok()
 }
 
 fn find_binary() -> Result<PathBuf, String> {
@@ -890,6 +896,9 @@ pub struct Session {
     /// Bytes in and out since it connected, and how many of them were taken.
     bytes: Arc<AtomicU64>,
     taken: AtomicU64,
+    /// Its own address inside the VPN.
+    #[cfg_attr(mobile, allow(dead_code))]
+    pub address: Option<IpAddr>,
 }
 
 impl Session {
@@ -1138,6 +1147,52 @@ pub fn quickest_first(config: &str) -> String {
     sorted.join("\n") + "\n"
 }
 
+/// The options that name a host OpenVPN connects to from here.
+#[cfg(desktop)]
+const HOSTS: [&str; 3] = ["remote", "http-proxy", "socks-proxy"];
+
+/// The hosts a profile connects to.
+#[cfg(desktop)]
+pub fn servers(config: &str) -> Vec<String> {
+    let host = |l: &str| {
+        let mut words = l.split_whitespace();
+        let option = words.next().filter(|o| HOSTS.contains(o));
+        option.and(words.next()).map(bare)
+    };
+    config.lines().filter_map(host).collect()
+}
+
+#[cfg(desktop)]
+fn bare(host: &str) -> String {
+    host.trim_matches(['"', '\'']).to_string()
+}
+
+/// The profile with addresses in place of names, for while names can't be
+/// looked up. Servers without one are left out. None when that's all of them.
+#[cfg(desktop)]
+pub fn pinned(config: &str, known: impl Fn(&str) -> Option<IpAddr>) -> Option<String> {
+    let mut found = false;
+    let mut out = String::new();
+    for line in config.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.first() {
+            // It would put a random name in front.
+            Some(&"remote-random-hostname") => continue,
+            Some(option) if HOSTS.contains(option) && words.len() > 1 => {
+                let Some(ip) = known(&bare(words[1])) else {
+                    continue;
+                };
+                found |= *option == "remote";
+                out += &format!("{option} {ip} {}\n", words[2..].join(" "));
+            }
+            _ => out += &format!("{line}\n"),
+        }
+    }
+    // Its adapter stays while it connects again, as that's what may be used.
+    out += "persist-tun\n";
+    found.then_some(out)
+}
+
 /// Whether a server answers a first packet, like OpenVPN's own.
 fn answers(host: &str, port: u16, tcp: bool) -> Option<()> {
     use std::net::{ToSocketAddrs, UdpSocket};
@@ -1327,6 +1382,7 @@ fn handshake(
     on_exit: impl FnOnce() + Send + 'static,
 ) -> Result<Session, StartError> {
     let mut start_over = Some(start_over);
+    let mut address;
     stream
         .set_read_timeout(Some(Duration::from_millis(250)))
         .map_err(|e| e.to_string())?;
@@ -1399,6 +1455,9 @@ fn handshake(
                 return Err(StartError::Other(retry_reason(&line).into()));
             }
         } else if line.contains(",CONNECTED,") {
+            // Its IPv4 address there, and as the ninth word its IPv6 one.
+            let mut words = line.trim().split(',').skip(3).step_by(5);
+            address = words.find_map(|w| w.parse().ok());
             if start_over.take().is_some_and(|f| f()) {
                 // Reads its config again, and keeps this connection.
                 let _ = control.write_all(b"signal SIGHUP\n");
@@ -1416,6 +1475,7 @@ fn handshake(
         alive: alive.clone(),
         bytes: bytes.clone(),
         taken: AtomicU64::new(0),
+        address,
     };
     // OpenVPN tells the bytes in and out every few seconds.
     let _ = control.write_all(b"bytecount 5\n");
@@ -1914,5 +1974,32 @@ mod tests {
         // The right one gets past the key, then finds no server.
         let right = attempt("test-key-password");
         assert!(right.starts_with("other:"), "{right}");
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn connects_by_address() {
+        let config = "client\r\nremote vpn.example.com 1194 udp\nremote gone.example.com 443 tcp\nremote-random-hostname\n<connection>\nremote 203.0.113.9 1194\n</connection>\nhttp-proxy proxy.example.com 8080\n";
+        assert_eq!(
+            servers(config),
+            [
+                "vpn.example.com",
+                "gone.example.com",
+                "203.0.113.9",
+                "proxy.example.com"
+            ]
+        );
+        let known = |h: &str| match h {
+            "vpn.example.com" => "198.51.100.4".parse().ok(),
+            "proxy.example.com" => "198.51.100.5".parse().ok(),
+            h => h.parse().ok(),
+        };
+        let p = pinned(config, known).unwrap();
+        assert!(p.contains("remote 198.51.100.4 1194 udp\n"));
+        assert!(p.contains("remote 203.0.113.9 1194\n"));
+        assert!(p.contains("http-proxy 198.51.100.5 8080\n"));
+        assert!(!p.contains("example.com") && !p.contains("random-hostname"));
+        assert!(p.ends_with("persist-tun\n"));
+        assert_eq!(pinned("remote gone.example.com 1194\n", known), None);
     }
 }

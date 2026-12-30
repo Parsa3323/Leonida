@@ -449,6 +449,26 @@ pub fn stop_scan() {
 pub struct Opened {
     name: String,
     text: String,
+    /// A `.leonida` file's bytes, as base64.
+    #[serde(default)]
+    data: String,
+}
+
+/// Saves a file to the phone's Downloads. Returns where.
+pub fn save_file(name: &str, data: &str) -> Result<String, String> {
+    #[derive(Serialize)]
+    struct File<'a> {
+        name: &'a str,
+        data: &'a str,
+    }
+    #[derive(Deserialize)]
+    struct Saved {
+        what: String,
+    }
+    let vpn = VPN.get().ok_or("The file couldn't be saved")?;
+    vpn.run_mobile_plugin::<Saved>("saveFile", File { name, data })
+        .map(|s| s.what)
+        .map_err(said)
 }
 
 pub fn opened_file() -> Result<Opened, String> {

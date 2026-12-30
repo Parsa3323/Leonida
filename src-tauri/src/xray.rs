@@ -713,6 +713,32 @@ pub fn go_direct(config: &mut Value, server: &str) {
     first(config, own);
 }
 
+/// Have an outbound connect to its server at this address, rather than look
+/// its name up.
+fn reach_at(out: &mut Value, server: &str) {
+    let out = &mut out["settings"];
+    for list in ["vnext", "servers"] {
+        if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
+            s["address"] = json!(server);
+        }
+    }
+    // WireGuard's server is its peer's endpoint.
+    if let Some(peer) = out.get_mut("peers").and_then(|l| l.get_mut(0))
+        && let Some(port) = peer["endpoint"]
+            .as_str()
+            .and_then(|e| e.rsplit_once(':'))
+            .map(|(_, p)| p.to_string())
+    {
+        peer["endpoint"] = json!(format!("{server}:{port}"));
+    }
+}
+
+/// The same for a whole config.
+#[cfg(desktop)]
+pub fn pin(config: &mut Value, server: &str) {
+    reach_at(dialer(config), server);
+}
+
 /// Make a `config` also take traffic from a network adapter, for apps that
 /// don't follow the system proxy. `server` is the profile's server as an IP
 /// address: while the tunnel is up, looking up its name would need the
@@ -726,21 +752,7 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
             go_direct(config, server);
         }
     } else if let Some(server) = server {
-        let out = &mut out["settings"];
-        for list in ["vnext", "servers"] {
-            if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
-                s["address"] = json!(server);
-            }
-        }
-        // WireGuard's server is its peer's endpoint.
-        if let Some(peer) = out.get_mut("peers").and_then(|l| l.get_mut(0))
-            && let Some(port) = peer["endpoint"]
-                .as_str()
-                .and_then(|e| e.rsplit_once(':'))
-                .map(|(_, p)| p.to_string())
-        {
-            peer["endpoint"] = json!(format!("{server}:{port}"));
-        }
+        reach_at(out, server);
     }
 
     let defaults = Settings::default().dns;

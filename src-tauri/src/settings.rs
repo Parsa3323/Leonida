@@ -59,8 +59,8 @@ pub struct Settings {
     pub both: bool,
     /// Each over the one it should be done first on, rather than in turns.
     pub both_smart: bool,
-    /// Phones: from connecting until the user disconnects, apps can't use the
-    /// internet without the VPN, also while it drops or changes servers.
+    /// From connecting until the user disconnects, apps can't use the internet
+    /// without the VPN, also while it drops or changes servers.
     pub block_outside: bool,
 
     // General
@@ -209,11 +209,11 @@ impl Settings {
     }
 
     /// `block_outside` counts. Not while some apps are meant to go without the
-    /// tunnel.
-    #[cfg(any(mobile, test))]
+    /// tunnel, which on a computer is so unless it takes them all.
     pub fn blocks_outside(&self) -> bool {
         self.block_outside
             && !matches!(self.mode, Mode::Only | Mode::Except)
+            && (cfg!(mobile) || (self.mode == Mode::All && !self.ovpn_routes))
             && !crate::ranges::chosen(self)
     }
 }
@@ -322,7 +322,7 @@ mod tests {
             mode,
             ..Settings::default()
         };
-        assert!(with(Mode::All).blocks_outside() && with(Mode::Proxy).blocks_outside());
+        assert!(with(Mode::All).blocks_outside() && !with(Mode::Proxy).blocks_outside());
         assert!(!with(Mode::Only).blocks_outside() && !with(Mode::Except).blocks_outside());
         assert!(!Settings::default().blocks_outside());
     }

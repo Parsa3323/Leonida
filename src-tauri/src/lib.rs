@@ -8,6 +8,8 @@
 )]
 mod apps;
 mod autostart;
+#[cfg_attr(mobile, allow(dead_code))]
+mod barrier;
 mod child;
 mod credentials;
 mod critical;
@@ -16,6 +18,8 @@ mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]
 mod flow;
+#[cfg(desktop)]
+mod guard;
 #[cfg(any(target_os = "android", test))]
 mod inside;
 mod leo;
@@ -57,6 +61,7 @@ mod updates;
 #[path = "updates_mobile.rs"]
 mod updates;
 mod usage;
+mod vault;
 mod ways;
 mod wireguard;
 pub mod xray;
@@ -765,6 +770,11 @@ async fn ping_all(
     if tunneling(&state) {
         return Ok(());
     }
+    // And here nothing would answer, which says nothing about the servers.
+    #[cfg(desktop)]
+    if barrier::up() {
+        return Ok(());
+    }
     let mut set = ping_set(&state, subscription.as_deref());
     let mut seen = Vec::new();
     while let Some(r) = set.join_next().await {
@@ -830,6 +840,18 @@ fn ping_set(state: &AppState, subscription: Option<&str>) -> tokio::task::JoinSe
     set
 }
 
+/// Where to connect to a server: its address while everything is blocked, as
+/// the system can't look its name up then.
+fn reach(host: &str) -> String {
+    #[cfg(desktop)]
+    if barrier::up()
+        && let Some(ip) = barrier::known(host)
+    {
+        return ip.to_string();
+    }
+    host.to_string()
+}
+
 /// How long a server takes to answer, in milliseconds.
 async fn ping_one(p: &Profile, wait: Duration) -> Option<u32> {
     // A chain's first server is the one that answers here.
@@ -837,13 +859,14 @@ async fn ping_one(p: &Profile, wait: Duration) -> Option<u32> {
     let raw = first.as_deref().unwrap_or(&p.raw);
     // UDP, so a handshake rather than a connect.
     if wireguard::is_link(raw)
-        && let Ok(wg) = wireguard::parse_link(raw)
+        && let Ok(mut wg) = wireguard::parse_link(raw)
     {
+        wg.host = reach(&wg.host);
         return wireguard::ping(&wg, wait).await;
     }
-    let (host, port) = (p.host.as_deref()?, p.port?);
+    let (host, port) = (reach(p.host.as_deref()?), p.port?);
     let start = Instant::now();
-    let conn = tokio::net::TcpStream::connect((host, port));
+    let conn = tokio::net::TcpStream::connect((host.as_str(), port));
     match tokio::time::timeout(wait, conn).await {
         Ok(Ok(_)) => Some(start.elapsed().as_millis().min(u32::MAX as u128) as u32),
         _ => None,
@@ -908,17 +931,27 @@ fn close_helper(state: &AppState) {
 }
 
 /// Have the helper run xray, starting the helper first if needed. Blocks.
+#[cfg_attr(mobile, allow(dead_code))]
 fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), String> {
+    on_helper(app, |h| h.start(config))
+}
+
+/// Ask the admin helper for something, starting it first if needed. Blocks.
+fn on_helper<T>(
+    app: &AppHandle,
+    ask: impl Fn(&mut tunnel::Helper) -> Result<T, tunnel::Failed>,
+) -> Result<T, String> {
+    const STUCK: &str = "The tunnel took too long to start";
     let state = app.state::<AppState>();
     let mut slot = state.helper.lock().unwrap();
     if let Some(h) = slot.as_mut() {
-        match h.start(config) {
-            Ok(()) => return Ok(()),
+        match ask(h) {
+            Ok(done) => return Ok(done),
             Err(tunnel::Failed::Refused(e)) => return Err(e),
             Err(tunnel::Failed::Gone) => *slot = None,
             Err(tunnel::Failed::Stuck) => {
                 *slot = None;
-                return Err("The tunnel took too long to start".into());
+                return Err(STUCK.into());
             }
         }
     }
@@ -944,14 +977,14 @@ fn start_tunnel(app: &AppHandle, config: &serde_json::Value) -> Result<(), Strin
             dropped(&handle, &why);
         }
     })?;
-    let started = helper.start(config);
-    if matches!(started, Ok(()) | Err(tunnel::Failed::Refused(_))) {
+    let done = ask(&mut helper);
+    if matches!(done, Ok(_) | Err(tunnel::Failed::Refused(_))) {
         *slot = Some(helper);
     }
-    started.map_err(|e| match e {
+    done.map_err(|e| match e {
         tunnel::Failed::Refused(e) => e,
         tunnel::Failed::Gone => "Leonida's tunnel didn't start".into(),
-        tunnel::Failed::Stuck => "The tunnel took too long to start".into(),
+        tunnel::Failed::Stuck => STUCK.into(),
     })
 }
 
@@ -1095,6 +1128,13 @@ fn dropped(app: &AppHandle, why: &str) {
     tray::sync(app);
 }
 
+fn app_blocks() -> bool {
+    #[cfg(desktop)]
+    return barrier::up();
+    #[cfg(mobile)]
+    false
+}
+
 /// OpenVPN can lose its server, where xray keeps trying. Say so out loud:
 /// a notification, and the window brought up with the news.
 fn openvpn_dropped(app: &AppHandle) {
@@ -1103,7 +1143,11 @@ fn openvpn_dropped(app: &AppHandle) {
         .notification()
         .builder()
         .title("OpenVPN disconnected")
-        .body("Your connection is no longer protected. Open Leonida to connect again.")
+        .body(if app_blocks() {
+            "The internet is blocked until you connect again or unblock it in Leonida."
+        } else {
+            "Your connection is no longer protected. Open Leonida to connect again."
+        })
         .show();
     app.state::<AppState>().shown.store(true, Ordering::SeqCst);
     tray::show(app);
@@ -1260,6 +1304,10 @@ fn start_core(
         xray::tunnel(&mut config, settings, server);
         #[cfg(desktop)]
         mix(&mut config, server)?;
+        #[cfg(desktop)]
+        if settings.blocks_outside() {
+            barrier::mark(&mut config);
+        }
         start_tunnel(app, &config)?;
         *state.core.lock().unwrap() = Some(Core::Tunnel);
         #[cfg(desktop)]
@@ -1434,7 +1482,9 @@ async fn connect(
     if result.is_ok() && critical::quarantined() {
         let handle = app.clone();
         let _ = tauri::async_runtime::spawn_blocking(move || {
-            shutdown(&handle.state::<AppState>(), false)
+            let _ = shutdown(&handle.state::<AppState>(), false);
+            #[cfg(desktop)]
+            let _ = guard::lower(&handle);
         })
         .await;
         result = Err(critical::BLOCKED.into());
@@ -1587,8 +1637,26 @@ async fn connect_openvpn(
                 openvpn_dropped(&h);
             }
         };
+        // From here on, nothing gets out around the tunnel. OpenVPN gets its
+        // servers' addresses, as it couldn't look them up.
+        let blocks = settings.blocks_outside();
+        let own = settings.clone();
+        let (mut raw, mut settings) = (profile.raw.clone(), settings);
+        let mut hosts = openvpn::servers(&raw);
+        if blocks {
+            let proxy = url::Url::parse(&settings.ovpn_proxy).ok();
+            hosts.extend(proxy.iter().filter_map(|u| Some(u.host_str()?.to_string())));
+            guard::raise(&handle, &settings, &hosts)?;
+            raw = openvpn::pinned(&raw, barrier::known).ok_or("Couldn't find the server")?;
+            if let Some(mut u) = proxy
+                && let Some(ip) = u.host_str().and_then(barrier::known)
+                && u.set_host(Some(&ip.to_string())).is_ok()
+            {
+                settings.ovpn_proxy = u.to_string().trim_end_matches('/').to_string();
+            }
+        }
         let session = openvpn::start(
-            &in_order(&profile.raw, &settings),
+            &in_order(&raw, &settings),
             &dir,
             creds.clone(),
             routes,
@@ -1599,6 +1667,7 @@ async fn connect_openvpn(
             openvpn::StartError::Login(m) => ask(Some(m)),
             openvpn::StartError::Other(m) => ConnectError::Other(m),
         })?;
+        let address = session.address;
 
         let mut warning = None;
         if typed && save {
@@ -1616,7 +1685,7 @@ async fn connect_openvpn(
             *slot = Some(session);
         }
         let mut tunnel = false;
-        let mut settings = settings;
+        let mut settings = own.clone();
         let shared = share_with(&state, profile.panel_no_share, &mut settings);
         if routes != openvpn::Routes::Leonida
             && let Some(share) = settings.paired.clone()
@@ -1654,6 +1723,19 @@ async fn connect_openvpn(
                 let _ = shutdown(&state, true);
             })?;
             warning = problem.or(warning);
+        }
+        if blocks {
+            let settled = match address {
+                Some(ip) => {
+                    let mut tunnels = vec![ip];
+                    tunnels.extend(tunnel.then_some(barrier::OWN));
+                    guard::settle(&handle, &own, &hosts, tunnels)
+                }
+                None => Err("OpenVPN didn't say which network adapter it uses".into()),
+            };
+            settled.inspect_err(|_| {
+                let _ = shutdown(&state, true);
+            })?;
         }
         // It may have ended while that started.
         if state.ovpn.lock().unwrap().is_none() {
@@ -1728,7 +1810,11 @@ async fn networks() -> Vec<String> {
 
 /// For the next connect.
 #[tauri::command]
-fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), String> {
+fn set_settings(
+    mut settings: Settings,
+    state: State<AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
     // Says what's wrong now rather than on the next connect.
     openvpn::options(&settings, openvpn::Routes::All)?;
     ranges::check(&settings)?;
@@ -1761,6 +1847,10 @@ fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), St
             std::thread::spawn(move || mobile::block(on, None));
         }
     }
+    #[cfg(desktop)]
+    guard::changed(&app);
+    #[cfg(mobile)]
+    let _ = app;
     if launch != before.launch
         && let Err(e) = autostart::set(launch)
     {
@@ -1919,13 +2009,13 @@ async fn hotspot_address() -> Option<String> {
     None
 }
 
-/// Phones: everything is blocked now, as the VPN isn't on.
+/// Everything is blocked now, as the VPN isn't on.
 #[tauri::command]
 fn held() -> bool {
     #[cfg(mobile)]
     return mobile::HELD.load(Ordering::SeqCst);
-    #[cfg(not(mobile))]
-    false
+    #[cfg(desktop)]
+    barrier::up()
 }
 
 /// Phones: the battery in words while Leonida saves it, or "".
@@ -2429,6 +2519,8 @@ async fn connect_inner(
     if profile.protocol == NEWER {
         return Err(NEEDS_UPDATE.into());
     }
+    #[cfg(desktop)]
+    guard::begin();
     if profile.smart.is_none() {
         return connect_profile(profile, None, credentials, save, app).await;
     }
@@ -2440,6 +2532,15 @@ async fn connect_inner(
         let Some(smart) = profile.smart.clone() else {
             return Err(NONE_WORK.into());
         };
+        // Each of them may be tried.
+        #[cfg(desktop)]
+        {
+            let hosts: Vec<String> = smart.members.iter().flat_map(servers_of).collect();
+            let (handle, settings) = (app.clone(), settings_of(app));
+            tauri::async_runtime::spawn_blocking(move || guard::raise(&handle, &settings, &hosts))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
         let account = {
             let d = state.data.lock().unwrap();
             d.subscriptions
@@ -2518,6 +2619,15 @@ async fn connect_inner(
         }
         return Err(done.told.unwrap_or_else(|| NONE_WORK.into()).into());
     }
+}
+
+/// The hosts a profile connects to from here.
+#[cfg(desktop)]
+fn servers_of(p: &Profile) -> Vec<String> {
+    if p.kind == profile::Kind::Openvpn {
+        return openvpn::servers(&p.raw);
+    }
+    xray::server(&p.raw).map(|s| s.0).into_iter().collect()
 }
 
 /// Watches the server a smart server picked, and moves on once it stops
@@ -2656,8 +2766,17 @@ async fn make_way(app: &AppHandle, name: &str) -> Result<(), ConnectError> {
         let name = name.to_string();
         let _ = tauri::async_runtime::spawn_blocking(move || mobile::block(on, Some(&name))).await;
     }
-    #[cfg(not(mobile))]
-    let _ = name;
+    #[cfg(desktop)]
+    {
+        let _ = name;
+        // Turned off while something was still blocked.
+        if !settings_of(app).blocks_outside() {
+            let handle = app.clone();
+            tauri::async_runtime::spawn_blocking(move || guard::lower(&handle))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
+    }
     if !online() {
         return Err("No internet connection. Check Wi-Fi or mobile data and try again".into());
     }
@@ -2716,6 +2835,20 @@ async fn connect_profile(
             if attempt > 0 {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
+            #[cfg(desktop)]
+            if settings.blocks_outside() {
+                let (handle, settings, host) = (app.clone(), settings.clone(), host.clone());
+                server = tauri::async_runtime::spawn_blocking(move || {
+                    guard::find(&handle, &settings, std::slice::from_ref(&host))
+                        .map(|()| barrier::known(&host).map(|ip| ip.to_string()))
+                })
+                .await
+                .map_err(|e| e.to_string())??;
+                if server.is_some() {
+                    break;
+                }
+                continue;
+            }
             server = tokio::net::lookup_host((host.as_str(), port))
                 .await
                 .ok()
@@ -2729,18 +2862,33 @@ async fn connect_profile(
             return Err(format!("Couldn't find the server {host}").into());
         }
     }
+    // From here on, nothing gets out around the tunnel.
+    #[cfg(desktop)]
+    if let Some(server) = server.clone() {
+        let (handle, settings) = (app.clone(), settings.clone());
+        tauri::async_runtime::spawn_blocking(move || guard::raise(&handle, &settings, &[server]))
+            .await
+            .map_err(|e| e.to_string())??;
+    }
     let raw = ways::ready(&profile.raw, server.as_deref(), &dir).await?;
     let config = xray::config(&raw, &settings).inspect_err(|_| ways::close())?;
     let handle = app.clone();
     let (warning, tunnel) = tauri::async_runtime::spawn_blocking(move || {
-        start_core(
+        let started = start_core(
             &handle,
             &dir,
             config,
             &settings,
             server.as_deref(),
             Some(&profile),
-        )
+        )?;
+        #[cfg(desktop)]
+        if let Some(server) = server {
+            guard::settle(&handle, &settings, &[server], vec![barrier::OWN]).inspect_err(|_| {
+                let _ = shutdown(&handle.state::<AppState>(), true);
+            })?;
+        }
+        Ok::<_, String>(started)
     })
     .await
     .map_err(|e| e.to_string())
@@ -2987,7 +3135,13 @@ fn online() -> bool {
 async fn disconnect(hold: Option<bool>, app: AppHandle) -> Result<Status, String> {
     let handle = app.clone();
     let stopped = tauri::async_runtime::spawn_blocking(move || {
-        shutdown(&handle.state::<AppState>(), hold.unwrap_or(false))
+        let hold = hold.unwrap_or(false);
+        let stopped = shutdown(&handle.state::<AppState>(), hold);
+        #[cfg(desktop)]
+        if !hold {
+            return stopped.and(guard::lower(&handle));
+        }
+        stopped
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -3198,6 +3352,8 @@ pub fn run() {
                 state.start_hidden.store(true, Ordering::SeqCst);
             }
             watch_core(app.handle().clone());
+            #[cfg(desktop)]
+            guard::adopt(app.handle());
             theme::watch(app.handle());
             updates::spawn(app.handle());
             leo::start(app.handle());
@@ -3274,6 +3430,8 @@ pub fn run() {
             show_window,
             get_state,
             import_text,
+            vault::export_profiles,
+            vault::import_file,
             remove_profile,
             add_chain,
             add_subscription,
@@ -3332,6 +3490,8 @@ pub fn run() {
             // Never leave the system proxy pointing at a dead port.
             if let tauri::RunEvent::Exit = event {
                 let _ = shutdown(&app.state::<AppState>(), false);
+                #[cfg(desktop)]
+                let _ = guard::lower(app);
                 close_helper(&app.state::<AppState>());
                 // Nobody's using it now, so it's a good time to update.
                 if !app.state::<AppState>().replacing.load(Ordering::SeqCst)

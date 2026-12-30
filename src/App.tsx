@@ -20,6 +20,7 @@ import Safety, { verdict } from "./Safety";
 import { useModel } from "./model";
 import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
+import { ExportDialog, OpenDialog } from "./VaultDialogs";
 import Flag from "./Flag";
 import Tooltip from "./Tooltip";
 import Settings from "./Settings";
@@ -62,6 +63,17 @@ const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
     : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Leoray", ssh: "SSH", chain: "Chain", newer: "Needs update" }[p.protocol] ?? p.protocol);
+
+/** A `.leonida` file's bytes as base64, or null for any other file. */
+async function protectedFile(f: File): Promise<string | null> {
+  if ((await f.slice(0, 8).text()) !== "LEONIDA\0") return null;
+  // More than vault.rs takes, so no need to read it all.
+  if (f.size > 9 * 1024 * 1024) return btoa("LEONIDA\0");
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
 
 /** Settings that can change on the connection in use. */
 const LIVE = new Set<string>(["mode", "apps", "system_proxy", "bypass", "live_changes"]);
@@ -158,6 +170,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Information entries, unless they're shown as servers like the rest. */
   const infoAs = settings?.info_entries ?? "notes";
   const isInfo = (p: Profile) => infoAs !== "servers" && isInfoEntry(p);
+  /** Not what only works here: through a paired device, a smart server, or a panel that says no. */
+  const shareable = (p: Profile) => !isInfo(p) && !p.paired_device && !p.panel_no_share && !p.smart && p.protocol !== "newer";
   const settingsNow = useRef(settings);
   settingsNow.current = settings;
   const [pings, setPings] = useState<PingMap>(savedPings);
@@ -346,10 +360,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     const stop = listen<string>("saving", (e) => setSaving(e.payload));
     return () => void stop.then((f) => f());
   }, [platform]);
-  /** Phones: the VPN isn't on, and nothing may go around it. */
+  /** The VPN isn't on, and nothing may go around it. */
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (platform !== "android") return;
     void api.held().then(setHeld, () => {});
     const stop = listen<boolean>("held", (e) => setHeld(e.payload));
     return () => void stop.then((f) => f());
@@ -913,11 +926,27 @@ export default function App({ initial }: { initial: Initial | null }) {
       await pingAll();
     });
 
+  /** The `.leonida` file being opened, or the servers one is being made of. */
+  const [vault, setVault] = useState<{ name: string; data: string } | { ids: string[] } | null>(null);
+  const openVault = async (data: string, password: string) => {
+    const { added, known } = await api.importFile(data, password);
+    setProfiles((list) => [...list, ...added]);
+    setSelected((cur) => cur ?? added[0]?.id ?? cur);
+    setVault(null);
+    showToast(!added.length ? "These servers are already here" : `Added ${added.length === 1 ? "1 server" : `${added.length} servers`}${known ? `, ${known} already here` : ""}`);
+    void pingAll();
+  };
+
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     // A file's name names what it holds, when it holds one profile.
-    for (const f of files) await importText(await f.text(), f.name.replace(/\.[^.]+$/, ""));
+    for (const f of files) {
+      const data = await protectedFile(f);
+      // One at a time, as each asks for its password.
+      if (data) return setVault({ name: f.name, data });
+      await importText(await f.text(), f.name.replace(/\.[^.]+$/, ""));
+    }
   };
 
   /** Phones: a file opened with Leonida from another app. */
@@ -925,6 +954,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     openPage(1);
     try {
       const f = await api.openedFile();
+      if (f.data) return setVault({ name: f.name, data: f.data });
       await importText(f.text, f.name.replace(/\.[^.]+$/, ""), true);
     } catch (e) {
       setError(brief(e));
@@ -1237,7 +1267,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         <FileUp size={16} strokeWidth={1.5} />
         <span>
           File
-          <small>.ovpn, WireGuard .conf or .txt</small>
+          <small>.leonida, .ovpn, .conf or .txt</small>
         </span>
       </button>
       <button role="menuitem" onClick={() => choose("text")}>
@@ -1340,9 +1370,8 @@ export default function App({ initial }: { initial: Initial | null }) {
                 },
           ]
         : [];
-    // Not what only works here: through a paired device, a smart server, or a panel that says no.
     const share: MenuItem[] =
-      p && !isInfo(p) && !p.paired_device && !p.panel_no_share && !p.smart && p.protocol !== "newer"
+      p && shareable(p)
         ? [
             {
               label: "Share",
@@ -1358,6 +1387,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                         : "Anyone with it can use this server as you",
                 }),
             },
+            { label: "Export", run: () => setVault({ ids: [p.id] }) },
           ]
         : [];
     if (p?.subscription_id) return [...use, ...share, ...forget];
@@ -1402,6 +1432,11 @@ export default function App({ initial }: { initial: Initial | null }) {
               },
             ]
           : []),
+        {
+          label: "Export",
+          disabled: !profiles.some((x) => x.subscription_id === sid && shareable(x)),
+          run: () => setVault({ ids: profiles.filter((x) => x.subscription_id === sid && shareable(x)).map((x) => x.id) }),
+        },
         {
           label: subs.find((s) => s.id === sid)?.panel ? "Sign out" : "Remove",
           danger: true,
@@ -1483,6 +1518,19 @@ export default function App({ initial }: { initial: Initial | null }) {
           onSubmit={(c, save) => connectTo(login.id, c, save)}
         />
       )}
+      {vault && "data" in vault && (
+        <OpenDialog name={vault.name} onOpen={(password) => openVault(vault.data, password)} onClose={() => setVault(null)} />
+      )}
+      {vault && "ids" in vault && (
+        <ExportDialog
+          servers={profiles.filter(shareable)}
+          first={vault.ids}
+          label={protocolLabel}
+          phone={platform === "android"}
+          onExport={api.exportProfiles}
+          onClose={() => setVault(null)}
+        />
+      )}
       {maker === "ssh" && (
         <SshDialog busy={busy} error={makerError} onCancel={() => setMaker(null)} onSubmit={(link) => void make(() => api.importText(link))} />
       )}
@@ -1535,7 +1583,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       {lostProfile && (
         <ConfirmDialog
           title="OpenVPN disconnected"
-          text={`${cleanName(lostProfile.name).text} stopped, so your connection is no longer protected`}
+          text={`${cleanName(lostProfile.name).text} stopped, ${held ? "and the internet is blocked until you connect" : "so your connection is no longer protected"}`}
           action="Connect again"
           cancel="Close"
           danger={false}
@@ -1772,7 +1820,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               type="file"
               // Android's file manager knows files by type, and has none for
               // .ovpn or .conf, so it would gray them out.
-              accept={platform === "android" ? undefined : ".ovpn,.conf,.txt,.json"}
+              accept={platform === "android" ? undefined : ".leonida,.ovpn,.conf,.txt,.json"}
               multiple
               hidden
               onChange={onFile}

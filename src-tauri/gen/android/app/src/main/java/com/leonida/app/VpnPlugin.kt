@@ -48,6 +48,12 @@ class StartArgs {
 }
 
 @InvokeArg
+class SaveArgs {
+    lateinit var name: String
+    lateinit var data: String
+}
+
+@InvokeArg
 class WatchArgs {
     lateinit var handler: Channel
 }
@@ -338,7 +344,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 val name = files.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: ""
                 // Profiles are small. Anything bigger is some other file.
-                val most = 2 * 1024 * 1024
+                val most = 8 * 1024 * 1024
                 val bytes = java.io.ByteArrayOutputStream()
                 (files.openInputStream(uri) ?: throw java.io.IOException()).use { from ->
                     val part = ByteArray(16 * 1024)
@@ -349,9 +355,45 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                     }
                 }
                 if (bytes.size() > most) return@Thread invoke.reject("This file isn't a VPN profile")
-                invoke.resolve(JSObject().put("name", name).put("text", bytes.toString("UTF-8")))
+                val all = bytes.toByteArray()
+                val answer = JSObject().put("name", name)
+                // One with a password isn't text, and starts with this.
+                if (String(all, 0, minOf(8, all.size), Charsets.ISO_8859_1) == "LEONIDA\u0000") {
+                    answer.put("text", "").put("data", android.util.Base64.encodeToString(all, android.util.Base64.NO_WRAP))
+                } else {
+                    answer.put("text", bytes.toString("UTF-8"))
+                }
+                invoke.resolve(answer)
             } catch (_: Exception) {
                 invoke.reject("Leonida couldn't read this file")
+            }
+        }.start()
+    }
+
+    /** Saves a file to Downloads. Other apps see it only once it's whole. */
+    @Command
+    fun saveFile(invoke: Invoke) {
+        val args = invoke.parseArgs(SaveArgs::class.java)
+        if (Build.VERSION.SDK_INT < 29) return invoke.reject("Saving a file needs Android 10 or later")
+        Thread {
+            val files = activity.contentResolver
+            var at: android.net.Uri? = null
+            try {
+                val about = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, args.name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                at = files.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, about) ?: throw java.io.IOException()
+                (files.openOutputStream(at) ?: throw java.io.IOException()).use { it.write(android.util.Base64.decode(args.data, android.util.Base64.DEFAULT)) }
+                val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+                if (files.update(at, done, null, null) != 1) throw java.io.IOException()
+                val name = files.query(at, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: args.name
+                invoke.resolve(JSObject().put("what", name))
+            } catch (_: Exception) {
+                at?.let { runCatching { files.delete(it, null, null) } }
+                invoke.reject("The file couldn't be saved")
             }
         }.start()
     }

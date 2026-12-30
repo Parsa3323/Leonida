@@ -67,12 +67,14 @@
     "linux": {
       "deb": {
         "depends": [
-          "openvpn"
+          "openvpn",
+          "nftables"
         ]
       },
       "rpm": {
         "depends": [
-          "openvpn"
+          "openvpn",
+          "nftables"
         ]
       }
     }

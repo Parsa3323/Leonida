@@ -142,6 +142,12 @@ async fn answers(p: &Profile, settings: &Settings, dir: &Path) -> bool {
     let Ok(mut config) = xray::config(&p.raw, &settings) else {
         return false;
     };
+    #[cfg(desktop)]
+    if crate::barrier::up()
+        && let Ok((host, _)) = xray::server(&p.raw)
+    {
+        xray::pin(&mut config, &crate::reach(&host));
+    }
     // Straight through the server, whatever may go around it otherwise.
     config["routing"]["rules"] = serde_json::json!([]);
     let free = [0; 2].map(|_: u16| std::net::TcpListener::bind(("127.0.0.1", 0)).ok());

@@ -45,6 +45,8 @@ minisign-verify = "0.2.5"
 russh = { version = "0.67.1", default-features = false, features = ["ring", "kex-ecdh", "kex-mlkem", "key-rsa", "key-ecdsa", "key-encryption", "cipher-aes-ctr", "cipher-aes-gcm"] }
 leonida-delta = { path = "../delta" }
 webpki-root-certs = "1.0.12"
+argon2 = { version = "0.6", features = ["zeroize"] }
+zeroize = "1.9"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
@@ -71,8 +73,12 @@ flate2 = "1"
 tauri-winrt-notification = "0.7"
 tar = { version = "0.4", default-features = false }
 winreg = "0.56"
-windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_WindowsFilteringPlatform", "Win32_Networking_WinSock", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Rpc", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
+
+# Slow by design, and a debug build makes it far slower.
+[profile.dev.package.argon2]
+opt-level = 3
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

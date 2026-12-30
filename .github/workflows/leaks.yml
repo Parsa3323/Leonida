@@ -1,14 +1,17 @@
 name: Leak test
 
 # Opens a real tunnel on Linux and a Mac, and watches the network for name
-# lookups that go around it.
+# lookups that go around it. On Windows too, it turns the kill switch on and
+# checks that nothing gets out without the tunnel.
 on:
   workflow_dispatch:
   # A release starts with it.
   workflow_call:
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
+      - src-tauri/src/barrier.rs
+      - src-tauri/src/barrier/**
       - src-tauri/src/names.rs
       - src-tauri/src/openvpn.rs
       - src-tauri/src/tunnel.rs
@@ -40,7 +43,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf tcpdump
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf tcpdump nftables
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -89,3 +92,48 @@ jobs:
             echo "nameserver $server" | sudo tee /etc/resolv.conf
             leaks "Without systemd-resolved"
           fi
+      - name: Block everything without the tunnel
+        if: ${{ !cancelled() }}
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          bin=$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -1)
+          cp "binaries/xray-$TARGET" "$(dirname "$bin")/xray"
+          for t in barrier::tests::nothing_gets_out tunnel::tests::nothing_gets_out_without_it; do
+            sudo "$bin" --ignored --exact $t --nocapture > switch.log 2>&1 && continue
+            cat switch.log
+            echo "::error title=$t::$(grep -A3 panicked switch.log | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          done
+
+  windows:
+    name: The kill switch on Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/fetch-xray.mjs
+      - name: Block everything without the tunnel
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          bin=$(cargo test --lib --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | tail -1 | tr -d '\r')
+          dir=$(dirname "$(cygpath "$bin")")
+          cp binaries/xray-x86_64-pc-windows-msvc.exe "$dir/xray.exe"
+          cp binaries/wintun.dll "$dir/"
+          for t in barrier::tests::nothing_gets_out tunnel::tests::nothing_gets_out_without_it; do
+            "$(cygpath "$bin")" --ignored --exact $t --nocapture > switch.log 2>&1 && continue
+            cat switch.log
+            echo "::error title=$t::$(grep -A3 panicked switch.log | tr '\n' ' ' | cut -c1-900)"
+            exit 1
+          done

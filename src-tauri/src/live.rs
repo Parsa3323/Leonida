@@ -95,6 +95,10 @@ fn desktop(state: &AppState, live: &mut Live, want: Settings) -> Result<bool, St
         Some(crate::Core::Proxy { .. }) => false,
         None => return Ok(false),
     };
+    // Blocking what goes around the tunnel begins with a connection.
+    if want.blocks_outside() && !crate::barrier::up() {
+        return Ok(false);
+    }
     // The tunnel needs an xray with admin rights, or one that takes rules.
     if (tunnel && live.api.is_none()) || (!tunnel && want.mode != Mode::Proxy) {
         return Ok(false);

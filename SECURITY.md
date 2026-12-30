@@ -32,14 +32,32 @@ With all apps tunneled:
 What it doesn't do:
 
 - In browsers only mode, just what follows the system proxy is covered. Other apps, and calls in a browser (WebRTC), can go around it
-- Computers have no kill switch yet: when a connection drops, traffic goes out normally until you connect again. On Android, "Block connections without the VPN" covers this
+- The kill switch below is off until you turn it on, and without it, traffic goes out normally when a connection drops
 - Profiles that choose their own routes decide themselves what goes through
 
-A [test](.github/workflows/leaks.yml) opens a real tunnel on Linux and a Mac and watches the network for lookups that get out. Nobody outside the project has audited Leonida yet.
+### The kill switch
+
+"Block connections without the VPN", in Settings under Tunnel, needs all apps in the tunnel. From connecting until you disconnect, nothing gets out around the VPN: not while it connects, drops or changes servers, and not when a connection fails.
+
+- **Windows** uses the Windows Filtering Platform, **Linux** nftables and **a Mac** its packet filter, set up by Leonida's admin helper. The rules belong to the system, so they stay when Leonida or its helper crashes. Open Leonida again and press Unblock, or restart the computer: the rules never outlast a restart
+- **What still gets out:** the VPN's own programs, the server's address, getting an address from the router (DHCP), and your local network when "Local network skips the tunnel" is on, though not name lookups there. Sites you chose to skip the tunnel still do
+- **Android** does it with its own VPN, see the README
+- **What it can't cover:** the time before Leonida connects after the computer starts, a virtual machine with a network adapter of its own, and other programs with admin rights, which can change the same rules
+
+### Leonida's admin helper
+
+On computers, a second copy of Leonida runs as admin to make the tunnel and the kill switch. It takes orders over a local connection from the Leonida that started it, which it proves with a 256-bit token from the system's secure random numbers, new each time.
+
+### Files with a password
+
+A `.leonida` file is encrypted with XChaCha20-Poly1305, and its key comes from your password with Argon2id. Leonida keeps neither. The [format](docs/leonida-file.md) is written down.
+
+A [test](.github/workflows/leaks.yml) opens a real tunnel on Linux and a Mac and watches the network for lookups that get out. On all three systems, it turns the kill switch on and checks that nothing gets out without the tunnel. Nobody outside the project has audited Leonida yet.
 
 ## What counts
 
-- Traffic or name lookups that leave the VPN when Leonida says they're covered
+- Traffic or name lookups that leave the VPN when Leonida says they're covered, or that get past the kill switch
+- Opening a `.leonida` file without its password, or a changed one that still opens
 - Logins, keys or servers that other apps or people can read
 - Running code or gaining admin rights through Leonida, a server link, a subscription or an update
 - Getting into Leonida Panel, or another account on it, without its password

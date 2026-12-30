@@ -264,7 +264,7 @@ export const api = {
   traffic: () => invoke<{ down: number; up: number } | null>("traffic"),
   /** Phones: the same over the last two minutes, oldest first. `ago` is in ms. */
   trail: () => invoke<{ ago: number; down: number; up: number }[]>("trail"),
-  /** Phones: everything is blocked now, as the VPN isn't on. */
+  /** Everything is blocked now, as the VPN isn't on. */
   held: () => invoke<boolean>("held"),
   hotspotAddress: () => invoke<string | null>("hotspot_address"),
   /** Phones: what a QR code says, once the camera sees one, and the way to stop looking. */
@@ -273,7 +273,11 @@ export const api = {
   scanImage: () => invoke<string>("scan_image"),
   stopScan: () => invoke<void>("stop_scan"),
   /** Phones: the file opened with Leonida from another app, once. */
-  openedFile: () => invoke<{ name: string; text: string }>("opened_file"),
+  openedFile: () => invoke<{ name: string; text: string; data?: string }>("opened_file"),
+  /** Saves servers to Downloads, behind a password. Returns where. */
+  exportProfiles: (ids: string[], password: string, logins: boolean) => invoke<string>("export_profiles", { ids, password, logins }),
+  /** Adds the servers of such a file, given as base64. `known` were here already. */
+  importFile: (data: string, password: string) => invoke<{ added: Profile[]; known: number }>("import_file", { data, password }),
   /** Phones: the server picked here, for the widgets and the tile, and the one picked in a widget. */
   pickServer: (id: string) => invoke<void>("pick_server", { id }),
   pickedServer: () => invoke<string | null>("picked_server"),
