@@ -93,7 +93,7 @@ pub struct Settings {
     /// model sees it (see `rank`).
     pub sort_smart: bool,
     /// Test each server that's connected to, score how safe it looks (see
-    /// `safety`) and say so: "low" from 2 out of 10 down, "medium" from 6
+    /// `safety`) and say so: "low" for attacks, "medium" from 6 out of 10
     /// down, "max" always, or "off".
     pub security: String,
     /// Which addresses go through the server: "" for all of them, "only" those

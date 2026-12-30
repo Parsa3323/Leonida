@@ -96,7 +96,7 @@ export interface Settings {
   sort_by_ping: boolean;
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
-  /** Test each server that's connected to, and score how safe it looks. Shown from 2 out of 10 down, from 6 down, or always. */
+  /** Test each server that's connected to, and score how safe it looks. Shown for attacks, from 6 out of 10 down, or always. */
   security: "off" | "low" | "medium" | "max";
   /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */
   ranges_mode: "" | "only" | "except";

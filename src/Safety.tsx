@@ -26,7 +26,10 @@ export const scoreOf = (r: SafetyReport) => (r.score === null ? "Couldn't check"
 
 /** What the line above the slider says at each level, if anything. Only the highest one also says when all is well. */
 export function verdict(r: SafetyReport, level: Settings["security"]): { warns: boolean; text: string } | null {
-  const warns = level === "max" ? r.tests.some((t) => t.fine === false) : r.score !== null && r.score <= (level === "medium" ? 6 : 2);
+  const bad = r.tests.filter((t) => t.fine === false).map((t) => t.name);
+  // A server does these two on purpose. The rest can be a weak setup.
+  const attacks = bad.includes("certificates") || bad.includes("pages");
+  const warns = level === "max" ? bad.length > 0 : level === "medium" ? r.score !== null && r.score <= 6 : attacks;
   if (!warns && level !== "max") return null;
   return { warns, text: r.score === null ? "Safety not checked" : warns ? `Safety ${scoreOf(r)}` : "Secure" };
 }

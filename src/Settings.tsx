@@ -73,6 +73,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const phone = platform === "android";
   const leo = useLeo(phone);
+  const here = !!useModel()?.here;
   // A phone has no system proxy for browsers alone: everything goes
   // through Android's VPN unless some apps are picked.
   const values = phone && saved.mode === "proxy" ? { ...saved, mode: "all" as TunnelMode } : saved;
@@ -295,7 +296,7 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
             values.both ? null : phone ? "Wi-Fi and mobile data together" : "two networks together",
           )}
           value={values.both_smart}
-          disabled={!values.both}
+          disabled={!here || !values.both}
           onChange={(both_smart) => setNow({ both_smart })}
         />
         {values.both && <Together phone={phone} />}
@@ -412,12 +413,11 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           about={leo(
             {
               off: "Tests how safe each server is after connecting",
-              low: "Only warns at 2 out of 10 or less",
+              low: "Only warns about really dangerous servers",
               medium: "Warns at 6 out of 10 or less",
               max: "Warns about any problem, or says Secure",
             }[values.security],
             null,
-            true,
           )}
           value={values.security}
           disabled={!here}
@@ -510,7 +510,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           name="Advanced server sorting"
           about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping")}
           value={values.sort_smart}
-          disabled={!values.sort_by_ping}
+          disabled={!here || !values.sort_by_ping}
           onChange={(sort_smart) => setNow({ sort_smart })}
         />
       </Group>
@@ -1170,12 +1170,12 @@ function Together({ phone }: { phone: boolean }) {
 }
 
 /**
- * What an option that uses Leo-v1 says. It downloads on its own. Until it's
- * here an option works without it, unless it `must` have it.
+ * What an option that uses Leo-v1 says. It downloads on its own, and until
+ * it's here they're gray.
  */
 function useLeo(phone: boolean) {
   const now = useModel();
-  return (does: string, needs: string | null, must = false) => {
+  return (does: string, needs: string | null) => {
     const far =
       !now || now.here ? ""
       : now.waits === "vpn" ? "Downloads when the VPN is off"
@@ -1184,8 +1184,7 @@ function useLeo(phone: boolean) {
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
-    if (far && must) return `${far}. It needs Leo-v1 to work`;
-    if (far) return `${far}. Until then, it uses the simpler version`;
+    if (far) return `${far}. It needs Leo-v1 to work`;
     if (!now) return does;
     // The old one works until the new one is here.
     const news = !now.newest && !now.waits && !now.error ? `, updating ${now.percent}%` : "";
