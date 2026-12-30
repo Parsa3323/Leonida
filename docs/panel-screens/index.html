@@ -74,6 +74,8 @@
             <li><a href="../tunnel/">What goes through the tunnel</a></li>
             <li><a href="../devices/">Paired devices</a></li>
             <li><a href="../tray/">Tray and notifications</a></li>
+            <li><a href="../security/">Advanced security</a></li>
+            <li><a href="../leo/">Leo-v1</a></li>
             <li><a href="../updates/">Updates</a></li>
           </ol>
         </details>
@@ -170,7 +172,7 @@
         </figure>
 
         <h3 id="settings">Settings</h3>
-        <p>Settings has three pages, picked in the tabs under its title: <b>Panel</b>, <b>Password</b> and <b>API keys</b>. On <b>Panel</b>, everything below the mode is saved with the <b>Save</b> button under it.</p>
+        <p>Settings has four pages, picked in the tabs under its title: <b>Panel</b>, <b>Updates</b>, <b>Password</b> and <b>API keys</b>. On <b>Panel</b>, everything below the mode is saved with the <b>Save</b> button under it.</p>
         <dl class="rows">
           <div><dt>Name</dt><dd>The panel's name, shown in Leonida above its servers.</dd></div>
           <div><dt>Address</dt><dd>Where people reach the panel, used in sign-in links, subscription links and, for servers going through the panel, as the address their apps connect to. The Xray and VPN pages start from its host too.</dd></div>
@@ -184,6 +186,8 @@
           <figcaption>Counting, sharing and passing everything through the panel</figcaption>
         </figure>
         <dl class="rows">
+          <div><dt>When a critical update comes out <span class="default">Warn</span></dt><dd>On <b>Updates</b>. Install it automatically, warn, or ignore it. See <a href="../panel-care/#panel-critical">Critical updates</a>.</dd></div>
+          <div><dt>Download them automatically</dt><dd>Critical updates are ready to install the moment someone says yes. Always on while they install automatically.</dd></div>
           <div><dt>Your password</dt><dd>Type the current one and a new one of at least 8 characters. Changing it signs you out everywhere else.</dd></div>
           <div><dt>API keys</dt><dd>Keys for scripts and bots, sent as <code>Authorization: Bearer</code> and the key. Give each a name, and turn on <b>Can change things</b> to let it add, change and remove users and servers; off, it can only read them. A key never changes your password, settings or other keys. See <a href="../panel-api/">The API</a>.</dd></div>
         </dl>
@@ -204,6 +208,7 @@
           <div><dt>Note</dt><dd>Only you see it, like who the account is for.</dd></div>
           <div><dt>Ends on</dt><dd>The day the account stops, picked on a calendar with shortcuts for a month or a year. <b>No end</b> keeps it open.</dd></div>
           <div><dt>Data limit</dt><dd>GB on all their servers together. Empty means no limit. An existing user shows what's used and a <b>Reset</b> button that starts counting from nothing.</dd></div>
+          <div><dt>Role <span class="default">User</span></dt><dd><b>Admin</b> means their Leonida asks them about this panel's critical updates. An admin can't open or change anything else in the panel.</dd></div>
           <div><dt>Account on</dt><dd>Off, they can't sign in or refresh, and their servers stop, without removing anything.</dd></div>
           <div><dt>Servers</dt><dd>Tick the servers they get. The count shows how many of all your servers that is.</dd></div>
           <div><dt>Server only for them</dt><dd>Paste a link or a profile, or choose a file, for a server only this person gets, like a WireGuard file or an OpenVPN profile made with their own key. Hidden in Host mode.</dd></div>

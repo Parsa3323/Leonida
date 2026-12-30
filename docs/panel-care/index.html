@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Looking after it · Leonida Panel docs</title>
-  <meta name="description" content="Looking after it">
+  <meta name="description" content="A critical update of the panel fixes something that can't wait. In Settings, under Updates, choose what happens when one comes out:">
   <link rel="canonical" href="https://leonidaclient.cv/docs/panel-care/">
   <meta name="theme-color" content="#0e0e0f">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -13,16 +13,16 @@
   <meta property="og:site_name" content="Leonida">
   <meta property="og:url" content="https://leonidaclient.cv/docs/panel-care/">
   <meta property="og:title" content="Looking after it · Leonida Panel docs">
-  <meta property="og:description" content="Looking after it">
+  <meta property="og:description" content="A critical update of the panel fixes something that can't wait. In Settings, under Updates, choose what happens when one comes out:">
   <meta property="og:image" content="https://leonidaclient.cv/img/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Leonida connected through a server in Frankfurt, next to its name">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Looking after it · Leonida Panel docs">
-  <meta name="twitter:description" content="Looking after it">
+  <meta name="twitter:description" content="A critical update of the panel fixes something that can't wait. In Settings, under Updates, choose what happens when one comes out:">
   <meta name="twitter:image" content="https://leonidaclient.cv/img/share.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Looking after it · Leonida Panel docs","description":"Looking after it","url":"https://leonidaclient.cv/docs/panel-care/","image":"https://leonidaclient.cv/img/share.jpg","isPartOf":{"@id":"https://leonidaclient.cv/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Leonida","item":"https://leonidaclient.cv/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://leonidaclient.cv/docs/"},{"@type":"ListItem","position":3,"name":"Looking after it","item":"https://leonidaclient.cv/docs/panel-care/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Looking after it · Leonida Panel docs","description":"A critical update of the panel fixes something that can't wait. In Settings, under Updates, choose what happens when one comes out:","url":"https://leonidaclient.cv/docs/panel-care/","image":"https://leonidaclient.cv/img/share.jpg","isPartOf":{"@id":"https://leonidaclient.cv/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Leonida","item":"https://leonidaclient.cv/"},{"@type":"ListItem","position":2,"name":"Docs","item":"https://leonidaclient.cv/docs/"},{"@type":"ListItem","position":3,"name":"Looking after it","item":"https://leonidaclient.cv/docs/panel-care/"}]}]}</script>
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/img/icon-192.png" sizes="192x192" type="image/png">
@@ -74,6 +74,8 @@
             <li><a href="../tunnel/">What goes through the tunnel</a></li>
             <li><a href="../devices/">Paired devices</a></li>
             <li><a href="../tray/">Tray and notifications</a></li>
+            <li><a href="../security/">Advanced security</a></li>
+            <li><a href="../leo/">Leo-v1</a></li>
             <li><a href="../updates/">Updates</a></li>
           </ol>
         </details>
@@ -143,10 +145,18 @@
         <ul class="list">
           <li><b>Back up</b> the data folder, or the <code>panel</code> volume with Docker. It holds everything.</li>
           <li><b>Forgot your password?</b> Run <code>docker compose exec panel leonida-panel reset-owner</code>, then restart the panel with <code>docker compose restart panel</code>. The log shows a new setup code. Your servers and users stay.</li>
-          <li><b>Update</b> from the panel itself. When there's a newer one, a round button shows after the panel's name, at the top of the sidebar. Point at it and it reads <b>Ready to download</b>. Nothing downloads or installs on its own. Click it to download the new version from its image on GitHub, and it says <b>Ready to install</b>. Click again: the panel checks it, restarts into it within a few seconds, and the page loads again. Users, servers and settings stay. It looks once every six hours. The panel has build numbers of its own, apart from Leonida's versions, shown under <b>Sign out</b>, like <b>Build 0.142.7</b>.</li>
+          <li><b>Update</b> from the panel itself. When there's a newer one, a round button shows after the panel's name, at the top of the sidebar. Point at it and it reads <b>Ready to download</b>. Only <a href="#panel-critical">critical updates</a> can download or install on their own. Click it to download the new version from its image on GitHub, and it says <b>Ready to install</b>. Click again: the panel checks it, restarts into it within a few seconds, and the page loads again. Users, servers and settings stay. It looks once every six hours. The panel has build numbers of its own, apart from Leonida's versions, shown under <b>Sign out</b>, like <b>Build 0.142.7</b>.</li>
           <li>The new version is kept in the data folder, so it's still used after the container restarts. Pulling the newest image, with <code>docker compose pull</code> and <code>docker compose up -d</code>, does the same, and a panel you built yourself updates with <code>git pull</code> and <code>docker compose up -d --build</code>.</li>
           <li>After ten wrong passwords from one address in fifteen minutes, the panel stops answering that address for a while.</li>
         </ul>
+        <h3 id="panel-critical">Critical updates</h3>
+        <p>A critical update of the panel fixes something that can't wait. In Settings, under <b>Updates</b>, choose what happens when one comes out:</p>
+        <dl class="rows">
+          <div><dt>Install automatically</dt><dd>It downloads and installs as soon as it's out. The panel restarts, and connections that go through it drop for a few seconds.</dd></div>
+          <div><dt>Warn <span class="default">Default</span></dt><dd>Every user with the Admin role is asked in their Leonida, with a notification that stays until someone answers. The first answer counts, and the panel shows who gave it.</dd></div>
+          <div><dt>Ignore</dt><dd>Nobody is asked. The update button next to the panel's name still shows it.</dd></div>
+        </dl>
+        <p>Admins are only asked when the panel's address starts with <code>https://</code>, as someone on the network could otherwise answer for them. If no admin is signed in, or none can be reached, the panel sends you a browser notification instead. Allow it on the same page, and try it with <b>Send a test</b>.</p>
       </section>
       <nav class="steps-nav" aria-label="Previous and next page"><a class="prev" href="../panel-api/" rel="prev"><small>Previous</small><b>The API</b></a><a class="next" href="../problems/" rel="next"><small>Next</small><b>When something goes wrong</b></a></nav>
       <p class="report">Something wrong or missing here? <a href="https://github.com/Parsa3323/Leonida/issues">Tell us on GitHub</a></p>

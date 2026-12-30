@@ -74,6 +74,8 @@
             <li><a href="../tunnel/">What goes through the tunnel</a></li>
             <li><a href="../devices/">Paired devices</a></li>
             <li><a href="../tray/">Tray and notifications</a></li>
+            <li><a href="../security/">Advanced security</a></li>
+            <li><a href="../leo/">Leo-v1</a></li>
             <li><a href="../updates/">Updates</a></li>
           </ol>
         </details>
@@ -140,16 +142,25 @@
       <p class="crumbs"><a href="../">Docs</a><span aria-hidden="true">/</span>Settings</p>
       <section id="s-tunnel" class="ref">
         <h1>Tunnel</h1>
-        <details class="onpage-small" open><summary>On this page<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><ol><li><a href="#what-goes-through-the-tunnel">What goes through the tunnel</a></li><li><a href="#while-connected">While connected</a></li><li><a href="#without-the-vpn">Without the VPN</a></li><li><a href="#names-and-packets">Names and packets</a></li></ol></details>
+        <details class="onpage-small" open><summary>On this page<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><ol><li><a href="#what-goes-through-the-tunnel">What goes through the tunnel</a></li><li><a href="#while-connected">While connected</a></li><li><a href="#ip-ranges">IP ranges</a></li><li><a href="#faster-internet">Faster internet</a></li><li><a href="#without-the-vpn">Without the VPN</a></li><li><a href="#names-and-packets">Names and packets</a></li></ol></details>
         <h3 id="what-goes-through-the-tunnel">What goes through the tunnel</h3>
         <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="../tunnel/">What goes through the tunnel</a>.</p>
         <h3 id="while-connected">While connected</h3>
         <dl class="rows">
           <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
         </dl>
+        <h3 id="ip-ranges">IP ranges</h3>
+        <dl class="rows">
+          <div><dt>Use the VPN for <span class="default">All addresses</span></dt><dd>Or <b>Only these</b>, where everything else connects as usual, or <b>All but these</b>. Write one address or range on each line, like <code>10.0.0.0/8</code> or <code>10.0.0.1-10.0.0.50</code>.</dd></div>
+        </dl>
+        <h3 id="faster-internet">Faster internet</h3>
+        <dl class="rows">
+          <div><dt>Use two networks together <span class="default">Off</span></dt><dd>Wi-Fi and mobile data on a phone, or Wi-Fi, a cable or a phone over USB on a computer. What opens several connections, like most downloads, gets the speed of both. One connection still uses one network. On a phone, this uses your mobile data.</dd></div>
+          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1 is here.</dd></div>
+        </dl>
         <h3 id="without-the-vpn">Without the VPN</h3>
         <dl class="rows">
-          <div><dt>Block connections without the VPN <span class="default">Off</span></dt><dd>On the phone. From connecting until you disconnect, no app reaches the internet around the VPN: while it connects, changes servers or drops, everything waits. If it stays down, a notification and the Connection page say so, and <b>Unblock</b> lets apps through again. It needs All apps, so it's greyed out with only some, or all but some. After a restart, or if Android closes Leonida, only Android's own <b>Block connections without VPN</b>, in its VPN settings, can do this.</dd></div>
+          <div><dt>Block connections without the VPN <span class="default">Off</span></dt><dd>On the phone. From connecting until you disconnect, no app reaches the internet around the VPN: while it connects, changes servers or drops, everything waits. If it stays down, a notification and the Connection page say so, and <b>Unblock</b> lets apps through again. It needs All apps, so it's greyed out with only some, or all but some, and with IP ranges. After a restart, or if Android closes Leonida, only Android's own <b>Block connections without VPN</b>, in its VPN settings, can do this.</dd></div>
         </dl>
         <h3 id="names-and-packets">Names and packets</h3>
         <dl class="rows">
@@ -167,7 +178,7 @@
     </article>
     <aside class="onpage" aria-label="On this page">
       <p>On this page</p>
-      <ol><li><a href="#what-goes-through-the-tunnel">What goes through the tunnel</a></li><li><a href="#while-connected">While connected</a></li><li><a href="#without-the-vpn">Without the VPN</a></li><li><a href="#names-and-packets">Names and packets</a></li></ol>
+      <ol><li><a href="#what-goes-through-the-tunnel">What goes through the tunnel</a></li><li><a href="#while-connected">While connected</a></li><li><a href="#ip-ranges">IP ranges</a></li><li><a href="#faster-internet">Faster internet</a></li><li><a href="#without-the-vpn">Without the VPN</a></li><li><a href="#names-and-packets">Names and packets</a></li></ol>
     </aside>
   </div>
   <script src="../docs.js?v=19"></script>

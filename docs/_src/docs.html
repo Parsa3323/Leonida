@@ -67,6 +67,8 @@
         <li><a href="#tunnel">What goes through the tunnel</a></li>
         <li><a href="#devices">Paired devices</a></li>
         <li><a href="#tray">Tray and notifications</a></li>
+        <li><a href="#security">Advanced security</a></li>
+        <li><a href="#leo">Leo-v1</a></li>
         <li><a href="#updates">Updates</a></li>
         <li class="toc-group">Android</li>
         <li><a href="#android">Install on Android</a></li>
@@ -153,11 +155,13 @@
 
       <section id="add">
         <h2>Add servers</h2>
-        <p>Use <b>Add</b> at the top of the profile list. There are three ways in.</p>
+        <p>Use <b>Add</b> at the top of the profile list. It takes a subscription, a file or a link, and can make an SSH server or a chain.</p>
         <dl class="rows">
           <div><dt>Subscription</dt><dd>A link from your provider that lists many servers. Leonida fetches it and keeps it up to date. See <a href="#subscriptions">Subscriptions</a>.</dd></div>
           <div><dt>File</dt><dd>An OpenVPN profile (<code>.ovpn</code> or <code>.conf</code>), a WireGuard file (<code>.conf</code>, with <code>[Interface]</code> and <code>[Peer]</code>), or a <code>.txt</code> or <code>.json</code> file with share links in it. The file's name becomes the server's name. An OpenVPN profile can also name itself, and without either it shows the server's address.</dd></div>
           <div><dt>Paste</dt><dd>Share links, one per line, or the text of an <code>.ovpn</code> profile or a WireGuard file.</dd></div>
+          <div><dt>SSH server</dt><dd>A server you can sign in to with SSH, with a password or a private key. See <a href="#ssh-servers">SSH servers</a>.</dd></div>
+          <div><dt>Proxy Chain</dt><dd>Servers you already have, used one after another. See <a href="#proxy-chain">Proxy Chain</a>.</dd></div>
         </dl>
         <h3>Links Leonida reads</h3>
         <table>
@@ -168,13 +172,19 @@
             <tr><td><code>trojan://</code></td><td>Trojan</td></tr>
             <tr><td><code>ss://</code></td><td>Shadowsocks</td></tr>
             <tr><td><code>wireguard://</code> or <code>wg://</code></td><td>WireGuard, including WARP's reserved bytes</td></tr>
+            <tr><td><code>ssh://</code></td><td>SSH</td></tr>
             <tr><td>WireGuard <code>.conf</code> text</td><td>WireGuard</td></tr>
             <tr><td><code>.ovpn</code> text</td><td>OpenVPN</td></tr>
           </tbody>
         </table>
         <p>Profiles you add yourself go under <b>Local</b>. Servers from a subscription go under the subscription's name. A flag in front of a server comes from the country named in it.</p>
         <p>To use a server or subscription on another device, right-click it, or hold it on a phone, and choose <b>Share</b> for its QR code and link. Anyone with the link can use it as you.</p>
-        <p>After connecting to a V2Ray or WireGuard server, Leonida loads an empty page from Cloudflare or Google through it, and tells you if nothing gets through. <b>Check the server</b> in Settings turns this off.</p>
+        <p>After connecting, Leonida loads an empty page from Cloudflare or Google through it, and tells you if nothing gets through. <b>Check the server</b> in Settings turns this off.</p>
+        <h3 id="ssh-servers">SSH servers</h3>
+        <p>Any server you can sign in to with SSH works as a VPN, with nothing to install on it. Type its address, port and username, and a password or a private key. The first time, Leonida remembers the server's own key, and it won't connect if that key ever changes. Sharing an SSH server gives away its login, so whoever has the link can sign in there as you.</p>
+        <h3 id="proxy-chain">Proxy Chain</h3>
+        <p>Pick two to five of your servers, in the order to go through them. Only the first one sees your device, and sites only see the last. An SSH server can only be the first. Each server adds its own delay, so a chain is slower than one server.</p>
+        <h3>Removing one</h3>
         <p>To remove a profile, right-click it and choose <b>Remove</b>. Leonida asks first. To remove a subscription and all its servers, use the bin icon next to its name.</p>
       </section>
 
@@ -298,6 +308,44 @@
         <p>Closing the window keeps Leonida running in the tray, or the menu bar on a Mac. The helmet icon turns green while you're connected. Click it to open the window. Right-click it to see what you're connected to, connect to your last server or disconnect, test the servers, update subscriptions, or open Settings.</p>
         <p>The first time the window closes after you start the computer, a notification says Leonida is still running. It shows once per start, not every time.</p>
         <p>To make closing the window quit Leonida instead, change <b>Closing the window</b> in <a href="#s-general">General</a>.</p>
+      </section>
+
+      <section id="security">
+        <h2>Advanced security</h2>
+        <p>After connecting, Leonida tests the server and gives it a score out of 10. When there's something to warn about, it shows above the slider: click it for the reasons, or to test again.</p>
+        <h3>What it tests</h3>
+        <ul class="list">
+          <li>Whether the way to the server is encrypted</li>
+          <li>Whether the profile makes sure it's the real server</li>
+          <li>Whether the server shows fake certificates, which let it read what you do on secure sites</li>
+          <li>Whether it changes pages on their way to you</li>
+          <li>Whether sites can still see your own IP address, and your internet provider the names of the sites you open</li>
+          <li>Whether the server is in the country it says</li>
+          <li>Whether it acts differently than before, which is the part <a href="#leo">Leo-v1</a> does</li>
+        </ul>
+        <h3>When it warns</h3>
+        <dl class="rows">
+          <div><dt>Low <span class="default">Default</span></dt><dd>Only when a server shows fake certificates or changes pages.</dd></div>
+          <div><dt>Medium</dt><dd>At 6 out of 10 or less.</dd></div>
+          <div><dt>Max</dt><dd>About any problem. It also says Secure when there is none.</dd></div>
+          <div><dt>Off</dt><dd>Nothing is tested.</dd></div>
+        </dl>
+        <p>Choose it in Settings, under <a href="#s-general">General</a>. The tests can find problems, but they can't prove that a server is safe: nobody can see from outside what its owner keeps or looks at.</p>
+      </section>
+
+      <section id="leo">
+        <h2>Leo-v1</h2>
+        <p>Leo-v1 is Leonida's own small model. It runs on your device, and what it learns from, like tests, connections, drops and speeds, never leaves it.</p>
+        <h3>What it does</h3>
+        <ul class="list">
+          <li><b>Advanced server sorting</b> puts the servers that work best for you first</li>
+          <li><b>Smart network mixing</b> picks the faster network for each connection while you use two together</li>
+          <li>In <a href="#security">Advanced security</a>, it notices when a server acts differently than before</li>
+        </ul>
+        <h3>How it gets here</h3>
+        <p>It downloads by itself when Leonida opens, 1 MB or less, in the size that suits the device. It waits while a VPN is on or the internet is mobile data, and goes on from where it stopped. Until it's here, what needs it is grey, and says how far the download is. After that, server sorting and network mixing are on, and you can turn either off.</p>
+        <h3>How it updates</h3>
+        <p>A new version of Leonida can bring a newer Leo-v1, which downloads in the background. The one you have keeps working until the new one is whole and checked, and stays if anything goes wrong.</p>
       </section>
 
       <section id="updates">
@@ -441,9 +489,18 @@
         <dl class="rows">
           <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
         </dl>
+        <h3>IP ranges</h3>
+        <dl class="rows">
+          <div><dt>Use the VPN for <span class="default">All addresses</span></dt><dd>Or <b>Only these</b>, where everything else connects as usual, or <b>All but these</b>. Write one address or range on each line, like <code>10.0.0.0/8</code> or <code>10.0.0.1-10.0.0.50</code>.</dd></div>
+        </dl>
+        <h3>Faster internet</h3>
+        <dl class="rows">
+          <div><dt>Use two networks together <span class="default">Off</span></dt><dd>Wi-Fi and mobile data on a phone, or Wi-Fi, a cable or a phone over USB on a computer. What opens several connections, like most downloads, gets the speed of both. One connection still uses one network. On a phone, this uses your mobile data.</dd></div>
+          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="#leo">Leo-v1</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1 is here.</dd></div>
+        </dl>
         <h3>Without the VPN</h3>
         <dl class="rows">
-          <div><dt>Block connections without the VPN <span class="default">Off</span></dt><dd>On the phone. From connecting until you disconnect, no app reaches the internet around the VPN: while it connects, changes servers or drops, everything waits. If it stays down, a notification and the Connection page say so, and <b>Unblock</b> lets apps through again. It needs All apps, so it's greyed out with only some, or all but some. After a restart, or if Android closes Leonida, only Android's own <b>Block connections without VPN</b>, in its VPN settings, can do this.</dd></div>
+          <div><dt>Block connections without the VPN <span class="default">Off</span></dt><dd>On the phone. From connecting until you disconnect, no app reaches the internet around the VPN: while it connects, changes servers or drops, everything waits. If it stays down, a notification and the Connection page say so, and <b>Unblock</b> lets apps through again. It needs All apps, so it's greyed out with only some, or all but some, and with IP ranges. After a restart, or if Android closes Leonida, only Android's own <b>Block connections without VPN</b>, in its VPN settings, can do this.</dd></div>
         </dl>
         <h3>Names and packets</h3>
         <dl class="rows">
@@ -459,6 +516,7 @@
           <div><dt>Start with the computer <span class="default">Off</span></dt><dd>Opens Leonida in the tray when you sign in.</dd></div>
           <div><dt>Connect on start <span class="default">Off</span></dt><dd>Connects to the server you used last as soon as Leonida opens.</dd></div>
           <div><dt>Reconnect <span class="default">Off</span></dt><dd>Tries again when a V2Ray connection drops. OpenVPN asks you instead.</dd></div>
+          <div><dt>Advanced security <span class="default">Low</span></dt><dd>Tests how safe a server is after connecting. <b>Low</b> only warns about fake certificates and changed pages, <b>Medium</b> warns at 6 out of 10 or less, and <b>Max</b> warns about any problem and says Secure when there is none. It can be turned off, and is grey until Leo-v1 is here. See <a href="#security">Advanced security</a>.</dd></div>
         </dl>
         <h3>Window and updates</h3>
         <dl class="rows">
@@ -471,6 +529,7 @@
           <div><dt>Information entries <span class="default">Under the name</span></dt><dd>Lines a subscription sends as servers that are only information, like what's left. Or show them as servers, or hide them.</dd></div>
           <div><dt>User agent <span class="default">Leonida</span></dt><dd>The name Leonida gives providers when it fetches a subscription.</dd></div>
           <div><dt>Sort by ping <span class="default">On</span></dt><dd>After a test, the fastest servers come first, also in the servers widget on the phone.</dd></div>
+          <div><dt>Advanced server sorting <span class="default">On</span></dt><dd><a href="#leo">Leo-v1</a> puts the servers that work best for you first, not only the ones with the lowest ping. It needs Sort by ping, and is grey until Leo-v1 is here.</dd></div>
           <div><dt>Give up a test after <span class="default">3 seconds</span></dt><dd>How long a latency test waits for a server, from 1 to 30 seconds.</dd></div>
         </dl>
         <h3>Problems</h3>
@@ -699,7 +758,7 @@ docker logs panel</code></pre>
         </figure>
 
         <h3>Settings</h3>
-        <p>Settings has three pages, picked in the tabs under its title: <b>Panel</b>, <b>Password</b> and <b>API keys</b>. On <b>Panel</b>, everything below the mode is saved with the <b>Save</b> button under it.</p>
+        <p>Settings has four pages, picked in the tabs under its title: <b>Panel</b>, <b>Updates</b>, <b>Password</b> and <b>API keys</b>. On <b>Panel</b>, everything below the mode is saved with the <b>Save</b> button under it.</p>
         <dl class="rows">
           <div><dt>Name</dt><dd>The panel's name, shown in Leonida above its servers.</dd></div>
           <div><dt>Address</dt><dd>Where people reach the panel, used in sign-in links, subscription links and, for servers going through the panel, as the address their apps connect to. The Xray and VPN pages start from its host too.</dd></div>
@@ -713,6 +772,8 @@ docker logs panel</code></pre>
           <figcaption>Counting, sharing and passing everything through the panel</figcaption>
         </figure>
         <dl class="rows">
+          <div><dt>When a critical update comes out <span class="default">Warn</span></dt><dd>On <b>Updates</b>. Install it automatically, warn, or ignore it. See <a href="#panel-critical">Critical updates</a>.</dd></div>
+          <div><dt>Download them automatically</dt><dd>Critical updates are ready to install the moment someone says yes. Always on while they install automatically.</dd></div>
           <div><dt>Your password</dt><dd>Type the current one and a new one of at least 8 characters. Changing it signs you out everywhere else.</dd></div>
           <div><dt>API keys</dt><dd>Keys for scripts and bots, sent as <code>Authorization: Bearer</code> and the key. Give each a name, and turn on <b>Can change things</b> to let it add, change and remove users and servers; off, it can only read them. A key never changes your password, settings or other keys. See <a href="#panel-api">The API</a>.</dd></div>
         </dl>
@@ -733,6 +794,7 @@ docker logs panel</code></pre>
           <div><dt>Note</dt><dd>Only you see it, like who the account is for.</dd></div>
           <div><dt>Ends on</dt><dd>The day the account stops, picked on a calendar with shortcuts for a month or a year. <b>No end</b> keeps it open.</dd></div>
           <div><dt>Data limit</dt><dd>GB on all their servers together. Empty means no limit. An existing user shows what's used and a <b>Reset</b> button that starts counting from nothing.</dd></div>
+          <div><dt>Role <span class="default">User</span></dt><dd><b>Admin</b> means their Leonida asks them about this panel's critical updates. An admin can't open or change anything else in the panel.</dd></div>
           <div><dt>Account on</dt><dd>Off, they can't sign in or refresh, and their servers stop, without removing anything.</dd></div>
           <div><dt>Servers</dt><dd>Tick the servers they get. The count shows how many of all your servers that is.</dd></div>
           <div><dt>Server only for them</dt><dd>Paste a link or a profile, or choose a file, for a server only this person gets, like a WireGuard file or an OpenVPN profile made with their own key. Hidden in Host mode.</dd></div>
@@ -1223,10 +1285,18 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
         <ul class="list">
           <li><b>Back up</b> the data folder, or the <code>panel</code> volume with Docker. It holds everything.</li>
           <li><b>Forgot your password?</b> Run <code>docker compose exec panel leonida-panel reset-owner</code>, then restart the panel with <code>docker compose restart panel</code>. The log shows a new setup code. Your servers and users stay.</li>
-          <li><b>Update</b> from the panel itself. When there's a newer one, a round button shows after the panel's name, at the top of the sidebar. Point at it and it reads <b>Ready to download</b>. Nothing downloads or installs on its own. Click it to download the new version from its image on GitHub, and it says <b>Ready to install</b>. Click again: the panel checks it, restarts into it within a few seconds, and the page loads again. Users, servers and settings stay. It looks once every six hours. The panel has build numbers of its own, apart from Leonida's versions, shown under <b>Sign out</b>, like <b>Build 0.142.7</b>.</li>
+          <li><b>Update</b> from the panel itself. When there's a newer one, a round button shows after the panel's name, at the top of the sidebar. Point at it and it reads <b>Ready to download</b>. Only <a href="#panel-critical">critical updates</a> can download or install on their own. Click it to download the new version from its image on GitHub, and it says <b>Ready to install</b>. Click again: the panel checks it, restarts into it within a few seconds, and the page loads again. Users, servers and settings stay. It looks once every six hours. The panel has build numbers of its own, apart from Leonida's versions, shown under <b>Sign out</b>, like <b>Build 0.142.7</b>.</li>
           <li>The new version is kept in the data folder, so it's still used after the container restarts. Pulling the newest image, with <code>docker compose pull</code> and <code>docker compose up -d</code>, does the same, and a panel you built yourself updates with <code>git pull</code> and <code>docker compose up -d --build</code>.</li>
           <li>After ten wrong passwords from one address in fifteen minutes, the panel stops answering that address for a while.</li>
         </ul>
+        <h3 id="panel-critical">Critical updates</h3>
+        <p>A critical update of the panel fixes something that can't wait. In Settings, under <b>Updates</b>, choose what happens when one comes out:</p>
+        <dl class="rows">
+          <div><dt>Install automatically</dt><dd>It downloads and installs as soon as it's out. The panel restarts, and connections that go through it drop for a few seconds.</dd></div>
+          <div><dt>Warn <span class="default">Default</span></dt><dd>Every user with the Admin role is asked in their Leonida, with a notification that stays until someone answers. The first answer counts, and the panel shows who gave it.</dd></div>
+          <div><dt>Ignore</dt><dd>Nobody is asked. The update button next to the panel's name still shows it.</dd></div>
+        </dl>
+        <p>Admins are only asked when the panel's address starts with <code>https://</code>, as someone on the network could otherwise answer for them. If no admin is signed in, or none can be reached, the panel sends you a browser notification instead. Allow it on the same page, and try it with <b>Send a test</b>.</p>
       </section>
 
       <section id="problems">
@@ -1253,7 +1323,7 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
             <tr><td>Linux</td><td><code>~/.local/share/com.leonida.app</code></td></tr>
           </tbody>
         </table>
-        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, and GitHub to check for updates.</p>
+        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, and GitHub for updates and Leo-v1. After connecting, its checks also open a few small public pages through the server.</p>
       </section>
 
       <section id="safety">
