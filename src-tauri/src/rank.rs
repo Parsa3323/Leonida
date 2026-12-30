@@ -72,11 +72,14 @@ impl Size {
     }
 }
 
-/// Where they're downloaded from. Development builds can take them from
-/// elsewhere, to try one before it's out.
+/// Where they're downloaded from: this version's own release. Development
+/// builds can take them from elsewhere, to try one before it's out.
 pub const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
-    None => "https://github.com/Parsa3323/Leonida/releases/download/leo-v1",
+    None => concat!(
+        "https://github.com/Parsa3323/Leonida/releases/download/v",
+        env!("CARGO_PKG_VERSION")
+    ),
 };
 
 const EVENTS: usize = 16;

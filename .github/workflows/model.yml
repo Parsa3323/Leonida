@@ -1,47 +1,55 @@
-name: Leo-v1
+name: Leo models
 
-# Puts Leonida's model where Leonida downloads it from: a pre-release called
-# leo-v1, so it's never taken for the newest Leonida. Each file has a part of
-# its hash in its name. New ones are added and old ones stay, as older versions
-# of Leonida ask for theirs.
+# Checks Leonida's own models, and puts them in the Leonida release that uses
+# them, next to its installers. Each version of Leonida downloads its models
+# from its own release. To bring out a new model, change it in the model
+# folder: the next release of Leonida has it.
 
 on:
   push:
     branches: [main]
-    paths: ["model/*.model", model/models.json, .github/workflows/model.yml]
-  # A release makes sure of it before it's published.
-  workflow_call:
+    paths: ["model/*.model", model/models.json, src-tauri/src/rank.rs, src-tauri/src/leo.rs, .github/workflows/model.yml]
   workflow_dispatch:
+  # A release puts them in its draft.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
 
 permissions:
   contents: write
 
 jobs:
-  model:
-    name: Put Leo-v1 online
+  models:
+    name: Check the models
     runs-on: ubuntu-latest
-    concurrency: leo-v1
     steps:
       - uses: actions/checkout@v7
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Check that they're whole
         run: |
           mkdir out
           for name in $(jq -r 'keys[]' model/models.json); do
             hash=$(jq -r --arg n "$name" '.[$n]' model/models.json)
             echo "$hash  model/$name.model" | sha256sum -c
+            [ "$(head -c 5 "model/$name.model")" = LEO-1 ] || { echo "::error::$name isn't a Leo model"; exit 1; }
             cp "model/$name.model" "out/$name-${hash:0:8}.model"
           done
-          gh release view leo-v1 > /dev/null 2>&1 || gh release create leo-v1 --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "Leo-v1" \
-            --notes "Leonida's own model. Leonida downloads the file that suits the device by itself, so there's nothing to do here."
-          there=$(gh release view leo-v1 --json assets --jq '.assets[].name')
-          for file in out/*; do
-            grep -qxF "${file#out/}" <<< "$there" || gh release upload leo-v1 "$file"
-          done
-          # The way Leonida gets them, without signing in.
-          for file in out/*; do
-            curl -sSfL --retry 5 --retry-all-errors -o got "https://github.com/$GH_REPO/releases/download/leo-v1/${file#out/}"
-            cmp got "$file"
-          done
+      - name: Put them in the release
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # Leonida looks in the release of the version it was built as.
+          built=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          [ "v$built" = "$TAG" ] || { echo "::error::Cargo.toml says $built, not $TAG"; exit 1; }
+          gh release upload "$TAG" out/*.model --clobber
+      - name: Remove the release they had of their own
+        if: ${{ !inputs.tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view leo-v1 > /dev/null 2>&1; then gh release delete leo-v1 --yes --cleanup-tag; fi

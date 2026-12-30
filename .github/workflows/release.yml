@@ -24,9 +24,11 @@ jobs:
     uses: ./.github/workflows/leaks.yml
 
   model:
-    name: Leo-v1
-    needs: leaks
+    name: Leo models
+    needs: prepare
     uses: ./.github/workflows/model.yml
+    with:
+      tag: ${{ github.ref_name }}
 
   prepare:
     name: Draft the release

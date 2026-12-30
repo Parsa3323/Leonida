@@ -26,7 +26,7 @@ cd ../src-tauri && cargo test --lib rank -- --include-ignored
 
 None of them come with the app. It downloads the one that suits the device when it opens: Leo-v1, or Leo-v1-flash with little memory or few cores. Not over mobile data or a VPN. Until it's here, both options work without it, and once it is, both go on by themselves, one time. Leo-v1-lite is only for tests.
 
-**A new model** goes out with a new version of Leonida, which has its hash from `models.json`. Copy it over the one here, and `.github/workflows/model.yml` adds it to the "leo-v1" release on GitHub when it reaches main. The old ones stay there, as older versions still ask for them by name. After an update, Leonida downloads the new one in the background. The old one is used until the new one has the right hash and can be read, and stays if anything fails.
+**A new model** goes out with a new version of Leonida, which has its hash from `models.json`. Copy it over the one here, and `.github/workflows/model.yml` checks it and puts it in the next release of Leonida, next to the installers. Each version downloads its models from its own release, so older versions keep theirs. After an update, Leonida downloads the new one in the background. The old one is used until the new one has the right hash and can be read, and stays if anything fails.
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`.
 
