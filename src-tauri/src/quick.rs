@@ -104,7 +104,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     if settings.both {
         let smart = settings
             .both_smart
-            .then(|| crate::rank::mixer(Some(dir), settings.sort_model))
+            .then(|| crate::rank::mixer(Some(dir), crate::leo::best()))
             .flatten();
         let joined = crate::ways::both::join(&mut config, smart);
         tauri::async_runtime::block_on(joined)?;

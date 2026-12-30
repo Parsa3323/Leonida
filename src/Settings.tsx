@@ -1,11 +1,9 @@
-import { createPortal } from "react-dom";
-import ConfirmDialog from "./ConfirmDialog";
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
 import { step, press as pickUp } from "./haptics";
 import { listen } from "@tauri-apps/api/event";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
-import { api, type AppRule, type ModelSize, type ModelState, type Settings as Values, type TunnelMode } from "./api";
+import { api, type AppRule, type ModelState, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
@@ -17,7 +15,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Autopilot", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
+const TABS = ["Tunnel", "General", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -74,6 +72,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const phone = platform === "android";
+  const leo = useLeo(phone);
   // A phone has no system proxy for browsers alone: everything goes
   // through Android's VPN unless some apps are picked.
   const values = phone && saved.mode === "proxy" ? { ...saved, mode: "all" as TunnelMode } : saved;
@@ -267,6 +266,16 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           value={values.both}
           onChange={(both) => setNow({ both })}
         />
+        <Switch
+          name="Smart network mixing"
+          about={leo(
+            phone ? "Picks Wi-Fi or mobile data, whichever is faster" : "Picks whichever network is faster",
+            values.both ? null : phone ? "Wi-Fi and mobile data together" : "two networks together",
+          )}
+          value={values.both_smart}
+          disabled={!values.both}
+          onChange={(both_smart) => setNow({ both_smart })}
+        />
         {values.both && <Together phone={phone} />}
       </Group>
       <Group title="While connected">
@@ -352,6 +361,7 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
 
 function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onReset: () => void }) {
   const phone = platform === "android";
+  const leo = useLeo(phone);
   return (
     <>
       <Group title="Start">
@@ -449,6 +459,13 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           about="After a test, the fastest servers come first"
           value={values.sort_by_ping}
           onChange={(sort_by_ping) => setNow({ sort_by_ping })}
+        />
+        <Switch
+          name="Advanced server sorting"
+          about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping")}
+          value={values.sort_smart}
+          disabled={!values.sort_by_ping}
+          onChange={(sort_smart) => setNow({ sort_smart })}
         />
       </Group>
       <Group title="Problems">
@@ -1074,7 +1091,6 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
-        {tab === "Autopilot" && <AutopilotPage {...page} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
@@ -1085,12 +1101,6 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     </main>
   );
 }
-
-const MODELS: { size: ModelSize; name: string; about: string; weighs: string; warning: string }[] = [
-  { size: "flash", name: "Leo-1-flash", about: "The lightest, for old devices", weighs: "0.2 MB", warning: "The lightest, for old devices." },
-  { size: "lite", name: "Leo-1-lite", about: "Lighter than Leo-1", weighs: "0.3 MB", warning: "Lighter than Leo-1, and almost as good." },
-  { size: "base", name: "Leo-1", about: "The best one for most devices", weighs: "1 MB", warning: "The best one for most devices." },
-];
 
 /** Which networks are used together, and with what kind of server. */
 function Together({ phone }: { phone: boolean }) {
@@ -1113,128 +1123,31 @@ function Together({ phone }: { phone: boolean }) {
   );
 }
 
-/** What Leonida's own model does: which one, then a switch for each thing. */
-function AutopilotPage({ values, setNow, platform }: Page) {
-  const phone = platform === "android";
-  const sorts = values.sort_by_ping && values.sort_smart;
-  const mixes = values.both && values.both_smart;
-  const model = values.sort_model;
-  const [now, setGetting] = useState<ModelState | null>(null);
-  // It's downloaded on its own, so this only watches.
+/**
+ * What an option that uses Leo-1 says. It downloads on its own, and until it's
+ * here the option works without it.
+ */
+function useLeo(phone: boolean) {
+  const [now, setNow] = useState<ModelState | null>(null);
   useEffect(() => {
     let left = false;
-    const told = listen<ModelState>("model", (e) => setGetting(e.payload));
-    void told.then(() => api.modelState()).then((s) => !left && setGetting(s), () => {});
+    const told = listen<ModelState>("model", (e) => setNow(e.payload));
+    void told.then(() => api.modelState()).then((s) => !left && setNow(s), () => {});
     return () => {
       left = true;
       void told.then((off) => off());
     };
   }, []);
-  const [asks, setAsks] = useState<ModelSize | null>(null);
-  // The first one is only downloaded after they ask for it and say yes.
-  const first = now && !now.have.length && !values.model_ok ? now.best : null;
-  // Only the question goes, not the settings page.
-  useEffect(() => {
-    if (!asks) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      setAsks(null);
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [asks]);
-  const named = (size: ModelSize) => MODELS.find((m) => m.size === size)!;
-  const m = named(model);
-  if (!now) return null;
-  const getting = now.size === model && !now.here ? now : null;
-  // Does it until the picked one is here.
-  const meanwhile = (["base", "lite", "flash"] as const).find((s) => now.have.includes(s));
-  const asked = asks && named(asks);
-  const question = asked && createPortal(
-    <ConfirmDialog
-      title={`Download ${asked.name}?`}
-      text={
-        meanwhile
-          ? `${asked.warning} It's a ${asked.weighs} download.`
-          : `Autopilot needs it to work. It's a ${asked.weighs} download.`
-      }
-      action="Download"
-      danger={false}
-      onCancel={() => setAsks(null)}
-      onConfirm={() => {
-        setNow({ sort_model: asked.size, model_ok: true });
-        setAsks(null);
-      }}
-    />,
-    document.querySelector(".app") ?? document.body,
-  );
-  if (first)
-    return (
-      <div className="model-first">
-        <b>Let Leonida pick the best server for you</b>
-        <small>Needs a {named(first).weighs} download</small>
-        <button type="button" className="ghost" onClick={() => setAsks(first)}>Download</button>
-        {question}
-      </div>
-    );
-  if (!meanwhile)
-    return (
-      <div className="model-first">
-        <b>{getting?.error ? `${m.name} isn't here yet` : `Downloading ${m.name}`}</b>
-        <div className="model-bar" role="progressbar" aria-label={`Downloading ${m.name}`} aria-valuenow={now.percent}>
-          <i style={{ transform: `scaleX(${now.percent / 100})` }} />
-        </div>
-        <small>
-          {now.error ?? (now.waiting ? "Waiting for the internet. It goes on by itself" : `${now.percent}% of ${m.weighs}`)}
-        </small>
-        {now.error && <button type="button" className="ghost" onClick={() => void api.getModel()}>Try again</button>}
-      </div>
-    );
-  return (
-    <>
-    <section className="group">
-      <Pick
-        name="Model"
-        about={
-          !getting ? m.about
-          : getting.error ? `${getting.error}. ${named(meanwhile).name} does it for now`
-          : getting.waiting ? `Waiting for the internet, ${getting.percent}% done`
-          : `Downloading in the background, ${getting.percent}%`
-        }
-        value={model}
-        options={MODELS.map((m) => [m.size, m.name])}
-        missing={MODELS.map((m) => m.size).filter((s) => !now.have.includes(s))}
-        onChange={(size) => (now.have.includes(size) ? setNow({ sort_model: size }) : setAsks(size))}
-      />
-      {getting?.error && (
-        <div className="setting">
-          <div className="setting-text" />
-          <button type="button" className="ghost" onClick={() => void api.getModel()}>Try again</button>
-        </div>
-      )}
-    </section>
-    <Group title="What it does">
-      <Switch
-        name="Advanced server sorting"
-        about={values.sort_by_ping ? "Puts the servers that work best for you first" : "Turn on Sort by ping in General first"}
-        value={sorts}
-        disabled={!values.sort_by_ping}
-        onChange={(sort_smart) => setNow({ sort_smart })}
-      />
-      <Switch
-        name="Smart network mixing"
-        about={
-          !values.both ? `Turn on ${phone ? "Use Wi-Fi and mobile data together" : "Use two networks together"} in Tunnel first`
-          : phone ? "Picks Wi-Fi or mobile data, whichever is faster"
-          : "Picks whichever network is faster"
-        }
-        value={mixes}
-        disabled={!values.both}
-        onChange={(both_smart) => setNow({ both_smart })}
-      />
-    </Group>
-    {question}
-    </>
-  );
+  return (does: string, needs: string | null) => {
+    const far =
+      !now || now.here ? ""
+      : now.waits === "vpn" ? "Downloads when the VPN is off"
+      : now.waits === "mobile" ? (phone ? "Downloads on Wi-Fi" : "Downloads when you're not on mobile data")
+      : now.waits === "internet" ? "Downloads when you're online"
+      : now.error ? "Not downloaded yet"
+      : `Downloading, ${now.percent}%`;
+    if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
+    if (far) return `${far}. You can turn it on, but it's not smart yet`;
+    return now ? `${does}. Uses ${now.name}` : does;
+  };
 }

@@ -1152,7 +1152,7 @@ fn start_core(
         if settings.both {
             let smart = settings
                 .both_smart
-                .then(|| rank::mixer(data_dir(&state).ok().as_deref(), settings.sort_model))
+                .then(|| rank::mixer(data_dir(&state).ok().as_deref(), leo::best()))
                 .flatten();
             let joined = ways::both::join(&mut config, smart);
             tauri::async_runtime::block_on(joined)?;
@@ -1232,7 +1232,7 @@ fn start_core(
         }
         let smart = settings
             .both_smart
-            .then(|| rank::mixer(data_dir(&state).ok().as_deref(), settings.sort_model))
+            .then(|| rank::mixer(data_dir(&state).ok().as_deref(), leo::best()))
             .flatten();
         tauri::async_runtime::block_on(ways::both::join(config, smart, server))
     };
@@ -1717,7 +1717,7 @@ async fn networks() -> Vec<String> {
 
 /// For the next connect.
 #[tauri::command]
-fn set_settings(settings: Settings, app: AppHandle, state: State<AppState>) -> Result<(), String> {
+fn set_settings(settings: Settings, state: State<AppState>) -> Result<(), String> {
     // Says what's wrong now rather than on the next connect.
     openvpn::options(&settings, openvpn::Routes::All)?;
     let launch = settings.launch;
@@ -1725,13 +1725,6 @@ fn set_settings(settings: Settings, app: AppHandle, state: State<AppState>) -> R
     state.save();
     if before.intelligent() && !state.data.lock().unwrap().settings.intelligent() {
         rank::forget(&state);
-    }
-    let model = {
-        let d = state.data.lock().unwrap();
-        (d.settings.sort_model, d.settings.model_ok)
-    };
-    if model != (before.sort_model, before.model_ok) {
-        leo::start(&app);
     }
     #[cfg(mobile)]
     {
@@ -2824,8 +2817,6 @@ async fn watch_answers(app: AppHandle, start: Status) {
         if works && wanted && !told {
             let took = started.elapsed().as_millis() as u32;
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Connected(took))]);
-            // GitHub may only be reached through a server.
-            leo::start(&app);
         } else if !works && !told && online() {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
         }

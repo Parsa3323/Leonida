@@ -1,7 +1,6 @@
-//! Gets the model that's picked, in the background and without anyone having
-//! to stay on its page. What's cut off, by the internet or by the system
+//! Gets the model that suits this device once Leonida opens, in the background.
+//! Not over mobile data or a VPN. What's cut off, by the internet or by the system
 //! ending Leonida, goes on from where it was, also after starting again.
-//! Nothing is downloaded before they said yes to it in Autopilot.
 
 use crate::rank::Size;
 use crate::{AppState, data_dir};
@@ -10,45 +9,47 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 /// More than any model of ours, so a wrong answer can't fill the disk.
 const LARGEST: u64 = 20_000_000;
 
-/// What the page shows.
+/// What the options that use it say.
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct Getting {
-    /// The one that's picked, and whether it's here.
-    size: Size,
+    name: &'static str,
     here: bool,
-    /// All that are here.
-    have: Vec<Size>,
-    /// What this device should start with.
-    best: Size,
     percent: u64,
-    /// Cut off, and tried again in a moment.
-    waiting: bool,
-    /// Why it isn't tried again on its own.
+    /// What it waits for: "mobile" or "vpn" to end, or the "internet".
+    waits: Option<&'static str>,
+    /// Why it isn't here, when trying again right away wouldn't help.
     error: Option<&'static str>,
 }
 
 struct Now {
     running: bool,
+    /// Asked for once more while it was running.
+    again: bool,
+    failed: Option<Instant>,
     is: Option<Getting>,
 }
 
 static NOW: Mutex<Now> = Mutex::new(Now {
     running: false,
+    again: false,
+    failed: None,
     is: None,
 });
-/// Another one was picked, or it should be tried again right away.
+/// It should be tried again right away.
 static WAKE: Notify = Notify::const_new();
+/// Before asking again for what couldn't be had.
+const LATER: Duration = Duration::from_secs(600);
 
 #[derive(Debug, PartialEq)]
 enum Stop {
-    /// Another one was picked.
+    /// It shouldn't go on over this network.
     Changed,
     /// It may work in a moment.
     CutOff,
@@ -68,7 +69,7 @@ pub fn get_model(app: AppHandle) {
 }
 
 /// Leo-1, or Leo-1-flash on a device with little memory or few cores.
-fn best() -> Size {
+pub fn best() -> Size {
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     suits(memory(), cores)
 }
@@ -91,15 +92,37 @@ fn memory() -> Option<u64> {
     Some(kb / 1024)
 }
 
-/// Sees to it that the picked model is here, once they said yes.
+/// Sees to it that the model is here. For when Leonida opens or is looked at
+/// again, and when the network changes or the VPN ends.
 pub fn start(app: &AppHandle) {
     let mut now = NOW.lock().unwrap();
     if now.running {
+        now.again = true;
         WAKE.notify_one();
+        return;
+    }
+    if now.failed.is_some_and(|at| at.elapsed() < LATER) {
         return;
     }
     now.running = true;
     tauri::async_runtime::spawn(run(app.clone()));
+}
+
+/// Whether this device's internet is a VPN or mobile data now.
+fn held(app: &AppHandle) -> Option<&'static str> {
+    if connected(app) {
+        return Some("vpn");
+    }
+    #[cfg(target_os = "android")]
+    return crate::mobile::network();
+    #[cfg(desktop)]
+    crate::ways::nets::held()
+}
+
+fn connected(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let now = state.status.lock().unwrap();
+    !matches!(*now, crate::Status::Disconnected)
 }
 
 fn tell(app: &AppHandle, is: Getting) {
@@ -113,77 +136,72 @@ fn tell(app: &AppHandle, is: Getting) {
 
 async fn run(app: AppHandle) {
     let state = app.state::<AppState>();
-    let picked = || {
-        let d = state.data.lock().unwrap();
-        (d.settings.sort_model, d.settings.model_ok)
+    let size = best();
+    let is = |here, percent, waits, error| Getting {
+        name: match size {
+            Size::Flash => "Leo-1-flash",
+            Size::Lite => "Leo-1-lite",
+            Size::Base => "Leo-1",
+        },
+        here,
+        percent,
+        waits,
+        error,
     };
-    let best = best();
-    // Ends it, unless another one was picked at the last moment.
-    let ends = |was: (Size, bool)| {
+    // Ends it, unless it was asked for at the last moment.
+    let ends = |failed: bool| {
         let mut now = NOW.lock().unwrap();
-        now.running = picked() != was;
+        now.failed = failed.then(Instant::now);
+        now.running = now.again && !failed;
         !now.running
     };
-    let (mut tries, mut damaged) = (0, false);
+    let (mut tries, mut damaged, mut far) = (0, false, 0);
     loop {
-        let was = picked();
-        let (size, yes) = was;
-        let is = |here, percent, waiting, error| Getting {
-            size,
-            here,
-            have: data_dir(&state).map(|d| here_in(&d)).unwrap_or_default(),
-            best,
-            percent,
-            waiting,
-            error,
-        };
+        NOW.lock().unwrap().again = false;
         let Ok(dir) = data_dir(&state) else {
-            tell(&app, is(false, 0, false, Some("There's no place for it")));
-            if ends(was) {
-                return;
-            }
-            continue;
+            tell(&app, is(false, 0, None, Some("There's no place for it")));
+            ends(true);
+            return;
         };
         clean(&dir, size);
         if dir.join(size.file()).exists() {
-            tell(&app, is(true, 100, false, None));
-            if ends(was) {
+            tell(&app, is(true, 100, None, None));
+            if ends(false) {
                 return;
             }
             continue;
         }
-        if !yes {
-            tell(&app, is(false, 0, false, None));
-            if ends(was) {
+        let asks = app.clone();
+        let why = tauri::async_runtime::spawn_blocking(move || held(&asks)).await;
+        if let Some(why) = why.ok().flatten() {
+            tell(&app, is(false, far, Some(why), None));
+            if ends(false) {
                 return;
             }
             continue;
         }
         let part = dir.join(size.part());
-        let far = Mutex::new(0);
+        let so_far = Mutex::new(far);
         let got = fetch(
             &format!("{}/{}", crate::rank::FROM, size.file()),
             &part,
             &size.hash(),
-            || picked() == was,
+            || !connected(&app),
             |percent| {
-                *far.lock().unwrap() = percent;
-                tell(&app, is(false, percent, false, None));
+                *so_far.lock().unwrap() = percent;
+                tell(&app, is(false, percent, None, None));
             },
         )
         .await;
-        let far = *far.lock().unwrap();
+        far = *so_far.lock().unwrap();
         let why = match got {
             Ok(()) => match std::fs::rename(&part, dir.join(size.file())) {
                 Ok(()) => continue,
                 Err(_) => "Couldn't save it",
             },
-            Err(Stop::Changed) => {
-                (tries, damaged) = (0, false);
-                continue;
-            }
+            Err(Stop::Changed) => continue,
             Err(Stop::CutOff) => {
-                tell(&app, is(false, far, true, None));
+                tell(&app, is(false, far, Some("internet"), None));
                 // Soon at first, then less and less.
                 let wait = Duration::from_secs([3, 10, 30, 60, 300][tries.min(4)]);
                 tries += 1;
@@ -199,16 +217,10 @@ async fn run(app: AppHandle) {
             Err(Stop::Damaged) => "The download was damaged",
             Err(Stop::No(why)) => why,
         };
-        tell(&app, is(false, 0, false, Some(why)));
-        if ends(was) {
-            return;
-        }
+        tell(&app, is(false, 0, None, Some(why)));
+        ends(true);
+        return;
     }
-}
-
-fn here_in(dir: &Path) -> Vec<Size> {
-    let here = |size: &Size| dir.join(size.file()).exists();
-    Size::ALL.into_iter().filter(here).collect()
 }
 
 /// What was begun of another one goes, as it isn't wanted anymore.

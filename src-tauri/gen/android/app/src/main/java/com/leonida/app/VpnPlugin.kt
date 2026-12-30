@@ -7,6 +7,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -215,6 +218,17 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         else bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
         android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     } catch (e: Exception) { null }
+
+    /** Whether a VPN is on, Leonida's or another, and whether the internet is mobile data. */
+    @Command
+    fun network(invoke: Invoke) {
+        val all = activity.getSystemService(ConnectivityManager::class.java)
+        fun on(network: Network?, kind: Int) = all.getNetworkCapabilities(network)?.hasTransport(kind) == true
+        @Suppress("DEPRECATION")
+        val vpn = all.allNetworks.any { on(it, NetworkCapabilities.TRANSPORT_VPN) }
+        val mobile = on(all.activeNetwork, NetworkCapabilities.TRANSPORT_CELLULAR)
+        invoke.resolve(JSObject().put("vpn", vpn).put("mobile", mobile))
+    }
 
     /** The phone's own address on its hotspot: a private IPv4 on a hotspot-like interface. */
     @Command

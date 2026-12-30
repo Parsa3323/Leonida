@@ -1,6 +1,6 @@
 # How Leo-1 mixes networks
 
-What **Smart network mixing** in Settings, Autopilot uses. A phone can have Wi-Fi and mobile data at once, and this decides which of the two each new connection takes. It sees how fast each network has been, how long connecting takes, what's open on it, what failed, and what's still waiting. It's a part of every size of Leo-1, and works on the device alone.
+What **Smart network mixing** in Settings, Tunnel uses. A phone can have Wi-Fi and mobile data at once, and this decides which of the two each new connection takes. It sees how fast each network has been, how long connecting takes, what's open on it, what failed, and what's still waiting. It's a part of every size of Leo-1, and works on the device alone.
 
 It's trained on simulated days, as nobody's connections are collected: pages and downloads over two networks that are alike, slow, changing or stopping. So the results say how it does there, and not on real networks. At some moments both networks are tried, and the model learns which one turned out better.
 

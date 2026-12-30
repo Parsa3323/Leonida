@@ -490,6 +490,24 @@ pub fn ready() {
     });
 }
 
+/// "vpn" or "mobile" while the phone's internet is one of these.
+pub fn network() -> Option<&'static str> {
+    #[derive(Deserialize)]
+    struct Network {
+        vpn: bool,
+        mobile: bool,
+    }
+    let now = VPN
+        .get()?
+        .run_mobile_plugin::<Network>("network", ())
+        .ok()?;
+    if now.vpn {
+        Some("vpn")
+    } else {
+        now.mobile.then_some("mobile")
+    }
+}
+
 /// The phone's address on its hotspot, if it's on.
 pub fn hotspot() -> Option<String> {
     #[derive(Deserialize)]

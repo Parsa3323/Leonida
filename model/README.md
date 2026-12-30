@@ -1,6 +1,6 @@
 # Leo-1, Leonida's model
 
-One file does all that Settings, Autopilot has. It comes in three sizes: Leo-1-flash (0.2 MB), Leo-1-lite (0.3 MB) and Leo-1 (1 MB). It has a neural network for each thing it does, as they look at different things:
+One file does two options in Settings. It comes in three sizes: Leo-1-flash (0.2 MB), Leo-1-lite (0.3 MB) and Leo-1 (1 MB). It has a neural network for each thing it does, as they look at different things:
 
 - **Smart network mixing** decides between Wi-Fi and mobile data. It's the same in every size, and [`mix/`](mix/README.md) has how it's trained.
 - **Advanced server sorting** is what the rest of this page is about, and what the size changes.
@@ -23,7 +23,7 @@ python export.py pro-less leo-1
 cd ../src-tauri && cargo test --lib rank -- --include-ignored
 ```
 
-None of them come with the app. Autopilot has a button that asks first, and then downloads the one that suits the device: Leo-1, or Leo-1-flash with little memory or few cores. The others are downloaded when they're picked, and the one that's there does the work until then.
+None of them come with the app. It downloads the one that suits the device when it opens: Leo-1, or Leo-1-flash with little memory or few cores. Not over mobile data or a VPN. Until it's here, both options work without it. Leo-1-lite is only for tests.
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`. A model that takes something else needs a new file name, in both places.
 

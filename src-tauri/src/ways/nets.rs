@@ -11,6 +11,68 @@ pub struct Network {
     pub name: String,
 }
 
+/// "vpn" or "mobile" while what this computer reaches the internet through is
+/// one of these. Nothing is sent to find out.
+pub fn held() -> Option<&'static str> {
+    let ip = [
+        ("0.0.0.0:0", "1.1.1.1:53"),
+        ("[::]:0", "[2606:4700:4700::1111]:53"),
+    ]
+    .into_iter()
+    .find_map(|(from, to)| {
+        let socket = std::net::UdpSocket::bind(from).ok()?;
+        socket.connect(to).ok()?;
+        Some(socket.local_addr().ok()?.ip())
+    })?;
+    let all = if_addrs::get_if_addrs().ok()?;
+    kind(all.iter().find(|i| i.ip() == ip)?)
+}
+
+#[cfg(windows)]
+fn kind(at: &if_addrs::Interface) -> Option<&'static str> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::*;
+    // SAFETY: a plain structure, where only the index has to be right.
+    let mut row: MIB_IF_ROW2 = unsafe { std::mem::zeroed() };
+    row.InterfaceIndex = at.index?;
+    if unsafe { GetIfEntry2(&mut row) } != 0 {
+        return None;
+    }
+    let about = String::from_utf16_lossy(&row.Description);
+    let is = |names: &[&str]| names.iter().any(|n| about.contains(n));
+    match row.Type {
+        // PPP, virtual ones like Wintun's, and tunnels.
+        23 | 53 | 131 => Some("vpn"),
+        _ if is(&["TAP-", "VPN", "WireGuard"]) => Some("vpn"),
+        // Mobile broadband, and a phone over USB.
+        243 | 244 => Some("mobile"),
+        _ if is(&["NDIS", "Apple Mobile"]) => Some("mobile"),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn kind(at: &if_addrs::Interface) -> Option<&'static str> {
+    let about = std::path::Path::new("/sys/class/net").join(&at.name);
+    let says = std::fs::read_to_string(about.join("uevent")).unwrap_or_default();
+    let is = |kind: &str| {
+        says.lines()
+            .any(|l| l.strip_prefix("DEVTYPE=") == Some(kind))
+    };
+    if about.join("tun_flags").exists() || is("wireguard") || at.name.starts_with("ppp") {
+        Some("vpn")
+    } else {
+        is("wwan").then_some("mobile")
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn kind(at: &if_addrs::Interface) -> Option<&'static str> {
+    ["utun", "ppp", "ipsec"]
+        .iter()
+        .any(|n| at.name.starts_with(n))
+        .then_some("vpn")
+}
+
 /// The one the system prefers comes first.
 #[cfg(windows)]
 pub fn list() -> Vec<Network> {

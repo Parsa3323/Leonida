@@ -4,10 +4,10 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
-- Autopilot, a new tab in Settings for Leonida's own models. The first is Advanced server sorting, which puts the servers likely to work best first, from their tests, connections, drops and speeds. One model, Leo-1, does everything there. Autopilot downloads, once you say so, the size that suits your device, Leo-1 or Leo-1-flash. Leo-1-lite is in between. It's off until you turn it on, and what it learns from never leaves the device.
+- Advanced server sorting, in General: Leonida's own model, Leo-1, puts the servers that work best for you first, from their tests, connections, drops and speeds. Leo-1 downloads by itself, 1 MB or less, but not on mobile data or a VPN. The option is off until you turn it on, and what it learns from never leaves the device.
 - SSH servers: any server you can sign in to with SSH works as a VPN, with a password or a private key. Leonida remembers the server's own key and won't connect if it changes.
 - Proxy Chain: connect through up to five of your servers, one after another. Only the first sees your device, and sites only see the last.
-- Use two networks together: Wi-Fi and mobile data on the phone, and Wi-Fi, a cable or a phone over USB on a computer. So what opens several connections gets the speed of both. Smart network mixing, in Autopilot, has Leo-1 pick the network where each connection should finish first. Both are off at first.
+- Use two networks together: Wi-Fi and mobile data on the phone, and Wi-Fi, a cable or a phone over USB on a computer. So what opens several connections gets the speed of both. Smart network mixing, right below it, has Leo-1 pick the network where each connection should finish first. Both are off at first.
 - Critical updates for Leonida Panel. Its settings choose what happens when one comes out: it installs automatically, it warns, or it's ignored. A switch downloads them automatically, so they're ready to install.
 - People in the panel have a role, User or Admin. When a critical update comes out and the panel is set to warn, admins are asked in their Leonida whether to install it, in a notification that stays until someone answers.
 - When no admin can be reached, the panel asks its owner with a browser notification instead.

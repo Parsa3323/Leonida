@@ -1,4 +1,4 @@
-//! Advanced server sorting, part of Autopilot: a model of Leonida's own puts the servers likely to
+//! Advanced server sorting, from Leo-1: a model of Leonida's own puts the servers likely to
 //! work best first, where sorting by ping only knows which answers fastest.
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
@@ -384,17 +384,14 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     let Ok(dir) = data_dir(state) else {
         return HashMap::new();
     };
-    let (on, size, servers): (_, _, Vec<_>) = {
+    let size = crate::leo::best();
+    let (on, servers): (_, Vec<_>) = {
         let d = state.data.lock().unwrap();
         let all = d
             .profiles
             .iter()
             .map(|p| (p.id.clone(), key(p), protocol(p)));
-        (
-            d.settings.intelligent(),
-            d.settings.sort_model,
-            all.collect(),
-        )
+        (d.settings.intelligent(), all.collect())
     };
     if !on || servers.is_empty() {
         return HashMap::new();

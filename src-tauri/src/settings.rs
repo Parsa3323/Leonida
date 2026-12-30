@@ -92,10 +92,6 @@ pub struct Settings {
     /// Put the servers likely to work best first instead, as Leonida's own
     /// model sees it (see `rank`).
     pub sort_smart: bool,
-    /// Which size of the model does it.
-    pub sort_model: crate::rank::Size,
-    /// They said yes to downloading it.
-    pub model_ok: bool,
 
     // Proxy
     pub system_proxy: bool,
@@ -225,8 +221,6 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
-            sort_model: Default::default(),
-            model_ok: false,
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
                 .map(String::from)

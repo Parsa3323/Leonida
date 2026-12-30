@@ -166,6 +166,24 @@ export default function App({ initial }: { initial: Initial | null }) {
     const got = listen<ModelState>("model", (e) => e.payload.here && setModelAt((n) => n + 1));
     return () => void got.then((off) => off());
   }, []);
+  // It downloads on its own, but not over a VPN or mobile data. So it's asked
+  // for again once one of these may have ended.
+  useEffect(() => {
+    if (status.state !== "disconnected") return;
+    const get = () => document.visibilityState === "visible" && void api.getModel().catch(() => {});
+    get();
+    const network = (navigator as { connection?: EventTarget }).connection;
+    document.addEventListener("visibilitychange", get);
+    window.addEventListener("focus", get);
+    window.addEventListener("online", get);
+    network?.addEventListener("change", get);
+    return () => {
+      document.removeEventListener("visibilitychange", get);
+      window.removeEventListener("focus", get);
+      window.removeEventListener("online", get);
+      network?.removeEventListener("change", get);
+    };
+  }, [status.state]);
   const sortedBy = useRef(pings);
   /** From Leonida's own model, with Advanced server sorting on. */
   const [ranks, setRanks] = useState<Record<string, number>>({});

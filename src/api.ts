@@ -84,9 +84,6 @@ export interface Settings {
   sort_by_ping: boolean;
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
-  sort_model: ModelSize;
-  /** They said yes to downloading it. */
-  model_ok: boolean;
 
   system_proxy: boolean;
   bypass: string[];
@@ -185,20 +182,13 @@ export interface Ping {
   ms: number | null;
 }
 
-/** Leo-1-flash, Leo-1-lite and Leo-1. */
-export type ModelSize = "flash" | "lite" | "base";
 
-/** How far the picked model is. */
+/** Leo-1, which downloads on its own. */
 export interface ModelState {
-  size: ModelSize;
+  name: string;
   here: boolean;
-  /** All that are here. */
-  have: ModelSize[];
-  /** What this device should start with. */
-  best: ModelSize;
   percent: number;
-  /** Cut off, and tried again in a moment. */
-  waiting: boolean;
+  waits: "mobile" | "vpn" | "internet" | null;
   error: string | null;
 }
 
