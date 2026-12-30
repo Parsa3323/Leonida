@@ -1,4 +1,5 @@
-//! Wi-Fi and mobile data together: each connection to the server goes over
+//! Two networks together, like Wi-Fi and mobile data, or a computer's Wi-Fi
+//! and cable: each connection to the server goes over
 //! one of the two, so many at once get the speed of both. The server is where
 //! they come together, so sites still see one address.
 //!
@@ -32,11 +33,14 @@ static LEARNED: Mutex<Option<[(f64, f64); 2]>> = Mutex::new(None);
 /// Where a connection leaves from.
 type Leave = Arc<dyn Fn(usize) -> Option<Exit> + Send + Sync>;
 
-/// A network: Android's handle of it, or in tests another way there.
+/// A network: Android's handle of it, a computer's number for it, or in
+/// tests another way there.
 #[derive(Clone, Copy)]
 pub enum Exit {
     #[cfg(target_os = "android")]
     Network(u64),
+    #[cfg(desktop)]
+    Adapter(u32),
     #[cfg(test)]
     Through(SocketAddr),
 }
@@ -66,6 +70,12 @@ async fn dial(at: SocketAddr, exit: Option<Exit>) -> io::Result<TcpStream> {
             if unsafe { android_setsocknetwork(handle, socket.as_raw_fd()) } != 0 {
                 return Err(io::Error::last_os_error());
             }
+            at
+        }
+        #[cfg(desktop)]
+        // One on this computer itself is on no network.
+        Some(Exit::Adapter(id)) if !at.ip().is_loopback() => {
+            super::nets::bind(&socket, id, at.is_ipv4())?;
             at
         }
         #[cfg(test)]
@@ -215,6 +225,71 @@ pub async fn join(config: &mut Value, smart: Option<Net>) -> Result<(), String> 
     Ok(())
 }
 
+/// Puts it between a finished `config` and the server. `server` is its address
+/// when everything goes through the tunnel.
+#[cfg(desktop)]
+pub async fn join(
+    config: &mut Value,
+    smart: Option<Net>,
+    server: Option<&str>,
+) -> Result<(), String> {
+    use super::nets::{Network, list, place};
+    /// Those that what's learned is about.
+    static KNOWN: Mutex<[Option<Network>; 2]> = Mutex::new([None, None]);
+    let now = tokio::task::spawn_blocking(list).await.unwrap_or_default();
+    let mut first = KNOWN.lock().unwrap().clone();
+    if place(&mut first, &now) != [false, false] {
+        *LEARNED.lock().unwrap() = None;
+    }
+    *KNOWN.lock().unwrap() = first.clone();
+    let roads = Arc::new(Mutex::new(first));
+    let leave = {
+        let roads = roads.clone();
+        let tunnel = server.is_some();
+        move |road: usize| {
+            let roads = roads.lock().unwrap();
+            // A single one is left to the system, unless its routes lead into
+            // the tunnel.
+            let used = tunnel || roads.iter().flatten().count() == 2;
+            Some(Exit::Adapter(roads[road].as_ref().filter(|_| used)?.id))
+        }
+    };
+    let both = Both::new(smart, Arc::new(leave));
+    let picker = Arc::downgrade(&both.picker);
+    if !between(config, both).await? {
+        return Ok(());
+    }
+    if let Some(server) = server {
+        // What goes to the server has to go around the tunnel, also while no
+        // network is known.
+        crate::xray::go_direct(config, server);
+    }
+    // Networks come and go while it's connected.
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_secs(3));
+            if picker.strong_count() == 0 {
+                return;
+            }
+            let now = list();
+            let changed = {
+                let mut roads = roads.lock().unwrap();
+                let changed = place(&mut roads, &now);
+                *KNOWN.lock().unwrap() = roads.clone();
+                changed
+            };
+            let Some(picker) = picker.upgrade() else {
+                return;
+            };
+            let mut p = picker.lock().unwrap();
+            for road in (0..2).filter(|r| changed[*r]) {
+                p.roads[road] = Picker::new(true).roads[road].clone();
+            }
+        }
+    });
+    Ok(())
+}
+
 /// False if this server's connections can't go through it.
 pub async fn between(config: &mut Value, both: Both) -> Result<bool, String> {
     if !fits(crate::xray::dialer(config)) {
@@ -273,11 +348,17 @@ pub extern "system" fn Java_com_leonida_app_Native_both(
 impl Way for Both {
     fn open<'a>(&'a self, host: String, port: u16) -> Opening<'a> {
         Box::pin(async move {
-            // The server's address, which was looked up before.
-            let ip: std::net::IpAddr = host.parse().map_err(|_| "Not an address")?;
-            self.connect((ip, port).into())
-                .await
-                .map_err(|e| e.to_string())
+            // Often looked up before, though not without the tunnel.
+            let at = match host.parse::<std::net::IpAddr>() {
+                Ok(ip) => (ip, port).into(),
+                Err(_) => {
+                    let all = tokio::net::lookup_host((host.as_str(), port)).await;
+                    let all: Vec<SocketAddr> = all.map_err(|e| e.to_string())?.collect();
+                    let v4 = all.iter().find(|a| a.is_ipv4());
+                    *v4.or(all.first()).ok_or("The server has no address")?
+                }
+            };
+            self.connect(at).await.map_err(|e| e.to_string())
         })
     }
 }
@@ -373,6 +454,32 @@ mod tests {
                 t[0], t[1], t[2]
             );
             assert!(t[2] < t[0] * 1.05);
+        }
+    }
+
+    /// Over this computer's own network and one that leads nowhere, whose
+    /// number is in `LEONIDA_NOWHERE`.
+    #[tokio::test]
+    #[ignore = "needs the internet"]
+    async fn goes_on_when_one_leads_nowhere() {
+        let here = super::super::nets::list()[0].id;
+        let nowhere: u32 = std::env::var("LEONIDA_NOWHERE").unwrap().parse().unwrap();
+        for nets in [[here, nowhere], [nowhere, here]] {
+            for smart in [false, true] {
+                *LEARNED.lock().unwrap() = None;
+                let model = smart
+                    .then(|| crate::rank::mixer(None, Default::default()))
+                    .flatten();
+                let leave = move |r: usize| Some(Exit::Adapter(nets[r]));
+                let both = Both::new(model, Arc::new(leave));
+                let mut all = Vec::new();
+                for _ in 0..12 {
+                    let t = Instant::now();
+                    both.open("dns.google".into(), 443).await.unwrap();
+                    all.push(t.elapsed().as_millis());
+                }
+                println!("{nets:?} smart {smart}: {all:?} ms");
+            }
         }
     }
 

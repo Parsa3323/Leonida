@@ -54,7 +54,8 @@ pub struct Settings {
     /// Phones: use less when the battery is low, and disconnect and close when
     /// it's nearly empty.
     pub battery_saver: bool,
-    /// Phones: the server's connections go over Wi-Fi and mobile data both.
+    /// The server's connections go over two networks, like Wi-Fi and mobile
+    /// data, or a computer's Wi-Fi and cable.
     pub both: bool,
     /// Each over the one it should be done first on, rather than in turns.
     pub both_smart: bool,

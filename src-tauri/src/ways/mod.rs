@@ -2,10 +2,12 @@
 //! gives a SOCKS proxy on localhost, which xray then connects through, so
 //! rules, per app settings, sharing and the counts work the same with all.
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", desktop))]
 pub mod both;
 pub mod chain;
-#[cfg(any(target_os = "android", test))]
+#[cfg(desktop)]
+pub mod nets;
+#[cfg(any(target_os = "android", desktop))]
 pub mod pick;
 pub mod ssh;
 

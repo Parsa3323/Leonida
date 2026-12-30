@@ -275,7 +275,7 @@ fn parts(file: &[u8]) -> Option<(&[u8], &[u8])> {
 }
 
 /// The part that mixes networks, of the model that's picked.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", desktop))]
 pub fn mixer(dir: Option<&Path>, size: Size) -> Option<crate::ways::pick::Net> {
     use std::io::Read;
     let read = |file: &[u8]| crate::ways::pick::Net::read(parts(file)?.0);

@@ -1225,6 +1225,17 @@ fn start_core(
     #[cfg(desktop)]
     let _ = profile;
     #[cfg(desktop)]
+    let mix = |config: &mut serde_json::Value, server: Option<&str>| {
+        if !settings.both {
+            return Ok(());
+        }
+        let smart = settings
+            .both_smart
+            .then(|| rank::mixer(data_dir(&state).ok().as_deref(), settings.sort_model))
+            .flatten();
+        tauri::async_runtime::block_on(ways::both::join(config, smart, server))
+    };
+    #[cfg(desktop)]
     let live = |rules: Vec<serde_json::Value>| live::Live {
         dir: dir.to_path_buf(),
         settings: settings.clone(),
@@ -1236,6 +1247,8 @@ fn start_core(
     #[allow(unreachable_code)]
     if settings.mode != Mode::Proxy {
         xray::tunnel(&mut config, settings, server);
+        #[cfg(desktop)]
+        mix(&mut config, server)?;
         start_tunnel(app, &config)?;
         *state.core.lock().unwrap() = Some(Core::Tunnel);
         #[cfg(desktop)]
@@ -1249,6 +1262,8 @@ fn start_core(
         }
         return Ok((None, true));
     }
+    #[cfg(desktop)]
+    mix(&mut config, None)?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let config_path = dir.join("xray.json");
     std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
@@ -1682,6 +1697,21 @@ fn ready(app: AppHandle) {
 #[tauri::command]
 fn get_settings(state: State<AppState>) -> Settings {
     state.data.lock().unwrap().settings.clone()
+}
+
+/// Those a computer could use together. A phone knows its own.
+#[tauri::command]
+async fn networks() -> Vec<String> {
+    #[cfg(desktop)]
+    {
+        let all = tauri::async_runtime::spawn_blocking(ways::nets::list).await;
+        all.unwrap_or_default()
+            .into_iter()
+            .map(|n| n.name)
+            .collect()
+    }
+    #[cfg(mobile)]
+    Vec::new()
 }
 
 /// For the next connect.
@@ -3112,6 +3142,7 @@ pub fn run() {
             take_shortcut,
             rank::rank_servers,
             rank::has_model,
+            networks,
             rank::get_model,
             #[cfg(mobile)]
             scan_qr,

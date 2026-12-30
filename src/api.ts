@@ -261,6 +261,8 @@ export const api = {
   addChain: (ids: string[], name: string) => invoke<Profile>("add_chain", { ids, name }),
   /** How good each server is likely to be, 0 to 100. Empty unless Advanced server sorting is on and its model is here. */
   rankServers: () => invoke<Record<string, number>>("rank_servers"),
+  /** Those a computer could use together. */
+  networks: () => invoke<string[]>("networks"),
   hasModel: (model: ModelSize) => invoke<boolean>("has_model", { model }),
   /** Downloads the model. Tells how far it is with "model-progress", in percent. */
   getModel: (model: ModelSize) => invoke<void>("get_model", { model }),

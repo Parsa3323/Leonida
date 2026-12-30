@@ -254,21 +254,19 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           />
         </Group>
       )}
-      {phone && (
-        <Group title="Faster internet">
-          <Switch
-            name="Use Wi-Fi and mobile data together"
-            about="Pages, videos and downloads that open several connections use the speed of both. It uses your mobile data, and starts when you connect"
-            value={values.both}
-            onChange={(both) => setNow({ both })}
-          />
-          {values.both && (
-            <p className="hint">
-              For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
-            </p>
-          )}
-        </Group>
-      )}
+      <Group title="Faster internet">
+        <Switch
+          name={phone ? "Use Wi-Fi and mobile data together" : "Use two networks together"}
+          about={
+            phone
+              ? "Pages, videos and downloads that open several connections use the speed of both. It uses your mobile data, and starts when you connect"
+              : "Wi-Fi, a cable or a phone over USB. Pages, videos and downloads that open several connections use the speed of both. Starts when you connect"
+          }
+          value={values.both}
+          onChange={(both) => setNow({ both })}
+        />
+        {values.both && <Together phone={phone} />}
+      </Group>
       <Group title="While connected">
         <Switch
           name="Change apps without reconnecting"
@@ -1092,11 +1090,32 @@ const MODELS: { size: ModelSize; name: string; about: string }[] = [
   { size: "pro", name: "Leo-1-pro", about: "Does everything below. The best at sorting, and uses the most battery" },
 ];
 
+/** Which networks are used together, and with what kind of server. */
+function Together({ phone }: { phone: boolean }) {
+  const [now, setNow] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (phone) return;
+    const look = () => void api.networks().then(setNow, () => {});
+    look();
+    const again = setInterval(look, 3000);
+    return () => clearInterval(again);
+  }, [phone]);
+  const uses =
+    now === null ? null
+    : now.length > 1 ? `Uses ${now[0]} and ${now[1]}.`
+    : `${now.length ? `Only ${now[0]} is connected now` : "No network is connected now"}. Plug in a cable, or a phone with USB tethering on, and it's used too.`;
+  return (
+    <p className="hint">
+      {uses} For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
+    </p>
+  );
+}
+
 /** What Leonida's own model does: which one, then a switch for each thing. */
 function LeoteligencePage({ values, setNow, platform }: Page) {
   const phone = platform === "android";
   const sorts = values.sort_by_ping && values.sort_smart;
-  const mixes = phone && values.both && values.both_smart;
+  const mixes = values.both && values.both_smart;
   const model = values.sort_model;
   const [here, setHere] = useState<boolean | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
@@ -1160,17 +1179,12 @@ function LeoteligencePage({ values, setNow, platform }: Page) {
         about={
           phone
             ? "Uses Wi-Fi and mobile data together, and picks the one where each connection should finish first. It uses your mobile data, and starts when you connect"
-            : "Uses Wi-Fi and mobile data together, and picks the faster one for each connection. Only on phones, so turn it on there"
+            : "Uses two networks together, like Wi-Fi, a cable or a phone over USB, and picks the one where each connection should finish first. Starts when you connect"
         }
         value={mixes}
-        disabled={!phone}
         onChange={(on) => setNow(on ? { both: true, both_smart: true } : { both_smart: false })}
       />
-      {mixes && (
-        <p className="hint">
-          For VLESS, VMess and Trojan servers. If your server only allows one device, it may count this as two
-        </p>
-      )}
+      {mixes && <Together phone={phone} />}
     </Group>
     </>
   );

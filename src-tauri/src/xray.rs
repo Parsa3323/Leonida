@@ -644,6 +644,13 @@ pub fn server(raw_link: &str) -> Result<(String, u16), String> {
     parse_link(raw_link).map(|l| (l.host, l.port))
 }
 
+/// Leonida's own connections to the server go around the tunnel.
+pub fn go_direct(config: &mut Value, server: &str) {
+    let own =
+        json!({ "type": "field", "inboundTag": ["tun"], "ip": [server], "outboundTag": "direct" });
+    first(config, own);
+}
+
 /// Make a `config` also take traffic from a network adapter, for apps that
 /// don't follow the system proxy. `server` is the profile's server as an IP
 /// address: while the tunnel is up, looking up its name would need the
@@ -654,8 +661,7 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
         // One of `ways`: it's Leonida that connects to the server, which has
         // to go around the tunnel.
         if let Some(server) = server {
-            let own = json!({ "type": "field", "inboundTag": ["tun"], "ip": [server], "outboundTag": "direct" });
-            first(config, own);
+            go_direct(config, server);
         }
     } else if let Some(server) = server {
         let out = &mut out["settings"];
