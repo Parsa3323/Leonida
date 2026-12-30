@@ -1,7 +1,7 @@
 //! Gets the model that's picked, in the background and without anyone having
 //! to stay on its page. What's cut off, by the internet or by the system
 //! ending Leonida, goes on from where it was, also after starting again.
-//! Nothing is downloaded before they said yes to it in Leosense.
+//! Nothing is downloaded before they said yes to it in Autopilot.
 
 use crate::rank::Size;
 use crate::{AppState, data_dir};
