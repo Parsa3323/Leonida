@@ -76,7 +76,7 @@ pub fn get_model(app: AppHandle) {
     start(&app);
 }
 
-/// Leo-1, or Leo-1-flash on a device with little memory or few cores.
+/// Leo-v1, or Leo-v1-flash on a device with little memory or few cores.
 pub fn best() -> Size {
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     suits(memory(), cores)
@@ -164,9 +164,9 @@ async fn run(app: AppHandle) {
     let size = best();
     let is = |here, newest, percent, waits, error| Getting {
         name: match size {
-            Size::Flash => "Leo-1-flash",
-            Size::Lite => "Leo-1-lite",
-            Size::Base => "Leo-1",
+            Size::Flash => "Leo-v1-flash",
+            Size::Lite => "Leo-v1-lite",
+            Size::Base => "Leo-v1",
         },
         here,
         newest,

@@ -1141,7 +1141,7 @@ fn start_core(
     let ports = xray::free_ports(settings);
     xray::listen(&mut config, ports);
     *state.http_port.lock().unwrap() = Some(ports.1);
-    let checks = (settings.safety || ranges::chosen(settings))
+    let checks = (settings.checks_safety() || ranges::chosen(settings))
         .then(|| xray::check_ports(&mut config))
         .flatten();
     *state.check_ports.lock().unwrap() = checks;
@@ -1742,12 +1742,12 @@ fn set_settings(mut settings: Settings, state: State<AppState>) -> Result<(), St
     state.save();
     let (remembers, safety) = {
         let s = &state.data.lock().unwrap().settings;
-        (s.remembers(), s.safety)
+        (s.remembers(), s.checks_safety())
     };
     if before.remembers() && !remembers {
         rank::forget(&state);
     }
-    if before.safety && !safety {
+    if before.checks_safety() && !safety {
         safety::forget(&state);
     }
     #[cfg(mobile)]
@@ -1784,7 +1784,7 @@ async fn apply_live(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 fn default_settings(state: State<AppState>) -> Settings {
-    // What Leo-1 turned on is the usual once it was here.
+    // What Leo-v1 turned on is the usual once it was here.
     let came = state.data.lock().unwrap().settings.leo_came;
     Settings {
         leo_came: came,

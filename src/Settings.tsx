@@ -407,24 +407,28 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           value={values.check_server}
           onChange={(check_server) => setNow({ check_server })}
         />
-        <Switch
-          name="Advanced security"
-          about={leo("After connecting, tests how safe the server is", null, true)}
-          value={values.safety}
-          disabled={!here}
-          onChange={(safety) => set({ safety })}
-        />
         <Pick
-          name="Safety warnings"
-          about={{ low: "Only shows up at 2 out of 10 or less", medium: "Only shows up at 6 out of 10 or less", max: "Shows if it's secure, and warns about any problem" }[values.safety_level]}
-          value={values.safety_level}
-          disabled={!here || !values.safety}
+          name="Advanced security"
+          about={leo(
+            {
+              off: "Tests how safe each server is after connecting",
+              low: "Only warns at 2 out of 10 or less",
+              medium: "Warns at 6 out of 10 or less",
+              max: "Warns about any problem, or says Secure",
+            }[values.security],
+            null,
+            true,
+          )}
+          value={values.security}
+          disabled={!here}
           options={[
+            ["off", "Off"],
             ["low", "Low"],
             ["medium", "Medium"],
             ["max", "Max"],
           ]}
-          onChange={(safety_level) => setNow({ safety_level })}
+          // Turning it on takes the next connect, and the rest works right away.
+          onChange={(security) => (values.security === "off" ? set : setNow)({ security })}
         />
       </Group>
       {phone && (
@@ -1166,7 +1170,7 @@ function Together({ phone }: { phone: boolean }) {
 }
 
 /**
- * What an option that uses Leo-1 says. It downloads on its own. Until it's
+ * What an option that uses Leo-v1 says. It downloads on its own. Until it's
  * here an option works without it, unless it `must` have it.
  */
 function useLeo(phone: boolean) {
@@ -1180,7 +1184,7 @@ function useLeo(phone: boolean) {
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
-    if (far && must) return `${far}. It needs Leo-1 to work`;
+    if (far && must) return `${far}. It needs Leo-v1 to work`;
     if (far) return `${far}. Until then, it uses the simpler version`;
     if (!now) return does;
     // The old one works until the new one is here.

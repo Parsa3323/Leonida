@@ -1,6 +1,6 @@
-# How Leo-1 notices that a server changed
+# How Leo-v1 notices that a server changed
 
-The one part of **Advanced security** in Settings, General that a model does. It looks at the last 32 things that happened with a server on this device (tests, connections that worked, failed or dropped, speeds) and how it did in each test next to the other servers, and says whether it acts differently than it used to. It's a part of every size of Leo-1, and works on the device alone.
+The one part of **Advanced security** in Settings, General that a model does. It looks at the last 32 things that happened with a server on this device (tests, connections that worked, failed or dropped, speeds) and how it did in each test next to the other servers, and says whether it acts differently than it used to. It's a part of every size of Leo-v1, and works on the device alone.
 
 It's trained on simulated servers, as nobody's connections are collected. Half of them change at some moment: slower or quicker to answer, failing or dropping more, or carrying less. What happens to every server at once, like going from Wi-Fi to mobile data, isn't a change. So the results say how it does there, and not on real servers.
 
@@ -15,7 +15,7 @@ What the model is given is worked out in `noticing` in `src-tauri/src/rank.rs`, 
 
 On 400,000 simulated servers it wasn't trained on:
 
-| Wrong about servers that stayed the same | Changes a simple rule finds | Changes Leo-1 finds |
+| Wrong about servers that stayed the same | Changes a simple rule finds | Changes Leo-v1 finds |
 |---|---|---|
 | 1 in 100 | 11% | 52% |
 | 1 in 500 | 2% | 42% |

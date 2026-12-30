@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Check, Minus, TriangleAlert } from "lucide-react";
-import type { SafetyReport } from "./api";
+import type { SafetyReport, Settings } from "./api";
 
 const country = (code: string | null) => {
   try {
@@ -25,7 +25,7 @@ const FOUND: Record<string, (r: SafetyReport) => [string, string, string]> = {
 export const scoreOf = (r: SafetyReport) => (r.score === null ? "Couldn't check" : `${r.score} out of 10`);
 
 /** What the line above the slider says at each level, if anything. Only the highest one also says when all is well. */
-export function verdict(r: SafetyReport, level: "low" | "medium" | "max"): { warns: boolean; text: string } | null {
+export function verdict(r: SafetyReport, level: Settings["security"]): { warns: boolean; text: string } | null {
   const warns = level === "max" ? r.tests.some((t) => t.fine === false) : r.score !== null && r.score <= (level === "medium" ? 6 : 2);
   if (!warns && level !== "max") return null;
   return { warns, text: r.score === null ? "Safety not checked" : warns ? `Safety ${scoreOf(r)}` : "Secure" };

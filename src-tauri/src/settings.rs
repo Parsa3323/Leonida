@@ -92,17 +92,15 @@ pub struct Settings {
     /// Put the servers likely to work best first instead, as Leonida's own
     /// model sees it (see `rank`).
     pub sort_smart: bool,
-    /// Test each server that's connected to, and score how safe it looks
-    /// (see `safety`).
-    pub safety: bool,
-    /// When that score is a warning: "low" from 2 down, "medium" from 6 down, or
-    /// "max" for any problem.
-    pub safety_level: String,
+    /// Test each server that's connected to, score how safe it looks (see
+    /// `safety`) and say so: "low" from 2 out of 10 down, "medium" from 6
+    /// down, "max" always, or "off".
+    pub security: String,
     /// Which addresses go through the server: "" for all of them, "only" those
     /// in `ranges`, or all "except" those.
     pub ranges_mode: String,
     pub ranges: Vec<String>,
-    /// Leo-1 was here once, and turned on what uses it.
+    /// Leo-v1 was here once, and turned on what uses it.
     pub leo_came: bool,
 
     // Proxy
@@ -199,7 +197,11 @@ pub struct Settings {
 impl Settings {
     /// What happens with servers is kept, for the options that go by it.
     pub fn remembers(&self) -> bool {
-        self.intelligent() || self.safety
+        self.intelligent() || self.checks_safety()
+    }
+
+    pub fn checks_safety(&self) -> bool {
+        self.security != "off"
     }
 
     pub fn intelligent(&self) -> bool {
@@ -240,8 +242,7 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
-            safety: false,
-            safety_level: "medium".into(),
+            security: "low".into(),
             ranges_mode: String::new(),
             ranges: Vec::new(),
             leo_came: false,

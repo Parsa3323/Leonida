@@ -1,4 +1,4 @@
-"""Trains the part of Leo-1 that mixes networks. python train.py <rounds> <seconds of simulating each> <width>
+"""Trains the part of Leo-v1 that mixes networks. python train.py <rounds> <seconds of simulating each> <width>
 Each round plays days with the model of the round before, tries both networks at
 some moments, and learns which one turned out better."""
 import math, os, struct, subprocess, sys

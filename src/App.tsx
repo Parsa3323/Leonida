@@ -598,8 +598,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [reports, setReports] = useState<Record<string, SafetyReport>>({});
   const [checking, setChecking] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
-  // Leo-1 does part of it, so it waits for that.
-  const checksSafety = !!useModel()?.here && !!settings?.safety;
+  // Leo-v1 does part of it, so it waits for that.
+  const checksSafety = !!useModel()?.here && !!settings && settings.security !== "off";
   useEffect(() => {
     if (!checksSafety) return setReports({});
     void api.safetyReports().then((r) => setReports((now) => ({ ...r, ...now })), () => {});
@@ -1150,9 +1150,9 @@ export default function App({ initial }: { initial: Initial | null }) {
     rows.push(["Covers", (connected && covers) || coverage(settings, current.kind, platform)]);
   }
   const report = checksSafety && current ? reports[current.id] : undefined;
-  const told = report && verdict(report, settings?.safety_level ?? "medium");
+  const told = report && verdict(report, settings?.security ?? "low");
   const checkingThis = checking && connected && status.profile_id === current?.id;
-  const checkingTold = checkingThis && settings?.safety_level === "max";
+  const checkingTold = checkingThis && settings?.security === "max";
   if (currentSub) {
     const left = dataLeft(currentSub);
     const days = daysLeft(currentSub, now);

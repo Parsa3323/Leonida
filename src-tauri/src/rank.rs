@@ -1,4 +1,4 @@
-//! Advanced server sorting, from Leo-1: a model of Leonida's own puts the servers likely to
+//! Advanced server sorting, from Leo-v1: a model of Leonida's own puts the servers likely to
 //! work best first, where sorting by ping only knows which answers fastest.
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
@@ -17,13 +17,13 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
-/// Leo-1, in three sizes, each with all it does in one file.
+/// Leo-v1, in three sizes, each with all it does in one file.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
     Flash,
     Lite,
-    /// Leo-1 itself, once called Leo-1-pro.
+    /// Leo-v1 itself, once called Leo-v1-pro.
     #[default]
     #[serde(alias = "pro")]
     Base,
@@ -34,9 +34,9 @@ impl Size {
 
     fn name(self) -> &'static str {
         match self {
-            Size::Flash => "leo-1-flash",
-            Size::Lite => "leo-1-lite",
-            Size::Base => "leo-1",
+            Size::Flash => "leo-v1-flash",
+            Size::Lite => "leo-v1-lite",
+            Size::Base => "leo-v1",
         }
     }
 
@@ -76,7 +76,7 @@ impl Size {
 /// elsewhere, to try one before it's out.
 pub const FROM: &str = match option_env!("LEONIDA_MODELS") {
     Some(url) => url,
-    None => "https://github.com/Parsa3323/Leonida/releases/download/leo-1",
+    None => "https://github.com/Parsa3323/Leonida/releases/download/leo-v1",
 };
 
 const EVENTS: usize = 16;
@@ -585,7 +585,7 @@ mod tests {
         // Nothing does it without any.
         assert_eq!(
             Size::Flash.usable(&dir),
-            Some(dir.join("leo-1-flash.model"))
+            Some(dir.join("leo-v1-flash.model"))
         );
         assert!(mixer(Some(&dir), Size::Lite).is_some());
         assert!(mixer(Some(&dir.join("mix")), Size::Base).is_none());
@@ -689,7 +689,7 @@ mod tests {
             says: Vec<f32>,
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model");
-        let file = std::fs::read(root.join("leo-1.model")).unwrap();
+        let file = std::fs::read(root.join("leo-v1.model")).unwrap();
         let model = Model::read(parts(&file).unwrap()[1], NOTICES).unwrap();
         let cases = std::fs::read(root.join("change/out/cases.json")).unwrap();
         let cases: Cases = serde_json::from_slice(&cases).unwrap();

@@ -4,7 +4,7 @@
 //! they come together, so sites still see one address.
 //!
 //! The usual way takes turns. The smart one has Leonida's own model,
-//! Leo-1, pick the network a connection should be done first on.
+//! Leo-v1, pick the network a connection should be done first on.
 
 use super::pick::{Net, Picker};
 use super::{Opening, Stream, Way};

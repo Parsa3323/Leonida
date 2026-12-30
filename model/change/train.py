@@ -1,4 +1,4 @@
-"""Trains the part of Leo-1 that notices when a server starts acting
+"""Trains the part of Leo-v1 that notices when a server starts acting
 differently than it used to. python train.py [steps]
 
 Nobody's connections are collected, so servers are made up here: how far away
@@ -132,7 +132,7 @@ def main():
     g = torch.Generator(DEVICE).manual_seed(7)
     m = nn.Sequential(nn.Linear(INPUTS, WIDTH), nn.ReLU(), nn.Linear(WIDTH, WIDTH), nn.ReLU(), nn.Linear(WIDTH, 1))
     opt = torch.optim.AdamW(m.parameters(), lr=2e-3, weight_decay=1e-3)
-    print("Leo-1, noticing changes, on", DEVICE, flush=True)
+    print("Leo-v1, noticing changes, on", DEVICE, flush=True)
     began, mean = time.time(), 0.0
     for i in range(steps):
         for p in opt.param_groups:

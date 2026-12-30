@@ -5,7 +5,7 @@ import { api, type ModelState } from "./api";
 /** Kept, so a page that opens later starts with it. */
 let last: ModelState | null = null;
 
-/** How far Leo-1 is. Null until that's known. */
+/** How far Leo-v1 is. Null until that's known. */
 export function useModel() {
   const [now, setNow] = useState(last);
   useEffect(() => {

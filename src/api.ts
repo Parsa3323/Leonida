@@ -96,14 +96,12 @@ export interface Settings {
   sort_by_ping: boolean;
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
-  /** Test each server that's connected to, and score how safe it looks. */
-  safety: boolean;
-  /** When that score is a warning: from 2 down, from 6 down, or for any problem. */
-  safety_level: "low" | "medium" | "max";
+  /** Test each server that's connected to, and score how safe it looks. Shown from 2 out of 10 down, from 6 down, or always. */
+  security: "off" | "low" | "medium" | "max";
   /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */
   ranges_mode: "" | "only" | "except";
   ranges: string[];
-  /** Leo-1 was here once, and turned on what uses it. */
+  /** Leo-v1 was here once, and turned on what uses it. */
   leo_came: boolean;
 
   system_proxy: boolean;
@@ -204,7 +202,7 @@ export interface Ping {
 }
 
 
-/** Leo-1, which downloads on its own. */
+/** Leo-v1, which downloads on its own. */
 export interface ModelState {
   name: string;
   /** One that works is here, maybe an older one. */

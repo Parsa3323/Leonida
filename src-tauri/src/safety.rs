@@ -1,6 +1,6 @@
 //! Advanced security: tests of the server in use. Each one is a fixed rule
 //! about something that was seen, and what can't be told is said to be
-//! unknown rather than fine or bad. Only `usual` asks Leo-1.
+//! unknown rather than fine or bad. Only `usual` asks Leo-v1.
 //!
 //! The pages it loads are small public ones, and no address is kept.
 
@@ -277,7 +277,7 @@ pub fn forget(state: &AppState) {
 pub fn safety_reports(state: State<AppState>) -> HashMap<String, Report> {
     let mut all = saved(&state);
     let data = state.data.lock().unwrap();
-    if !data.settings.safety {
+    if !data.settings.checks_safety() {
         return HashMap::new();
     }
     data.profiles
@@ -418,7 +418,7 @@ pub async fn check_safety(said: Option<String>, app: AppHandle) -> Result<Report
         said,
         at: crate::now_ms() as u64 / 1000,
     };
-    if state.data.lock().unwrap().settings.safety {
+    if state.data.lock().unwrap().settings.checks_safety() {
         let known: Vec<String> = {
             let data = state.data.lock().unwrap();
             data.profiles
@@ -508,5 +508,91 @@ mod tests {
         assert!(knows_server("client\n  remote-cert-tls server\n"));
         assert!(knows_server("<secret>\nx\n</secret>"));
         assert!(!knows_server("client\n# remote-cert-tls server\n"));
+    }
+
+    /// Tries it on real servers, without connecting Leonida to them. Each gets
+    /// its own xray that only this test uses. LEONIDA_STATE is a state.json,
+    /// which is only read, and no name or address is printed.
+    #[tokio::test]
+    #[ignore = "needs real servers"]
+    async fn real_servers() {
+        use std::io::Write;
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let text = std::fs::read(std::env::var("LEONIDA_STATE").unwrap()).unwrap();
+        let state: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        let profiles: Vec<Profile> = serde_json::from_value(state["profiles"].clone()).unwrap();
+        let mut all = tokio::task::JoinSet::new();
+        let few = std::sync::Arc::new(tokio::sync::Semaphore::new(5));
+        for (i, p) in profiles.into_iter().enumerate() {
+            let few = few.clone();
+            all.spawn(async move {
+                let _one = few.acquire().await;
+                let flag: Vec<u32> = p.name.chars().map(|c| c as u32).collect();
+                let said = flag.windows(2).find_map(|w| {
+                    let letter = |c: u32| {
+                        (0x1f1e6..=0x1f1ff)
+                            .contains(&c)
+                            .then(|| (b'A' + (c - 0x1f1e6) as u8) as char)
+                    };
+                    Some([letter(w[0])?, letter(w[1])?].iter().collect::<String>())
+                });
+                let mut config = match crate::xray::config(&p.raw, &Settings::default()) {
+                    Ok(c) => c,
+                    Err(_) => return (i, format!("{} can't be read", p.protocol)),
+                };
+                config["inbounds"] = serde_json::json!([]);
+                config["log"] = serde_json::json!({ "loglevel": "none" });
+                let (through, around) = crate::xray::check_ports(&mut config).unwrap();
+                let mut xray = std::process::Command::new(std::env::var("XRAY").unwrap())
+                    .args(["run", "-c", "stdin:"])
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap();
+                let mut to = xray.stdin.take().unwrap();
+                to.write_all(config.to_string().as_bytes()).unwrap();
+                drop(to);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let through = client(Some(through), true).unwrap();
+                let around = client(Some(around), true).unwrap();
+                let began = std::time::Instant::now();
+                let (secure, same, out, here) = tokio::join!(
+                    certificates(&through, Some(&around)),
+                    pages(&through, Some(&around)),
+                    trace(&through, TRACE),
+                    trace(&around, TRACE)
+                );
+                let took = began.elapsed().as_millis();
+                let _ = xray.kill();
+                let _ = xray.wait();
+                let hidden = out.as_ref().zip(here.as_ref()).map(|(a, b)| a.ip != b.ip);
+                let found = tests(&[
+                    ("encryption", encrypted(&p)),
+                    ("certificates", secure),
+                    ("pages", same),
+                    ("address", hidden),
+                    ("country", as_said(said.as_deref(), out.as_ref())),
+                ]);
+                let each: Vec<String> = found
+                    .iter()
+                    .map(|t| format!("{} {:?}", t.name, t.fine))
+                    .collect();
+                let exit = out.and_then(|o| o.country);
+                let (score, each) = (score(&found), each.join(", "));
+                (
+                    i,
+                    format!(
+                        "{} {score:?}: {each}; says {said:?}, is {exit:?}; {took} ms",
+                        p.protocol
+                    ),
+                )
+            });
+        }
+        let mut lines = all.join_all().await;
+        lines.sort();
+        for (i, line) in lines {
+            println!("{i} {line}");
+        }
     }
 }

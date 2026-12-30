@@ -12,7 +12,7 @@ pub const INPUTS: usize = EACH * 2 + 2;
 /// other. Further apart, as after many started at once, it isn't trusted.
 const CLOSE: f32 = 0.3;
 
-/// The part of Leo-1 that mixes networks, a small neural network. Above 0 it's for mobile data.
+/// The part of Leo-v1 that mixes networks, a small neural network. Above 0 it's for mobile data.
 pub struct Net(Vec<(Vec<f32>, Vec<f32>)>);
 
 impl Net {
