@@ -2,7 +2,9 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.9.1
+
+**Critical update.** It makes the update button on phones work again, and makes Leonida on computers safer.
 
 - A kill switch on computers: Block connections without the VPN, in Settings under Tunnel. From connecting until you disconnect, nothing gets out around the VPN, even while it drops, changes servers or Leonida crashes. It works on Windows, Linux and Mac when all apps go through the tunnel, and is off until you turn it on.
 - Files with a password: Export, in the menu of a server or subscription, saves the servers you choose to one .leonida file that only opens with your password. Add it as a file on any device with Leonida. It works for V2Ray, WireGuard, OpenVPN, SSH and proxy chains.
