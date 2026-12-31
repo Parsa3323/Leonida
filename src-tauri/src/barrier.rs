@@ -269,14 +269,16 @@ table inet leonida {{
 /// counts.
 #[cfg(any(target_os = "macos", test))]
 fn pf_rules(plan: &Plan, adapters: &[&str]) -> String {
-    let mut r = String::from("pass quick on lo0 all\n");
+    // Without states, as those only begin with a new connection: what's open to
+    // the server, or in the tunnel, goes on when this goes up later.
+    let mut r = String::from("pass quick on lo0 all no state\n");
     for a in adapters {
-        r += &format!("pass quick on {a} all\n");
+        r += &format!("pass quick on {a} all no state\n");
     }
     r += &format!("pass out quick proto {{ tcp, udp }} all group {GROUP}\n");
     for ip in &plan.servers {
         let family = if ip.is_ipv4() { "inet" } else { "inet6" };
-        r += &format!("pass out quick {family} from any to {ip}\n");
+        r += &format!("pass out quick {family} from any to {ip} no state\n");
     }
     r += "pass out quick inet proto udp from any port 68 to any port 67\n";
     r += "pass out quick inet6 proto udp from any port 546 to any port 547\n";
@@ -381,8 +383,8 @@ mod tests {
         for lan in [true, false] {
             let r = pf_rules(&plan(lan), &["tun3"]);
             assert!(r.ends_with("block drop out quick all\n"));
-            assert!(r.contains("pass quick on tun3 all\n"));
-            assert!(r.contains("pass out quick inet from any to 203.0.113.7\n"));
+            assert!(r.contains("pass quick on tun3 all no state\n"));
+            assert!(r.contains("pass out quick inet from any to 203.0.113.7 no state\n"));
             assert_eq!(r.contains("port { 53, 853 }"), lan);
         }
         let before = pf_rules(&Plan::default(), &[]);
