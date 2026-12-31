@@ -296,6 +296,7 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           about={leo(
             phone ? "Picks Wi-Fi or mobile data, whichever is faster" : "Picks whichever network is faster",
             values.both ? null : phone ? "Wi-Fi and mobile data together" : "two networks together",
+            values.both_smart,
           )}
           value={values.both_smart}
           disabled={!here || !values.both}
@@ -420,6 +421,7 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
               max: "Warns about any problem, or says Secure",
             }[values.security],
             null,
+            values.security !== "off",
           )}
           value={values.security}
           disabled={!here}
@@ -510,7 +512,7 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
         />
         <Switch
           name="Advanced server sorting"
-          about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping")}
+          about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping", values.sort_smart)}
           value={values.sort_smart}
           disabled={!here || !values.sort_by_ping}
           onChange={(sort_smart) => setNow({ sort_smart })}
@@ -1186,11 +1188,11 @@ function Together({ phone }: { phone: boolean }) {
 
 /**
  * What an option that uses Leo-v1.5 says. It downloads on its own, and until
- * it's here they're gray.
+ * it's here they're gray. While one is `on`, it says which version it uses.
  */
 function useLeo(phone: boolean) {
   const now = useModel();
-  return (does: string, needs: string | null) => {
+  return (does: string, needs: string | null, on: boolean) => {
     const far =
       !now || now.here ? ""
       : now.waits === "vpn" ? "Downloads when the VPN is off"
@@ -1200,9 +1202,9 @@ function useLeo(phone: boolean) {
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
     if (far) return `${far}. It needs Leo-v1.5 to work`;
-    if (!now) return does;
+    if (!now || !on) return does;
+    if (now.newest) return `${does}, ${now.name}`;
     // The old one works until the new one is here.
-    const news = !now.newest && !now.waits && !now.error ? `, updating ${now.percent}%` : "";
-    return `${does}. Uses ${now.name}${news}`;
+    return now.waits || now.error ? does : `${does}, updating to ${now.name}, ${now.percent}%`;
   };
 }
