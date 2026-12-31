@@ -522,9 +522,10 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
               ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
               : "Turn on Advanced server sorting first"
           }
-          value={values.help_train}
+          value={values.train_ai}
+          asks
           disabled={!here || !values.sort_by_ping || !values.sort_smart}
-          onChange={(help_train) => (help_train ? setNow({ help_train }) : onStopTraining())}
+          onChange={(train_ai) => (train_ai ? setNow({ train_ai }) : onStopTraining())}
         />
       </Group>
       <Group title="Problems">

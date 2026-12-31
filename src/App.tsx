@@ -30,7 +30,7 @@ import PanelAsks from "./PanelAsks";
 import { useUpdate } from "./UpdateButton";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { shake, step, success } from "./haptics";
+import { shake, step, success, toggled } from "./haptics";
 import { useSwipePages } from "./swipePages";
 
 /** Little memory, in GB, so most likely a slow phone. */
@@ -1640,7 +1640,8 @@ export default function App({ initial }: { initial: Initial | null }) {
           onCancel={() => setStopsTraining(false)}
           onConfirm={() => {
             setStopsTraining(false);
-            void run(() => changeSettings({ help_train: false }, false));
+            toggled(false);
+            void run(() => changeSettings({ train_ai: false }, false));
           }}
         />
       )}

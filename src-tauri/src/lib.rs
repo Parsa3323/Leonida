@@ -1913,15 +1913,17 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety, help_train) = {
+    let (remembers, safety, train_ai) = {
         let s = &state.data.lock().unwrap().settings;
-        (s.remembers(), s.checks_safety(), s.help_train)
+        (s.remembers(), s.checks_safety(), s.train_ai)
     };
     if before.remembers() && !remembers {
         rank::forget(&state);
     }
-    if before.help_train && !help_train {
+    if before.train_ai && !train_ai {
         lesson::forget(&state);
+    } else if !before.train_ai && train_ai {
+        tauri::async_runtime::spawn(train_now(app.clone()));
     }
     if before.checks_safety() && !safety {
         safety::forget(&state);
@@ -1951,6 +1953,25 @@ fn set_settings(
         ));
     }
     Ok(())
+}
+
+/// Just turned on: it doesn't wait for the next connection.
+async fn train_now(app: AppHandle) {
+    let (openvpn, settings) = {
+        let state = app.state::<AppState>();
+        let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone() else {
+            return;
+        };
+        let d = state.data.lock().unwrap();
+        let p = d.profiles.iter().find(|p| p.id == profile_id);
+        (
+            p.is_some_and(|p| p.kind == profile::Kind::Openvpn),
+            d.settings.clone(),
+        )
+    };
+    if let Some(client) = way_in(&app, openvpn, &settings).await {
+        lesson::send(app, client, false).await;
+    }
 }
 
 /// Put a changed app choice or system proxy into effect on the connection in
@@ -3168,7 +3189,7 @@ async fn watch_answers(app: AppHandle, start: Status) {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
         }
         if works && !told {
-            tauri::async_runtime::spawn(lesson::send(app.clone(), client.clone()));
+            tauri::async_runtime::spawn(lesson::send(app.clone(), client.clone(), true));
         }
         if let Some(status) = changed {
             let _ = app.emit("status", status);

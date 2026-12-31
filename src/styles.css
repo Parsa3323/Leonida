@@ -511,7 +511,9 @@ button.update:active .update-dot { transform: scale(0.92); }
   .android .status-value { font-size: 22px; line-height: 28px; }
   .android .readout .row { min-height: 24px; }
 }
-.android .backdrop { overflow-y: auto; padding: 16px 0; place-items: safe center; }
+/* In the middle of the whole screen, as there is no title bar to keep free. */
+.android .backdrop { inset: 0; overflow-y: auto; padding: 16px 0; place-items: safe center; }
+.android .backdrop::before { display: none; }
 .pages {
   position: relative; display: flex; flex: none; padding: 4px;
   margin: 0 16px calc(12px + env(safe-area-inset-bottom));

@@ -51,7 +51,7 @@ static CARRIED: AtomicU64 = AtomicU64::new(0);
 pub static LOST: AtomicU8 = AtomicU8::new(0);
 
 fn allowed(s: &Settings) -> bool {
-    s.help_train && s.intelligent() && !COLLECTOR.is_empty()
+    s.train_ai && s.intelligent() && !COLLECTOR.is_empty()
 }
 
 fn on(state: &AppState) -> bool {
@@ -185,37 +185,64 @@ fn batch(
     }))
 }
 
-/// For when a server was just seen to work. `client` goes through it.
-pub async fn send(app: AppHandle, client: reqwest::Client) {
+/// For when a server was just seen to work, and for when this was just turned
+/// on, which doesn't have to `settle`. `client` goes through the server.
+pub async fn send(app: AppHandle, client: reqwest::Client, settle: bool) {
     let state = app.state::<AppState>();
     let Ok(dir) = data_dir(&state) else { return };
-    let file = dir.join("lesson.txt");
-    let last = std::fs::read_to_string(&file).ok();
-    let now = rank::now();
-    if !on(&state) || !due(last.and_then(|t| t.trim().parse().ok()), now) {
+    let file = dir.join("sent.txt");
+    let last = || std::fs::read_to_string(&file).ok()?.trim().parse().ok();
+    if !on(&state) || !due(last(), rank::now()) {
         return;
     }
-    // After the connection has settled, and not in its first moments.
-    tokio::time::sleep(Duration::from_secs(20)).await;
+    if settle {
+        // After the connection has settled, and not in its first moments.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+    }
+    // Another one may have gone meanwhile.
+    let (before, now) = (last(), rank::now());
+    if !due(before, now) {
+        return;
+    }
     let (hour, weekend) = crate::smart::clock();
     let (lately, picks) = (rank::lately(&state, 2 * DAY), read(&dir));
     let Some(batch) = batch(lately, &picks, now, hour, weekend) else {
         return;
     };
     // Turned off in this moment counts too.
-    // Before it goes: twice the same is worse than none, and one that fails
-    // can wait for tomorrow.
+    // Before it goes: twice the same is worse than none.
     if !on(&state) || std::fs::write(&file, now.to_string()).is_err() {
         return;
     }
     // The next one has only what comes after this.
     let _ = std::fs::remove_file(dir.join("picks.json"));
-    let _ = client
+    let answer = client
         .post(COLLECTOR)
         .header("Content-Type", "application/json")
         .body(batch.to_string())
         .send()
         .await;
+    // Without an answer it may still have come, so only what surely didn't is
+    // for the next connection.
+    let missed = match &answer {
+        Ok(r) => !r.status().is_success(),
+        Err(e) => e.is_connect(),
+    };
+    match &answer {
+        Ok(r) => eprintln!("Help train AI: {}", r.status().as_u16()),
+        Err(e) if e.is_timeout() => eprintln!("Help train AI: no answer in time"),
+        Err(_) => eprintln!("Help train AI: couldn't reach the collector"),
+    }
+    if missed && on(&state) {
+        let _ = match before {
+            Some(t) => std::fs::write(&file, t.to_string()),
+            None => std::fs::remove_file(&file),
+        };
+        let all = [picks, read(&dir)].concat();
+        if let Ok(text) = serde_json::to_vec(&all) {
+            let _ = std::fs::write(dir.join("picks.json"), text);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -229,7 +256,7 @@ mod tests {
             ..Settings::default()
         };
         assert!(allowed(&s));
-        s.help_train = false;
+        s.train_ai = false;
         assert!(!allowed(&s));
     }
 
