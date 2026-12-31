@@ -1056,7 +1056,9 @@ button.update:active .update-dot { transform: scale(0.92); }
 .score:hover:enabled { color: var(--text); }
 .score:disabled { cursor: default; opacity: 1; }
 .score .bad { color: var(--warn); }
-.android .score { position: relative; z-index: 1; align-self: center; font-size: 14px; }
+/* Phones: in the gap over the slider, so nothing moves up to make room for it. */
+.android .connect { position: relative; }
+.android .score { position: absolute; bottom: calc(100% + 8px); left: 50%; z-index: 1; font-size: 14px; white-space: nowrap; transform: translateX(-50%); }
 .safety { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
 .safety li { display: flex; gap: 8px; }
 .safety svg { flex: none; margin-top: 2px; color: var(--text-2); }

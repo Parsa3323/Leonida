@@ -1704,7 +1704,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           <div className="connect">
             {error && platform !== "android" && <p className="error connect-error">{error}</p>}
             {slow && switching === "on" && platform !== "android" && <p className="note-slow">Taking more time than expected</p>}
-            {/* Keeps its place while there's nothing to say, so the slider doesn't move. */}
+            {/* On a computer it keeps its place while there's nothing to say, so the slider doesn't move. */}
             {checksSafety && current && current.protocol !== "newer" && (
               <button className="score" disabled={!told} onClick={() => setSafetyOpen(true)}>
                 {(told || checkingTold) && (
