@@ -133,7 +133,7 @@ jobs:
           dir=$(dirname "$(cygpath "$bin")")
           cp binaries/xray-x86_64-pc-windows-msvc.exe "$dir/xray.exe"
           cp binaries/wintun.dll "$dir/"
-          for t in barrier::tests::nothing_gets_out tunnel::tests::nothing_gets_out_without_it tunnel::tests::apps_join_a_running_proxy; do
+          for t in barrier::tests::nothing_gets_out tunnel::tests::nothing_gets_out_without_it tunnel::tests::apps_join_a_running_proxy tunnel::tests::apps_join_a_running_proxy tunnel::tests::apps_join_a_running_proxy; do
             "$(cygpath "$bin")" --ignored --exact $t --nocapture > switch.log 2>&1 && continue
             cat switch.log
             echo "::error title=$t::$(grep -A3 panicked switch.log | tr '\n' ' ' | cut -c1-3500)"

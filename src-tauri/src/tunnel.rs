@@ -733,7 +733,9 @@ mod tests {
             let said = |bin: &str, args: &[&str]| {
                 let out = Command::new(bin).args(args).output().unwrap();
                 let all = [out.stdout, out.stderr].concat();
-                String::from_utf8_lossy(&all).replace('\n', " | ")
+                String::from_utf8_lossy(&all)
+                    .replace('\r', "")
+                    .replace('\n', " | ")
             };
             let door = format!(
                 "socks5h://leonida:{}@127.0.0.1:{}",
