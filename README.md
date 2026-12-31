@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/Parsa3323/Leonida/releases/latest"><img src="https://img.shields.io/github/v/release/Parsa3323/Leonida?style=flat-square&label=version&labelColor=232326&color=3aa876" alt="Newest version"></a>
-  <a href="https://github.com/Parsa3323/Leonida/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Parsa3323/Leonida/build.yml?branch=main&style=flat-square&label=build&labelColor=232326" alt="Build"></a>
+  <a href="https://github.com/Parsa3323/Leonida/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Parsa3323/Leonida/release.yml?style=flat-square&label=build&labelColor=232326" alt="Build"></a>
   <a href="https://github.com/Parsa3323/Leonida/releases"><img src="https://img.shields.io/github/downloads/Parsa3323/Leonida/total?style=flat-square&labelColor=232326&color=3aa876" alt="Downloads"></a>
 </p>
 
@@ -64,7 +64,7 @@ Leonida tests the server you're on, scores it out of 10 and says why. It can fin
 <tr>
 <td valign="top">
 <h4><img src="docs/icons/login.svg" alt="" width="20" align="top">&nbsp; Paired devices</h4>
-Pair your phone and computers once, and each can connect through another's VPN with one tap.
+Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap.
 </td>
 <td valign="top">
 <h4><img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; Locked files and logins</h4>
