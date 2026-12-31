@@ -30,48 +30,16 @@
 
 ## What it does
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<h4><img src="docs/icons/link.svg" alt="" width="20" align="top">&nbsp; Every common link</h4>
-VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN side by side, and any SSH server you can sign in to.
-</td>
-<td width="50%" valign="top">
-<h4><img src="docs/icons/list.svg" alt="" width="20" align="top">&nbsp; Subscriptions</h4>
-Add a URL to get all its servers, with the data and days you have left.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<h4><img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; The best servers first</h4>
-Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top.
-</td>
-<td valign="top">
-<h4><img src="docs/icons/apps.svg" alt="" width="20" align="top">&nbsp; App by app</h4>
-Send all apps through the VPN, only some, or all but some.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<h4><img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; A kill switch</h4>
-With all apps in the tunnel, nothing gets out around it until you disconnect, even while it drops or changes servers.
-</td>
-<td valign="top">
-<h4><img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; A safety score</h4>
-Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<h4><img src="docs/icons/login.svg" alt="" width="20" align="top">&nbsp; Paired devices</h4>
-Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap.
-</td>
-<td valign="top">
-<h4><img src="docs/icons/lock.svg" alt="" width="20" align="top">&nbsp; Locked files and logins</h4>
-Save servers to a <a href="docs/leonida-file.md"><code>.leonida</code> file</a> that only opens with your password. Logins stay in your system's own password store.
-</td>
-</tr>
-</table>
+| Feature | What you get |
+|:--|:--|
+| **Every&nbsp;common&nbsp;link** | VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN side by side, and any SSH server you can sign in to |
+| **Subscriptions** | Add a URL to get all its servers, with the data and days you have left |
+| **The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top |
+| **App&nbsp;by&nbsp;app** | Send all apps through the VPN, only some, or all but some |
+| **A&nbsp;kill&nbsp;switch** | With all apps in the tunnel, nothing gets out around it until you disconnect, even while it drops or changes servers |
+| **A&nbsp;safety&nbsp;score** | Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe |
+| **Paired&nbsp;devices** | Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap |
+| **Locked&nbsp;files&nbsp;and&nbsp;logins** | Save servers to a [`.leonida` file](docs/leonida-file.md) that only opens with your password. Logins stay in your system's own password store |
 
 <details>
 <summary><b>And more</b></summary>
@@ -106,12 +74,12 @@ Get the file for your system from the [latest release](https://github.com/Parsa3
 
 ## How it connects
 
-| | V2Ray | OpenVPN | WireGuard |
+| Protocol | V2Ray | OpenVPN | WireGuard |
 |:--|:--|:--|:--|
 | **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system | xray-core too, with no driver to install |
 | **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes | Browsers, all apps, or the ones you choose |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects | Only for more than browsers, once per run |
-| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | | The same as V2Ray |
+| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | None | The same as V2Ray |
 
 **SSH** servers and **Proxy Chain** are in the Add menu and work like the V2Ray ones. SSH carries no UDP. A chain goes through up to five of your servers in order, without OpenVPN, and an SSH server can only be its first.
 
@@ -134,9 +102,9 @@ Hand out servers to people without sending them links. The [panel](panel) runs o
 
 | Mode | What it's for |
 |:--|:--|
-| **Host** | The panel runs the servers itself |
-| **Middleman** | You add servers from elsewhere, and people reach them through the panel |
-| **Both** | Everything |
+| **Host** | The panel runs the servers itself, and makes each person their own key or login on them |
+| **Middleman** | You add servers you already have, or another panel like Marzban, and people reach them through this one |
+| **Both** | Everything, with its own servers and the ones you add side by side in people's lists |
 
 ### People
 
@@ -278,10 +246,10 @@ The Android app is signed with its own key, a keystore with the alias `leonida`.
 
 ## More
 
-| | |
+| Page | What it has |
 |:--|:--|
-| [Docs](https://leonidaclient.cv/docs/) | How to use Leonida, and what every setting does |
-| [Changelog](CHANGELOG.md) | What each version brought |
+| [Docs](https://leonidaclient.cv/docs/) | How to use Leonida and Leonida Panel, from the first install to what every single setting in them does |
+| [Changelog](CHANGELOG.md) | What each version brought, newest first |
 | [Contributing](CONTRIBUTING.md) | Bug reports, ideas and fixes are welcome |
 | [Security](SECURITY.md) | What's covered, and how to report a problem privately |
 | [Accessibility](ACCESSIBILITY.md) | What works with a keyboard, a screen reader or less motion |
