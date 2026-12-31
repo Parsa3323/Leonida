@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  A VPN client for <b>V2Ray</b>, <b>OpenVPN</b> and <b>WireGuard</b>.<br>
+  A VPN client for <abbr title="A family of ways to connect, like VLESS and VMess, made to look like ordinary web traffic"><b>V2Ray</b></abbr>, <b>OpenVPN</b> and <b>WireGuard</b>.<br>
   Paste a link or drop in a file, pick a server, and slide to connect.
 </p>
 
@@ -36,7 +36,7 @@
 | **Subscriptions** | Add a URL to get all its servers, with the data and days you have left |
 | **The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top |
 | **App&nbsp;by&nbsp;app** | Send all apps through the VPN, only some, or all but some |
-| **A&nbsp;kill&nbsp;switch** | With all apps in the tunnel, nothing gets out around it until you disconnect, even while it drops or changes servers |
+| **A&nbsp;kill&nbsp;switch** | With all apps in the <abbr title="The encrypted path between your device and the VPN server">tunnel</abbr>, nothing gets out around it until you disconnect, even while it drops or changes servers |
 | **A&nbsp;safety&nbsp;score** | Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe |
 | **Paired&nbsp;devices** | Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap |
 | **Locked&nbsp;files&nbsp;and&nbsp;logins** | Save servers to a [`.leonida` file](docs/leonida-file.md) that only opens with your password. Logins stay in your system's own password store |
@@ -81,7 +81,7 @@ Get the file for your system from the [latest release](https://github.com/Parsa3
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects | Only for more than browsers, once per run |
 | **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | None | The same as V2Ray |
 
-**SSH** servers and **Proxy Chain** are in the Add menu and work like the V2Ray ones. SSH carries no UDP. A chain goes through up to five of your servers in order, without OpenVPN, and an SSH server can only be its first.
+**SSH** servers and **Proxy Chain** are in the Add menu and work like the V2Ray ones. SSH carries no <abbr title="A fast way to send data that many calls and games use">UDP</abbr>. A chain goes through up to five of your servers in order, without OpenVPN, and an SSH server can only be its first.
 
 With all apps tunneled, site names and IPv6 stay inside the tunnel too. [SECURITY.md](SECURITY.md) says what's covered and what isn't.
 
@@ -115,7 +115,7 @@ Hand out servers to people without sending them links. The [panel](panel) runs o
 ### Servers
 
 - **From elsewhere**: files, share links, subscriptions, or a panel you already run, like Marzban, PasarGuard, Marzneshin, 3x-ui, x-ui, Hiddify or s-ui
-- **Its own**: VLESS, VMess, Trojan, Shadowsocks and Hysteria 2 with TLS or Reality, WireGuard and OpenVPN
+- **Its own**: VLESS, VMess, Trojan, Shadowsocks and Hysteria 2 with TLS or <abbr title="Makes a server look like a well-known website to anyone checking it">Reality</abbr>, WireGuard and OpenVPN
 - **Through the panel**: it passes people's traffic on, so their apps never see the server's own address
 - **Packs**: put servers together, give people the pack, and change it for everyone at once
 
