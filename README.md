@@ -32,14 +32,14 @@
 
 | Feature | What you get |
 |:--|:--|
-| <img src="docs/icons/link.svg" alt="" width="18">&nbsp;&nbsp;**Every&nbsp;common&nbsp;link** | VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN side by side, and any SSH server you can sign in to |
-| <img src="docs/icons/list.svg" alt="" width="18">&nbsp;&nbsp;**Subscriptions** | Add a URL to get all its servers, with the data and days you have left |
-| <img src="docs/icons/gauge.svg" alt="" width="18">&nbsp;&nbsp;**The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top |
-| <img src="docs/icons/apps.svg" alt="" width="18">&nbsp;&nbsp;**App&nbsp;by&nbsp;app** | Send all apps through the VPN, only some, or all but some |
-| <img src="docs/icons/shield.svg" alt="" width="18">&nbsp;&nbsp;**A&nbsp;kill&nbsp;switch** | With all apps in the tunnel, nothing gets out around it until you disconnect, even while it drops or changes servers |
-| <img src="docs/icons/shield.svg" alt="" width="18">&nbsp;&nbsp;**A&nbsp;safety&nbsp;score** | Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe |
-| <img src="docs/icons/login.svg" alt="" width="18">&nbsp;&nbsp;**Paired&nbsp;devices** | Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap |
-| <img src="docs/icons/lock.svg" alt="" width="18">&nbsp;&nbsp;**Locked&nbsp;files&nbsp;and&nbsp;logins** | Save servers to a [`.leonida` file](docs/leonida-file.md) that only opens with your password. Logins stay in your system's own password store |
+| **Every&nbsp;common&nbsp;link** | VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN side by side, and any SSH server you can sign in to |
+| **Subscriptions** | Add a URL to get all its servers, with the data and days you have left |
+| **The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top |
+| **App&nbsp;by&nbsp;app** | Send all apps through the VPN, only some, or all but some |
+| **A&nbsp;kill&nbsp;switch** | With all apps in the tunnel, nothing gets out around it until you disconnect, even while it drops or changes servers |
+| **A&nbsp;safety&nbsp;score** | Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe |
+| **Paired&nbsp;devices** | Pair your phone and computers once, and on the same Wi-Fi each can connect through another's VPN with one tap |
+| **Locked&nbsp;files&nbsp;and&nbsp;logins** | Save servers to a [`.leonida` file](docs/leonida-file.md) that only opens with your password. Logins stay in your system's own password store |
 
 <details>
 <summary><b>And more</b></summary>
@@ -104,7 +104,7 @@ Hand out servers to people without sending them links. The [panel](panel) runs o
 | Mode | What it's for |
 |:--|:--|
 | **Host** | The panel runs the servers itself, and makes each person their own key or login on them |
-| **Middleman** | You add servers you already have, or another panel, and people reach them through this one |
+| **Middleman** | You add servers you already have, or another panel like Marzban, and people reach them through this one |
 | **Both** | Everything, with its own servers and the ones you add side by side in people's lists |
 
 ### People
@@ -252,7 +252,7 @@ The Android app is signed with its own key, a keystore with the alias `leonida`.
 
 | Page | What it has |
 |:--|:--|
-| [Docs](https://leonidaclient.cv/docs/) | How to use Leonida and its panel, from the first install to what every single setting does |
+| [Docs](https://leonidaclient.cv/docs/) | How to use Leonida and Leonida Panel, from the first install to what every single setting in them does |
 | [Changelog](CHANGELOG.md) | What each version brought, newest first |
 | [Contributing](CONTRIBUTING.md) | Bug reports, ideas and fixes are welcome |
 | [Privacy](PRIVACY.md) | What stays on your device, and who Leonida talks to |
