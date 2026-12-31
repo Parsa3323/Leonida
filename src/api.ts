@@ -103,7 +103,7 @@ export interface Settings {
   /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */
   ranges_mode: "" | "only" | "except";
   ranges: string[];
-  /** Leo-v1 was here once, and turned on what uses it. */
+  /** Leo-v1.5 was here once, and turned on what uses it. */
   leo_came: boolean;
 
   system_proxy: boolean;
@@ -204,7 +204,7 @@ export interface Ping {
 }
 
 
-/** Leo-v1, which downloads on its own. */
+/** Leo-v1.5, which downloads on its own. */
 export interface ModelState {
   name: string;
   /** One that works is here, maybe an older one. */

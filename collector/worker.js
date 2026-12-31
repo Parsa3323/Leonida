@@ -22,7 +22,7 @@ export function clean(b) {
   if (!Array.isArray(b.servers) || !b.servers.length || b.servers.length > SERVERS) return null;
   const servers = [];
   for (const s of b.servers) {
-    // Its protocol, what Leo-v1 gave it or -1, and what was seen: minutes ago,
+    // Its protocol, what Leo-v1.5 gave it or -1, and what was seen: minutes ago,
     // what, and its value in thousandths.
     if (!only(s, "e,p,r") || !whole(s.p, 7) || !whole(s.r + 1, 1001)) return null;
     if (!Array.isArray(s.e) || !s.e.length || s.e.length > EVENTS) return null;

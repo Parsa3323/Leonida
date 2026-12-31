@@ -1,4 +1,4 @@
-//! Advanced server sorting, from Leo-v1: a model of Leonida's own puts the servers likely to
+//! Advanced server sorting, from Leo-v1.5: a model of Leonida's own puts the servers likely to
 //! work best first, where sorting by ping only knows which answers fastest.
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
@@ -18,13 +18,13 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
-/// Leo-v1, in three sizes, each with all it does in one file.
+/// Leo-v1.5, in three sizes, each with all it does in one file.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Size {
     Flash,
     Lite,
-    /// Leo-v1 itself, once called Leo-v1-pro.
+    /// Leo-v1.5 itself, once called Leo-v1.5-pro.
     #[default]
     #[serde(alias = "pro")]
     Base,
@@ -35,9 +35,9 @@ impl Size {
 
     fn name(self) -> &'static str {
         match self {
-            Size::Flash => "leo-v1-flash",
-            Size::Lite => "leo-v1-lite",
-            Size::Base => "leo-v1",
+            Size::Flash => "leo-v1.5-flash",
+            Size::Lite => "leo-v1.5-lite",
+            Size::Base => "leo-v1.5",
         }
     }
 
@@ -233,7 +233,7 @@ pub struct Lately {
     /// Only to tell them apart here.
     pub key: String,
     pub protocol: usize,
-    /// What Leo-v1 gave it, from 0 to 1000, or -1.
+    /// What Leo-v1.5 gave it, from 0 to 1000, or -1.
     pub rank: i32,
     /// Minutes ago, what it was, and its value in thousandths.
     pub events: Vec<serde_json::Value>,
@@ -695,7 +695,7 @@ mod tests {
         // Nothing does it without any.
         assert_eq!(
             Size::Flash.usable(&dir),
-            Some(dir.join("leo-v1-flash.model"))
+            Some(dir.join("leo-v1.5-flash.model"))
         );
         assert!(mixer(Some(&dir), Size::Lite).is_some());
         assert!(mixer(Some(&dir.join("mix")), Size::Base).is_none());
@@ -826,7 +826,7 @@ mod tests {
             says: Vec<f32>,
         }
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model");
-        let file = std::fs::read(root.join("leo-v1.model")).unwrap();
+        let file = std::fs::read(root.join("leo-v1.5.model")).unwrap();
         let model = Model::read(parts(&file).unwrap()[1], NOTICES).unwrap();
         let cases = std::fs::read(root.join("change/out/cases.json")).unwrap();
         let cases: Cases = serde_json::from_slice(&cases).unwrap();

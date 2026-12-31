@@ -1,6 +1,6 @@
 //! Advanced security: tests of the server in use. Each one is a fixed rule
 //! about something that was seen, and what can't be told is said to be
-//! unknown rather than fine or bad. Only `usual` asks Leo-v1.
+//! unknown rather than fine or bad. Only `usual` asks Leo-v1.5.
 //!
 //! The pages it loads are small public ones, and no address is kept.
 

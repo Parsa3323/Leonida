@@ -76,7 +76,7 @@ pub fn get_model(app: AppHandle) {
     start(&app);
 }
 
-/// Leo-v1, or Leo-v1-flash on a device with little memory or few cores.
+/// Leo-v1.5, or Leo-v1.5-flash on a device with little memory or few cores.
 pub fn best() -> Size {
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
     suits(memory(), cores)
@@ -164,9 +164,9 @@ async fn run(app: AppHandle) {
     let size = best();
     let is = |here, newest, percent, waits, error| Getting {
         name: match size {
-            Size::Flash => "Leo-v1-flash",
-            Size::Lite => "Leo-v1-lite",
-            Size::Base => "Leo-v1",
+            Size::Flash => "Leo-v1.5-flash",
+            Size::Lite => "Leo-v1.5-lite",
+            Size::Base => "Leo-v1.5",
         },
         here,
         newest,
@@ -192,6 +192,7 @@ async fn run(app: AppHandle) {
             ends(true);
             return;
         };
+        carry_over(&dir);
         clean(&dir, size);
         let file = dir.join(size.file());
         let whole = std::fs::read(&file)
@@ -262,6 +263,23 @@ async fn run(app: AppHandle) {
         tell(&app, is(here, false, 0, None, Some(why)));
         ends(true);
         return;
+    }
+}
+
+/// Leo-v1's files get the new name. They're used until Leo-v1.5 is here, and
+/// one that's already the same as it doesn't have to be downloaded.
+fn carry_over(dir: &Path) {
+    for size in Size::ALL {
+        let old = dir.join(size.file().replace("-v1.5", "-v1"));
+        if !old.exists() {
+            continue;
+        }
+        let new = dir.join(size.file());
+        let _ = if new.exists() {
+            std::fs::remove_file(old)
+        } else {
+            std::fs::rename(old, new)
+        };
     }
 }
 
@@ -413,6 +431,21 @@ mod tests {
         (url, asked)
     }
     type Asked = std::sync::Arc<Mutex<Vec<usize>>>;
+
+    #[test]
+    fn the_old_one_stays_until_the_new_one_is_here() {
+        let dir = std::env::temp_dir().join(format!("leonida-leo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("leo-v1.model"), "old").unwrap();
+        std::fs::write(dir.join("leo-v1-flash.model"), "old").unwrap();
+        std::fs::write(dir.join("leo-v1.5-flash.model"), "new").unwrap();
+        carry_over(&dir);
+        let read = |f| std::fs::read_to_string(dir.join(f)).ok();
+        assert_eq!(read("leo-v1.5.model").as_deref(), Some("old"));
+        assert_eq!(read("leo-v1.5-flash.model").as_deref(), Some("new"));
+        assert!(read("leo-v1.model").is_none() && read("leo-v1-flash.model").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn suits_the_device() {

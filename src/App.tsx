@@ -33,8 +33,6 @@ import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
 import { shake, step, success, toggled } from "./haptics";
 import { useSwipePages } from "./swipePages";
 
-/** Little memory, in GB, so most likely a slow phone. */
-const weak = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
 
 /** Counts by itself, so the rest of the page isn't gone through every second. */
 function Uptime({ since }: { since: number }) {
@@ -611,7 +609,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [reports, setReports] = useState<Record<string, SafetyReport>>({});
   const [checking, setChecking] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
-  // Leo-v1 does part of it, so it waits for that.
+  // Leo-v1.5 does part of it, so it waits for that.
   const checksSafety = !!useModel()?.here && !!settings && settings.security !== "off";
   useEffect(() => {
     if (!checksSafety) return setReports({});
@@ -1450,7 +1448,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   };
 
   return (
-    <div className={`app ${platform}${weak ? " weak" : ""} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching === "on" ? " switching" : ""}${refused ? " refused" : ""}`}>
+    <div className={`app ${platform} page-${settingsOpen ? "settings" : page} from-${slideFrom}${navHidden ? " nav-hidden" : ""}${switching === "on" ? " switching" : ""}${refused ? " refused" : ""}`}>
       {scanPhase &&
         createPortal(
           <div className={`scan ${scanPhase}`}>

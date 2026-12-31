@@ -39,6 +39,9 @@ class LeonidaVpn : VpnService() {
     private var lastAt = 0L
     private var lastDown = ""
     private var lastUp = ""
+    private var shownSharing = ""
+    /** The last update of the notification was left out. */
+    private var skipped = false
     private var lastStart = 0
     private val lock = Any()
     private var relayed = false
@@ -274,6 +277,8 @@ class LeonidaVpn : VpnService() {
     private fun opened() {
         Stuck.hide(this)
         ticker.removeCallbacksAndMessages(null)
+        // Also with Leonida in front, where `tick` leaves it alone.
+        getSystemService(NotificationManager::class.java).notify(ID, live("", ""))
         ticker.post(ticking)
         ticker.post(::battery)
         Both.start(this)
@@ -328,6 +333,9 @@ class LeonidaVpn : VpnService() {
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 
+    /** Leonida isn't in front anymore: the notification is right at once. */
+    fun seen() = ticker.post { if (tunnel != null) { ticker.removeCallbacks(ticking); tick() } }
+
     /** The screen came on: the time is right at once, and the speed counts from here. */
     private fun follow() {
         if (tunnel == null) return
@@ -355,7 +363,15 @@ class LeonidaVpn : VpnService() {
             sharedAt = now
             sharing = sharing()
         }
-        getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
+        // Showing it costs more than all the rest here, also in Android itself.
+        // Nobody reads it with Leonida in front, and while nothing moves every
+        // other time is enough.
+        val still = down == lastDown && up == lastUp && sharing == shownSharing
+        skipped = MainActivity.inFront || still && !skipped
+        if (!skipped) {
+            shownSharing = sharing
+            getSystemService(NotificationManager::class.java).notify(ID, live(down, up))
+        }
         ticker.removeCallbacks(ticking)
         // With the screen off it waits for it to come on, see `power`.
         Battery.pace(this, saving.isNotEmpty())?.let { ticker.postDelayed(ticking, it) }

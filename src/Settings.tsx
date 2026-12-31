@@ -1185,7 +1185,7 @@ function Together({ phone }: { phone: boolean }) {
 }
 
 /**
- * What an option that uses Leo-v1 says. It downloads on its own, and until
+ * What an option that uses Leo-v1.5 says. It downloads on its own, and until
  * it's here they're gray.
  */
 function useLeo(phone: boolean) {
@@ -1199,7 +1199,7 @@ function useLeo(phone: boolean) {
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
     if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
-    if (far) return `${far}. It needs Leo-v1 to work`;
+    if (far) return `${far}. It needs Leo-v1.5 to work`;
     if (!now) return does;
     // The old one works until the new one is here.
     const news = !now.newest && !now.waits && !now.error ? `, updating ${now.percent}%` : "";

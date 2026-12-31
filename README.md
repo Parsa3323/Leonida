@@ -36,7 +36,7 @@ Paste a link or drop in a file, pick a server, and slide to connect.
 |:--|:--|
 | **Every&nbsp;common&nbsp;link** | VLESS, VMess, Trojan, Shadowsocks, WireGuard and OpenVPN side by side, and any SSH server you can sign in to |
 | **Subscriptions** | Add a URL to get all its servers, with the data and days you have left |
-| **The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1, a small model on your device, puts the ones likely to work best on top |
+| **The&nbsp;best&nbsp;servers&nbsp;first** | Every server is tested when Leonida opens. Leo-v1.5, a small model on your device, puts the ones likely to work best on top |
 | **App&nbsp;by&nbsp;app** | Send all apps through the VPN, only some, or all but some |
 | **A&nbsp;kill&nbsp;switch** | With all apps in the tunnel[^2], nothing gets out around it until you disconnect, even while it drops or changes servers |
 | **A&nbsp;safety&nbsp;score** | Leonida tests the server you're on, scores it out of 10 and says why. It can find problems, not prove that a server is safe |
@@ -46,13 +46,13 @@ Paste a link or drop in a file, pick a server, and slide to connect.
 <details>
 <summary><b>And more</b></summary>
 
-- **Two networks together**, like Wi-Fi and mobile data or a cable, with Leo-v1 picking one for each connection
+- **Two networks together**, like Wi-Fi and mobile data or a cable, with Leo-v1.5 picking one for each connection
 - **Panel accounts**: sign in with a username from a [Leonida Panel](#leonida-panel) and get the servers its owner chose for you
 - **Updates in the background**, while the VPN is off, with only what changed downloaded. Critical ones download right away
 - **Careful with profiles**: an OpenVPN profile that tries to run programs or load plugins is blocked
 - **Safe through a sudden shutdown**: the internet works again on the next start, and nothing saved is lost
 - **In the tray**: close the window and Leonida stays there, with a helmet that's green while you're connected
-- **Leo-v1 learns without knowing you**: once a day, Help train AI sends how your servers did, without names, addresses or anything about you. You can turn it off in Settings
+- **Leo-v1.5 learns without knowing you**: once a day, Help train AI sends how your servers did, without names, addresses or anything about you. You can turn it off in Settings
 
 </details>
 

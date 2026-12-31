@@ -1,6 +1,6 @@
-"""Writes a trained model as the file Leonida reads, with all that Leo-v1 does
+"""Writes a trained model as the file Leonida reads, with all that Leo-v1.5 does
 in it, its hash in models.json, and cases to check Leonida against.
-python export.py <name> <as>, like pro-less leo-v1"""
+python export.py <name> <as>, like pro-less leo-v1.5"""
 import hashlib, json, os, struct, sys
 import torch
 from shrink import build

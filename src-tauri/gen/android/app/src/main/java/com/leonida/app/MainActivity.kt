@@ -98,10 +98,17 @@ class MainActivity : TauriActivity() {
     if (!isChangingConfigurations) android.os.Handler(mainLooper).postDelayed({ closed() }, 50)
   }
 
+  override fun onWindowFocusChanged(has: Boolean) {
+    super.onWindowFocusChanged(has)
+    inFront = has
+    if (!has) LeonidaVpn.running?.seen()
+  }
+
   // Servers may have been added or removed, and the icon's menu only shows
   // once Leonida is out of the way.
   override fun onStop() {
     super.onStop()
+    inFront = false
     unregisterReceiver(modeChanged)
     Shortcuts.refresh(this)
   }
@@ -144,6 +151,8 @@ class MainActivity : TauriActivity() {
 
   companion object {
     @Volatile var ready = false
+    /** Leonida is what's seen, with nothing like the notifications over it. */
+    @Volatile var inFront = false
     /** The window that's open, or was last. */
     @Volatile var now: java.lang.ref.WeakReference<MainActivity>? = null
     /** The shortcut Leonida was opened with, until the page takes it. */

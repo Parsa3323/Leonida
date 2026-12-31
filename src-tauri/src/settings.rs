@@ -103,7 +103,7 @@ pub struct Settings {
     /// in `ranges`, or all "except" those.
     pub ranges_mode: String,
     pub ranges: Vec<String>,
-    /// Leo-v1 was here once, and turned on what uses it.
+    /// Leo-v1.5 was here once, and turned on what uses it.
     pub leo_came: bool,
 
     // Proxy

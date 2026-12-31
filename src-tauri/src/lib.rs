@@ -1985,7 +1985,7 @@ async fn apply_live(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 fn default_settings(state: State<AppState>) -> Settings {
-    // What Leo-v1 turned on is the usual once it was here.
+    // What Leo-v1.5 turned on is the usual once it was here.
     let came = state.data.lock().unwrap().settings.leo_came;
     Settings {
         leo_came: came,
