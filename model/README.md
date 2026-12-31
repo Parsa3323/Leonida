@@ -32,17 +32,17 @@ Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without ano
 
 ## What it takes
 
-Most of a trained model hardly does anything, so `shrink.py` takes that out: Leo-v1 goes from 12.9 to 0.8 million numbers and sorts as well. Each is then kept as one byte instead of four, and Leonida skips what's zero for a server. Sorting 500 servers with Leo-v1 takes about 0.05 seconds of one core on a Galaxy S23 Ultra and 5 MB of memory, which was 0.8 seconds and 100 MB before.
+Most of a trained model hardly does anything, so `shrink.py` takes that out: Leo-v1 goes from 12.9 to 1 million numbers and sorts as well. Each is then kept as one byte instead of four, and Leonida skips what's zero for a server. Sorting 500 servers with Leo-v1 takes about 0.05 seconds of one core on a Galaxy S23 Ultra and 5 MB of memory, which was 0.8 seconds and 100 MB before.
 
 ## Results
 
-The quality, from 0 to 1, of the server each one puts first, over 20,000 simulated networks of 12 servers:
+The quality, from 0 to 1, of the server each one puts first, over 20,000 simulated networks of 12 servers. About a quarter of them answer a ping and let nothing through, like a server with an old config or an account that ran out. Leonida finds those by loading a page through each server after the pings, and whatever failed that last goes below the rest:
 
 | Sorted by | Quality | First one doesn't work |
 |---|---|---|
-| Nothing | 0.497 | 6.7% |
-| Ping | 0.561 | 2.0% |
-| Leo-v1-flash | 0.628 | 1.0% |
-| Leo-v1-lite | 0.630 | 0.9% |
-| Leo-v1 | 0.631 | 1.0% |
-| Knowing everything | 0.753 | 0% |
+| Nothing | 0.373 | 29.1% |
+| Ping | 0.424 | 25.8% |
+| Leo-v1-flash | 0.622 | 3.1% |
+| Leo-v1-lite | 0.624 | 3.2% |
+| Leo-v1 | 0.626 | 3.2% |
+| Knowing everything | 0.730 | 0.1% |

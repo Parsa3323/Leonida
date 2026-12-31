@@ -10,6 +10,11 @@ makes a low ping misleading in practice:
 - servers that are full in the evening, or slow at any time
 - Hysteria 2 servers, which don't answer a TCP ping though they work
 - outages that last from minutes to days, and connections that drop
+- servers that answer a ping and let nothing through at all, as when the
+  config is wrong or an account ran out
+
+Most have what Leonida's test finds out too: whether a page loads through the
+server, right after its ping.
 
 The features here and in src-tauri/src/rank.rs have to stay the same.
 """
@@ -67,6 +72,9 @@ def world(W, S, g, events=None):
     flaky = (r(W, S) < 0.2).float() * r(W, S) * 0.5
     answers = torch.where(proto == HY2, (r(W, S) < 0.35).float(), torch.ones(W, S))
 
+    # Answers, and never lets anything through. Some have many of those.
+    useless = (r(W, S) < 0.7 * r(W, 1) ** 2).float()
+
     # Down for a while, now and then. From long ago to now.
     fails = 0.0005 + 0.05 * r(W, S) ** 6
     heals = 0.01 + 0.4 * r(W, S)
@@ -85,7 +93,7 @@ def world(W, S, g, events=None):
     ping_ms = torch.where(cdn.unsqueeze(2), edge.unsqueeze(2) * (1 + 0.3 * crowded * evening), path)
     speed = torch.minimum(cap.unsqueeze(2) * (1 - 0.92 * load), line.unsqueeze(2) * (1 - 0.6 * crowded * evening))
     speed = speed * (1 - take(throttle).unsqueeze(2) * ev) / (1 + (path / 400) ** 2)
-    works = (1 - down) * (1 - blocked) * (1 - flaky.unsqueeze(2))
+    works = (1 - down) * (1 - blocked) * (1 - flaky.unsqueeze(2)) * (1 - useless.unsqueeze(2))
     fast = (torch.log1p(speed) / math.log(101)).clamp(max=1)
     near = 1 / (1 + (path / 180) ** 1.4)
     good = works * (1 - 0.5 * dropping.unsqueeze(2)) * (0.65 * fast + 0.35 * near)
@@ -105,6 +113,17 @@ def world(W, S, g, events=None):
     kinds = [torch.where(ok, PING, TIMEOUT)]
     values = [torch.where(ok, lat(ms), 0.0)]
     times, valid = [a], [seen.unsqueeze(1).expand(W, S, T)]
+
+    # A page through those that answered, or that never answer a ping anyway.
+    # WireGuard's ping is a real handshake, and OpenVPN takes too long.
+    loads = (r(W, 1, 1) < 0.8) & (ok | (proto == HY2).unsqueeze(2)) & ((proto != OVPN) & (proto != WG)).unsqueeze(2)
+    passed = r(W, S, T) < where(works, a) * 0.98
+    slow = 300 + where(path, a) * 4 * torch.exp(n(W, S, T) * 0.3)
+    # Ahead of the pings, as it's newer when both were just now.
+    kinds.insert(0, torch.where(passed, CONNECTED, FAILED))
+    values.insert(0, torch.where(passed, lat(slow), 0.0))
+    times.insert(0, (a - 0.002).clamp(min=0))
+    valid.insert(0, valid[0] & loads)
 
     first = torch.where(ok[:, :, 0], ms[:, :, 0], 1e9)
     tries = (r(W, 1) ** 1.5 * (C + 1)).floor()

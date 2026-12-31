@@ -19,6 +19,16 @@ def net(width, layers):
     return nn.Sequential(*parts, nn.Linear(size, 1))
 
 
+def last(x):
+    """Those that let nothing through when it was last tried go last, as
+    `useless` in src-tauri/src/rank.rs has it."""
+    e = x[:, :, :144].view(*x.shape[:2], 16, 9)
+    # The newest of connected, failed and speed. Within a day.
+    tried = (e[..., 2] + e[..., 3] + e[..., 5]) > 0
+    newest = tried & (tried.cumsum(2) == 1)
+    return ((e[..., 3] * newest * (e[..., 7] < 0.7273)).sum(2) > 0).float()
+
+
 def rules(x):
     """Ping with a rule of thumb: what failed lately goes last."""
     e = x[:, :, :144].view(*x.shape[:2], 16, 9)
@@ -32,7 +42,7 @@ def rules(x):
 @torch.no_grad()
 def compare(model, worlds=6000, servers=12, seed=999):
     g = torch.Generator(DEVICE).manual_seed(seed)
-    got = {k: [] for k in ("best possible", "random", "ping", "rules", "model")}
+    got = {k: [] for k in ("best possible", "random", "ping", "rules", "model", "model and last")}
     for _ in range(worlds // 500):
         x, good, ping = world(500, servers, g)
         pick = lambda s: good.gather(1, s.argmax(1, keepdim=True)).squeeze(1)
@@ -40,7 +50,9 @@ def compare(model, worlds=6000, servers=12, seed=999):
         got["random"].append(good[:, 0])
         got["ping"].append(pick(-ping.nan_to_num(posinf=1e9)))
         got["rules"].append(pick(rules(x)))
-        got["model"].append(pick(model(x).squeeze(2)))
+        says = model(x).squeeze(2)
+        got["model"].append(pick(says))
+        got["model and last"].append(pick(says - 10 * last(x)))
     out = {k: torch.cat(v) for k, v in got.items()}
     return {k: {"quality": round(v.mean().item(), 4), "dead": round((v < 0.05).float().mean().item(), 4)} for k, v in out.items()}
 
