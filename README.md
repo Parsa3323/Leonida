@@ -1,4 +1,4 @@
-<img src="docs/hero.png" alt="Leonida, connected to a server in Frankfurt">
+<img src="docs/hero.png" alt="Leonida on a computer and a phone, connected to a server in Frankfurt">
 
 <p>
   <a href="https://github.com/Parsa3323/Leonida/releases/latest"><img src="docs/icons/get-windows.svg" alt="Download for Windows" height="48"></a>
@@ -50,11 +50,9 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 ## Screens
 
-| Pick a server | Choose what it covers | Sign in once |
-|:--:|:--:|:--:|
-| <img src="docs/main.png" alt="The list of servers with their latency"> | <img src="docs/settings.png" alt="The settings, with two apps chosen for the tunnel"> | <img src="docs/login.png" alt="The OpenVPN sign-in window"> |
+<img src="docs/screens.png" alt="On a computer, the settings with two apps chosen for the tunnel. On a phone, the list of servers with their latency">
 
-<sub>Shown with sample servers.</sub>
+<sub>Shown with sample servers. More are in the <a href="https://leonidaclient.cv/docs/">docs</a>.</sub>
 
 ## Install
 
@@ -138,8 +136,6 @@ Hand out servers to people without sending them links. The panel in [`panel`](pa
 ### For scripts
 
 - An API for bots and scripts, with keys that only read or can also change things
-
-<img src="docs/panel.png" alt="Leonida Panel, with its users, their data used and how long each has left">
 
 Nothing is hosted for you, and Leonida never looks for panels on its own. How to set one up, with HTTPS, is in the [docs](https://leonidaclient.cv/docs/#panel).
 
