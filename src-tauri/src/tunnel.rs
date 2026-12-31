@@ -544,8 +544,7 @@ mod tests {
         // Straight out, in place of a server.
         config["outbounds"][0] = serde_json::json!({ "tag": "proxy", "protocol": "freedom" });
         // A real one only connects to its server, which the tunnel leaves out.
-        // This one connects to everything, and on a Mac xray can't tell that
-        // it's not an app.
+        // This one connects to everything, so on a Mac it's kept out by hand.
         #[cfg(target_os = "macos")]
         {
             let route = Command::new("route")
@@ -730,7 +729,35 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let mut core = Core::start(&beside.to_string(), notify).unwrap();
-        assert!(loads(), "nothing goes through the tunnel");
+        if !loads() {
+            let said = |bin: &str, args: &[&str]| {
+                let out = Command::new(bin).args(args).output().unwrap();
+                let all = [out.stdout, out.stderr].concat();
+                String::from_utf8_lossy(&all).replace('\n', " | ")
+            };
+            let door = format!(
+                "socks5h://leonida:{}@127.0.0.1:{}",
+                door.password, door.port
+            );
+            panic!(
+                "nothing goes through the tunnel. Itself: {} Through the proxy: {} Routes: {}",
+                said("curl", &["-sSv", "-m", "5", "-o", null, "https://1.1.1.1/"]),
+                said(
+                    "curl",
+                    &[
+                        "-sS",
+                        "-m",
+                        "5",
+                        "-o",
+                        null,
+                        "-x",
+                        &door,
+                        "https://1.1.1.1/"
+                    ]
+                ),
+                said("netstat", &["-rn"]),
+            );
+        }
 
         // Browsers only, then apps again.
         let rules = |mode| {

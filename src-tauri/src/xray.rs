@@ -855,8 +855,8 @@ pub fn door(config: &mut Value) -> Option<Door> {
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
     }));
     // The tunnel has the same rules, and sends what goes around the server out
-    // itself. From here it would come back into the tunnel on a Mac, where
-    // xray can't tell which program something is from.
+    // itself. From here it would come back into the tunnel whenever xray can't
+    // tell which program something is from.
     let inside = json!({ "type": "field", "inboundTag": ["door"], "outboundTag": "proxy" });
     first(config, inside);
     Some(door)
@@ -910,10 +910,15 @@ pub fn beside(
     c
 }
 
-/// Networks that together are every IPv4 address but these.
+/// Networks that together are every IPv4 address but these. Without 0.0.0.0/8,
+/// which nobody has: a Mac takes a network that starts there for the default
+/// route, which has to stay the real one.
 #[cfg(desktop)]
 fn all_but(ips: &[std::net::Ipv4Addr]) -> Vec<String> {
-    let mut left = vec![(0u32, 0u32)];
+    if ips.is_empty() {
+        return vec!["0.0.0.0/0".into()];
+    }
+    let mut left: Vec<(u32, u32)> = (0..8).map(|i| (1 << (24 + i), 8 - i)).collect();
     for ip in ips {
         let ip = u32::from(*ip);
         let mask = |bits: u32| u32::MAX.checked_shl(32 - bits).unwrap_or(0);
@@ -982,10 +987,11 @@ mod tests {
             [203, 0, 113, 8],
             [1, 1, 1, 1],
             [255; 4],
-            [0; 4],
+            [1, 0, 0, 0],
         ] {
             assert_eq!(has(other.into()), 1, "{other:?}");
         }
+        assert_eq!(has([0; 4].into()), 0);
 
         let settings = Settings {
             mode: Mode::All,
