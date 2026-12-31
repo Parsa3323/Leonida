@@ -118,13 +118,15 @@ struct Started {
 }
 
 /// Ask Android for the VPN, asking the user first if they haven't allowed
-/// it yet. Blocks. Returns the tunnel's descriptor.
+/// it yet. Blocks. Returns the tunnel's descriptor, or with `live` one that
+/// stays when the tunnel changes.
 pub fn start(
     name: &str,
     mtu: u32,
     dns: &[String],
     mode: &str,
     apps: &[String],
+    live: bool,
 ) -> Result<i32, String> {
     let vpn = VPN.get().ok_or("This phone can't make a VPN")?;
     vpn.run_mobile_plugin::<Started>(
@@ -140,7 +142,7 @@ pub fn start(
             password: "",
             key_password: "",
             timeout: 0,
-            live: false,
+            live,
         },
     )
     .map(|s| s.fd)
@@ -153,7 +155,8 @@ pub fn start(
 }
 
 /// Open the VPN's tunnel again with other apps in it, while it stays up.
-/// Blocks. Returns the new tunnel's descriptor.
+/// Blocks. Returns a descriptor for xray to start again on, or -1 when it goes on
+/// with what it has.
 pub fn reopen(
     name: &str,
     mtu: u32,

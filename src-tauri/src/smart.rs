@@ -61,7 +61,7 @@ pub struct Outcome {
 
 /// Whether a server talks over UDP, where no answer to a plain connect says
 /// nothing. WireGuard is measured its own way.
-fn over_udp(p: &Profile) -> bool {
+pub fn over_udp(p: &Profile) -> bool {
     let raw = p.raw.to_ascii_lowercase();
     if p.kind == Kind::Openvpn {
         let words = |start: &str| {

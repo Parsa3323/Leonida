@@ -315,8 +315,8 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
             {phone
               ? "Apps may reload what they're doing for a moment"
               : platform === "macos"
-                ? "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission. So do OpenVPN profiles"
-                : "Going from browsers to apps still reconnects if you connected with browsers, as it needs admin permission"}
+                ? "Going from browsers to apps asks for admin permission. OpenVPN profiles still reconnect"
+                : "Going from browsers to apps asks for admin permission"}
           </p>
         )}
       </Group>

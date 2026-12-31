@@ -645,7 +645,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                     )
                     -1
                 } else {
-                    LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList())
+                    LeonidaVpn.open(activity.applicationContext, args.name, args.mtu, args.dns.toList(), args.mode, args.apps.toList(), args.live)
                 }
                 invoke.resolve(JSObject().put("fd", fd))
                 // The speed and disconnects show as notifications, which

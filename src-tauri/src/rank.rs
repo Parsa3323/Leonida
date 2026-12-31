@@ -87,7 +87,7 @@ const PER_EVENT: usize = 9;
 const PROTOCOLS: usize = 8;
 const INPUTS: usize = EVENTS * PER_EVENT + PROTOCOLS + 11;
 /// Kept of each server, which is more than the model sees at once.
-const KEEP: usize = 32;
+const KEEP: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Seen {
@@ -98,6 +98,10 @@ pub enum Seen {
     Connected(u32),
     Failed,
     Dropped,
+    /// Tested while not connected: milliseconds until a page came through it.
+    Useful(u32),
+    /// The same test, and nothing came.
+    Useless,
     /// The most it carried, in bytes a second. Only phones measure it.
     #[cfg_attr(desktop, allow(dead_code))]
     Speed(u64),
@@ -116,6 +120,8 @@ impl Seen {
             Seen::Connected(ms) => Event(t, 2, lat(ms)),
             Seen::Failed => Event(t, 3, 0.0),
             Seen::Dropped => Event(t, 4, 0.0),
+            Seen::Useful(ms) => Event(t, 6, lat(ms)),
+            Seen::Useless => Event(t, 7, 0.0),
             Seen::Speed(bytes) => Event(t, 5, (bytes as f32 * 8.0 / 1000.0).ln_1p() / 14.0),
         }
     }
@@ -157,13 +163,15 @@ fn read(dir: &Path) -> History {
 
 fn add(events: &mut Vec<Event>, e: Event) {
     // Testing again and again says little more than testing once.
-    if e.1 <= 1
-        && let Some(last) = events.last_mut()
-        && last.1 == e.1
-        && e.0.saturating_sub(last.0) < 600
+    let test = |e: &Event| matches!(e.1, 0 | 1 | 6 | 7);
+    if test(&e)
+        && let Some(at) = events
+            .iter()
+            .rev()
+            .take_while(|e| test(e))
+            .position(|last| last.1 == e.1 && e.0.saturating_sub(last.0) < 600)
     {
-        *last = e;
-        return;
+        events.remove(events.len() - 1 - at);
     }
     events.push(e);
     let extra = events.len().saturating_sub(KEEP);
@@ -257,7 +265,12 @@ fn features(servers: &[(usize, &[Event])], t: u64, clock: &Clock) -> Vec<f32> {
         let n = newest.len();
         for e in newest {
             let minutes = t.saturating_sub(e.0) as f32 / 60.0;
-            let kind = usize::from(e.1.min(5));
+            // To the model a test through it is like connecting.
+            let kind = match e.1 {
+                6 => 2,
+                7 => 3,
+                kind => usize::from(kind.min(5)),
+            };
             x.extend((0..6).map(|k| if k == kind { 1.0 } else { 0.0 }));
             x.push(e.2);
             x.push(minutes.ln_1p() / 10.0);
@@ -410,11 +423,17 @@ impl<'a> Model<'a> {
 
 /// What the model looks at to see whether a server changed: everything kept of
 /// it, and for a test how it did next to the others.
-const NOTICES: usize = KEEP * 11;
+const NOTICED: usize = 32;
+const NOTICES: usize = NOTICED * 11;
+
+/// Without the tests through it, which that part of the model doesn't know.
+fn used(events: &[Event]) -> impl DoubleEndedIterator<Item = &Event> {
+    events.iter().filter(|e| e.1 < 6)
+}
 
 fn noticing(events: &[Event], others: &[&[Event]], t: u64) -> Vec<f32> {
     let mut x = Vec::with_capacity(NOTICES);
-    for e in events.iter().rev().take(KEEP) {
+    for e in used(events).rev().take(NOTICED) {
         let minutes = t.saturating_sub(e.0) as f32 / 60.0;
         // Tested at the same moment, so what happened here moved them all.
         let mut beside: Vec<f32> = match e.1 {
@@ -449,12 +468,33 @@ pub fn changed(state: &AppState, server: &Profile) -> Option<bool> {
     let all = history.get_or_insert_with(|| read(&dir));
     let this = key(server);
     let events = all.get(&this)?;
-    if events.len() < 8 {
+    if used(events).count() < 8 {
         return None;
     }
     let others = all.iter().filter(|(k, _)| **k != this);
     let others: Vec<_> = others.map(|(_, e)| e.as_slice()).collect();
     Some(model.run(noticing(events, &others, now())).first()? > &0.0)
+}
+
+/// Nothing came through it the last time it was tried, in the last day. That
+/// isn't left to the model: such a server goes below the others.
+fn useless(protocol: usize, events: &[Event], t: u64) -> bool {
+    let recent = events
+        .iter()
+        .rev()
+        .take_while(|e| t.saturating_sub(e.0) < 24 * 3600);
+    for e in recent {
+        match (e.1, protocol) {
+            (2 | 5 | 6, _) => return false,
+            (3 | 7, _) => return true,
+            // WireGuard answers only those it lets in.
+            (0, 5) => return false,
+            // Hysteria2 and most of OpenVPN never answer a ping.
+            (1, 0..=3 | 5) => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Every server's place, from 0 to 100, by its id. Empty while it's off,
@@ -509,7 +549,7 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
     let Some(model) = parts(&file).and_then(|[.., sorts]| Model::read(sorts, INPUTS)) else {
         return HashMap::new();
     };
-    let x = {
+    let (x, bad) = {
         let mut history = HISTORY.lock().unwrap();
         let all = history.get_or_insert_with(|| read(&dir));
         let given: Vec<_> = servers
@@ -517,12 +557,19 @@ pub fn rank(state: &AppState) -> HashMap<String, f32> {
             .map(|(_, k, p)| (*p, all.get(k).map_or(&[][..], Vec::as_slice)))
             .collect();
         let (hour, weekend) = crate::smart::clock();
-        features(&given, now(), &Clock { hour, weekend })
+        let t = now();
+        let bad: Vec<_> = given.iter().map(|(p, e)| useless(*p, e, t)).collect();
+        (features(&given, t, &Clock { hour, weekend }), bad)
     };
     let ranks: HashMap<_, _> = servers
         .into_iter()
         .zip(model.run(x))
-        .map(|((id, ..), s)| (id, (s.clamp(0.0, 1.0) * 1000.0).round() / 10.0))
+        .zip(bad)
+        .map(|(((id, ..), s), bad)| {
+            let s = s.clamp(0.0, 1.0);
+            let s = if bad { s * 0.1 } else { 0.1 + s * 0.9 };
+            (id, (s * 1000.0).round() / 10.0)
+        })
         .collect();
     // For the servers widget, which shows the same order.
     if let Ok(text) = serde_json::to_vec(&ranks) {
@@ -607,6 +654,33 @@ mod tests {
             add(&mut e, Seen::Failed.at(10_000 + i));
         }
         assert_eq!(e.len(), KEEP);
+    }
+
+    #[test]
+    fn puts_what_lets_nothing_through_last() {
+        let t = 1_000_000;
+        let e = |all: &[(u64, Seen)]| -> Vec<Event> {
+            all.iter().map(|(ago, s)| s.at(t - ago)).collect()
+        };
+        let bad = |p, all: &[(u64, Seen)]| useless(p, &e(all), t);
+        // It answers at once, and nothing comes.
+        assert!(bad(0, &[(9, Seen::Ping(20)), (8, Seen::Useless)]));
+        assert!(bad(0, &[(90, Seen::Failed), (8, Seen::Ping(20))]));
+        assert!(!bad(0, &[(90, Seen::Failed), (8, Seen::Useful(500))]));
+        assert!(!bad(0, &[(8, Seen::Ping(20))]) && !bad(0, &[]));
+        // Long ago it may have been another problem.
+        assert!(!bad(0, &[(90_000, Seen::Failed), (8, Seen::Ping(20))]));
+        // Some never answer a ping, and work.
+        assert!(bad(0, &[(8, Seen::Timeout)]) && !bad(4, &[(8, Seen::Timeout)]));
+        assert!(!bad(5, &[(90, Seen::Failed), (8, Seen::Ping(20))]));
+        // Both of a test's two are kept once.
+        let mut all = Vec::new();
+        for i in 0..5 {
+            add(&mut all, Seen::Ping(20).at(t + i * 60));
+            add(&mut all, Seen::Useless.at(t + i * 60 + 3));
+        }
+        assert_eq!(all.len(), 2);
+        assert_eq!(used(&all).count(), 1);
     }
 
     #[test]

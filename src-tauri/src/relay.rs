@@ -1,10 +1,11 @@
-//! Stands between Android's tunnel and OpenVPN, so the tunnel can be swapped
-//! while OpenVPN runs.
+//! Stands between Android's tunnel and OpenVPN or xray, so the tunnel can be
+//! swapped while they run.
 //!
 //! Android only changes which apps its VPN takes in by making a new tunnel,
-//! and OpenVPN only takes a new one by connecting to its server again. So
-//! OpenVPN gets one end of a socket pair in place of the tunnel, and packets
-//! pass between the other end and whichever tunnel is the current one.
+//! and they only take a new one by connecting to the server again. So they get
+//! one end of a socket pair in place of the tunnel, and packets pass between
+//! the other end and whichever tunnel is the current one. Below, OpenVPN is
+//! whichever of the two it is.
 
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};

@@ -49,6 +49,7 @@ pub mod subscription;
 mod swap;
 mod sysproxy;
 mod theme;
+mod through;
 #[cfg(desktop)]
 mod tray;
 #[cfg(mobile)]
@@ -191,6 +192,9 @@ struct AppState {
     /// xray for paired devices while OpenVPN sets the routes itself.
     #[cfg(desktop)]
     share_core: Mutex<Option<engine::Running>>,
+    /// The helper runs a tunnel that leads into the proxy, see `live`.
+    #[cfg(desktop)]
+    beside: AtomicBool,
 }
 
 impl AppState {
@@ -788,7 +792,42 @@ async fn ping_all(
         }
     }
     tested(&state, &seen);
+    use_them(&state, &seen).await;
     Ok(())
+}
+
+/// For advanced sorting: whether servers that answered let anything through.
+async fn use_them(state: &AppState, seen: &[(String, rank::Seen)]) {
+    let Ok(dir) = data_dir(state) else { return };
+    let (settings, mut servers): (_, Vec<_>) = {
+        let d = state.data.lock().unwrap();
+        let time = |p: &Profile| {
+            seen.iter().find_map(|(id, s)| match s {
+                rank::Seen::Ping(ms) if *id == p.id => Some(*ms),
+                // Says nothing about one that wouldn't answer anyway.
+                rank::Seen::Timeout if *id == p.id && smart::over_udp(p) => Some(u32::MAX),
+                _ => None,
+            })
+        };
+        let some = d.profiles.iter().filter(|p| through::can(p));
+        let some = some.filter_map(|p| Some((time(p)?, p.clone())));
+        (d.settings.clone(), some.collect())
+    };
+    if !settings.intelligent() || leo::best().usable(&dir).is_none() {
+        return;
+    }
+    // The top of the list first, if there's no time for all.
+    servers.sort_by_key(|(ms, _)| *ms);
+    let servers = servers.into_iter().map(|(_, p)| p).collect();
+    // A tunnel that comes up would carry the tests too.
+    let found = through::test(servers, &settings, &dir, || {
+        state.connecting.load(Ordering::SeqCst) || tunneling(state)
+    });
+    let found = found.await.into_iter().map(|(id, ms)| {
+        let seen = ms.map_or(rank::Seen::Useless, rank::Seen::Useful);
+        (id, seen)
+    });
+    rank::saw(state, &found.collect::<Vec<_>>());
 }
 
 /// All of them failing is this device's connection, not the servers.
@@ -887,7 +926,16 @@ fn stop_core(state: &AppState, core: Core, hold: bool) -> Result<(), String> {
                 state.data.lock().unwrap().proxy_port = None;
                 state.save();
             }
+            // First what leads into it, which has nowhere to go without it.
+            #[cfg(desktop)]
+            let stopped = if state.beside.swap(false, Ordering::SeqCst) {
+                stop_tunnel(state)
+            } else {
+                Ok(())
+            };
             running.stop();
+            #[cfg(desktop)]
+            stopped?;
             #[cfg(mobile)]
             {
                 engine::TUN_FD.store(-1, Ordering::SeqCst);
@@ -901,21 +949,27 @@ fn stop_core(state: &AppState, core: Core, hold: bool) -> Result<(), String> {
                 state.data.lock().unwrap().proxy_port = None;
                 state.save();
             }
-            let mut slot = state.helper.lock().unwrap();
-            let stopped = slot.as_mut().map(|h| h.stop());
-            match stopped {
-                Some(Err(tunnel::Failed::Refused(e))) => {
-                    *slot = None;
-                    return Err(e);
-                }
-                Some(Err(tunnel::Failed::Stuck)) => {
-                    *slot = None;
-                    return Err(STILL_CLOSING.into());
-                }
-                Some(Err(tunnel::Failed::Gone)) => *slot = None,
-                Some(Ok(())) | None => {}
-            }
+            stop_tunnel(state)?;
         }
+    }
+    Ok(())
+}
+
+/// Have the helper end its xray.
+fn stop_tunnel(state: &AppState) -> Result<(), String> {
+    let mut slot = state.helper.lock().unwrap();
+    let stopped = slot.as_mut().map(|h| h.stop());
+    match stopped {
+        Some(Err(tunnel::Failed::Refused(e))) => {
+            *slot = None;
+            return Err(e);
+        }
+        Some(Err(tunnel::Failed::Stuck)) => {
+            *slot = None;
+            return Err(STILL_CLOSING.into());
+        }
+        Some(Err(tunnel::Failed::Gone)) => *slot = None,
+        Some(Ok(())) | None => {}
     }
     Ok(())
 }
@@ -964,6 +1018,9 @@ fn on_helper<T>(
             .unwrap()
             .take_if(|c| matches!(c, Core::Tunnel))
             .is_some();
+        // Without the one beside a proxy, apps would go around the server.
+        #[cfg(desktop)]
+        let ended = ended || state.beside.swap(false, Ordering::SeqCst);
         if ended {
             let why = match what {
                 tunnel::Ended::Xray(why) if !why.is_empty() => format!("The tunnel stopped: {why}"),
@@ -1230,7 +1287,14 @@ fn start_core(
                 "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
             );
         }
-        let fd = mobile::start(&name, settings.mtu, &dns, mode, &apps)?;
+        let fd = mobile::start(
+            &name,
+            settings.mtu,
+            &dns,
+            mode,
+            &apps,
+            settings.live_changes,
+        )?;
         engine::TUN_FD.store(fd, Ordering::SeqCst);
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let config_path = dir.join("xray.json");
@@ -1257,6 +1321,7 @@ fn start_core(
                     .cloned()
                     .unwrap_or_else(|| dir.to_path_buf()),
                 stats_port: *state.stats_port.lock().unwrap(),
+                live: settings.live_changes,
             };
             if let Ok(json) = serde_json::to_vec(&quick)
                 && std::fs::write(dir.join("quick.json"), json).is_ok()
@@ -1278,8 +1343,6 @@ fn start_core(
         return Ok((None, true));
     }
     #[cfg(desktop)]
-    let _ = profile;
-    #[cfg(desktop)]
     let mix = |config: &mut serde_json::Value, server: Option<&str>| {
         if !settings.both {
             return Ok(());
@@ -1297,6 +1360,15 @@ fn start_core(
         ports,
         api: stats.filter(|_| settings.live_changes),
         rules,
+        door: None,
+        dns: serde_json::Value::Null,
+        servers: match server {
+            Some(ip) => vec![ip.to_string()],
+            None => profile
+                .and_then(|p| xray::server(&p.raw).ok())
+                .map(|(host, _)| vec![host])
+                .unwrap_or_default(),
+        },
         networks: Vec::new(),
     };
     #[allow(unreachable_code)]
@@ -1305,7 +1377,8 @@ fn start_core(
         #[cfg(desktop)]
         mix(&mut config, server)?;
         #[cfg(desktop)]
-        if settings.blocks_outside() {
+        // It can still be turned on when apps change while connected.
+        if settings.blocks_outside() || settings.live_changes {
             barrier::mark(&mut config);
         }
         start_tunnel(app, &config)?;
@@ -1323,6 +1396,11 @@ fn start_core(
     }
     #[cfg(desktop)]
     mix(&mut config, None)?;
+    #[cfg(desktop)]
+    let door = settings
+        .live_changes
+        .then(|| xray::door(&mut config))
+        .flatten();
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let config_path = dir.join("xray.json");
     std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())
@@ -1341,7 +1419,11 @@ fn start_core(
     });
     #[cfg(desktop)]
     {
-        *state.live.lock().unwrap() = Some(live(Vec::new()));
+        *state.live.lock().unwrap() = Some(live::Live {
+            door,
+            dns: config["dns"]["servers"].clone(),
+            ..live(Vec::new())
+        });
     }
     Ok((warning, false))
 }
@@ -1715,6 +1797,7 @@ async fn connect_openvpn(
                 let started = start_core(&handle, &dir, config, &settings, None, None)?;
                 if let Some(live) = state.live.lock().unwrap().as_mut() {
                     live.networks = vpn.networks;
+                    live.servers = hosts.clone();
                 }
                 Ok(started)
             });

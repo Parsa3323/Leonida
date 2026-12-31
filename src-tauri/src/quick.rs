@@ -140,6 +140,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         log: dir.join("xray.log"),
         data: dir.to_path_buf(),
         stats_port: stats,
+        live: settings.live_changes,
     };
     std::fs::write(
         dir.join("quick.json"),

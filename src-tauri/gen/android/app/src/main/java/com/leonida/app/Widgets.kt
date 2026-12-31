@@ -426,9 +426,9 @@ object Native {
   external fun pings(dir: String): String
   /** Whether Settings says to put the fastest servers first. */
   external fun sorts(dir: String): Boolean
-  /** Stands between a tunnel and OpenVPN. The descriptor for OpenVPN, to close after use, or -1. */
+  /** Stands between a tunnel and OpenVPN or xray. The descriptor for that, to close after use, or -1. */
   external fun relay(tun: Int): Int
-  /** Another tunnel in place of that one. False when OpenVPN ended. */
+  /** Another tunnel in place of that one. False when what used it ended. */
   external fun swap(tun: Int): Boolean
   external fun unrelay()
   /** Makes the new APK at `out` of the installed one and a small update. Blocks. */

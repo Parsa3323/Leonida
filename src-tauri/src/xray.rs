@@ -828,6 +828,104 @@ pub fn tunnel(config: &mut Value, settings: &Settings, server: Option<&str>) {
     }
 }
 
+/// A way into a running proxy for a tunnel that's started later: a SOCKS port
+/// of its own on localhost, with a password as any program may connect there.
+#[cfg(desktop)]
+#[derive(Clone)]
+pub struct Door {
+    pub port: u16,
+    pub password: String,
+}
+
+/// Have a `config` listen for a tunnel that may come later.
+#[cfg(desktop)]
+pub fn door(config: &mut Value) -> Option<Door> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    let door = Door {
+        port: listener.local_addr().ok()?.port(),
+        password: bytes.iter().map(|b| format!("{b:02x}")).collect(),
+    };
+    config["inbounds"].as_array_mut()?.push(json!({
+        "tag": "door", "listen": "127.0.0.1", "port": door.port, "protocol": "socks",
+        "settings": { "udp": true, "auth": "password",
+            "accounts": [{ "user": "leonida", "pass": door.password }] },
+        // Names are only for its rules, as the tunnel found them out already.
+        "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
+    }));
+    Some(door)
+}
+
+/// A tunnel that passes everything on to the proxy that's running, so what's
+/// connected through that stays. `servers` are the addresses of the proxy's
+/// server, by name, and `dns` the name servers the proxy uses, if it has its
+/// own.
+#[cfg(desktop)]
+pub fn beside(
+    settings: &Settings,
+    door: &Door,
+    servers: &[(String, std::net::Ipv4Addr)],
+    dns: &Value,
+) -> Value {
+    let mut c = json!({
+        "log": { "loglevel": settings.log_level },
+        "inbounds": [],
+        "outbounds": [
+            { "tag": "proxy", "protocol": "socks", "settings": { "servers": [{
+                "address": "127.0.0.1", "port": door.port,
+                "users": [{ "user": "leonida", "pass": door.password }],
+            }] } },
+            { "tag": "direct", "protocol": "freedom" },
+            { "tag": "block", "protocol": "blackhole" }
+        ],
+        "routing": { "domainStrategy": "AsIs", "rules": [] }
+    });
+    tunnel(&mut c, settings, None);
+    if dns.is_array() {
+        c["dns"]["servers"] = dns.clone();
+    }
+    for (name, ip) in servers {
+        // The proxy may look its server up again, which can't wait for itself.
+        c["dns"]["hosts"][name] = json!(ip.to_string());
+    }
+    // What's open to the server stays on the network it's on.
+    let ips: Vec<_> = servers.iter().map(|(_, ip)| *ip).collect();
+    if let Some(inbound) = c["inbounds"][0]["settings"]["autoSystemRoutingTable"].as_array_mut() {
+        inbound.retain(|r| r != "0.0.0.0/0");
+        inbound.extend(all_but(&ips).into_iter().map(Value::from));
+    }
+    // What the proxy lets go around the server, and OpenVPN's own.
+    let xray = crate::engine::xray_path()
+        .ok()
+        .and_then(|p| Some(p.file_stem()?.to_str()?.to_string()))
+        .unwrap_or_else(|| "xray".into());
+    let own = json!({ "type": "field", "inboundTag": ["tun"], "process": [xray, "openvpn"], "outboundTag": "direct" });
+    first(&mut c, own);
+    c
+}
+
+/// Networks that together are every IPv4 address but these.
+#[cfg(desktop)]
+fn all_but(ips: &[std::net::Ipv4Addr]) -> Vec<String> {
+    let mut left = vec![(0u32, 0u32)];
+    for ip in ips {
+        let ip = u32::from(*ip);
+        let mask = |bits: u32| u32::MAX.checked_shl(32 - bits).unwrap_or(0);
+        let Some(at) = left.iter().position(|(net, bits)| ip & mask(*bits) == *net) else {
+            continue;
+        };
+        let (_, bits) = left.swap_remove(at);
+        // At each step the half without it stays.
+        for bits in bits + 1..=32 {
+            left.push(((ip ^ (1 << (32 - bits))) & mask(bits), bits));
+        }
+    }
+    left.sort_unstable();
+    let name = |(net, bits)| format!("{}/{bits}", std::net::Ipv4Addr::from(net));
+    left.into_iter().map(name).collect()
+}
+
 /// The last rules of a `tunnel`: which apps on this computer go through the
 /// server. On a phone Android's VPN only takes in the apps that should.
 pub fn app_rules(settings: &Settings) -> Vec<Value> {
@@ -855,6 +953,51 @@ pub fn app_rules(settings: &Settings) -> Vec<Value> {
 mod tests {
     use super::*;
     use crate::settings::App;
+
+    #[cfg(desktop)]
+    #[test]
+    fn a_tunnel_comes_beside_a_running_proxy() {
+        assert_eq!(all_but(&[]), ["0.0.0.0/0"]);
+        let ip = std::net::Ipv4Addr::new(203, 0, 113, 7);
+        let near = std::net::Ipv4Addr::new(203, 0, 113, 6);
+        let nets = all_but(&[ip, near, ip]);
+        let has = |ip: std::net::Ipv4Addr| {
+            nets.iter()
+                .filter(|n| {
+                    let (net, bits) = n.split_once('/').unwrap();
+                    let net = u32::from(net.parse::<std::net::Ipv4Addr>().unwrap());
+                    let shift = 32 - bits.parse::<u32>().unwrap();
+                    u32::from(ip) >> shift == net >> shift
+                })
+                .count()
+        };
+        assert_eq!((has(ip), has(near)), (0, 0));
+        for other in [
+            [203, 0, 113, 5],
+            [203, 0, 113, 8],
+            [1, 1, 1, 1],
+            [255; 4],
+            [0; 4],
+        ] {
+            assert_eq!(has(other.into()), 1, "{other:?}");
+        }
+
+        let settings = Settings {
+            mode: Mode::All,
+            ..Settings::default()
+        };
+        let mut main = config("socks://127.0.0.1:9#t").unwrap();
+        let door = door(&mut main).unwrap();
+        let c = beside(&settings, &door, &[("a.example".into(), ip)], &Value::Null);
+        assert_eq!(c["dns"]["hosts"]["a.example"], "203.0.113.7");
+        assert_eq!(c["routing"]["rules"][0]["outboundTag"], "direct");
+        let all = |c: &Value| c.to_string().contains("\"0.0.0.0/0\"");
+        assert!(!all(&c) && all(&beside(&settings, &door, &[], &Value::Null)));
+        let to = &c["outbounds"][0]["settings"]["servers"][0];
+        let from = main["inbounds"].as_array().unwrap().last().unwrap();
+        assert_eq!(to["port"], from["port"]);
+        assert_eq!(to["users"][0], from["settings"]["accounts"][0]);
+    }
 
     fn config(raw: &str) -> Result<Value, String> {
         super::config(raw, &Settings::default())

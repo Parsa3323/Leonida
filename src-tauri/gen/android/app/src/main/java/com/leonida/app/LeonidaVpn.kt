@@ -42,6 +42,8 @@ class LeonidaVpn : VpnService() {
     private var lastStart = 0
     private val lock = Any()
     private var relayed = false
+    /** What xray has in place of the tunnel, while apps can change without connecting again. */
+    private var given: ParcelFileDescriptor? = null
     /** Set from when it starts connecting until it ends. */
     private var front = false
     private var sharing = ""
@@ -421,9 +423,25 @@ class LeonidaVpn : VpnService() {
         onHeld?.invoke(false)
     }
 
+    /** What xray gets for the tunnel that just opened: the tunnel, or with `live` an end that stays when it changes. */
+    private fun forXray(fd: Int, live: Boolean): Int {
+        unrelay()
+        if (!live) return fd
+        return try {
+            relay().also { given = it }.fd
+        } catch (_: Exception) {
+            relayed = false
+            fd
+        }
+    }
+
+    /** -1 when xray goes on, and otherwise what it has to start again on. */
     private fun again(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int = synchronized(lock) {
         if (tunnel == null) throw IllegalStateException("Leonida isn't connected")
-        val fd = establish(name, mtu, dns, mode, apps)
+        val tun = establish(name, mtu, dns, mode, apps)
+        if (given != null && Native.swap(tun)) return@synchronized -1
+        // From now on it can change without this.
+        val fd = forXray(tun, true)
         // The app starts xray on the new tunnel, in place of the widget's.
         if (quickPid > 0) {
             Process.killProcess(quickPid)
@@ -498,7 +516,7 @@ class LeonidaVpn : VpnService() {
         pfd
     }
 
-    /** OpenVPN's own descriptor for the tunnel that's open, so the tunnel can change under it. */
+    /** A descriptor that stands in for the tunnel that's open, so the tunnel can change under what uses it. */
     fun relay(): ParcelFileDescriptor = synchronized(lock) {
         val t = tunnel ?: throw IllegalStateException("The VPN ended")
         relayed = true
@@ -517,6 +535,8 @@ class LeonidaVpn : VpnService() {
     private fun unrelay() {
         if (relayed) Native.unrelay()
         relayed = false
+        given?.close()
+        given = null
     }
 
     /**
@@ -558,7 +578,7 @@ class LeonidaVpn : VpnService() {
                 // Disconnected meanwhile: what was started here ends again.
                 val fd = synchronized(lock) {
                     if (gen != my) return@Thread
-                    establish(name, q.optInt("mtu", 1500), list("dns"), q.optString("mode", "all"), list("apps"))
+                    forXray(establish(name, q.optInt("mtu", 1500), list("dns"), q.optString("mode", "all"), list("apps")), q.optBoolean("live"))
                 }
                 val pid = startXray(fd, dir)
                 if (pid <= 0) throw IllegalStateException("The connection didn't start")
@@ -775,10 +795,10 @@ class LeonidaVpn : VpnService() {
         }
 
         /** Starts the service if needed and opens the tunnel. Returns its descriptor. */
-        fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
-            service(context, name).establish(name, mtu, dns, mode, apps)
+        fun open(context: Context, name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>, live: Boolean): Int =
+            service(context, name).let { synchronized(it.lock) { it.forXray(it.establish(name, mtu, dns, mode, apps), live) } }
 
-        /** Opens the tunnel again with other apps in it, without ending the VPN. */
+        /** Opens the tunnel again with other apps in it, without ending the VPN. -1 when xray noticed nothing. */
         fun reopen(name: String, mtu: Int, dns: List<String>, mode: String, apps: List<String>): Int =
             (running ?: throw IllegalStateException("Leonida isn't connected")).again(name, mtu, dns, mode, apps)
 

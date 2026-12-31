@@ -347,6 +347,9 @@ pub struct Quick {
     pub log: PathBuf,
     pub data: PathBuf,
     pub stats_port: Option<u16>,
+    /// Which apps it takes in can change while connected.
+    #[serde(default)]
+    pub live: bool,
 }
 
 /// Starts xray on a tunnel the widget or tile opened, from the saved

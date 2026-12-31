@@ -2,6 +2,11 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Advanced server sorting puts servers that let nothing through last. After the pings it loads a tiny page through each server, as many answer a ping and don't work.
+- Change apps without reconnecting keeps the connection to the server on phones too. On a computer, going from browsers to apps no longer reconnects either. It only asks for admin permission.
+
 ## 0.9.1
 
 **Critical update.** It makes the update button on phones work again, and makes Leonida on computers safer.

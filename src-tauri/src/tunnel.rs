@@ -634,6 +634,130 @@ mod tests {
         assert!(open() && loads(), "still blocked");
     }
 
+    /// A tunnel for apps that comes beside a running proxy, with the kill
+    /// switch after it: apps go through the proxy, and what was downloading
+    /// through that never stops. Needs admin, with xray next to the test
+    /// program.
+    #[test]
+    #[ignore = "needs admin, and changes this computer's routes for a moment"]
+    fn apps_join_a_running_proxy() {
+        use crate::settings::{Mode, Settings};
+        use std::net::{IpAddr, ToSocketAddrs};
+        struct End(Child);
+        impl Drop for End {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = barrier::lower();
+            }
+        }
+        let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        let loads = || {
+            Command::new("curl")
+                .args(["-s", "-m", "10", "-o", null, "https://1.1.1.1/"])
+                .status()
+                .unwrap()
+                .success()
+        };
+        let settings = Settings {
+            mode: Mode::All,
+            ..Settings::default()
+        };
+        let mut config = crate::xray::config("socks://127.0.0.1:9#t", &settings).unwrap();
+        // Straight out, in place of a server.
+        config["outbounds"][0] = serde_json::json!({ "tag": "proxy", "protocol": "freedom" });
+        let ports = crate::xray::free_ports(&settings);
+        crate::xray::listen(&mut config, ports);
+        let door = crate::xray::door(&mut config).unwrap();
+        let dir = std::env::temp_dir().join("leonida-joins");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.json");
+        std::fs::write(&file, config.to_string()).unwrap();
+        let mut main = End(Command::new(xray_path().unwrap())
+            .args(["run", "-c"])
+            .arg(&file)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap());
+        std::thread::sleep(Duration::from_secs(2));
+
+        // About 25 seconds, from what stands in for the server.
+        let server = "speed.cloudflare.com";
+        let size = 5_000_000;
+        let download = Command::new("curl")
+            .args(["-s", "-S", "-4", "-m", "90", "--limit-rate", "200k"])
+            .args(["-w", "%{size_download}", "-o", null, "-x"])
+            .arg(format!(
+                "socks5h://leonida:{}@127.0.0.1:{}",
+                door.password, door.port
+            ))
+            .arg(format!("https://{server}/__down?bytes={size}"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+
+        let servers: Vec<(String, Ipv4Addr)> = (server, 0)
+            .to_socket_addrs()
+            .unwrap()
+            .filter_map(|a| match a.ip() {
+                IpAddr::V4(ip) => Some((server.to_string(), ip)),
+                IpAddr::V6(_) => None,
+            })
+            .collect();
+        let mut beside = crate::xray::beside(&settings, &door, &servers, &serde_json::Value::Null);
+        barrier::mark(&mut beside);
+        let api = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = api.local_addr().unwrap().port();
+        drop(api);
+        crate::xray::count(&mut beside, port, true);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut core = Core::start(&beside.to_string(), notify).unwrap();
+        assert!(loads(), "nothing goes through the tunnel");
+
+        // Browsers only, then apps again.
+        let rules = |mode| {
+            let mut all = beside["routing"]["rules"].as_array().unwrap().clone();
+            let settings = Settings {
+                mode,
+                ..Settings::default()
+            };
+            all.extend(crate::xray::app_rules(&settings));
+            crate::engine::set_rules(port, &all, &dir).unwrap();
+        };
+        rules(Mode::Proxy);
+        assert!(loads(), "apps have no internet without the tunnel");
+        rules(Mode::All);
+
+        let plan = Plan {
+            servers: servers.iter().map(|(_, ip)| IpAddr::V4(*ip)).collect(),
+            lan: false,
+            tunnels: vec![barrier::OWN],
+        };
+        barrier::raise(&plan).unwrap();
+        assert!(loads(), "nothing goes through with the kill switch on");
+
+        let done = download.wait_with_output().unwrap();
+        let got = String::from_utf8_lossy(&done.stdout).to_string();
+        let why = String::from_utf8_lossy(&done.stderr).to_string();
+        assert!(
+            done.status.success(),
+            "the download stopped at {got}: {why}"
+        );
+        assert_eq!(got.trim(), size.to_string());
+
+        // It really was the proxy that everything went through.
+        let _ = main.0.kill();
+        let _ = main.0.wait();
+        assert!(!loads(), "it went around the proxy");
+        assert!(core.stop());
+        barrier::lower().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(loads(), "no internet afterwards");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Leonida's and the helper's side together, without admin or xray.
     #[test]
     fn talks_to_the_helper() {
