@@ -18,7 +18,7 @@
       a.classList.toggle("mine", a.dataset.os === os && !/iPhone|iPad/.test(ua));
     });
   };
-  point("0.9.1");
+  point("0.9.2");
   // There's no app for iPhones, so their button leads to the others.
   const apple = /iPhone|iPad/.test(ua);
   // A newer release counts once this system's installer is on it.

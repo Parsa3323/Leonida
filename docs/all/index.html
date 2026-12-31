@@ -75,7 +75,7 @@
             <li><a href="../devices/">Paired devices</a></li>
             <li><a href="../tray/">Tray and notifications</a></li>
             <li><a href="../security/">Advanced security</a></li>
-            <li><a href="../leo/">Leo-v1</a></li>
+            <li><a href="../leo/">Leo-v1.5</a></li>
             <li><a href="../updates/">Updates</a></li>
           </ol>
         </details>
@@ -131,6 +131,7 @@
           <ol>
             <li><a href="../problems/">When something goes wrong</a></li>
             <li><a href="../data/">Where your data lives</a></li>
+            <li><a href="../privacy/">Privacy policy</a></li>
             <li><a href="../safety/">Profile safety</a></li>
             <li><a href="../build/">Build it yourself</a></li>
           </ol>
@@ -342,7 +343,7 @@
           <li>Whether it changes pages on their way to you</li>
           <li>Whether sites can still see your own IP address, and your internet provider the names of the sites you open</li>
           <li>Whether the server is in the country it says</li>
-          <li>Whether it acts differently than before, which is the part <a href="../leo/">Leo-v1</a> does</li>
+          <li>Whether it acts differently than before, which is the part <a href="../leo/">Leo-v1.5</a> does</li>
         </ul>
         <h3 id="when-it-warns">When it warns</h3>
         <dl class="rows">
@@ -354,18 +355,20 @@
         <p>Choose it in Settings, under <a href="../settings-general/">General</a>. The tests can find problems, but they can't prove that a server is safe: nobody can see from outside what its owner keeps or looks at.</p>
       </section>
       <section id="leo" data-page="leo">
-        <h2>Leo-v1</h2>
-        <p>Leo-v1 is Leonida's own small model. It runs on your device, and what it learns from, like tests, connections, drops and speeds, never leaves it.</p>
+        <h2>Leo-v1.5</h2>
+        <p>Leo-v1.5 is Leonida's own small model. It runs on your device, and what it learns from, like tests, connections, drops and speeds, stays there, except for what <a href="#help-train">Help train AI</a> sends.</p>
         <h3 id="what-it-does">What it does</h3>
         <ul class="list">
-          <li><b>Advanced server sorting</b> puts the servers that work best for you first</li>
+          <li><b>Advanced server sorting</b> puts the servers that work best for you first. Testing the servers also loads a tiny page through each, so those that answer and let nothing through go last</li>
           <li><b>Smart network mixing</b> picks the faster network for each connection while you use two together</li>
           <li>In <a href="../security/">Advanced security</a>, it notices when a server acts differently than before</li>
         </ul>
         <h3 id="how-it-gets-here">How it gets here</h3>
         <p>It downloads by itself when Leonida opens, 1 MB or less, in the size that suits the device. It waits while a VPN is on or the internet is mobile data, and goes on from where it stopped. Until it's here, what needs it is grey, and says how far the download is. After that, server sorting and network mixing are on, and you can turn either off.</p>
         <h3 id="how-it-updates">How it updates</h3>
-        <p>A new version of Leonida can bring a newer Leo-v1, which downloads in the background. The one you have keeps working until the new one is whole and checked, and stays if anything goes wrong.</p>
+        <p>A new version of Leonida can bring a newer Leo-v1.5, which downloads in the background. The one you have keeps working until the new one is whole and checked, and stays if anything goes wrong.</p>
+        <h3 id="help-train">Help train it</h3>
+        <p><b>Help train AI</b>, in Settings under <a href="../settings-general/">General</a>, is on until you turn it off. Turning it off changes nothing about how your VPN works. While it's on, once a day, while you're connected, it sends how your servers did, where Leo-v1.5 put them, which ones you used, for how long and roughly how much data they carried. It never sends names, addresses, sites, apps or anything that says who you are. The <a href="../privacy/">privacy policy</a> lists all of it.</p>
       </section>
       <section id="updates" data-page="updates">
         <h2>Updates</h2>
@@ -495,7 +498,7 @@
         <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="../tunnel/">What goes through the tunnel</a>.</p>
         <h3 id="while-connected">While connected</h3>
         <dl class="rows">
-          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
+          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice asks for admin permission and starts a tunnel next to the connection, which stays. On a phone, the connection to the server stays too, and only the phone's side of the tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
         </dl>
         <h3 id="ip-ranges">IP ranges</h3>
         <dl class="rows">
@@ -504,7 +507,7 @@
         <h3 id="faster-internet">Faster internet</h3>
         <dl class="rows">
           <div><dt>Use two networks together <span class="default">Off</span></dt><dd>Wi-Fi and mobile data on a phone, or Wi-Fi, a cable or a phone over USB on a computer. What opens several connections, like most downloads, gets the speed of both. One connection still uses one network. On a phone, this uses your mobile data.</dd></div>
-          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1 is here.</dd></div>
+          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1.5</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1.5 is here.</dd></div>
         </dl>
         <h3 id="without-the-vpn">Without the VPN</h3>
         <dl class="rows">
@@ -523,7 +526,7 @@
           <div><dt>Start with the computer <span class="default">Off</span></dt><dd>Opens Leonida in the tray when you sign in.</dd></div>
           <div><dt>Connect on start <span class="default">Off</span></dt><dd>Connects to the server you used last as soon as Leonida opens.</dd></div>
           <div><dt>Reconnect <span class="default">Off</span></dt><dd>Tries again when a V2Ray connection drops. OpenVPN asks you instead.</dd></div>
-          <div><dt>Advanced security <span class="default">Low</span></dt><dd>Tests how safe a server is after connecting. <b>Low</b> only warns about fake certificates and changed pages, <b>Medium</b> warns at 6 out of 10 or less, and <b>Max</b> warns about any problem and says Secure when there is none. It can be turned off, and is grey until Leo-v1 is here. See <a href="../security/">Advanced security</a>.</dd></div>
+          <div><dt>Advanced security <span class="default">Low</span></dt><dd>Tests how safe a server is after connecting. <b>Low</b> only warns about fake certificates and changed pages, <b>Medium</b> warns at 6 out of 10 or less, and <b>Max</b> warns about any problem and says Secure when there is none. It can be turned off, and is grey until Leo-v1.5 is here. See <a href="../security/">Advanced security</a>.</dd></div>
         </dl>
         <h3 id="window-and-updates">Window and updates</h3>
         <dl class="rows">
@@ -536,7 +539,8 @@
           <div><dt>Information entries <span class="default">Under the name</span></dt><dd>Lines a subscription sends as servers that are only information, like what's left. Or show them as servers, or hide them.</dd></div>
           <div><dt>User agent <span class="default">Leonida</span></dt><dd>The name Leonida gives providers when it fetches a subscription.</dd></div>
           <div><dt>Sort by ping <span class="default">On</span></dt><dd>After a test, the fastest servers come first, also in the servers widget on the phone.</dd></div>
-          <div><dt>Advanced server sorting <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1</a> puts the servers that work best for you first, not only the ones with the lowest ping. It needs Sort by ping, and is grey until Leo-v1 is here.</dd></div>
+          <div><dt>Advanced server sorting <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1.5</a> puts the servers that work best for you first, not only the ones with the lowest ping. It needs Sort by ping, and is grey until Leo-v1.5 is here.</dd></div>
+          <div><dt>Help train AI <span class="default">On</span></dt><dd>Once a day, sends how your servers did and which you picked, without names, addresses or sites. It needs Advanced server sorting. <a href="../leo/#help-train">What it sends</a>.</dd></div>
           <div><dt>Give up a test after <span class="default">3 seconds</span></dt><dd>How long a latency test waits for a server, from 1 to 30 seconds.</dd></div>
         </dl>
         <h3 id="problems">Problems</h3>
@@ -1308,7 +1312,44 @@ curl -H "Authorization: Bearer $KEY" https://panel.example.com/api/users/7/sub</
             <tr><td>Linux</td><td><code>~/.local/share/com.leonida.app</code></td></tr>
           </tbody>
         </table>
-        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, and GitHub for updates and Leo-v1. After connecting, its checks also open a few small public pages through the server.</p>
+        <p>Saved OpenVPN logins are the exception: they live in your system's password store. Leonida talks only to your servers, your subscription providers, GitHub for updates and Leo-v1.5, and the collector for <a href="../leo/#help-train">Help train AI</a>. Its checks also open a few small public pages through the servers. The <a href="../privacy/">privacy policy</a> has the whole list.</p>
+      </section>
+      <section id="privacy" data-page="privacy">
+        <h2>Privacy policy</h2>
+        <p>Leonida has no servers of its own: it connects to the servers you add. Its makers don't see or sell anything about you, and there are no ads. The one thing that's sent to them doesn't say who you are, and you can turn it off.</p>
+        <h3 id="what-stays-on-your-device">What stays on your device</h3>
+        <ul class="list">
+          <li>Your servers, subscriptions and settings</li>
+          <li>Your logins, in the system's own password store on a computer, and in Leonida's private storage on Android, left out of backups</li>
+          <li>Logs of the connection, which can name sites you visited, depending on the log level you choose</li>
+          <li>What Leo-v1.5 goes by: tests, connections, drops and speeds. It's deleted when you turn off both Advanced server sorting and Advanced security</li>
+        </ul>
+        <h3 id="what-help-train-ai-sends">What Help train AI sends</h3>
+        <p>It's on at first, and you can turn it off in Settings, under <a href="../settings-general/">General</a>. Once Leo-v1.5 is downloaded and Advanced server sorting is on, it sends this once a day, while the VPN is connected:</p>
+        <ul class="list">
+          <li>For up to 60 of your servers, without saying which they are: the protocol, the place Leo-v1.5 gave it, and from the last two days when it was tested or used, its ping, whether pages came through, whether it dropped and how fast it was</li>
+          <li>For the servers you used: where they were in the list, for how many minutes, roughly how much data went through in total, and whether you turned it off, switched to another or it dropped</li>
+          <li>The hour of the day, whether it's a weekend, and whether it's a phone or a computer</li>
+        </ul>
+        <p>Never in it: your name, email or IP address, an ID for you or your device, the names, addresses or keys of your servers, and the sites or apps you use.</p>
+        <p>It goes to a collector that Leonida's maker runs on Cloudflare, whose <a href="https://github.com/Parsa3323/Leonida/blob/main/collector/worker.js">code is public</a>. It goes through your VPN, so Cloudflare sees your server's address and not yours, and the collector doesn't save that either. It saves the day it came and what's listed above. It's used only to train and test Leo-v1.5, isn't sold or shared, and is deleted after 90 days. As nothing says whose it is, what was already sent can't be found again to delete it sooner.</p>
+        <h3 id="who-leonida-talks-to">Who Leonida talks to</h3>
+        <ul class="list">
+          <li><b>Your VPN servers.</b> Whoever runs one can see where your traffic goes, as with any VPN, so use servers you trust</li>
+          <li><b>Your subscriptions</b>, at the addresses you added, which see your IP address</li>
+          <li><b>A Leonida Panel</b>, if you sign in to one. It gets your login, and how much data you used on each of its servers</li>
+          <li><b>The name servers in Settings</b>, through the tunnel. At first they're Cloudflare's and Google's</li>
+          <li><b>Cloudflare or Google</b>, for one empty page that shows whether a server works, and a few public pages for Advanced security</li>
+          <li><b>GitHub</b>, for updates and Leo-v1.5. On Windows, OpenVPN can also come from Chocolatey's site</li>
+          <li><b>The collector for Leo-v1.5</b>, while Help train AI is on</li>
+          <li><b>Your own devices</b>, on the same network, when you pair them</li>
+        </ul>
+        <h3 id="on-android">On Android</h3>
+        <p>Leonida uses the VPN to send your traffic through the server you pick, the camera only while you scan a QR code, notifications to show the connection, the list of apps to let you choose which ones use the VPN, and installing apps only for its own updates. None of that is sent anywhere.</p>
+        <h3 id="this-website">This website</h3>
+        <p>It's hosted on GitHub Pages, which logs visitors' IP addresses for security. The site itself has no analytics and no cookies.</p>
+        <h3 id="changes-and-questions">Changes and questions</h3>
+        <p>The policy is also <a href="https://github.com/Parsa3323/Leonida/blob/main/PRIVACY.md">in Leonida's repository</a>, with every change to it. Ask anything in an <a href="https://github.com/Parsa3323/Leonida/issues">issue</a>.</p>
       </section>
       <section id="safety" data-page="safety">
         <h2>Profile safety</h2>

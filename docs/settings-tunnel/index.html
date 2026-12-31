@@ -75,7 +75,7 @@
             <li><a href="../devices/">Paired devices</a></li>
             <li><a href="../tray/">Tray and notifications</a></li>
             <li><a href="../security/">Advanced security</a></li>
-            <li><a href="../leo/">Leo-v1</a></li>
+            <li><a href="../leo/">Leo-v1.5</a></li>
             <li><a href="../updates/">Updates</a></li>
           </ol>
         </details>
@@ -131,6 +131,7 @@
           <ol>
             <li><a href="../problems/">When something goes wrong</a></li>
             <li><a href="../data/">Where your data lives</a></li>
+            <li><a href="../privacy/">Privacy policy</a></li>
             <li><a href="../safety/">Profile safety</a></li>
             <li><a href="../build/">Build it yourself</a></li>
           </ol>
@@ -147,7 +148,7 @@
         <p>Browsers, All apps, Only some apps or All but some apps, as described in <a href="../tunnel/">What goes through the tunnel</a>.</p>
         <h3 id="while-connected">While connected</h3>
         <dl class="rows">
-          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice still reconnects, as it needs admin permission. On a phone, the VPN stays on while its tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
+          <div><dt>Change apps without reconnecting <span class="default">Off</span></dt><dd>Your choice of apps applies right away. On a computer so does the system proxy, and connections already open stay as they are until they close. If you connected with Browsers, going to another choice asks for admin permission and starts a tunnel next to the connection, which stays. On a phone, the connection to the server stays too, and only the phone's side of the tunnel is made again, so apps may reload for a moment. OpenVPN profiles work the same way, except on a Mac, where they still reconnect. Turn this on before you connect, since a connection made without it has to reconnect once. With it on, an OpenVPN profile on a computer passes through Leonida's own tunnel also with All apps, so the apps can change later.</dd></div>
         </dl>
         <h3 id="ip-ranges">IP ranges</h3>
         <dl class="rows">
@@ -156,7 +157,7 @@
         <h3 id="faster-internet">Faster internet</h3>
         <dl class="rows">
           <div><dt>Use two networks together <span class="default">Off</span></dt><dd>Wi-Fi and mobile data on a phone, or Wi-Fi, a cable or a phone over USB on a computer. What opens several connections, like most downloads, gets the speed of both. One connection still uses one network. On a phone, this uses your mobile data.</dd></div>
-          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1 is here.</dd></div>
+          <div><dt>Smart network mixing <span class="default">On</span></dt><dd><a href="../leo/">Leo-v1.5</a> picks the network where each connection should finish first. It needs two networks together, and is grey until Leo-v1.5 is here.</dd></div>
         </dl>
         <h3 id="without-the-vpn">Without the VPN</h3>
         <dl class="rows">
