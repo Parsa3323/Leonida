@@ -82,8 +82,14 @@ fn is_name(adapter: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
-/// The adapter of Leonida's own tunnel has this address.
-pub const OWN: IpAddr = IpAddr::V4(Ipv4Addr::new(172, 19, 83, 1));
+/// The adapter of Leonida's own tunnel has this address. On a Mac, xray takes
+/// the one after the gateway's.
+pub const OWN: IpAddr = IpAddr::V4(Ipv4Addr::new(
+    172,
+    19,
+    83,
+    if cfg!(target_os = "macos") { 2 } else { 1 },
+));
 
 /// The adapters with the tunnel's addresses. A new one can take a moment to
 /// have its own.

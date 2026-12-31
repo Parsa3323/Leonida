@@ -123,6 +123,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/fetch-xray.mjs
+      - run: node scripts/fetch-openvpn.mjs
       - name: Block everything without the tunnel
         working-directory: src-tauri
         shell: bash
