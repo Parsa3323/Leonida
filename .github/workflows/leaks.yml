@@ -10,6 +10,8 @@ on:
   push:
     branches: [main, next]
     paths:
+      # The version, so a release is tried here before its tag.
+      - src-tauri/Cargo.toml
       - src-tauri/src/barrier.rs
       - src-tauri/src/barrier/**
       - src-tauri/src/live.rs
