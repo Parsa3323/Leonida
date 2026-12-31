@@ -34,8 +34,8 @@ pub fn collect(state: &AppState, last: bool) -> bool {
     let bytes = match ovpn {
         Some(b) => Some(b),
         None => {
-            let port = *state.stats_port.lock().unwrap();
-            port.and_then(crate::engine::take_bytes)
+            let at = state.stats.lock().unwrap().clone();
+            at.as_deref().and_then(crate::engine::take_bytes)
         }
     };
     let Some(bytes) = bytes else {

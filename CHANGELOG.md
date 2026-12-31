@@ -2,6 +2,10 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
+## Unreleased
+
+- Other apps on a phone can no longer reach Leonida's own ports and find out your server's address through them.
+
 ## 0.9.2
 
 - Leo-v1.5 replaces Leo-v1. It downloads by itself, and Leo-v1 works until it's here.

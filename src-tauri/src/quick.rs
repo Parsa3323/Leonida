@@ -92,13 +92,11 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     let ready = crate::ways::ready(&profile.raw, Some(&server), dir);
     let raw = tauri::async_runtime::block_on(ready)?;
     let mut config = xray::config(&raw, &settings)?;
-    xray::listen(&mut config, xray::free_ports(&settings));
-    let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|l| l.local_addr())
-        .map(|a| a.port())
-        .ok();
-    if let Some(port) = stats {
-        xray::count(&mut config, port, false);
+    // Only the tunnel comes in here, so no ports for anything else.
+    config["inbounds"] = serde_json::json!([]);
+    let stats = xray::counter(dir);
+    if let Some(at) = &stats {
+        xray::count(&mut config, at, false);
     }
     xray::tunnel(&mut config, &settings, Some(&server));
     if settings.both {
@@ -139,7 +137,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
         config: config_path,
         log: dir.join("xray.log"),
         data: dir.to_path_buf(),
-        stats_port: stats,
+        stats,
         live: settings.live_changes,
     };
     std::fs::write(

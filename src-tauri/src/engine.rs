@@ -97,12 +97,12 @@ fn version_of(bin: &Path) -> Option<Version> {
 
 /// Bytes through the server since the last call, from an xray started with
 /// [`crate::xray::count`].
-pub fn take_bytes(port: u16) -> Option<u64> {
+pub fn take_bytes(at: &str) -> Option<u64> {
     let mut cmd = Command::new(xray_path().ok()?);
     cmd.args([
         "api",
         "statsquery",
-        &format!("--server=127.0.0.1:{port}"),
+        &format!("--server={at}"),
         "-pattern",
         "outbound>>>proxy>>>traffic",
         "-reset",
@@ -346,7 +346,8 @@ pub struct Quick {
     pub config: PathBuf,
     pub log: PathBuf,
     pub data: PathBuf,
-    pub stats_port: Option<u16>,
+    #[serde(default)]
+    pub stats: Option<String>,
     /// Which apps it takes in can change while connected.
     #[serde(default)]
     pub live: bool,
@@ -359,6 +360,14 @@ pub fn start_quick(dir: &Path, fd: i32) -> Result<u32, String> {
     let raw = std::fs::read(dir.join("quick.json")).map_err(|e| e.to_string())?;
     let quick: Quick = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
     let _ = DATA.set(quick.data.clone());
+    // One left behind would keep xray from starting.
+    if let Some(file) = quick
+        .stats
+        .as_deref()
+        .and_then(|s| s.strip_prefix("unix://"))
+    {
+        let _ = std::fs::remove_file(file);
+    }
     TUN_FD.store(fd, std::sync::atomic::Ordering::SeqCst);
     let started = start(&quick.config, &quick.log, &quick.data);
     TUN_FD.store(-1, std::sync::atomic::Ordering::SeqCst);

@@ -191,7 +191,7 @@ fn beside(
         .and_then(|l| l.local_addr())
         .map_err(|e| e.to_string())?
         .port();
-    crate::xray::count(&mut config, api, true);
+    crate::xray::count(&mut config, &format!("127.0.0.1:{api}"), true);
     let mut rules = config["routing"]["rules"]
         .as_array()
         .cloned()

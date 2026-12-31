@@ -93,7 +93,7 @@ fn builder(port: Option<u16>, bundled: bool) -> Option<reqwest::ClientBuilder> {
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(10));
     if let Some(port) = port {
-        b = b.proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok()?);
+        b = b.proxy(crate::xray::way_in(port)?);
     }
     if bundled {
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS

@@ -182,16 +182,13 @@ async fn answers(p: &Profile, settings: &Settings, dir: &Path) -> bool {
 }
 
 async fn loads(port: u16) -> bool {
-    let Some(client) = reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))
-        .ok()
-        .and_then(|p| {
-            crate::trusting(reqwest::Client::builder())
-                .proxy(p)
-                .timeout(Duration::from_secs(4))
-                .build()
-                .ok()
-        })
-    else {
+    let Some(client) = crate::xray::way_in(port).and_then(|p| {
+        crate::trusting(reqwest::Client::builder())
+            .proxy(p)
+            .timeout(Duration::from_secs(4))
+            .build()
+            .ok()
+    }) else {
         return false;
     };
     // Both have to fail: the server can block one of them. The first try can

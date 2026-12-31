@@ -456,6 +456,24 @@ fn strategy(s: &Settings) -> &str {
     }
 }
 
+/// The password of the ports on localhost that are only for Leonida, new each
+/// time it starts. Without one, any app could find out the server's address
+/// by loading a page through them.
+fn key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| {
+        let mut bytes = [0u8; 16];
+        getrandom::fill(&mut bytes).expect("the system has no random numbers");
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    })
+}
+
+/// One of xray's HTTP ports on localhost, for Leonida's own requests.
+pub fn way_in(port: u16) -> Option<reqwest::Proxy> {
+    let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok()?;
+    Some(proxy.basic_auth("leonida", key()))
+}
+
 /// Two more ports on localhost, for `safety`: one that always goes through the
 /// server, and one that never does, whatever the rules say.
 pub fn check_ports(config: &mut Value) -> Option<(u16, u16)> {
@@ -465,9 +483,10 @@ pub fn check_ports(config: &mut Value) -> Option<(u16, u16)> {
     let port = |l: &std::net::TcpListener| l.local_addr().ok().map(|a| a.port());
     let ports = (port(&held.0)?, port(&held.1)?);
     for (tag, port, out) in [("check", ports.0, "proxy"), ("around", ports.1, "direct")] {
-        config["inbounds"]
-            .as_array_mut()?
-            .push(json!({ "tag": tag, "listen": "127.0.0.1", "port": port, "protocol": "http" }));
+        config["inbounds"].as_array_mut()?.push(
+            json!({ "tag": tag, "listen": "127.0.0.1", "port": port, "protocol": "http",
+                "settings": { "accounts": [{ "user": "leonida", "pass": key() }] } }),
+        );
         first(
             config,
             json!({ "type": "field", "inboundTag": [tag], "outboundTag": out }),
@@ -641,7 +660,13 @@ fn first(config: &mut Value, rule: Value) {
 /// The SOCKS and HTTP ports to listen on: the chosen ones, unless another
 /// program has them.
 pub fn free_ports(settings: &Settings) -> (u16, u16) {
-    let (socks, http) = (settings.socks_port, settings.http_port);
+    // On a phone only Leonida uses them, and the usual ones would tell other
+    // apps that it's here.
+    let (socks, http) = if cfg!(target_os = "android") {
+        (0, 0)
+    } else {
+        (settings.socks_port, settings.http_port)
+    };
     let free = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).ok();
     // The last xray may need a moment to let go of them.
     for _ in 0..10 {
@@ -658,11 +683,39 @@ pub fn free_ports(settings: &Settings) -> (u16, u16) {
     }
 }
 
-/// Have a `config` count the bytes through its server, for reading on
-/// localhost at `port`. With `adjustable`, its rules can be changed there too.
-pub fn count(config: &mut Value, port: u16, adjustable: bool) {
+/// Where a `config` can count: a port on localhost, or on Android a socket in
+/// Leonida's own folder `dir`, which other apps can't open.
+pub fn counter(dir: &std::path::Path) -> Option<String> {
+    if cfg!(target_os = "android") {
+        let at = dir.join("stats.sock");
+        // The last xray can leave it behind.
+        let _ = std::fs::remove_file(&at);
+        return Some(format!("unix://{}", at.display()));
+    }
+    let l = std::net::TcpListener::bind(("127.0.0.1", 0)).ok()?;
+    Some(l.local_addr().ok()?.to_string())
+}
+
+/// Have a `config` count the bytes through its server, for reading `at` a
+/// [`counter`]. With `adjustable`, its rules can be changed there too.
+pub fn count(config: &mut Value, at: &str, adjustable: bool) {
     config["stats"] = json!({});
-    config["api"] = json!({ "tag": "api", "listen": format!("127.0.0.1:{port}"), "services": ["StatsService"] });
+    config["api"] = json!({ "tag": "api", "services": ["StatsService"] });
+    if let Some(file) = at.strip_prefix("unix://") {
+        // Its own `listen` only takes ports.
+        if let Some(l) = config["inbounds"].as_array_mut() {
+            l.push(
+                json!({ "tag": "counter", "listen": file, "protocol": "dokodemo-door",
+                "settings": { "address": "127.0.0.1", "port": 1, "network": "tcp" } }),
+            );
+        }
+        first(
+            config,
+            json!({ "type": "field", "inboundTag": ["counter"], "outboundTag": "api" }),
+        );
+    } else {
+        config["api"]["listen"] = json!(at);
+    }
     if adjustable && let Some(l) = config["api"]["services"].as_array_mut() {
         l.push(json!("RoutingService"));
     }
@@ -674,6 +727,19 @@ pub fn count(config: &mut Value, port: u16, adjustable: bool) {
 pub fn listen(config: &mut Value, (socks, http): (u16, u16)) {
     config["inbounds"][0]["port"] = json!(socks);
     config["inbounds"][1]["port"] = json!(http);
+    if cfg!(target_os = "android") {
+        lock(config);
+    }
+}
+
+/// Phones have no use for the SOCKS port, and only Leonida for the HTTP one,
+/// so other apps can't come in.
+fn lock(config: &mut Value) {
+    config["inbounds"][1]["settings"] =
+        json!({ "accounts": [{ "user": "leonida", "pass": key() }] });
+    if let Some(l) = config["inbounds"].as_array_mut() {
+        l.remove(0);
+    }
 }
 
 /// The servers of a proxy chain before its last, from 0.
@@ -1089,7 +1155,7 @@ mod tests {
         tunnel(&mut c, &s, None);
         let rules = c["routing"]["rules"].as_array().unwrap();
         assert_eq!(rules[rules.len() - 2..], app_rules(&s)[..]);
-        count(&mut c, 1, true);
+        count(&mut c, "127.0.0.1:1", true);
         assert_eq!(c["api"]["services"][1], "RoutingService");
     }
 
@@ -1161,6 +1227,23 @@ mod tests {
         ] {
             assert_eq!(encrypted(link), Some(fine), "{link}");
         }
+    }
+
+    #[test]
+    fn a_phone_leaves_no_door_open() {
+        let mut c = config("vless://id@h.example:443?security=tls#x").unwrap();
+        lock(&mut c);
+        check_ports(&mut c).unwrap();
+        count(&mut c, "unix:///data/x/stats.sock", false);
+        let inbounds = c["inbounds"].as_array().unwrap();
+        assert_eq!(inbounds.len(), 4);
+        for i in inbounds {
+            let file = i["listen"].as_str().unwrap().starts_with('/');
+            let pass = i["settings"]["accounts"][0]["pass"].as_str();
+            assert!(file || pass.is_some_and(|p| p.len() == 32), "{i}");
+        }
+        assert_eq!(c["api"]["listen"], Value::Null);
+        assert_eq!(c["routing"]["rules"][0]["outboundTag"], "api");
     }
 
     #[test]

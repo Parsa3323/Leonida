@@ -725,7 +725,7 @@ mod tests {
         let api = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = api.local_addr().unwrap().port();
         drop(api);
-        crate::xray::count(&mut beside, port, true);
+        crate::xray::count(&mut beside, &format!("127.0.0.1:{port}"), true);
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let mut core = Core::start(&beside.to_string(), notify).unwrap();

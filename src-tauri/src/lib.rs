@@ -177,7 +177,7 @@ struct AppState {
     /// A `leonida://login` link that opened Leonida, for the page to read.
     link: Mutex<Option<String>>,
     /// Where xray tells how many bytes went through the server.
-    stats_port: Mutex<Option<u16>>,
+    stats: Mutex<Option<String>>,
     /// xray's HTTP proxy for this device, on localhost.
     http_port: Mutex<Option<u16>>,
     /// For `safety` and chosen ranges: a way in that always goes through the
@@ -1080,7 +1080,7 @@ pub fn adopt_quick(app: &AppHandle, dir: &Path) {
     else {
         return;
     };
-    *state.stats_port.lock().unwrap() = quick.stats_port;
+    *state.stats.lock().unwrap() = quick.stats.clone();
     // Only these say which apps it takes in, so the rest can be the saved ones.
     let mut settings = settings_of(app);
     settings.mtu = quick.mtu;
@@ -1250,14 +1250,12 @@ fn start_core(
         .flatten();
     *state.check_ports.lock().unwrap() = checks;
     // Counted for panels with data limits.
-    let stats = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|l| l.local_addr())
-        .map(|a| a.port())
-        .ok();
-    if let Some(port) = stats {
-        xray::count(&mut config, port, cfg!(desktop) && settings.live_changes);
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let stats = xray::counter(dir);
+    if let Some(at) = &stats {
+        xray::count(&mut config, at, cfg!(desktop) && settings.live_changes);
     }
-    *state.stats_port.lock().unwrap() = stats;
+    state.stats.lock().unwrap().clone_from(&stats);
     // A phone always passes everything through Android's VPN.
     #[cfg(mobile)]
     {
@@ -1323,7 +1321,7 @@ fn start_core(
                     .get()
                     .cloned()
                     .unwrap_or_else(|| dir.to_path_buf()),
-                stats_port: *state.stats_port.lock().unwrap(),
+                stats: state.stats.lock().unwrap().clone(),
                 live: settings.live_changes,
             };
             if let Ok(json) = serde_json::to_vec(&quick)
@@ -1361,7 +1359,9 @@ fn start_core(
         dir: dir.to_path_buf(),
         settings: settings.clone(),
         ports,
-        api: stats.filter(|_| settings.live_changes),
+        api: stats
+            .filter(|_| settings.live_changes)
+            .and_then(|at| at.rsplit(':').next()?.parse().ok()),
         rules,
         door: None,
         dns: serde_json::Value::Null,
@@ -1449,7 +1449,7 @@ fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
         }
     }
     *state.via.lock().unwrap() = None;
-    *state.stats_port.lock().unwrap() = None;
+    *state.stats.lock().unwrap() = None;
     let core = state.core.lock().unwrap().take();
     let stopped = core.map_or(Ok(()), |core| stop_core(state, core, hold));
     ways::close();
@@ -1913,10 +1913,13 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety, train_ai) = {
+    let (remembers, safety, train_ai, share) = {
         let s = &state.data.lock().unwrap().settings;
-        (s.remembers(), s.checks_safety(), s.train_ai)
+        (s.remembers(), s.checks_safety(), s.train_ai, s.share)
     };
+    if cfg!(mobile) && share {
+        answer_devices(&app);
+    }
     if before.remembers() && !remembers {
         rank::forget(&state);
     }
@@ -2068,8 +2071,9 @@ async fn exit_country(state: State<'_, AppState>) -> Result<Option<String>, Stri
     let Some(port) = *state.http_port.lock().unwrap() else {
         return Ok(None);
     };
-    let through =
-        reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    let Some(through) = xray::way_in(port) else {
+        return Ok(None);
+    };
     let client = trusting(reqwest::Client::builder())
         .proxy(through)
         .timeout(Duration::from_secs(10))
@@ -2750,7 +2754,7 @@ async fn keep_working(app: AppHandle, start: Status) {
     };
     let state = app.state::<AppState>();
     let Some(client) = (*state.http_port.lock().unwrap())
-        .and_then(|port| reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok())
+        .and_then(xray::way_in)
         .and_then(|p| {
             trusting(reqwest::Client::builder())
                 .proxy(p)
@@ -3045,8 +3049,7 @@ async fn way_in(app: &AppHandle, openvpn: bool, settings: &Settings) -> Option<r
             .flatten()
     };
     if let Some(port) = port.filter(|_| cfg!(desktop) || !openvpn) {
-        let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}")).ok()?;
-        return b.proxy(proxy).build().ok();
+        return b.proxy(xray::way_in(port)?).build().ok();
     }
     // A profile that decides what goes through may not carry this page.
     if !openvpn || settings.ovpn_routes {
@@ -3472,10 +3475,14 @@ pub fn run() {
             theme::watch(app.handle());
             updates::spawn(app.handle());
             leo::start(app.handle());
-            // Phones answer computers on their hotspot from the start;
-            // computers only once they have paired devices, so a firewall
-            // doesn't ask about Leonida for nothing.
-            if cfg!(mobile) || !state.data.lock().unwrap().pairing.devices.is_empty() {
+            // Only once there's something to answer: a computer's firewall
+            // would ask about Leonida for nothing, and on a phone the port
+            // tells other apps that it's here.
+            let answers = {
+                let d = state.data.lock().unwrap();
+                (cfg!(mobile) && d.settings.share) || !d.pairing.devices.is_empty()
+            };
+            if answers {
                 answer_devices(app.handle());
             }
             usage::spawn(app.handle().clone());

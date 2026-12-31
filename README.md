@@ -82,7 +82,7 @@ Get the file for your system from the [latest release](https://github.com/Parsa3
 | **Runs on** | [xray-core](https://github.com/XTLS/Xray-core), included | [OpenVPN](https://github.com/OpenVPN/openvpn), installed on your system | xray-core too, with no driver to install |
 | **Covers** | Browsers, all apps, or the ones you choose | The same. On a Mac, all apps or whatever the profile routes | Browsers, all apps, or the ones you choose |
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects | Only for more than browsers, once per run |
-| **Local ports** | HTTP `10809`, SOCKS `10808`, or free ones if those are taken | None | The same as V2Ray |
+| **Local ports** | On computers, HTTP `10809` and SOCKS `10808`, or free ones if those are taken | None | The same as V2Ray |
 
 **SSH** servers and **Proxy Chain** are in the Add menu and work like the V2Ray ones. SSH carries no UDP[^3]. A chain goes through up to five of your servers in order, without OpenVPN, and an SSH server can only be its first.
 

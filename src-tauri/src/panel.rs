@@ -308,15 +308,13 @@ pub async fn reach(address: &str, token: &str, tried: &[(i64, Option<u32>)], pro
         .map(|(server, ms)| serde_json::json!({ "server": server, "ms": ms }))
         .collect();
     let body = serde_json::json!({ "tried": tried }).to_string();
-    let through = proxy
-        .and_then(|p| reqwest::Proxy::all(format!("http://127.0.0.1:{p}")).ok())
-        .and_then(|p| {
-            crate::trusting(reqwest::Client::builder())
-                .proxy(p)
-                .timeout(Duration::from_secs(20))
-                .build()
-                .ok()
-        });
+    let through = proxy.and_then(crate::xray::way_in).and_then(|p| {
+        crate::trusting(reqwest::Client::builder())
+            .proxy(p)
+            .timeout(Duration::from_secs(20))
+            .build()
+            .ok()
+    });
     for c in [client().ok(), through].into_iter().flatten() {
         let sent = c
             .post(format!("{address}/api/client/reach"))

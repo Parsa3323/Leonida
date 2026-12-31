@@ -29,8 +29,11 @@ With all apps tunneled:
 - **IPv6** goes into the tunnel or nowhere, also when the server only has IPv4
 - **After a crash**, the tunnel ends with Leonida or is ended on the next start, and the system proxy and name servers go back to what they were
 
+- **Leonida's own ports** on a phone have a password that's new each time, so other apps can't come in and find out your server's address. A computer has open ones for apps you point at them
+
 What it doesn't do:
 
+- **Hide that a VPN is on.** Android tells every app that asks, also about apps you keep outside, and a website can guess it from your server's address
 - In browsers only mode, just what follows the system proxy is covered. Other apps, and calls in a browser (WebRTC), can go around it
 - The kill switch below is off until you turn it on, and without it, traffic goes out normally when a connection drops
 - Profiles that choose their own routes decide themselves what goes through
