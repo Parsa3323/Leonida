@@ -23,6 +23,7 @@ mod guard;
 #[cfg(any(target_os = "android", test))]
 mod inside;
 mod leo;
+mod lesson;
 mod live;
 #[cfg(mobile)]
 mod mobile;
@@ -1168,11 +1169,13 @@ pub fn renew(app: &AppHandle) {
 fn dropped(app: &AppHandle, why: &str) {
     let state = app.state::<AppState>();
     let now = state.status.lock().unwrap().clone();
+    let online = online();
     if let Status::Connected { profile_id, .. } = now
-        && online()
+        && online
     {
         rank::saw(&state, &[(profile_id, rank::Seen::Dropped)]);
     }
+    lesson::LOST.store(if online { 1 } else { 3 }, Ordering::SeqCst);
     // On a phone Leonida is usually out of sight, so say so.
     #[cfg(mobile)]
     mobile::notify(
@@ -1436,7 +1439,8 @@ fn shutdown(state: &AppState, hold: bool) -> Result<(), String> {
     *state.live.lock().unwrap() = None;
     *state.check_ports.lock().unwrap() = None;
     // The counts end with the connection.
-    usage::collect(state);
+    let counted = usage::collect(state, true);
+    lesson::ended(state, hold, counted);
     #[cfg(mobile)]
     {
         let now = state.status.lock().unwrap().clone();
@@ -1909,12 +1913,15 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety) = {
+    let (remembers, safety, help_train) = {
         let s = &state.data.lock().unwrap().settings;
-        (s.remembers(), s.checks_safety())
+        (s.remembers(), s.checks_safety(), s.help_train)
     };
     if before.remembers() && !remembers {
         rank::forget(&state);
+    }
+    if before.help_train && !help_train {
+        lesson::forget(&state);
     }
     if before.checks_safety() && !safety {
         safety::forget(&state);
@@ -3077,6 +3084,7 @@ async fn watch_answers(app: AppHandle, start: Status) {
     let started = Instant::now();
     let (openvpn, settings) = {
         let state = app.state::<AppState>();
+        lesson::began(&state, &profile_id);
         let d = state.data.lock().unwrap();
         let p = d.profiles.iter().find(|p| p.id == profile_id);
         (
@@ -3158,6 +3166,9 @@ async fn watch_answers(app: AppHandle, start: Status) {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Connected(took))]);
         } else if !works && !told && online() {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
+        }
+        if works && !told {
+            tauri::async_runtime::spawn(lesson::send(app.clone(), client.clone()));
         }
         if let Some(status) = changed {
             let _ = app.emit("status", status);

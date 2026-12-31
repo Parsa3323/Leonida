@@ -42,7 +42,7 @@ Leonida is a desktop VPN client for **V2Ray**, **OpenVPN** and **WireGuard**. Pa
 
 <img src="docs/icons/tray.svg" alt="" width="20" align="top">&nbsp; **Out of the way.** Close the window and Leonida stays in the tray, where its helmet turns green while you're connected
 
-<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Leo-v1.** Leonida's own small model, which downloads by itself, for two options. Advanced server sorting puts the servers likely to work best first, not just the ones with the lowest ping. Testing the servers then also loads a tiny page from Cloudflare or Google through each, so those that answer and let nothing through go last. It learns from what your device saw, and none of that leaves it. Smart network mixing has it use two networks at once, like Wi-Fi and mobile data or a cable, and pick one for each connection
+<img src="docs/icons/gauge.svg" alt="" width="20" align="top">&nbsp; **Leo-v1.** Leonida's own small model, which downloads by itself, for two options. Advanced server sorting puts the servers likely to work best first, not just the ones with the lowest ping. Testing the servers then also loads a tiny page from Cloudflare or Google through each, so those that answer and let nothing through go last. It learns from what your device saw, and none of that leaves it unless you turn on Help train Leo-v1, which sends it without names, addresses or anything about you. Smart network mixing has it use two networks at once, like Wi-Fi and mobile data or a cable, and pick one for each connection
 
 <img src="docs/icons/shield.svg" alt="" width="20" align="top">&nbsp; **Advanced security.** After connecting, Leonida tests the server and gives it a score out of 10, with the reasons: whether it's encrypted, shows fake certificates, changes pages, leaks your address, or isn't in the country it says. You choose if it warns only about fake certificates and changed pages, at 6 out of 10 or less, or about any problem, or turn it off. It can't prove that a server is safe, only find problems. It needs Leo-v1, which downloads on its own
 
@@ -212,6 +212,8 @@ src-tauri/src/          Rust backend
   updates.rs            background updates
   critical.rs           which updates can't wait, and what they block
   rank.rs               Advanced server sorting: what this device saw, and the model
+  lesson.rs             Help train Leo-v1: what's sent for that, once a day
+  through.rs            tests servers by loading a page through them
   notice.rs             a panel asking whether to install its critical update
   delta.rs, swap.rs     updates that download only what changed
   usage.rs              data used on panel servers, for their limits
@@ -220,6 +222,7 @@ src-tauri/src/          Rust backend
   tray.rs, theme.rs     tray and icons
   mobile.rs             Android's VPN, and saved logins on phones
 src-tauri/gen/android/  the Android app, with its VPN service in Kotlin
+collector/              takes what Help train Leo-v1 sends, on Cloudflare
 scripts/                download the pinned xray and OpenVPN, build OpenVPN for Android, and the newest OpenVPN for macOS
 design/                 icon sources
 ```
@@ -271,6 +274,10 @@ Built with [Tauri](https://tauri.app), [xray-core](https://github.com/XTLS/Xray-
 ## Accessibility
 
 What works with a keyboard, a screen reader or less motion, and what doesn't yet, is on the [accessibility page](ACCESSIBILITY.md).
+
+## Privacy
+
+What stays on your device, who Leonida talks to, and what Help train Leo-v1 sends when you turn it on, is in the [privacy policy](PRIVACY.md).
 
 ## Security
 

@@ -11,11 +11,12 @@ use tauri::{AppHandle, Emitter, Manager};
 const EVERY: Duration = Duration::from_secs(60);
 
 /// Add what was used since the last call to what the panel hasn't heard of.
-/// Called before a connection ends, since its counts end with it.
-pub fn collect(state: &AppState) {
+/// Called before a connection ends, since its counts end with it. `last` is
+/// that time, when `lesson` can want them too. Whether they could be told.
+pub fn collect(state: &AppState, last: bool) -> bool {
     let profile_id = match &*state.status.lock().unwrap() {
         Status::Connected { profile_id, .. } => profile_id.clone(),
-        Status::Disconnected => return,
+        Status::Disconnected => return false,
     };
     let key = {
         // Through a smart server, the one it picked.
@@ -26,9 +27,9 @@ pub fn collect(state: &AppState) {
             .and_then(|p| Some((p.subscription_id.clone()?, p.panel_server?)))
     };
     // Only panels want to know, and asking xray runs a program each time.
-    let Some(key) = key else {
-        return;
-    };
+    if key.is_none() && !(last && crate::lesson::counts(state)) {
+        return false;
+    }
     let ovpn = state.ovpn.lock().unwrap().as_ref().map(|s| s.take_bytes());
     let bytes = match ovpn {
         Some(b) => Some(b),
@@ -37,10 +38,14 @@ pub fn collect(state: &AppState) {
             port.and_then(crate::engine::take_bytes)
         }
     };
-    let Some(bytes) = bytes.filter(|b| *b > 0) else {
-        return;
+    let Some(bytes) = bytes else {
+        return false;
     };
-    *state.pending.lock().unwrap().entry(key).or_default() += bytes;
+    crate::lesson::carried(bytes);
+    if let Some(key) = key.filter(|_| bytes > 0) {
+        *state.pending.lock().unwrap().entry(key).or_default() += bytes;
+    }
+    true
 }
 
 /// Send what the panels haven't heard of yet. What can't be sent now is
@@ -147,7 +152,7 @@ pub fn spawn(app: AppHandle) {
             tokio::time::sleep(EVERY).await;
             let handle = app.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || {
-                collect(&handle.state::<AppState>());
+                collect(&handle.state::<AppState>(), false);
             })
             .await;
             if !crate::critical::quarantined()

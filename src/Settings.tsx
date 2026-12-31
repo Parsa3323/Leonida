@@ -515,6 +515,17 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           disabled={!here || !values.sort_by_ping}
           onChange={(sort_smart) => setNow({ sort_smart })}
         />
+        <Switch
+          name="Help train Leo-v1"
+          about={
+            values.sort_by_ping && values.sort_smart
+              ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
+              : "Turn on Advanced server sorting first"
+          }
+          value={values.help_train}
+          disabled={!here || !values.sort_by_ping || !values.sort_smart}
+          onChange={(help_train) => setNow({ help_train })}
+        />
       </Group>
       <Group title="Problems">
         <Pick

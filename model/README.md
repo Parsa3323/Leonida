@@ -30,6 +30,10 @@ None of them come with the app. It downloads the one that suits the device when 
 
 Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without another library. What the model is given there has to match `simulate.py`.
 
+## Data from people who help
+
+With "Help train Leo-v1" on, Leonida sends what sorting went by and which servers were used, as [the privacy policy](../PRIVACY.md) lists. `src-tauri/src/lesson.rs` puts it together, and [collector/](../collector) keeps it for 90 days. So far the model is trained on simulated networks alone.
+
 ## What it takes
 
 Most of a trained model hardly does anything, so `shrink.py` takes that out: Leo-v1 goes from 12.9 to 1 million numbers and sorts as well. Each is then kept as one byte instead of four, and Leonida skips what's zero for a server. Sorting 500 servers with Leo-v1 takes about 0.05 seconds of one core on a Galaxy S23 Ultra and 5 MB of memory, which was 0.8 seconds and 100 MB before.

@@ -2,8 +2,9 @@
 //! work best first, where sorting by ping only knows which answers fastest.
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
-//! dropped, and speeds. That's kept on this device only, only while the
-//! setting is on, and without any address. Nothing about it is sent anywhere.
+//! dropped, and speeds. That's kept only while the setting is on, and without
+//! any address. It stays on this device, unless its user turned on "Help train
+//! Leo-v1" (see `lesson`).
 //! The model was trained on simulated networks (see `model/`), and what it's
 //! given here has to match `model/simulate.py`.
 
@@ -136,7 +137,7 @@ type Last = (u64, std::time::Instant, HashMap<String, f32>);
 static LAST: Mutex<Option<Last>> = Mutex::new(None);
 const AGAIN: std::time::Duration = std::time::Duration::from_secs(600);
 
-fn now() -> u64 {
+pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -213,6 +214,65 @@ pub fn forget(state: &AppState) {
     for f in ["history.json", "ranks.json"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
+}
+
+/// Every server's place as it was last told, without asking the model again.
+pub fn ranks(state: &AppState) -> HashMap<String, f32> {
+    if let Some((_, _, ranks)) = &*LAST.lock().unwrap() {
+        return ranks.clone();
+    }
+    data_dir(state)
+        .ok()
+        .and_then(|dir| std::fs::read(dir.join("ranks.json")).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// A server for `lesson`.
+pub struct Lately {
+    /// Only to tell them apart here.
+    pub key: String,
+    pub protocol: usize,
+    /// What Leo-v1 gave it, from 0 to 1000, or -1.
+    pub rank: i32,
+    /// Minutes ago, what it was, and its value in thousandths.
+    pub events: Vec<serde_json::Value>,
+}
+
+/// What was seen of each server in the last `secs`.
+pub fn lately(state: &AppState, secs: u64) -> Vec<Lately> {
+    let Ok(dir) = data_dir(state) else {
+        return Vec::new();
+    };
+    let ranks = ranks(state);
+    let servers: Vec<_> = {
+        let d = state.data.lock().unwrap();
+        let one = |p: &Profile| {
+            let rank = ranks.get(&p.id).map_or(-1, |r| (r * 10.0).round() as i32);
+            (key(p), protocol(p), rank)
+        };
+        d.profiles.iter().map(one).collect()
+    };
+    let mut history = HISTORY.lock().unwrap();
+    let all = history.get_or_insert_with(|| read(&dir));
+    let t = now();
+    let recent = |e: &&Event| t.saturating_sub(e.0) < secs;
+    let short = |e: &Event| {
+        let value = (e.2 * 1000.0).round().clamp(0.0, 3000.0) as u32;
+        serde_json::json!([t.saturating_sub(e.0) / 60, e.1, value])
+    };
+    servers
+        .into_iter()
+        .filter_map(|(key, protocol, rank)| {
+            let events = all.get(&key)?.iter().filter(recent).map(short).collect();
+            Some(Lately {
+                key,
+                protocol,
+                rank,
+                events,
+            })
+        })
+        .collect()
 }
 
 fn protocol(p: &Profile) -> usize {

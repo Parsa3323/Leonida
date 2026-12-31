@@ -303,7 +303,7 @@ fn phone(state: &AppState, live: &mut Live, mut want: Settings) -> Result<(), Fa
     // It connected before the setting was on, so xray has the old tunnel
     // itself. It starts again this one time.
     // The counts end with this xray.
-    crate::usage::collect(state);
+    crate::usage::collect(state, false);
     // None when a widget connected: the VPN service ended that xray.
     let old = state.core.lock().unwrap().take();
     if let Some(crate::Core::Proxy { running, .. }) = old {
