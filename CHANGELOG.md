@@ -2,7 +2,7 @@
 
 Only the main changes of each version. Smaller fixes are left out.
 
-## Unreleased
+## 0.9.2
 
 - Leo-v1.5 replaces Leo-v1. It downloads by itself, and Leo-v1 works until it's here.
 - Advanced server sorting puts servers that let nothing through last. After the pings it loads a tiny page through each server, as many answer a ping and don't work.
