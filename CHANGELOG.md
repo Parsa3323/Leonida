@@ -6,7 +6,7 @@ Only the main changes of each version. Smaller fixes are left out.
 
 - Advanced server sorting puts servers that let nothing through last. After the pings it loads a tiny page through each server, as many answer a ping and don't work.
 - Change apps without reconnecting keeps the connection to the server on phones too. On a computer, going from browsers to apps no longer reconnects either. It only asks for admin permission.
-- Help train Leo-v1, a switch in Settings under General that's off until you turn it on. Once a day it sends how your servers did and which ones you picked, without names, addresses, sites or anything about you. The new privacy policy lists all of it.
+- Help train AI, a switch in Settings under General that's on until you turn it off. Once a day it sends how your servers did and which ones you picked, without names, addresses, sites or anything about you. The new privacy policy lists all of it.
 
 ## 0.9.1
 

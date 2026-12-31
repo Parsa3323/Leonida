@@ -52,7 +52,7 @@ Paste a link or drop in a file, pick a server, and slide to connect.
 - **Careful with profiles**: an OpenVPN profile that tries to run programs or load plugins is blocked
 - **Safe through a sudden shutdown**: the internet works again on the next start, and nothing saved is lost
 - **In the tray**: close the window and Leonida stays there, with a helmet that's green while you're connected
-- **What Leo-v1 learns from stays on your device**, unless you turn on Help train Leo-v1, which sends it without names, addresses or anything about you
+- **Leo-v1 learns without knowing you**: once a day, Help train AI sends how your servers did, without names, addresses or anything about you. You can turn it off in Settings
 
 </details>
 
@@ -199,7 +199,7 @@ src-tauri/src/          Rust backend
   updates.rs            background updates
   critical.rs           which updates can't wait, and what they block
   rank.rs               Advanced server sorting: what this device saw, and the model
-  lesson.rs             Help train Leo-v1: what's sent for that, once a day
+  lesson.rs             Help train AI: what's sent for that, once a day
   through.rs            tests servers by loading a page through them
   notice.rs             a panel asking whether to install its critical update
   delta.rs, swap.rs     updates that download only what changed
@@ -209,7 +209,7 @@ src-tauri/src/          Rust backend
   tray.rs, theme.rs     tray and icons
   mobile.rs             Android's VPN, and saved logins on phones
 src-tauri/gen/android/  the Android app, with its VPN service in Kotlin
-collector/              takes what Help train Leo-v1 sends, on Cloudflare
+collector/              takes what Help train AI sends, on Cloudflare
 scripts/                download the pinned xray and OpenVPN, build OpenVPN for Android, and the newest OpenVPN for macOS
 design/                 icon sources
 ```

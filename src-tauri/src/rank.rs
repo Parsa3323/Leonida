@@ -3,8 +3,8 @@
 //!
 //! It goes by what this device saw: tests, connections that worked, failed or
 //! dropped, and speeds. That's kept only while the setting is on, and without
-//! any address. It stays on this device, unless its user turned on "Help train
-//! Leo-v1" (see `lesson`).
+//! any address. It stays on this device, except for what "Help train AI"
+//! sends while that's on (see `lesson`).
 //! The model was trained on simulated networks (see `model/`), and what it's
 //! given here has to match `model/simulate.py`.
 

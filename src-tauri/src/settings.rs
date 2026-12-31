@@ -245,7 +245,7 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
-            help_train: false,
+            help_train: true,
             security: "low".into(),
             ranges_mode: String::new(),
             ranges: Vec::new(),

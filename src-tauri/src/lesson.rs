@@ -1,5 +1,5 @@
-//! "Help train Leo-v1", which is off until someone turns it on: once a day,
-//! while connected, sends what Advanced server sorting went by in the last two
+//! "Help train AI", which is on until someone turns it off: once a day, while
+//! connected, sends what Advanced server sorting went by in the last two
 //! days, where it put each server, and which one was picked instead: how long
 //! that stayed on, how much it carried and how it ended.
 //!
@@ -223,9 +223,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_with_permission() {
-        assert!(!Settings::default().help_train);
-        assert!(!allowed(&Settings::default()));
+    fn not_once_its_turned_off() {
+        let mut s = Settings {
+            sort_smart: true,
+            ..Settings::default()
+        };
+        assert!(allowed(&s));
+        s.help_train = false;
+        assert!(!allowed(&s));
     }
 
     #[test]

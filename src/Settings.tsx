@@ -384,7 +384,7 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
   );
 }
 
-function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onReset: () => void }) {
+function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }: Page & { onReset: () => void; onStopTraining: () => void }) {
   const phone = platform === "android";
   const leo = useLeo(phone);
   const here = !!useModel()?.here;
@@ -516,7 +516,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           onChange={(sort_smart) => setNow({ sort_smart })}
         />
         <Switch
-          name="Help train Leo-v1"
+          name="Help train AI"
           about={
             values.sort_by_ping && values.sort_smart
               ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
@@ -524,7 +524,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
           }
           value={values.help_train}
           disabled={!here || !values.sort_by_ping || !values.sort_smart}
-          onChange={(help_train) => setNow({ help_train })}
+          onChange={(help_train) => (help_train ? setNow({ help_train }) : onStopTraining())}
         />
       </Group>
       <Group title="Problems">
@@ -893,11 +893,12 @@ interface Props {
   busy: boolean;
   onChange: (part: Partial<Values>, nextConnect: boolean) => Promise<void>;
   onReset: () => void;
+  onStopTraining: () => void;
   onReconnect: () => void;
   onClose: () => void;
 }
 
-export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onClose }: Props) {
+export default function Settings({ platform, values, stale, busy, onChange, onReset, onStopTraining, onReconnect, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
   const [tab, setTabNow] = useState<Tab>(tabs[0]);
@@ -1149,7 +1150,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {stale && phone && staleBar}
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
-        {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
+        {tab === "General" && <GeneralPage {...page} onReset={onReset} onStopTraining={onStopTraining} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
