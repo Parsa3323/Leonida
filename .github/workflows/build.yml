@@ -112,3 +112,40 @@ jobs:
             src-tauri/target/**/release/bundle/msi/*.msi
             src-tauri/target/**/release/bundle/nsis/*.exe
             src-tauri/target/**/release/bundle/dmg/*.dmg
+
+  android:
+    name: Build (android)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle*
+            src-tauri/gen/android/**/gradle-wrapper.properties
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # As in release.yml, but not signed.
+      - name: Build the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ndk=29.0.14206865
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+          export NDK_HOME="$ANDROID_HOME/ndk/$ndk"
+          npm ci
+          node scripts/fetch-xray-android.mjs
+          bash scripts/build-openvpn-android.sh
+          npx tauri android build --apk --target aarch64 --target x86_64
