@@ -179,6 +179,12 @@ fn beside(
             IpAddr::V6(_) => None,
         }));
     }
+    // The rules the proxy has, for the apps chosen now.
+    let want = &Settings {
+        mode: want.mode,
+        apps: want.apps.clone(),
+        ..live.settings.clone()
+    };
     let mut config = crate::xray::beside(want, door, &servers, &live.dns);
     crate::barrier::mark(&mut config);
     let api = std::net::TcpListener::bind(("127.0.0.1", 0))

@@ -854,6 +854,11 @@ pub fn door(config: &mut Value) -> Option<Door> {
         // Names are only for its rules, as the tunnel found them out already.
         "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"], "routeOnly": true },
     }));
+    // The tunnel has the same rules, and sends what goes around the server out
+    // itself. From here it would come back into the tunnel on a Mac, where
+    // xray can't tell which program something is from.
+    let inside = json!({ "type": "field", "inboundTag": ["door"], "outboundTag": "proxy" });
+    first(config, inside);
     Some(door)
 }
 
@@ -879,7 +884,7 @@ pub fn beside(
             { "tag": "direct", "protocol": "freedom" },
             { "tag": "block", "protocol": "blackhole" }
         ],
-        "routing": { "domainStrategy": "AsIs", "rules": [] }
+        "routing": { "domainStrategy": strategy(settings), "rules": rules(settings) }
     });
     tunnel(&mut c, settings, None);
     if dns.is_array() {
@@ -988,6 +993,7 @@ mod tests {
         };
         let mut main = config("socks://127.0.0.1:9#t").unwrap();
         let door = door(&mut main).unwrap();
+        assert_eq!(main["routing"]["rules"][0]["inboundTag"][0], "door");
         let c = beside(&settings, &door, &[("a.example".into(), ip)], &Value::Null);
         assert_eq!(c["dns"]["hosts"]["a.example"], "203.0.113.7");
         assert_eq!(c["routing"]["rules"][0]["outboundTag"], "direct");

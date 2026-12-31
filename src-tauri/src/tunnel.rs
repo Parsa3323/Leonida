@@ -543,6 +543,22 @@ mod tests {
         let mut config = crate::xray::config("socks://127.0.0.1:9#t", &settings).unwrap();
         // Straight out, in place of a server.
         config["outbounds"][0] = serde_json::json!({ "tag": "proxy", "protocol": "freedom" });
+        // A real one only connects to its server, which the tunnel leaves out.
+        // This one connects to everything, and on a Mac xray can't tell that
+        // it's not an app.
+        #[cfg(target_os = "macos")]
+        {
+            let route = Command::new("route")
+                .args(["-n", "get", "default"])
+                .output()
+                .unwrap();
+            let route = String::from_utf8_lossy(&route.stdout).to_string();
+            let name = route
+                .lines()
+                .find_map(|l| l.trim().strip_prefix("interface: "));
+            config["outbounds"][0]["streamSettings"]["sockopt"]["interface"] =
+                name.unwrap().trim().into();
+        }
         crate::xray::tunnel(&mut config, &settings, None);
         let start = || {
             let notify = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
