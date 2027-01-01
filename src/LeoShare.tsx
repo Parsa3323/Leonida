@@ -4,6 +4,7 @@ import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
 import { feel } from "./haptics";
+import { glass, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
 
@@ -84,8 +85,8 @@ function Scene() {
   );
 }
 
-/* How the card and the wave move, in seconds from when it goes. LeoWave.kt
-   bends the page at the same times, and the haptics in VpnPlugin.kt land on them. */
+/* How it moves on phones that can't draw leo-glass.ts, at the same times. In
+   seconds from when it goes. */
 const LEAVES = 0.68;
 const COMES = 0.3;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -131,6 +132,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   /** "near" shows for a moment even when it's all there at once. */
   const [phase, setPhase] = useState<"wait" | "near" | "go">("wait");
   const since = useRef(0);
+  /** Settles once the glass is there, or can't be. */
+  const ready = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!near && !done) return setPhase("wait");
     if (phase === "wait") {
@@ -138,8 +141,10 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       return setPhase("near");
     }
     if (!done || phase === "go") return;
-    const t = window.setTimeout(() => setPhase("go"), Math.max(0, 480 - (performance.now() - since.current)));
-    return () => clearTimeout(t);
+    let gone = false;
+    const wait = new Promise((r) => setTimeout(r, Math.max(0, 480 - (performance.now() - since.current))));
+    void Promise.all([ready.current, wait]).then(() => !gone && setPhase("go"));
+    return () => void (gone = true);
   }, [near, done, phase]);
   const shown = give ?? (news?.what === "got" ? { name: news.name ?? "", text: news.text ?? "" } : null);
 
@@ -148,11 +153,11 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     const coming = !give;
     const timers: number[] = [];
     const later = (ms: number, n: LeoNews | null) => timers.push(window.setTimeout(() => setMade(n), ms));
-    const round = (ms: number) => {
+    const again = (ms: number) => {
       later(ms, { what: "near", coming });
       later(ms + 700, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
     };
-    round(coming ? 900 : 3200);
+    again(coming ? 900 : 1800);
     return () => timers.forEach(clearTimeout);
   }, []);
 
@@ -177,24 +182,52 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     return () => clearInterval(t);
   }, []);
 
-  /** Older phones can't bend the page: they get the light and a plain wave. */
-  const [plain, setPlain] = useState(false);
+  /** "plain": older phones can't bend the page. They get the light and a simple wave. */
+  const [way, setWay] = useState<"" | "glass" | "plain">("");
+  const plain = way === "plain";
+  const pane = useRef<HTMLCanvasElement>(null);
+  const bent = useRef<Glass | null>(null);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+      bent.current?.stop();
+    };
+  }, []);
+  const bend = async () => {
+    try {
+      const picture = new Image();
+      picture.src = `data:image/jpeg;base64,${await api.leoShot()}`;
+      await picture.decode();
+      if (!open.current || !pane.current) return;
+      bent.current = await glass(pane.current, picture, mine.current, over);
+      if (!open.current) bent.current.stop();
+      else setWay("glass");
+    } catch {
+      setWay("plain");
+    }
+  };
   const mine = useRef<HTMLDivElement>(null);
   const theirs = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLElement>(null);
+  /** A canvas that was let go can't be drawn on again. */
+  const [round, setRound] = useState(0);
   const lifted = useRef<Animation | null>(null);
-  useEffect(() => () => void api.leoWave("off").catch(() => {}), []);
   useLayoutEffect(() => {
-    const wave = (kind: "near" | "out" | "in" | "off") => void api.leoWave(kind).then((can) => setPlain(!can), () => setPlain(true));
     if (phase === "wait") {
       lifted.current?.cancel();
       lifted.current = null;
-      if (since.current) wave("off");
+      const was = bent.current;
+      bent.current = null;
+      if (was) was.off(() => (was.stop(), setWay(""), setRound((n) => n + 1)));
+      else setWay("");
       return;
     }
     feel(phase === "near" ? "leo-near" : give ? "leo-out" : "leo-in");
     if (still()) return;
-    wave(phase === "near" ? "near" : give ? "out" : "in");
+    if (phase === "near") ready.current = bend();
+    else if (bent.current) return bent.current.go(give ? null : theirs.current);
     const card = mine.current;
     const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
     if (phase === "near") {
@@ -265,8 +298,9 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const gone = phase === "go";
 
   return (
-    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${plain ? "plain" : ""}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
+    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
       {over && gone && <div className="leo-dim" aria-hidden="true" />}
+      <canvas className="leo-pane" key={round} ref={pane} aria-hidden="true" />
       <div className="leo-old" aria-hidden={gone}>
         <div className="leo-body">
           <div className="leo-stage">

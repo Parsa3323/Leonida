@@ -83,12 +83,16 @@
 }
 
 /* The phones met. The words step back, the card lifts, and from then on
-   LeoShare.tsx moves it. The light and the wave are LeoWave.kt's, over the
-   whole page. */
+   leo-glass.ts draws it all. */
 .leo-old { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .leo-old > .leo-actions, .leo-words, .leo-note, .leo-scene { transition: opacity 420ms linear; }
 .leo:not(.wait) :is(.leo-words, .leo-note, .leo-old > .leo-actions) { opacity: 0.4; }
 .leo:not(.wait) .leo-scene { opacity: 0.8; }
+/* leo-glass.ts draws the page from here on, with the card. Only the words that come after it are the page's. */
+.leo-pane { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; visibility: hidden; pointer-events: none; }
+.leo.glass .leo-pane { visibility: visible; }
+.leo.glass :is(.leo-old, .leo-new .leo-card) { visibility: hidden; }
+.leo.glass :is(.leo-veil, .leo-dim) { display: none; }
 .leo .leo-card { position: relative; }
 .leo-card > :not(.leo-face) { position: relative; }
 .leo-face { position: absolute; inset: 0; border-radius: inherit; background: #303033; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 40px rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 300ms linear; }

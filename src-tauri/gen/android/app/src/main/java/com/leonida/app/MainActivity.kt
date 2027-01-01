@@ -87,7 +87,6 @@ class MainActivity : TauriActivity() {
     super.onPause()
     front = false
     LeoShare.paused(this)
-    if (android.os.Build.VERSION.SDK_INT >= 33) LeoWave.end()
   }
 
   private var front = false
@@ -95,6 +94,34 @@ class MainActivity : TauriActivity() {
   /** LeoShare's news, for the page. */
   fun say(news: org.json.JSONObject) {
     web?.evaluateJavascript("window.leoShare && window.leoShare(JSON.parse(${org.json.JSONObject.quote(news.toString())}))", null)
+  }
+
+  /**
+   * A picture of the page as it is, for LeoShare's wave to bend. It stays in
+   * the page. An empty one where the phone can't take it.
+   */
+  fun shot() {
+    val view = web ?: return
+    fun tell(data: String) = view.evaluateJavascript("window.leoShot && window.leoShot('$data')", null)
+    if (android.os.Build.VERSION.SDK_INT < 26 || view.width == 0) return tell("")
+    val k = minOf(1f, 1080f / view.width)
+    val bitmap = android.graphics.Bitmap.createBitmap((view.width * k).toInt(), (view.height * k).toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+    val at = IntArray(2).also { view.getLocationInWindow(it) }
+    val area = android.graphics.Rect(at[0], at[1], at[0] + view.width, at[1] + view.height)
+    try {
+      android.view.PixelCopy.request(window, area, bitmap, { result ->
+        if (result != android.view.PixelCopy.SUCCESS) return@request tell("")
+        Thread {
+          val bytes = java.io.ByteArrayOutputStream(400_000)
+          bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, bytes)
+          bitmap.recycle()
+          val data = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+          runOnUiThread { tell(data) }
+        }.start()
+      }, android.os.Handler(mainLooper))
+    } catch (_: IllegalArgumentException) {
+      tell("")
+    }
   }
 
   /** Once what's on the page now can be drawn. */

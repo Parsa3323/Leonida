@@ -676,12 +676,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "offer" -> LeoShare.offer(args.name, args.text)
                 "stop" -> LeoShare.stop()
                 "settings" -> activity.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
-                // Answers whether this phone can bend the page.
-                "wave" -> {
-                    val web = webView
-                    if (Build.VERSION.SDK_INT >= 33 && web != null) activity.runOnUiThread { LeoWave.play(web, args.name) }
-                    return invoke.resolve(JSObject().put("state", if (Build.VERSION.SDK_INT >= 33) "on" else "none"))
-                }
+                // The picture comes to the page on its own.
+                "shot" -> activity.runOnUiThread { MainActivity.now?.get()?.shot() }
             }
             invoke.resolve(JSObject().put("state", LeoShare.state(activity)))
         } catch (_: IllegalArgumentException) {
@@ -750,7 +746,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         // LeoShare. Out: it swells while the card flies up, lands as it leaves
         // through the top, thins out with the wave that runs down the screen,
         // and clicks with the check mark. In: a short swell, the wave, and
-        // the card landing. The times are LeoShare.tsx's and LeoWave's, in ms.
+        // the card landing. The times are leo-glass.ts's, in ms.
         if (kind == "leo-out" || kind == "leo-in") {
             val out = kind == "leo-out"
             val rise = if (out) VibrationEffect.Composition.PRIMITIVE_SLOW_RISE else VibrationEffect.Composition.PRIMITIVE_QUICK_RISE

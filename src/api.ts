@@ -309,8 +309,19 @@ export const api = {
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Phones: LeoShare over NFC. Returns how NFC is. */
   leoShare: (what: "state" | "offer" | "stop" | "settings", name = "", text = "") => invoke<"none" | "off" | "on">("leo_share", { what, name, text }),
-  /** Phones: the wave that bends the page. Says whether this phone can. */
-  leoWave: (kind: "near" | "out" | "in" | "off") => invoke<string>("leo_share", { what: "wave", name: kind, text: "" }).then((s) => s === "on"),
+  /** Phones: a picture of the page as it is now, as base64. It never leaves the page. */
+  leoShot: () =>
+    new Promise<string>((done, failed) => {
+      const w = window as unknown as { leoShot?: (data: string) => void };
+      const late = window.setTimeout(() => failed(new Error("No picture")), 900);
+      w.leoShot = (data) => {
+        clearTimeout(late);
+        delete w.leoShot;
+        if (data) done(data);
+        else failed(new Error("No picture"));
+      };
+      invoke("leo_share", { what: "shot", name: "", text: "" }).catch(failed);
+    }),
   /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),
   getPairing: () => invoke<PairingView>("get_pairing"),
