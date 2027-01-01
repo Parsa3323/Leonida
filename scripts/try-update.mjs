@@ -23,6 +23,15 @@ const file = (v, end) => path.resolve(dir, v, readdirSync(path.join(dir, v)).fin
 const run = (cmd, ...args) => execFileSync(cmd, args, { stdio: ["ignore", "pipe", "inherit"] }).toString();
 const hash = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
 
+// How it went is also said where it can be read without opening the log.
+const note = (kind, text) => console.log(`::${kind}::${String(text).replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A")}`);
+for (const e of ["uncaughtException", "unhandledRejection"]) {
+  process.on(e, (why) => {
+    note("error", `The test itself broke: ${why?.stack ?? why}`);
+    process.exit(1);
+  });
+}
+
 // A github.com of our own.
 const keys = path.join(tmpdir(), "github-here");
 mkdirSync(keys, { recursive: true });
@@ -47,6 +56,7 @@ if (windows) {
 const latest = JSON.parse(readFileSync(path.join(dir, version, "latest.json"), "utf8"));
 if (kind === "whole") delete latest.deltas;
 const asked = [];
+const heard = [];
 const releases = "/Parsa3323/Leonida/releases";
 https
   .createServer({ key: readFileSync(at("leaf.key")), cert: readFileSync(at("leaf.crt")) }, (req, res) => {
@@ -62,6 +72,7 @@ https
       createReadStream(name).pipe(res);
     } else res.writeHead(404).end();
   })
+  .on("tlsClientError", (e) => asked.push(`(refused: ${e.code ?? e.message})`))
   .listen(443);
 
 // An early one is only for those who asked for it.
@@ -87,10 +98,30 @@ if (windows) {
 const first = hash(app);
 if (first === wanted) throw new Error("The old one is the new one already");
 console.log(`${old} is installed. Waiting for it to become ${version}`);
-const log = (d) => process.stdout.write(`  ${d}`);
+const log = (d) => {
+  heard.push(String(d));
+  process.stdout.write(`  ${d}`);
+};
 const child = spawn(app, ["--hidden"], { env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1" }, detached: true });
 child.stdout.on("data", log);
 child.stderr.on("data", log);
+child.on("error", (e) => heard.push(`didn't start: ${e.message}`));
+child.on("exit", (code, signal) => heard.push(`ended with ${code ?? signal}`));
+/** Everything there is to find out why it's stuck. */
+const state = () => {
+  const running = windows ? run("tasklist", "/fi", "imagename eq leonida.exe", "/fo", "csv", "/nh") : run("sh", "-c", "pgrep -fa -i leonida || true");
+  const counts = Object.entries(Object.groupBy(asked, (u) => u)).map(([u, all]) => `${all.length}x ${u}`);
+  let files = [];
+  for (const d of [data, path.dirname(app)]) {
+    try {
+      files.push(`${d}: ${readdirSync(d).join(", ")}`);
+    } catch {
+      files.push(`${d}: not there`);
+    }
+  }
+  return `Asked for:\n${counts.join("\n") || "nothing"}\nSaid:\n${heard.join("").slice(-1500) || "nothing"}\nRunning:\n${running.trim().slice(0, 500)}\n${files.join("\n").slice(0, 900)}`;
+};
+setTimeout(() => note("notice", `After 3 minutes. ${state()}`), 3 * 60_000).unref();
 
 const end = Date.now() + MINUTES * 60_000;
 const timer = setInterval(() => {
@@ -104,7 +135,7 @@ const timer = setInterval(() => {
   clearInterval(timer);
   const small = asked.some((u) => u.endsWith(".delta"));
   if (now !== wanted) {
-    console.log(`::error::${old} didn't update to ${version} in ${MINUTES} minutes`);
+    note("error", `${old} didn't update to ${version} in ${MINUTES} minutes. ${state()}`);
     process.exit(1);
   }
   if (small !== (kind === "small")) {
