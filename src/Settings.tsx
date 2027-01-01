@@ -3,7 +3,7 @@ import { brief } from "./brief";
 import { useModel } from "./model";
 import { LeoStardust } from "./Leo";
 import { step, press as pickUp } from "./haptics";
-import { AppWindow, ChevronRight, FolderOpen, Plus, X } from "lucide-react";
+import { AppWindow, ChevronRight, FolderOpen, GraduationCap, ListOrdered, Plus, ShieldCheck, Split, X, type LucideIcon } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { askDevices, DevicesPage } from "./Devices";
@@ -557,7 +557,7 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
   return (
     <div className="leo-page">
       <LeoStardust name={model?.name ?? "Leo-v1.5"} />
-      <LeoCard lit={here && sorts}>
+      <LeoCard icon={ListOrdered} lit={here && sorts}>
         <Switch
           name="Advanced server sorting"
           about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping in General", values.sort_smart)}
@@ -566,7 +566,7 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
           onChange={(sort_smart) => setNow({ sort_smart })}
         />
       </LeoCard>
-      <LeoCard lit={here && values.both && values.both_smart}>
+      <LeoCard icon={Split} lit={here && values.both && values.both_smart}>
         <Switch
           name="Smart network mixing"
           about={leo(
@@ -579,7 +579,7 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
           onChange={(both_smart) => setNow({ both_smart })}
         />
       </LeoCard>
-      <LeoCard lit={here && values.security !== "off"}>
+      <LeoCard icon={ShieldCheck} lit={here && values.security !== "off"}>
         <Pick
           name="Advanced security"
           about={leo(
@@ -604,7 +604,7 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
           onChange={(security) => (values.security === "off" ? set : setNow)({ security })}
         />
       </LeoCard>
-      <LeoCard lit={here && sorts && values.train_ai}>
+      <LeoCard icon={GraduationCap} lit={here && sorts && values.train_ai}>
         <Switch
           name="Help train AI"
           about={
@@ -622,9 +622,9 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
   );
 }
 
-/** One thing the model does, glowing while it's on. */
-function LeoCard({ lit, children }: { lit: boolean; children: React.ReactNode }) {
-  return <section className={`leo-card ${lit ? "lit" : ""}`}>{children}</section>;
+/** One thing the model does, its icon shining while it's on. */
+function LeoCard({ icon: Icon, lit, children }: { icon: LucideIcon; lit: boolean; children: React.ReactNode }) {
+  return <section className={`leo-card ${lit ? "lit" : ""}`}><Icon size={24} strokeWidth={1.5} aria-hidden="true" />{children}</section>;
 }
 
 function ProxyPage({ values, set }: Page) {
@@ -1286,6 +1286,8 @@ function Together({ phone }: { phone: boolean }) {
  */
 function useLeo(phone: boolean) {
   const now = useModel();
+  // Its name stays on one line.
+  const name = now?.name.replace("-", "-\u2060");
   return (does: string, needs: string | null, on: boolean) => {
     const far =
       !now || now.here ? ""
@@ -1294,11 +1296,11 @@ function useLeo(phone: boolean) {
       : now.waits === "internet" ? "Downloads when you're online"
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
-    if (needs) return `Turn on ${needs} first${far ? `. ${far}` : now ? `, ${now.name}` : ""}`;
+    if (needs) return `Turn on ${needs} first${far ? `. ${far}` : now ? `, ${name}` : ""}`;
     if (far) return `${far}. It needs Leo-v1.5 to work`;
     if (!now) return does;
-    if (now.newest || !on) return `${does}, ${now.name}`;
+    if (now.newest || !on) return `${does}, ${name}`;
     // The old one works until the new one is here.
-    return now.waits || now.error ? does : `${does}, updating to ${now.name}, ${now.percent}%`;
+    return now.waits || now.error ? does : `${does}, updating to ${name}, ${now.percent}%`;
   };
 }
