@@ -30,7 +30,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=10">
-  <link rel="stylesheet" href="home.css?v=28">
+  <link rel="stylesheet" href="home.css?v=29">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -69,23 +69,14 @@
   <main id="top">
     <section class="hero" id="hero">
       <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+      <button class="earth" id="earth" type="button" role="switch" aria-checked="false" aria-label="Try it: connect the earth to a server"></button>
+      <p class="where" id="where" role="status">Click the earth to connect</p>
       <div class="hero-text">
         <h1>Anywhere is one slide away</h1>
         <p class="lede">Paste a V2Ray link, or drop in an <b>.ovpn</b> or WireGuard file. Pick a server and slide.</p>
         <div class="actions">
           <a class="button" id="download" href="https://github.com/Parsa3323/Leonida/releases/latest">Download for Windows</a>
           <a class="text-link" href="#get" id="other">macOS, Linux and Android</a>
-        </div>
-        <div class="try">
-          <div class="slide" id="slide">
-            <span class="slide-fill" aria-hidden="true"></span>
-            <span class="slide-ring" aria-hidden="true"></span>
-            <span class="slide-label" aria-hidden="true">Slide to connect</span>
-            <button class="knob" id="knob" type="button" role="switch" aria-checked="false" aria-label="Try the slider: connect the earth to a server">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-            </button>
-          </div>
-          <p class="where"><span id="where" role="status"></span><button class="text-link" id="next" type="button" hidden>Another country</button></p>
         </div>
       </div>
     </section>
@@ -517,6 +508,6 @@
   <script src="field.js?v=3" defer></script>
   <script src="geo.js?v=1" defer></script>
   <script src="world.js?v=1" defer></script>
-  <script src="home.js?v=22" defer></script>
+  <script src="home.js?v=23" defer></script>
 </body>
 </html>

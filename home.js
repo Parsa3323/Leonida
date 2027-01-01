@@ -1,4 +1,4 @@
-// The home page's moving parts: the earth and its slider, the tour of the app,
+// The home page's moving parts: the earth you can click, the tour of the app,
 // and everything that follows the scroll.
 (() => {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -38,6 +38,7 @@
     R = phone ? Math.min(W * 0.36, H * 0.385) : Math.min(H * 0.36, W * 0.2);
     cx = phone ? W / 2 : W / 2 + Math.min(W * 0.25, 330);
     cy = phone ? H * 0.53 : H / 2;
+    for (const [k, v] of [["x", cx - W / 2], ["y", cy], ["r", R]]) hero.style.setProperty(`--earth-${k}`, `${v}px`);
   };
   // Land that goes over the edge is cut along it, so it never flips across the earth.
   const globe = GEO.geoOrthographic().clipAngle(90).precision(0.5), path = GEO.geoPath(globe, ctx);
@@ -179,83 +180,36 @@
     ctx.restore();
   };
 
-  // ---- Its slider ----
-  const slide = $("#slide"), knob = $("#knob"), label = $(".slide-label"), where = $("#where"), next = $("#next");
-  const ARROW = knob.innerHTML, BACK = ARROW.replace("M5 12h14", "M19 12H5").replace("m12 5 7 7-7 7", "m12 19-7-7 7-7");
-  const WAIT = ARROW.replace(/<path.*<\/svg>/s, '<path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>');
-  // As in the app: it waits at the end until the server answers.
-  let on = false, x = 0, hold = null, wait = 0;
-  const reach = () => slide.clientWidth - 64;
-  const put = (v) => {
-    x = v;
-    slide.style.setProperty("--x", `${v}px`);
-    // The words slide out of the way, as they do in the app.
-    const p = clamp(v / (reach() || 1));
-    label.style.opacity = wait ? 1 : on ? p : 1 - p;
-    label.style.transform = wait ? "none" : `translateX(${(on ? p - 1 : p) * 24}px)`;
-  };
+  // ---- A click connects it ----
+  const earth = $("#earth"), where = $("#where");
+  let on = false, wait = 0, turns = 0;
   const go = (p) => {
     from = { ...view };
     moved = performance.now();
     place = p;
   };
   const show = () => {
-    slide.classList.toggle("on", on);
-    slide.classList.toggle("wait", !!wait);
-    knob.setAttribute("aria-checked", on);
-    knob.innerHTML = wait ? WAIT : on ? BACK : ARROW;
-    label.textContent = wait ? "Connecting" : on ? "Slide to disconnect" : "Slide to connect";
-    next.hidden = !on;
-    put(on || wait ? reach() : 0);
-    say();
+    earth.setAttribute("aria-checked", on);
+    where.textContent = wait ? "Connecting" : on ? `${place.name[0].toUpperCase()}${place.name.slice(1)}, ${place.ms} ms` : "Click the earth to connect";
   };
-  const turn = (v) => {
-    clearTimeout(wait);
-    wait = 0;
-    if (v && !on) {
-      go(PLACES[0]);
+  earth.addEventListener("click", () => {
+    if (on || wait) {
+      clearTimeout(wait);
+      wait = 0;
+      on = false;
+      go(null);
+    } else {
+      // Somewhere else every time.
+      go(PLACES[turns++ % PLACES.length]);
       wait = setTimeout(() => {
         wait = 0;
         on = true;
         since = performance.now();
         show();
       }, still ? 0 : 1100);
-    } else if (!v) {
-      if (place) go(null);
-      on = false;
     }
     show();
-  };
-  const say = () => {
-    where.textContent = on ? `${place.name[0].toUpperCase()}${place.name.slice(1)}, ${place.ms} ms` : "";
-  };
-  next.addEventListener("click", () => {
-    go(PLACES[(PLACES.indexOf(place) + 1) % PLACES.length]);
-    say();
   });
-  slide.addEventListener("pointerdown", (e) => {
-    if (e.button) return;
-    hold = { id: e.pointerId, at: e.clientX - x, start: e.clientX, far: 0 };
-    slide.setPointerCapture(e.pointerId);
-  });
-  slide.addEventListener("pointermove", (e) => {
-    if (!hold) return;
-    hold.far = Math.max(hold.far, Math.abs(e.clientX - hold.start));
-    if (hold.far < 4) return;
-    slide.classList.add("held");
-    put(clamp(e.clientX - hold.at, 0, reach()));
-  });
-  const drop = (e) => {
-    if (!hold) return;
-    const tapped = hold.far < 4 && e.type === "pointerup";
-    hold = null;
-    slide.classList.remove("held");
-    turn(tapped ? !(on || wait) : on || wait ? x > reach() * 0.4 : x > reach() * 0.6);
-  };
-  slide.addEventListener("pointerup", drop);
-  slide.addEventListener("pointercancel", drop);
-  // A key press; taps are handled above.
-  knob.addEventListener("click", (e) => e.detail === 0 && turn(!(on || wait)));
 
   // ---- The tour ----
   const tour = $("#tour"), win = $("#window"), frame = $("#app"), steps = [...$("#steps").children];
@@ -551,7 +505,6 @@
     size();
     if (W) draw(performance.now(), 0);
   }).observe(sky);
-  new ResizeObserver(() => put(on || wait ? reach() : 0)).observe(slide);
   size();
   requestAnimationFrame(tick);
 

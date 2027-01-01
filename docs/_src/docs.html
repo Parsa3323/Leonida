@@ -180,6 +180,7 @@
         </table>
         <p>Profiles you add yourself go under <b>Local</b>. Servers from a subscription go under the subscription's name. A flag in front of a server comes from the country named in it.</p>
         <p>To use a server or subscription on another device, right-click it, or hold it on a phone, and choose <b>Share</b> for its QR code and link. Anyone with the link can use it as you.</p>
+        <p>Between two phones there's also <b>LeoShare</b>. Open Leonida on both, tap <b>Share</b> and then <b>LeoShare</b> on yours, and hold the phones back to back, as that's where most of them have NFC. The other phone asks before it adds anything. It goes encrypted from phone to phone, and both need NFC turned on. While Leonida is on the screen, the phone can't be used as a card at a payment terminal.</p>
         <p>After connecting, Leonida loads an empty page from Cloudflare or Google through it, and tells you if nothing gets through. <b>Check the server</b> in Settings turns this off.</p>
         <h3 id="leonida-files">Files with a password</h3>
         <p>A <code>.leonida</code> file holds as many of your servers as you like, and only opens with the password you give it. Use it to keep a copy, or to move servers to another device. It works for V2Ray, WireGuard, OpenVPN, SSH and proxy chains.</p>
@@ -289,7 +290,7 @@
         <ol class="steps">
           <li>On both devices, open <b>Settings</b>, then <b>Devices</b>, and press <b>Pair a device</b>. Each shows a six-digit code.</li>
           <li>On one of them, pick the other from the devices showing a code, and type the code it shows.</li>
-          <li>Both now list each other under <b>Paired devices</b>.</li>
+          <li>Both now show each other under their own name. The <b>?</b> at the top of the page shows how it works in 3D.</li>
         </ol>
         <figure class="shot">
           <img src="../img/devices-pair.png" width="1100" height="720" alt="Leonida's Settings on the Devices tab, showing this computer's code 482 913 and the code typed for Office desktop, with a Pair button" loading="lazy">
@@ -306,7 +307,7 @@
         </figure>
         <ul>
           <li>Sharing works for V2Ray, WireGuard and, on computers, OpenVPN. A phone connected with OpenVPN can't share.</li>
-          <li>Turn off <b>Share with paired devices</b> to keep your connection to yourself, and change the name your other devices see under <b>Name</b>.</li>
+          <li>Turn off <b>Share with paired devices</b> to keep your connection to yourself, and tap the name at the top to change what your other devices see.</li>
           <li>The first time a computer pairs, Windows may ask to let Leonida on the network. Allow it on private networks.</li>
           <li>Some public and office Wi-Fi keeps devices from seeing each other. Pairing and sharing don't work there.</li>
           <li>A <a href="#panel">Leonida Panel</a> can turn sharing off for its servers in its Settings, under <b>Sharing</b>.</li>
@@ -534,6 +535,7 @@
         <dl class="rows">
           <div><dt>Closing the window <span class="default">Keeps Leonida in the tray</span></dt><dd>Or quits Leonida, disconnecting first.</dd></div>
           <div><dt>Update automatically <span class="default">On</span></dt><dd>Leonida, xray and OpenVPN. Critical updates of Leonida always install.</dd></div>
+          <div><dt>Early releases <span class="default">Off</span></dt><dd>New versions before everyone else, on phones too. They can have bugs. When you turn it off, you keep the one you have until the next normal version is out.</dd></div>
         </dl>
         <h3>Subscriptions and tests</h3>
         <dl class="rows">
