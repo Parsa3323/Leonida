@@ -709,19 +709,6 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val v = vibrator
         if (!v.hasVibrator()) return
         if (kind == "leo-stop") return v.cancel()
-        // LeoShare's light: one soft vibration without a break, like a
-        // switch's. Each part is how long it lasts, and its strength.
-        if (kind.startsWith("leo-hum-")) {
-            if (Build.VERSION.SDK_INT < 26 || !v.hasAmplitudeControl()) return
-            val parts = kind.substring(8).split(",").mapNotNull { p ->
-                val ms = p.substringBefore(":").toLongOrNull()
-                val strength = p.substringAfter(":").toIntOrNull()
-                if (ms == null || strength == null) null else ms.coerceIn(1, 5000) to strength.coerceIn(1, 255)
-            }
-            if (parts.isEmpty()) return
-            v.vibrate(VibrationEffect.createWaveform(parts.map { it.first }.toLongArray(), parts.map { it.second }.toIntArray(), -1))
-            return
-        }
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)
@@ -736,10 +723,13 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
-                "leo-near", "leo-tap" -> buzz(longArrayOf(25))
+                "leo-near", "leo-sent", "leo-land" -> buzz(longArrayOf(25))
                 "leo-out" -> buzz(longArrayOf(0, 560, 80, 730, 25))
                 "leo-in" -> buzz(longArrayOf(0, 250, 70, 640, 35))
-                else -> if (!kind.startsWith("leo-")) buzz(longArrayOf(15))
+                // Just the wave being let go.
+                else -> if (kind.startsWith("leo-out-")) buzz(longArrayOf(0, 620, 80))
+                    else if (kind.startsWith("leo-in-")) buzz(longArrayOf(0, 250, 70))
+                    else if (!kind.startsWith("leo-")) buzz(longArrayOf(15))
             }
             return
         }
@@ -759,39 +749,44 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val thud = if (v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD))
             VibrationEffect.Composition.PRIMITIVE_THUD else click
         val comp = VibrationEffect.startComposition()
-        // LeoShare. Out: it swells while the card flies up, lands as it leaves
-        // through the top, thins out with the wave that runs down the screen,
-        // and clicks with the check mark. In: a short swell, the wave, and
-        // the card landing. The times are leo-glass.ts's, in ms.
-        if (kind == "leo-out" || kind == "leo-in") {
-            val out = kind == "leo-out"
+        // LeoShare. Out: it swells while the card flies up, lands as the wave
+        // is let go, and thins out with it. In: a short swell, and the wave.
+        // The times are leo-glass.ts's, in ms. With a number after it, that's
+        // how much later than asked for it's felt, and the page asks for what
+        // follows by itself. Without one it all plays from here.
+        if (kind.startsWith("leo-out") || kind.startsWith("leo-in")) {
+            val out = kind.startsWith("leo-out")
+            val late = kind.substringAfterLast("-").toIntOrNull()
+            val lead = late?.coerceIn(0, 200) ?: 45
             val rise = if (out) VibrationEffect.Composition.PRIMITIVE_SLOW_RISE else VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
-            val lead = 45
+            // A thud swells before it hits.
+            val swell = if (thud == click) 0 else 60
             var now = 0
-            fun at(ms: Int, what: Int, strength: Float) {
+            fun at(ms: Int, what: Int, strength: Float, early: Int = lead + swell) {
                 val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) { if (out) 500 else 150 } else 12
-                // The motor needs a moment until it's felt.
-                val wait = (ms - lead - now).coerceAtLeast(0)
+                val wait = (ms - early - now).coerceAtLeast(0)
                 comp.addPrimitive(what, strength, wait)
                 now += wait + length
             }
-            // The card's edge reaches the top; the light bursts.
-            val top = if (out) 610 else 300
-            if (v.areAllPrimitivesSupported(rise)) at(if (out) 90 else lead, rise, 0.6f)
+            val top = if (out) 680 else 300
+            if (v.areAllPrimitivesSupported(rise)) at(if (out) 150 else 120, rise, 0.6f)
             else for (i in 0..5) at(top - 60 * (6 - i), tick, 0.2f + i * 0.1f)
-            // A click, which hits at once. A thud swells first, and came late.
-            at(top, click, 1f)
+            at(top, thud, 1f)
             val wave = if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
-            for ((ms, strength) in wave) at(top + ms, tick, strength)
-            if (out) at(1340, click, 0.55f) else {
-                at(930, click, 0.8f)
-                at(1100, tick, 0.35f)
+            for ((ms, strength) in wave) at(top + ms, tick, strength, lead)
+            if (late == null) {
+                if (out) at(1400, click, 0.55f, lead) else {
+                    at(960, click, 0.8f, lead)
+                    at(1130, tick, 0.35f, lead)
+                }
             }
             v.vibrate(comp.compose())
             return
         }
         when (kind) {
-            "leo-tap" -> comp.addPrimitive(click, 1f)
+            "leo-sent" -> comp.addPrimitive(click, 0.55f)
+            // The card lands, and settles.
+            "leo-land" -> comp.addPrimitive(click, 0.8f).addPrimitive(tick, 0.35f, 150)
             "leo-near" -> comp.addPrimitive(click, 0.7f).addPrimitive(tick, 0.4f, 60)
             "tick", "tap" -> comp.addPrimitive(tick, 0.6f)
             "step" -> comp.addPrimitive(click, 0.6f)

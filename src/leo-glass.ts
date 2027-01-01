@@ -92,36 +92,6 @@ const leaving = (s: number, home: number) => {
 };
 const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
 
-/**
- * One soft vibration without a break, the same as under a switch's knob: it
- * grows as the light gathers, on until the wave is let go, runs with it to
- * a little past the middle of the screen, and stops. Strengths are out of 255,
- * and a switch's is 8. Each part is how long it lasts and its strength. They
- * are as long as a switch's: many short ones feel like taps.
- */
-const GATHERED = 0.3;
-const PART = 0.06;
-const SOFTEST = 5;
-const FULLEST = 42;
-function hum(kind: "near" | "out" | "in", high: number, from: number) {
-  const starts = kind === "out" ? LEAVES : COMES;
-  const level = (s: number) => {
-    if (kind === "near") return GATHERED * soft(part(s, 0, 0.5));
-    if (s < starts) return mix(GATHERED, 1, soft(s / starts));
-    const way = part(waveAt(kind, s, high).r, 0, high * 0.55);
-    return way < 1 ? mix(1, 0.25, way) : 0;
-  };
-  const list: { ms: number; strength: number }[] = [];
-  for (let s = from; s < 4; s += PART) {
-    const k = level(s + PART / 2);
-    if (!k && kind !== "near") break;
-    const strength = Math.round(mix(SOFTEST, FULLEST, k));
-    const last = list[list.length - 1];
-    if (last?.strength === strength) last.ms += PART * 1000;
-    else list.push({ ms: PART * 1000, strength });
-  }
-  return `leo-hum-${list.map((p) => `${Math.round(p.ms)}:${p.strength}`).join(",")}`;
-}
 /** When the card that falls is in its place, in seconds. */
 const lands = () => {
   let s = COMES;
@@ -280,8 +250,6 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
   let ended: (() => void) | null = null;
   let frame = 0;
-  /** All that vibrates by itself is over, so there is nothing to stop. */
-  let silent = false;
   let ms = 0;
   let slow = 0;
   let frames = 0;
@@ -291,7 +259,6 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
-    if (!since && kind === "near") feel(hum("near", H, lead()));
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
@@ -374,7 +341,6 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         look.crad = mix(30, 24, clamp(open));
         look.inkA = eased(part(c, 0.4, 0.72));
       }
-      if (s > 1.5) silent = true;
       // Its last picture stays behind the words.
       if (s > 3.2) {
         cancelAnimationFrame(frame);
@@ -402,8 +368,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         void inkOf(card).then((c) => picture(2, "ink", c));
       }
       next(card ? "in" : "out");
-      feel(hum(card ? "in" : "out", H, lead()));
-      due = card ? [{ at: lands(), what: "leo-tap" }] : [];
+      // The swell, the thud and the wave are one piece, so nothing gets between
+      // them, and it starts early by what the phone needs. What comes after it
+      // is asked for as it's drawn.
+      feel(`leo-${card ? "in" : "out"}-${Math.round(lead() * 1000)}`);
+      due = card ? [{ at: lands(), what: "leo-land" }] : [];
     },
     off(then) {
       ended = then;
@@ -411,7 +380,6 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       next("off");
     },
     stop() {
-      if (!silent) feel("leo-stop");
       cancelAnimationFrame(frame);
       // Not WEBGL_lose_context: in a WebView the page is drawn by the same
       // chip context family, and the whole app turned white with it.
