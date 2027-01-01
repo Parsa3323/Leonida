@@ -221,25 +221,29 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [ranking, setRanking] = useState<string[]>([]);
   useEffect(() => {
     if (platform !== "android") return;
-    let since = 0;
-    let end = 0;
-    const stops = [
-      listen<string[]>("ranking", (e) => {
-        clearTimeout(end);
-        since = Date.now();
-        setRanking(e.payload);
-      }),
-      // Long enough to be read, however quick it was.
-      listen("ranked", () => {
-        clearTimeout(end);
-        end = window.setTimeout(() => setRanking([]), Math.max(0, 1200 - (Date.now() - since)));
-      }),
-    ];
+    const stops = [listen<string[]>("ranking", (e) => rankingFrom(e.payload)), listen("ranked", rankingDone)];
     return () => {
-      clearTimeout(end);
+      clearTimeout(rankingEnd.current);
       for (const s of stops) void s.then((f) => f());
     };
   }, [platform]);
+  const rankingSince = useRef(0);
+  const rankingEnd = useRef(0);
+  const rankingFrom = (ids: string[]) => {
+    clearTimeout(rankingEnd.current);
+    rankingSince.current = Date.now();
+    setRanking(ids);
+  };
+  /** Stays long enough to be read, however quick the model was. */
+  const rankingDone = () => {
+    clearTimeout(rankingEnd.current);
+    rankingEnd.current = window.setTimeout(() => setRanking([]), Math.max(0, 1600 - (Date.now() - rankingSince.current)));
+  };
+  /** Phones: refreshed, and its servers are being tested, which is still part of refreshing. */
+  const [refreshTests, setRefreshTests] = useState<Record<string, boolean>>({});
+  const check = (ids: string[], on: boolean) => setRefreshTests((c) => ({ ...c, ...Object.fromEntries(ids.map((i) => [i, on])) }));
+  /** The model starts right after, so the words don't change in between. */
+  const checked = (ids: string[]) => void setTimeout(() => check(ids, false), 200);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
@@ -326,7 +330,8 @@ export default function App({ initial }: { initial: Initial | null }) {
       apply(snap);
       if (typeof thenPing === "function" ? thenPing() : thenPing) {
         const ids = snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id);
-        void pingSub(id, ids);
+        check([id], true);
+        void pingSub(id, ids).finally(() => checked([id]));
       }
     } catch (e) {
       const sub = subsNow.current.find((s) => s.id === id);
@@ -347,10 +352,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** Subscriptions first, then every ping. One that takes long doesn't hold up the others: its servers are pinged when it's here. */
   const refreshThenPing = async (ids: string[], auto = false) => {
     let late = false;
+    check(ids, true);
     const all = Promise.allSettled(ids.map((id) => refreshSub(id, () => late, auto)));
     await Promise.race([all, new Promise((r) => setTimeout(r, 3000))]);
     late = true;
     await pingAll(true);
+    checked(ids);
   };
 
   /** Panel accounts follow the panel: refreshed on open, on connect, on Test
@@ -660,7 +667,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [checking, setChecking] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   // Leo-v1.5 does part of it, so it waits for that.
-  const checksSafety = !!useModel()?.here && !!settings && settings.security !== "off";
+  const modelHere = !!useModel()?.here;
+  const checksSafety = modelHere && !!settings && settings.security !== "off";
   useEffect(() => {
     if (!checksSafety) return setReports({});
     void api.safetyReports().then((r) => setReports((now) => ({ ...r, ...now })), () => {});
@@ -1297,6 +1305,17 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (!intelligent) return setRanks({});
     if (!measuring) void api.rankServers().then(setRanks, () => {});
   }, [intelligent, measuring, status.state, profiles.length, modelAt, rankedAt]);
+  // Phones: through a tunnel nothing can be tested, so after a refresh the model
+  // sorts the servers that came by what it knows of them.
+  const wasBusy = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const busy = subs.map((s) => s.id).filter((id) => refreshing[id] || refreshTests[id]);
+    const done = wasBusy.current.filter((id) => !busy.includes(id) && !notRefreshed[id]);
+    wasBusy.current = busy;
+    if (platform !== "android" || !intelligent || !modelHere || !done.length || !cantPing()) return;
+    rankingFrom(done);
+    void api.rankServers().then(setRanks, () => {}).finally(rankingDone);
+  }, [refreshing, refreshTests]);
   const order = (items: Profile[]) => {
     if (!settings?.sort_by_ping) return items;
     const r = rankedBy.current;
@@ -2035,7 +2054,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                       )}
                       {sub && !notRefreshed[sub.id] && (
                         <small>
-                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && refreshing[sub.id] ? (
+                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && (refreshing[sub.id] || refreshTests[sub.id]) ? (
                             "Refreshing"
                           ) : ranking.includes(sub.id) ? (
                             <span className="ranking"><i className="orb" aria-hidden="true" /><span>Refreshing</span></span>

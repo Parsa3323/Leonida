@@ -12,7 +12,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - The Devices page shows your devices on one line, with which ones are nearby and what they're connected to. The ? on it shows in 3D how pairing works.
 - Devices on the same network find each other reliably. Android 17 blocks that until you allow it, and Leonida now asks when you pair a device or share the connection.
 - You can scroll the list on phones while it refreshes, all the way to its end.
-- On phones, a subscription shows when Leo-v1.5 is checking its servers, and exporting asks for the password on its own step, so it fits above the keyboard.
+- On phones, a subscription shows when Leo-v1.5 is checking or sorting its servers, and exporting asks for the password on its own step, so it fits above the keyboard.
 - On Windows, Leonida also updates itself when it started with the computer and nothing was opened since.
 - Other apps on a phone can no longer reach Leonida's own ports and find out your server's address through them.
 - V2Ray and WireGuard connect as soon as they're ready, over half a second sooner.
