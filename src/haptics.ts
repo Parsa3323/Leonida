@@ -7,6 +7,10 @@ export const feel = (kind: string) => {
   if (isPhone) void invoke("feel", { kind }).catch(() => {});
 };
 
+/** The same, and settles once the phone has it, for a picture that has to move with it. */
+export const felt = (kind: string) =>
+  isPhone ? Promise.race([invoke("feel", { kind }).catch(() => {}), new Promise((r) => setTimeout(r, 150))]) : Promise.resolve();
+
 /** A light tick, for taps and for passing a step. */
 export const tick = () => feel("tick");
 /** A firmer tick, for changing page or tab. */

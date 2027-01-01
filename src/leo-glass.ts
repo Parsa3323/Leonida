@@ -360,7 +360,6 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       // chip context family, and the whole app turned white with it.
       for (const p of pictures) gl.deleteTexture(p);
       gl.deleteProgram(program);
-      canvas.width = canvas.height = 1;
     },
   };
 }

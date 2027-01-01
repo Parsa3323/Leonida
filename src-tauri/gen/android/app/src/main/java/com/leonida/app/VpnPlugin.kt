@@ -767,9 +767,9 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             at(top, click, 1f)
             val wave = if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
             for ((ms, strength) in wave) at(top + ms, tick, strength)
-            if (out) at(1420, click, 0.55f) else {
-                at(1010, click, 0.8f)
-                at(1180, tick, 0.35f)
+            if (out) at(1340, click, 0.55f) else {
+                at(930, click, 0.8f)
+                at(1100, tick, 0.35f)
             }
             v.vibrate(comp.compose())
             return

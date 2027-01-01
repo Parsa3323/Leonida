@@ -3,7 +3,7 @@ import { Check, Link2 } from "lucide-react";
 import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
-import { feel } from "./haptics";
+import { feel, felt } from "./haptics";
 import { glass, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
@@ -143,7 +143,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     if (!done || phase === "go") return;
     let gone = false;
     const wait = new Promise((r) => setTimeout(r, Math.max(0, 480 - (performance.now() - since.current))));
-    void Promise.all([ready.current, wait]).then(() => !gone && setPhase("go"));
+    // The motor first: the way there takes a moment, and the picture must not be ahead of it.
+    void Promise.all([ready.current, wait]).then(async () => {
+      if (gone) return;
+      await felt(give ? "leo-out" : "leo-in");
+      if (!gone) setPhase("go");
+    });
     return () => void (gone = true);
   }, [near, done, phase]);
   const shown = give ?? (news?.what === "got" ? { name: news.name ?? "", text: news.text ?? "" } : null);
@@ -157,12 +162,22 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       later(ms, { what: "near", coming });
       later(ms + 700, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
     };
-    again(coming ? 900 : 1800);
+    again(coming ? 500 : 1800);
     return () => timers.forEach(clearTimeout);
   }, []);
 
+  /** Fades out first, and only then goes. */
+  const [leaving, setLeaving] = useState(false);
+  const left = useRef(false);
+  const leave = (then: () => void) => {
+    if (left.current) return;
+    left.current = true;
+    setLeaving(true);
+    window.setTimeout(then, 190);
+  };
+  const close = () => leave(onClose);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
@@ -192,7 +207,9 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     open.current = true;
     return () => {
       open.current = false;
-      bent.current?.stop();
+      // Later: freed while it's still on screen, it flashes black or white.
+      const was = bent.current;
+      if (was) window.setTimeout(was.stop, 800);
     };
   }, []);
   const bend = async () => {
@@ -220,11 +237,11 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       lifted.current = null;
       const was = bent.current;
       bent.current = null;
-      if (was) was.off(() => (setWay(""), setRound((n) => n + 1), setTimeout(was.stop, 60)));
+      if (was) was.off(() => (setWay(""), setRound((n) => n + 1), setTimeout(was.stop, 800)));
       else setWay("");
       return;
     }
-    feel(phase === "near" ? "leo-near" : give ? "leo-out" : "leo-in");
+    if (phase === "near") feel("leo-near");
     if (still()) return;
     if (phase === "near") ready.current = bend();
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
@@ -298,7 +315,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const gone = phase === "go";
 
   return (
-    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
+    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way} ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
       {over && gone && <div className="leo-dim" aria-hidden="true" />}
       <canvas className="leo-pane" key={round} ref={pane} aria-hidden="true" />
       <div className="leo-old" aria-hidden={gone}>
@@ -314,7 +331,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           {give?.note && <p className="leo-note">{give.note}</p>}
         </div>
         <div className="leo-actions">
-          <button className="ghost" disabled={gone} onClick={onClose}>{give ? "Cancel" : "Close"}</button>
+          <button className="ghost" disabled={gone} onClick={close}>{give ? "Cancel" : "Close"}</button>
           {off && <button className="primary" onClick={() => void api.leoShare("settings").catch(() => {})}>Turn on NFC</button>}
         </div>
       </div>
@@ -340,11 +357,11 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           </div>
           <div className="leo-actions">
             {give ? (
-              <button className="primary" onClick={onClose}>Done</button>
+              <button className="primary" onClick={close}>Done</button>
             ) : (
               <>
-                <button className="ghost" onClick={onClose}>Not now</button>
-                <button className="primary" onClick={() => (TEST ? onClose() : shown && onAdd(shown.text))}>Add</button>
+                <button className="ghost" onClick={close}>Not now</button>
+                <button className="primary" onClick={() => (TEST ? close() : shown && leave(() => onAdd(shown.text)))}>Add</button>
               </>
             )}
           </div>

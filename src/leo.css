@@ -101,6 +101,7 @@
 /* Over what was open: nothing of this panel until the wave came by. */
 .leo.over { background: none !important; animation: none !important; }
 .leo.over .leo-old { visibility: hidden; }
+.leo.backdrop.leaving { opacity: 0; pointer-events: none; transition: opacity 170ms linear; }
 .leo.over:not(.go) { pointer-events: none; }
 .leo-dim { position: absolute; inset: 0; backdrop-filter: blur(18px); animation: ph-in 800ms 350ms linear backwards; }
 :root .saving .leo-dim { backdrop-filter: none; }
