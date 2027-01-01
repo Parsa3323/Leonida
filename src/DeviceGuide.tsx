@@ -250,8 +250,6 @@ export const filmed = (steps: number[], ms: number, wide: number) => {
 export default function DeviceGuide({ open, scene, onClose }: { open: boolean; scene?: boolean; onClose: () => void }) {
   const [filmed, setFilmed] = useState(() => !scene && !!document.querySelector(".android"));
   const reel = useRef<Film>(null);
-  /** The film's first picture is there. */
-  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState(0);
   /** Nothing starts before all of it is drawn: no screen comes in late. */
   const [ready, setReady] = useState(false);
@@ -276,17 +274,14 @@ export default function DeviceGuide({ open, scene, onClose }: { open: boolean; s
         clearTimeout(t);
         t = window.setTimeout(() => (setTail(false), setReady(false), setStep(0)), ms);
       };
-      const faded = (e: TransitionEvent) => e.target === el && e.propertyName === "visibility" && rest(120);
+      const faded = (e: TransitionEvent) => e.target === el && e.propertyName === "visibility" && rest(40);
       el?.addEventListener("transitionend", faded);
       rest(1500);
       return () => (clearTimeout(t), el?.removeEventListener("transitionend", faded));
     }
     setTail(true);
-    if (filmed && !loaded) {
-      // Too long means it never comes, and then it's drawn live.
-      const t = window.setTimeout(() => setFilmed(false), 2500);
-      return () => clearTimeout(t);
-    }
+    // Its first picture is there already.
+    if (filmed) return setReady(true);
     let frame = 0;
     void document.fonts.ready.then(() => {
       // The first two are for laying it out and painting it.
@@ -295,7 +290,7 @@ export default function DeviceGuide({ open, scene, onClose }: { open: boolean; s
       frame = requestAnimationFrame(wait);
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, filmed, loaded]);
+  }, [open, filmed]);
   useEffect(() => {
     if (!ready || !open || still.current) return;
     if (!filmed) {
@@ -318,6 +313,8 @@ export default function DeviceGuide({ open, scene, onClose }: { open: boolean; s
   }, [step, ready, open, touched, filmed]);
   useEffect(() => {
     if (ready && open) reel.current?.play();
+    // It fades out as it stands, so nothing else is going on.
+    if (!open) reel.current?.hold();
   }, [ready, open]);
   useEffect(() => {
     if (!live) reel.current?.rest();
@@ -450,7 +447,7 @@ export default function DeviceGuide({ open, scene, onClose }: { open: boolean; s
           aria-hidden="true"
         >
           {filmed ? (
-            <GuideFilm ref={reel} still={still.current} onReady={() => setLoaded(true)} onFail={() => setFilmed(false)} />
+            <GuideFilm ref={reel} still={still.current} onFail={() => setFilmed(false)} />
           ) : (
             <div className="g-world" ref={world}>
               {SCENE.map((p, i) => <div key={i} className={p.name} style={{ width: p.w, height: p.h }}>{p.what}</div>)}

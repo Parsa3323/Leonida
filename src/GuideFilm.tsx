@@ -9,7 +9,11 @@ export const LONG = [6, 8.4, 10.4];
 const PARTS = [...LONG, LONG[0]];
 const FROM = PARTS.map((_, i) => PARTS.slice(0, i).reduce((a, b) => a + b, 0));
 const SRC = new URL("./guide.mp4", import.meta.url).href;
+/** Its first picture, which is there at once. */
+const FIRST = new URL("./guide.webp", import.meta.url).href;
 const FADE = 260;
+/** The guide fades in first. Starting a film meanwhile makes that stutter. */
+const SETTLE = 180;
 
 export interface Film {
   /** Goes on to a step: by itself from the one before, or cut to with a fade. */
@@ -22,12 +26,15 @@ export interface Film {
   rest: () => void;
 }
 
-/** `onReady`: its first picture is there. `onFail`: this phone can't play it. */
-const GuideFilm = forwardRef<Film, { still: boolean; onReady: () => void; onFail: () => void }>(function GuideFilm({ still, onReady, onFail }, ref) {
+/** `onFail`: this phone can't play it. */
+const GuideFilm = forwardRef<Film, { still: boolean; onFail: () => void }>(function GuideFilm({ still, onFail }, ref) {
   const a = useRef<HTMLVideoElement>(null);
   const b = useRef<HTMLVideoElement>(null);
-  const told = useRef({ onReady, onFail });
-  told.current = { onReady, onFail };
+  const told = useRef({ onFail });
+  told.current = { onFail };
+  /** The film, once it's loaded, and whether it's being shown. */
+  const film = useRef("");
+  const on = useRef({ started: false, held: false, timers: [] as number[] });
   /** Which of the two is on top, the part it's in, and what comes after the fade that's going on. */
   const now = useRef({ top: 0, part: 0, busy: false, next: null as number | null, turn: 0 });
   const pair = () => [a.current!, b.current!];
@@ -41,10 +48,11 @@ const GuideFilm = forwardRef<Film, { still: boolean; onReady: () => void; onFail
     let gone = false;
     fetch(SRC)
       .then((r) => r.blob())
-      .then((film) => {
+      .then((blob) => {
         if (gone) return;
-        url = URL.createObjectURL(new Blob([film], { type: "video/mp4" }));
-        for (const v of pair()) v.src = url;
+        url = URL.createObjectURL(new Blob([blob], { type: "video/mp4" }));
+        film.current = url;
+        if (on.current.started) begin();
       })
       .catch(() => told.current.onFail());
     return () => {
@@ -53,8 +61,32 @@ const GuideFilm = forwardRef<Film, { still: boolean; onReady: () => void; onFail
     };
   }, []);
 
+  /** Gives the first its film, and shows it in place of the picture once it runs. */
+  const begin = () => {
+    const [first, second] = pair();
+    if (!film.current || first.src) return;
+    first.src = film.current;
+    if (still) first.currentTime = LONG[0] - 0.5;
+    const shown = () => {
+      if (!on.current.started) return;
+      first.style.opacity = "1";
+      on.current.timers.forEach(clearTimeout);
+      // Ready for a swipe, without both starting at once.
+      on.current.timers = [window.setTimeout(() => (second.src = film.current), 400)];
+      const next = now.current.next;
+      now.current.next = null;
+      if (next !== null) cut(next);
+    };
+    if (still) first.addEventListener("seeked", shown, { once: true });
+    else if ("requestVideoFrameCallback" in first) first.requestVideoFrameCallback(shown);
+    else (first as HTMLVideoElement).addEventListener("playing", shown, { once: true });
+    if (!on.current.held) play(first);
+  };
+
   const cut = (part: number) => {
     const n = now.current;
+    // Before it runs there's nothing to cut from.
+    if (pair()[0].style.opacity !== "1" && !pair()[1].src) return void (n.next = part);
     // The one below is still seen through a fade, so that ends first.
     if (n.busy) return void (n.next = part);
     n.busy = true;
@@ -80,7 +112,10 @@ const GuideFilm = forwardRef<Film, { still: boolean; onReady: () => void; onFail
       }, FADE + 60);
     };
     over.addEventListener("seeked", () => requestAnimationFrame(() => requestAnimationFrame(shown)), { once: true });
-    over.currentTime = still ? FROM[part] + PARTS[part] - 0.5 : FROM[part] + 0.001;
+    const seek = () => mine === n.turn && (over.currentTime = still ? FROM[part] + PARTS[part] - 0.5 : FROM[part] + 0.001);
+    if (!over.src) over.src = film.current;
+    if (over.readyState) seek();
+    else over.addEventListener("loadedmetadata", seek, { once: true });
     n.top = 1 - n.top;
     n.part = part;
   };
@@ -99,25 +134,43 @@ const GuideFilm = forwardRef<Film, { still: boolean; onReady: () => void; onFail
       const { top, part } = now.current;
       return (FROM[part] + PARTS[part] - pair()[top].currentTime) * 1000;
     },
-    hold: () => pair()[now.current.top]?.pause(),
-    play: () => play(pair()[now.current.top]),
+    hold() {
+      on.current.held = true;
+      pair()[now.current.top]?.pause();
+    },
+    play() {
+      const o = on.current;
+      o.held = false;
+      if (o.started) return play(pair()[now.current.top]);
+      o.started = true;
+      o.timers = [
+        window.setTimeout(begin, SETTLE),
+        // Too long means it never comes, and then it's drawn live.
+        window.setTimeout(() => told.current.onFail(), 3000),
+      ];
+    },
     rest() {
       const n = now.current;
       if (!pair()[0]) return;
       Object.assign(n, { top: 0, part: 0, busy: false, next: null, turn: n.turn + 1 });
-      const [first, second] = pair();
-      first.pause();
-      second.pause();
-      first.style.cssText = "z-index: 1";
-      second.style.cssText = "z-index: 0";
-      first.currentTime = still ? LONG[0] - 0.5 : 0;
+      on.current.timers.forEach(clearTimeout);
+      on.current = { started: false, held: false, timers: [] };
+      // Without its film a player holds nothing of the phone's. The picture is there again.
+      pair().forEach((v, i) => {
+        v.style.cssText = `z-index: ${1 - i}; opacity: 0`;
+        if (!v.src) return;
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      });
     },
   }));
 
   return (
     <div className="g-film">
-      <video ref={a} muted playsInline disablePictureInPicture preload="auto" style={{ zIndex: 1 }} onLoadedData={() => told.current.onReady()} onError={() => told.current.onFail()} />
-      <video ref={b} muted playsInline disablePictureInPicture preload="auto" style={{ zIndex: 0 }} />
+      <img src={FIRST} alt="" decoding="sync" />
+      <video ref={a} muted playsInline disablePictureInPicture preload="auto" style={{ zIndex: 1, opacity: 0 }} onError={(e) => e.currentTarget.src && told.current.onFail()} />
+      <video ref={b} muted playsInline disablePictureInPicture preload="auto" style={{ zIndex: 0, opacity: 0 }} />
     </div>
   );
 });
