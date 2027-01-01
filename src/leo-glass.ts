@@ -23,6 +23,20 @@ const spring = (t: number, hz: number, z: number) => {
 /** When the wave starts, in seconds from `go`. */
 const LEAVES = 0.68;
 const COMES = 0.3;
+/**
+ * The light gathering, `s` seconds after the phones met. It comes up fast, and
+ * never stands still after: it grows on, slower and slower, until the card goes.
+ */
+const gathers = (s: number) => {
+  if (s < 0.3) return soft(s / 0.5);
+  return soft(0.6) + 0.5 * (1 - Math.exp((-3.456 * (s - 0.3)) / 0.5));
+};
+/** From `a` to `b` while `u` goes from 0 to 1, going on at the speed it came with. */
+const onward = (a: number, b: number, speed: number, u: number) => {
+  // At least as fast as an even pace, so it never seems to wait.
+  const v = Math.max(speed, b - a);
+  return a + v * u + (3 * (b - a) - 2 * v) * u * u + (v - 2 * (b - a)) * u ** 3;
+};
 /** How long the light is felt as it gathers, in seconds. */
 const LIT = 0.4;
 
@@ -281,6 +295,8 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   let since = 0;
   let began = 0;
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
+  /** How fast the light was still growing when the card went, a second. */
+  let going = { pull: 0, glow: 0 };
   let ended: (() => void) | null = null;
   let swells = false;
   let frame = 0;
@@ -324,8 +340,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     look.t = (now - began) / 1000;
     if (kind === "near") {
       const k = soft(part(s, 0, 0.5));
-      look.pull = mix(from.pull, 0.42, k);
-      look.glow = mix(from.glow, 0.55 + 0.05 * Math.sin(s * 4), k);
+      const g = gathers(s);
+      look.pull = mix(from.pull, 0.42, g);
+      look.glow = mix(from.glow, 0.55, g);
       look.lift = soft(part(s, 0, 0.4));
       look.dim = over ? 0 : 0.42 * k;
       look.cpos = [home[0], home[1] - 10 * look.lift];
@@ -351,9 +368,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
       // Asked for a moment before it shows, so both arrive together.
       while (due.length && s + lead() >= due[0].at) feel(due.shift()!.what);
       if (wave < 0) {
-        const k = soft(s / starts);
-        look.pull = mix(from.pull, 1, k);
-        look.glow = mix(from.glow, 0.95, k);
+        const u = s / starts;
+        look.pull = onward(from.pull, 1, going.pull * starts, u);
+        look.glow = onward(from.glow, 0.95, going.glow * starts, u);
       } else {
         look.pull = 1 - (out ? spring(wave, 2.1, 0.5) : spring(wave, 2, 0.48));
         look.glow = 0.95 * Math.exp(-wave * (out ? 3.2 : 2.5));
@@ -401,9 +418,13 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   frame = requestAnimationFrame(step);
 
   const next = (what: typeof kind) => {
+    const was = kind;
     kind = what;
-    since = 0;
+    const s = since ? (ms - since) / 1000 : 0;
+    const d = was === "near" ? (gathers(s + 0.01) - gathers(s)) / 0.01 : 0;
+    going = { pull: (0.42 - from.pull) * d, glow: (0.55 - from.glow) * d };
     from = { pull: look.pull, glow: look.glow, lift: look.lift, dim: look.dim };
+    since = 0;
   };
   return {
     go(card) {
