@@ -93,27 +93,30 @@ const leaving = (s: number, home: number) => {
 const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
 
 /**
- * One unbroken vibration that is as strong as the light is bright: it grows
- * while the light gathers, grows on until the wave is let go, runs with it to
- * the middle of the screen, and stops. Every 20 ms, from `from` seconds on.
+ * Light taps in a row, like a switch's, as close and as strong as the light is
+ * bright: they gather with it, run on until the wave is let go and with it to
+ * the middle of the screen, and stop. Each is how long it waits and its strength.
  */
 const GATHERED = 0.34;
-const STEP = 0.02;
-function hum(kind: "near" | "out" | "in", high: number, from: number) {
+/** How long the motor is on for one tap, in seconds. VpnPlugin.kt has the same. */
+const TAP = 0.008;
+function taps(kind: "near" | "out" | "in", high: number, from: number) {
   const starts = kind === "out" ? LEAVES : COMES;
   const level = (s: number) => {
-    if (kind === "near") return GATHERED * soft(part(s, 0, 0.5)) * (1 - part(s, 4, 4.4));
+    if (kind === "near") return GATHERED * soft(part(s, 0, 0.5));
     if (s < starts) return mix(GATHERED, 1, soft(s / starts));
     const way = part(waveAt(kind, s, high).r, 0, high / 2);
-    return way < 1 ? mix(1, 0.3, way) : 0;
+    return way < 1 ? mix(1, 0.2, way) : 0;
   };
-  const list: number[] = [];
-  for (let s = from; s < 4.4; s += STEP) {
+  const list: string[] = [];
+  for (let s = from; s < 4; ) {
     const k = level(s);
     if (!k && kind !== "near") break;
-    list.push(Math.round(4 + 126 * k ** 1.6));
+    const wait = mix(0.058, 0.02, k);
+    list.push(`${Math.round(wait * 1000)}:${Math.round(12 + 78 * k)}`);
+    s += wait + TAP;
   }
-  return `leo-hum-${STEP * 1000}-${list.join(",")}`;
+  return `leo-taps-${list.join(",")}`;
 }
 /** When the card that falls is in its place, in seconds. */
 const lands = () => {
@@ -273,7 +276,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
   let ended: (() => void) | null = null;
   let frame = 0;
-  /** All that hums is over, so there is nothing to stop. */
+  /** All that vibrates by itself is over, so there is nothing to stop. */
   let silent = false;
   let ms = 0;
   let slow = 0;
@@ -284,7 +287,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
-    if (!since && kind === "near") feel(hum("near", H, lead()));
+    if (!since && kind === "near") feel(taps("near", H, lead()));
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
@@ -395,7 +398,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         void inkOf(card).then((c) => picture(2, "ink", c));
       }
       next(card ? "in" : "out");
-      feel(hum(card ? "in" : "out", H, lead()));
+      feel(taps(card ? "in" : "out", H, lead()));
       due = card ? [{ at: lands(), what: "leo-tap" }] : [];
     },
     off(then) {

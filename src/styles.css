@@ -972,6 +972,9 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .choice.item { height: 68px; font-size: 16px; line-height: 22px; border-radius: 18px; }
 .android .choice input { width: 20px; height: 20px; border-radius: 10px; }
 .android .choice input:checked { border-width: 6px; }
+/* The circle says which one it is. A gray box in the card's own gray said it twice. */
+.android .choice.item, .android .choice.item.selected, .android .choice.item:is(:hover, :active) { background: none; }
+.android .choice input { transition: border-width 200ms var(--ease), border-color 200ms var(--ease); }
 .android .settings .primary { border-radius: 20px; }
 .android .picker { background: none; border-radius: 0; }
 .android .picker-head { padding: 4px 12px 8px; }

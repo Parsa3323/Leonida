@@ -130,14 +130,13 @@ const Mobile = () => (
   </div>
 );
 
-/** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. Drag to look around. */
+/** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. */
 export default function DeviceGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   /** Nothing starts before all of it is drawn: no screen comes in late. */
   const [ready, setReady] = useState(false);
   const world = useRef<HTMLDivElement>(null);
   const now = useRef({ step: 0, since: 0 });
-  const hand = useRef({ id: -1, x: 0, turned: 0 });
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   /** The dialog opens first, and the scene is made once that's over, so neither holds up the other. */
@@ -168,10 +167,9 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const at: Shot = { ...ALL, rx: -24, ry: -46, near: -130 };
     const speed: Shot = { x: 0, y: 0, z: 0, rx: 0, ry: 0, near: 0 };
-    let yaw = 0;
     const draw = () => {
       if (world.current)
-        world.current.style.transform = `translateZ(${at.near}px) rotateX(${at.rx}deg) rotateY(${at.ry + yaw}deg) translate3d(${-at.x}px, ${-at.y}px, ${-at.z}px)`;
+        world.current.style.transform = `translateZ(${at.near}px) rotateX(${at.rx}deg) rotateY(${at.ry}deg) translate3d(${-at.x}px, ${-at.y}px, ${-at.z}px)`;
     };
     draw();
     if (still.current) {
@@ -197,9 +195,6 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
         speed[k] += (w * w * (to - at[k]) - 2 * w * speed[k]) * dt;
         at[k] += speed[k] * dt;
       }
-      const h = hand.current;
-      yaw += (h.turned - yaw) * Math.min(1, dt * (h.id < 0 ? 4 : 18));
-      if (h.id < 0) h.turned = 0;
       draw();
     };
     if (ready) frame = requestAnimationFrame(film);
@@ -217,23 +212,12 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", key, true);
   }, [onClose]);
 
-  const drop = () => void (hand.current.id = -1);
   return createPortal(
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog guide" role="dialog" aria-modal="true" aria-labelledby="guide-title">
         <div
           className={`g-stage g-${step} ${ready ? "ready" : ""}`}
           aria-hidden="true"
-          onPointerDown={(e) => {
-            hand.current = { id: e.pointerId, x: e.clientX, turned: 0 };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const h = hand.current;
-            if (h.id === e.pointerId) h.turned = Math.max(-80, Math.min(80, (e.clientX - h.x) * 0.45));
-          }}
-          onPointerUp={drop}
-          onPointerCancel={drop}
         >
           {made && <div className="g-world" ref={world}>
             <i className="g-floor" />
