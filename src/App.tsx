@@ -1173,7 +1173,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   }, []);
   const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
   /** The server or subscription being shared with another device. */
-  const [sharing, setSharing] = useState<{ title: string; name: string; text: string; note: string } | null>(null);
+  const [sharing, setSharing] = useState<{ title: string; name: string; kind: string; text: string; note: string } | null>(null);
   /** Phones: LeoShare's panel, sharing something or waiting for it. */
   const [leo, setLeo] = useState<{ give: Shared | null; news: LeoNews | null } | null>(null);
   useEffect(() => {
@@ -1433,6 +1433,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 setSharing({
                   title: `Share ${cleanName(p.name).text}`,
                   name: p.name,
+                  kind: protocolLabel(p),
                   text: p.raw,
                   note:
                     p.protocol === "ssh"
@@ -1471,6 +1472,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             setSharing({
               title: `Share ${s.name}`,
               name: s.name,
+              kind: "Subscription",
               // A panel account is shared by its sign-in, and its password stays out of it.
               text: s.panel ? `leonida://login?${new URLSearchParams({ panel: s.url, user: s.panel })}` : s.url,
               note: s.panel ? "It opens the sign-in in Leonida. They still need the password" : "",
