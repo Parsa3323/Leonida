@@ -1,0 +1,79 @@
+/* How paired devices work: a computer and a phone on one floor. Everything
+   that moves is a transform or an opacity. */
+.dialog.guide { gap: 0; width: 420px; max-height: calc(100vh - 48px); overflow: hidden auto; padding: 0 24px 24px; text-align: center; }
+.android .dialog.guide { border-radius: 24px; }
+.guide > .primary { justify-content: center; width: 100%; height: 40px; }
+.android .guide > .primary { height: 52px; border-radius: 16px; font-size: 16px; }
+.g-stage { height: 272px; margin: 0 -24px; display: grid; place-items: center; overflow: hidden; perspective: 1000px; }
+.g-world { position: relative; width: 0; height: 0; transform-style: preserve-3d; animation: g-sway 15.6s ease-in-out infinite; }
+@keyframes g-sway { 0%, 100% { transform: translateY(44px) rotateX(-20deg) rotateY(-24deg); } 50% { transform: translateY(44px) rotateX(-20deg) rotateY(16deg); } }
+.g-world div, .g-line { position: absolute; transform-style: preserve-3d; }
+.g-slice { position: absolute; inset: 0; border-radius: inherit; background: #45454b; }
+.g-slice:first-child, .g-slice:nth-last-child(2) { background: #5b5b62; }
+
+.g-floor { position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; border-radius: 50%; transform: translateY(33px) rotateX(90deg); background: radial-gradient(closest-side, rgba(0, 0, 0, 0.42), transparent); }
+.g-laptop { left: -140px; top: -32px; width: 176px; height: 64px; transform: translateZ(-14px); }
+.g-base { left: 0; top: 0; width: 176px; height: 116px; border-radius: 10px; transform: translateY(0) rotateX(90deg); }
+.g-keys { inset: 12px 14px 44px; border-radius: 5px; transform: translateZ(3.4px); background: repeating-linear-gradient(90deg, #26262a 0 10px, transparent 10px 12.4px), #3a3a3f; }
+.g-keys::after { content: ""; position: absolute; left: 50%; bottom: -36px; width: 54px; height: 28px; margin-left: -27px; border-radius: 4px; background: #3a3a3f; }
+.g-lid { left: 0; bottom: 6px; width: 176px; height: 116px; border-radius: 10px; transform-origin: 50% 100%; transform: translateZ(-58px) rotateX(-14deg); }
+.g-base { top: auto; bottom: -52px; }
+.g-phone { left: 76px; top: -94px; width: 62px; height: 126px; border-radius: 13px; transform: translateZ(46px) rotateY(-10deg); }
+.g-front { inset: 0; border-radius: inherit; background: linear-gradient(160deg, #1d1d20, #101012 60%); box-shadow: inset 0 0 0 3px #09090a; backface-visibility: hidden; }
+.g-lid .g-front { transform: translateZ(2.6px); }
+.g-phone .g-front { transform: translateZ(4.7px); }
+.g-phone .g-front::before { content: ""; position: absolute; top: 7px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #000; }
+
+.g-world .g-screen { inset: 0; transform-style: flat; }
+.g-screen > span { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: scale(0.8); transition: opacity 300ms linear, transform 500ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+.g-0 .g-find, .g-1 .g-code, .g-2 .g-on { opacity: 1; transform: none; transition-delay: 260ms; }
+.g-find { color: var(--text-2); }
+.g-screen .g-code { grid-template-columns: repeat(6, 18px); gap: 4px; align-content: center; justify-content: center; }
+.g-phone .g-code { grid-template-columns: repeat(3, 13px); gap: 3px; }
+.g-code b { width: 100%; height: 25px; border-radius: 4px; display: grid; place-items: center; background: #303034; color: var(--text); font: 500 14px/1 var(--mono, monospace); }
+.g-phone .g-code b { height: 18px; border-radius: 3px; font-size: 11px; }
+.g-code s { text-decoration: none; }
+/* The phone types what the computer shows, one by one. */
+.g-1 .typed s { animation: g-type 1ms calc(1100ms + var(--i) * 330ms) backwards; }
+@keyframes g-type { from { opacity: 0; } }
+.g-1 .g-code b { animation: g-right 1ms 3600ms forwards; }
+@keyframes g-right { to { background: var(--accent); color: #000; } }
+.g-on svg { box-sizing: content-box; padding: 9px; border-radius: 50%; background: var(--accent); color: #000; }
+.g-phone .g-on svg { width: 16px; height: 16px; padding: 7px; }
+/* The phone joins a moment after the computer. */
+.g-2 .g-phone .g-on { transition-delay: 1500ms; }
+
+/* One floor, one Wi-Fi: rings run out from the middle. */
+.g-ring { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%; border: 2px solid rgba(237, 237, 237, 0.7); opacity: 0; transform: translateY(32px) rotateX(90deg) scale(0.15); }
+.g-0 .g-ring { animation: g-ring 2600ms 300ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }
+.g-0 .g-ring.two { animation-delay: 1000ms; }
+@keyframes g-ring { from { opacity: 0.9; transform: translateY(32px) rotateX(90deg) scale(0.15); } to { opacity: 0; transform: translateY(32px) rotateX(90deg) scale(1.15); } }
+
+/* What the phone does runs through the computer. */
+.g-line { left: 106px; top: 30px; width: 118px; height: 3px; margin-left: -118px; border-radius: 2px; transform-origin: 100% 50%; transform: translateZ(46px) rotateY(-18deg) scaleX(0); background: rgba(76, 195, 138, 0.28); opacity: 0; transition: transform 600ms var(--ease), opacity 300ms linear; }
+.g-1 .g-line, .g-2 .g-line { opacity: 1; transform: translateZ(46px) rotateY(-18deg) scaleX(1); transition-delay: 3600ms; }
+.g-2 .g-line { transition-delay: 0s; }
+.g-line i { position: absolute; top: -2px; right: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.g-2 .g-line i { animation: g-run 1500ms 1500ms linear infinite; }
+.g-2 .g-line i:nth-child(2) { animation-delay: 1875ms; }
+.g-2 .g-line i:nth-child(3) { animation-delay: 2250ms; }
+.g-2 .g-line i:nth-child(4) { animation-delay: 2625ms; }
+@keyframes g-run { 0% { opacity: 0; transform: none; } 12%, 88% { opacity: 1; } 100% { opacity: 0; transform: translateX(-111px); } }
+
+.g-words { min-height: 84px; animation: g-words 360ms var(--ease); }
+@keyframes g-words { from { opacity: 0; transform: translateY(6px); } }
+.g-words p { max-width: 320px; margin: 6px auto 0; color: var(--text-2); text-wrap: balance; }
+.android .g-words h2 { font-size: 20px; line-height: 28px; }
+.android .g-words p { font-size: 15px; line-height: 22px; }
+.g-steps { display: flex; justify-content: center; margin: 4px 0 14px; }
+.g-steps button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; background: none; }
+.g-steps button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #55555c; transition: background-color 200ms linear; }
+.g-steps button[aria-current]::before { background: var(--text); }
+
+:root.saving .guide *, .saver .guide * { animation-iteration-count: 1; }
+@media (max-height: 560px) { .g-stage { height: 200px; } }
+@media (prefers-reduced-motion: reduce) { .g-stage *, .g-words { animation: none !important; transition: none !important; } .g-world { transform: translateY(44px) rotateX(-20deg) rotateY(-18deg); } }
+
+.dev.here { padding-right: 60px; }
+.dev-help { position: absolute; top: 50%; right: 12px; width: 40px; height: 40px; margin-top: -20px; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
+.dev-help:hover { background: var(--raised); color: var(--text); }

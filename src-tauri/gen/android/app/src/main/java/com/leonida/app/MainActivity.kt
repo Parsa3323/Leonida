@@ -87,6 +87,7 @@ class MainActivity : TauriActivity() {
     super.onPause()
     front = false
     LeoShare.paused(this)
+    if (android.os.Build.VERSION.SDK_INT >= 33) LeoWave.end()
   }
 
   private var front = false

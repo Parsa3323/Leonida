@@ -676,6 +676,12 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "offer" -> LeoShare.offer(args.name, args.text)
                 "stop" -> LeoShare.stop()
                 "settings" -> activity.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
+                // Answers whether this phone can bend the page.
+                "wave" -> {
+                    val web = webView
+                    if (Build.VERSION.SDK_INT >= 33 && web != null) activity.runOnUiThread { LeoWave.play(web, args.name) }
+                    return invoke.resolve(JSObject().put("state", if (Build.VERSION.SDK_INT >= 33) "on" else "none"))
+                }
             }
             invoke.resolve(JSObject().put("state", LeoShare.state(activity)))
         } catch (_: IllegalArgumentException) {
@@ -719,8 +725,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
                 "leo-near" -> buzz(longArrayOf(25))
-                // The times are the ones of LeoShare's wave in styles.css.
-                "leo" -> buzz(longArrayOf(20, 400, 90, 150, 20))
+                "leo-out" -> buzz(longArrayOf(20, 640, 80, 900, 25))
+                "leo-in" -> buzz(longArrayOf(20, 260, 70, 670, 35))
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -741,22 +747,30 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val thud = if (v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD))
             VibrationEffect.Composition.PRIMITIVE_THUD else click
         val comp = VibrationEffect.startComposition()
-        // LeoShare: it swells while the card lifts, lands with the burst of
-        // light, and fades with the wave that runs down the screen. The times
-        // are the ones of `.leo.go` in styles.css, in ms.
-        if (kind == "leo") {
-            val rise = VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
-            val swells = v.areAllPrimitivesSupported(rise)
+        // LeoShare. Out: it swells while the card flies up, lands as it leaves
+        // through the top, thins out with the wave that runs down the screen,
+        // and clicks with the check mark. In: a short swell, the wave, and
+        // the card landing. The times are LeoShare.tsx's and LeoWave's, in ms.
+        if (kind == "leo-out" || kind == "leo-in") {
+            val out = kind == "leo-out"
+            val rise = if (out) VibrationEffect.Composition.PRIMITIVE_SLOW_RISE else VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
             var now = 0
             fun at(ms: Int, what: Int, strength: Float) {
-                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) 500 else 12
+                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) { if (out) 500 else 150 } else 12
                 val wait = (ms - now).coerceAtLeast(0)
                 comp.addPrimitive(what, strength, wait)
                 now += wait + length
             }
-            if (swells) at(0, rise, 0.55f) else for (i in 0..5) at(i * 75, tick, 0.2f + i * 0.1f)
-            at(520, thud, 1f)
-            for ((ms, strength) in listOf(660 to 0.6f, 750 to 0.42f, 850 to 0.28f, 960 to 0.18f, 1080 to 0.1f)) at(ms, tick, strength)
+            val top = if (out) 680 else 300
+            if (v.areAllPrimitivesSupported(rise)) at(if (out) 150 else 120, rise, 0.6f)
+            else for (i in 0..5) at(top - 60 * (6 - i), tick, 0.2f + i * 0.1f)
+            at(top, thud, 1f)
+            val wave = if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
+            for ((ms, strength) in wave) at(top + ms, tick, strength)
+            if (out) at(1640, click, 0.55f) else {
+                at(1020, click, 0.8f)
+                at(1190, tick, 0.35f)
+            }
             v.vibrate(comp.compose())
             return
         }

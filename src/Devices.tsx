@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Monitor, MonitorSmartphone, Nfc, Pencil, Plus, Smartphone, X } from "lucide-react";
+import { ChevronRight, CircleHelp, Monitor, MonitorSmartphone, Nfc, Pencil, Plus, Smartphone, X } from "lucide-react";
 import { api, type NearbyDevice, type PairingView, type Settings as Values } from "./api";
 import { brief } from "./brief";
+import DeviceGuide from "./DeviceGuide";
 import { Switch } from "./fields";
+import { TEST } from "./LeoShare";
 
 /** This device's name, changed right where it stands. */
 function Name({ value, onChange }: { value: string; onChange: (name: string) => void }) {
@@ -52,7 +54,8 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
   const [view, setView] = useState<PairingView | null>(null);
   const [pairing, setPairing] = useState(false);
   const [near, setNear] = useState<NearbyDevice[]>([]);
-  const [nfc, setNfc] = useState(false);
+  const [nfc, setNfc] = useState(TEST && phone);
+  const [guide, setGuide] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void api.getPairing().then(setView, () => {});
@@ -90,6 +93,9 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
               {view ? <Name value={view.name} onChange={(name) => void show(api.renameDevice(name))} /> : <span className="dev-name">This device</span>}
               <small>{phone ? "This phone" : "This computer"}</small>
             </span>
+            <button className="dev-help" aria-label="How paired devices work" onClick={() => setGuide(true)}>
+              <CircleHelp size={20} strokeWidth={1.5} aria-hidden />
+            </button>
           </li>
           {view?.devices.map((d) => {
             const now = near.find((n) => n.id === d.id);
@@ -145,6 +151,7 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
           onChange={(share_paired) => setNow({ share_paired })}
         />
       </section>
+      {guide && <DeviceGuide onClose={() => setGuide(false)} />}
       {nfc && (
         <section className="group">
           <button className="dev-leo" onClick={onLeo}>

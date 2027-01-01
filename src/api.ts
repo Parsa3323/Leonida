@@ -307,9 +307,11 @@ export const api = {
   /** Tries again now. */
   getModel: () => invoke<void>("get_model"),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
-  /** Computers: a phone on this network sharing Leonida's connection. */
   /** Phones: LeoShare over NFC. Returns how NFC is. */
   leoShare: (what: "state" | "offer" | "stop" | "settings", name = "", text = "") => invoke<"none" | "off" | "on">("leo_share", { what, name, text }),
+  /** Phones: the wave that bends the page. Says whether this phone can. */
+  leoWave: (kind: "near" | "out" | "in" | "off") => invoke<string>("leo_share", { what: "wave", name: kind, text: "" }).then((s) => s === "on"),
+  /** Computers: a phone on this network sharing Leonida's connection. */
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),
   getPairing: () => invoke<PairingView>("get_pairing"),
   /** Shows a code for another device to type. */

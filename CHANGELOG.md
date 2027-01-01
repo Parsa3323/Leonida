@@ -5,7 +5,7 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - LeoShare, on phones with NFC: hold a server, tap Share, then LeoShare, and hold the backs of two phones together. It goes over encrypted, straight from one phone to the other.
-- The Devices page shows your devices on one line, with which ones are nearby and what they're connected to.
+- The Devices page shows your devices on one line, with which ones are nearby and what they're connected to. The ? on it shows in 3D how pairing works.
 - You can scroll the list on phones while it refreshes.
 - On Windows, Leonida also updates itself when it started with the computer and nothing was opened since.
 - Other apps on a phone can no longer reach Leonida's own ports and find out your server's address through them.
