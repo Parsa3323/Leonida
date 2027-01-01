@@ -220,7 +220,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       lifted.current = null;
       const was = bent.current;
       bent.current = null;
-      if (was) was.off(() => (was.stop(), setWay(""), setRound((n) => n + 1)));
+      if (was) was.off(() => (setWay(""), setRound((n) => n + 1), setTimeout(was.stop, 60)));
       else setWay("");
       return;
     }

@@ -721,8 +721,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
                 "leo-near" -> buzz(longArrayOf(25))
-                "leo-out" -> buzz(longArrayOf(20, 640, 80, 900, 25))
-                "leo-in" -> buzz(longArrayOf(20, 260, 70, 670, 35))
+                "leo-out" -> buzz(longArrayOf(0, 560, 80, 730, 25))
+                "leo-in" -> buzz(longArrayOf(0, 250, 70, 640, 35))
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -750,22 +750,26 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         if (kind == "leo-out" || kind == "leo-in") {
             val out = kind == "leo-out"
             val rise = if (out) VibrationEffect.Composition.PRIMITIVE_SLOW_RISE else VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+            val lead = 45
             var now = 0
             fun at(ms: Int, what: Int, strength: Float) {
                 val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) { if (out) 500 else 150 } else 12
-                val wait = (ms - now).coerceAtLeast(0)
+                // The motor needs a moment until it's felt.
+                val wait = (ms - lead - now).coerceAtLeast(0)
                 comp.addPrimitive(what, strength, wait)
                 now += wait + length
             }
-            val top = if (out) 680 else 300
-            if (v.areAllPrimitivesSupported(rise)) at(if (out) 150 else 120, rise, 0.6f)
+            // The card's edge reaches the top; the light bursts.
+            val top = if (out) 610 else 300
+            if (v.areAllPrimitivesSupported(rise)) at(if (out) 90 else lead, rise, 0.6f)
             else for (i in 0..5) at(top - 60 * (6 - i), tick, 0.2f + i * 0.1f)
-            at(top, thud, 1f)
+            // A click, which hits at once. A thud swells first, and came late.
+            at(top, click, 1f)
             val wave = if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
             for ((ms, strength) in wave) at(top + ms, tick, strength)
-            if (out) at(1640, click, 0.55f) else {
-                at(1020, click, 0.8f)
-                at(1190, tick, 0.35f)
+            if (out) at(1420, click, 0.55f) else {
+                at(1010, click, 0.8f)
+                at(1180, tick, 0.35f)
             }
             v.vibrate(comp.compose())
             return

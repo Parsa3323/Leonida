@@ -183,9 +183,12 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   gl.vertexAttribPointer(q, 2, gl.FLOAT, false, 0, 0);
   const at = Object.fromEntries([...ONES, ...TWOS, "hole", "size", "before", "after", "ink"].map((n) => [n, gl.getUniformLocation(program, n)]));
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const pictures: (WebGLTexture | null)[] = [];
   const picture = (unit: number, name: string, from: TexImageSource) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    const made = gl.createTexture();
+    pictures.push(made);
+    gl.bindTexture(gl.TEXTURE_2D, made);
     for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
     gl.uniform1i(at[name], unit);
@@ -353,7 +356,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
     },
     stop() {
       cancelAnimationFrame(frame);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // Not WEBGL_lose_context: in a WebView the page is drawn by the same
+      // chip context family, and the whole app turned white with it.
+      for (const p of pictures) gl.deleteTexture(p);
+      gl.deleteProgram(program);
+      canvas.width = canvas.height = 1;
     },
   };
 }
