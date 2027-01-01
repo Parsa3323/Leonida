@@ -13,7 +13,7 @@
 .g-closed { position: fixed; z-index: 12; inset: var(--titlebar) 0 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 200ms linear, visibility 0s 200ms; }
 .android .g-closed { inset: 0; padding: 16px 0; }
 .g-off *, .g-off *::before, .g-off *::after { animation: none !important; transition: none !important; will-change: auto !important; }
-.g-film { position: absolute; inset: 0; }
+.g-film { isolation: isolate; z-index: 0; position: absolute; inset: 0; }
 .g-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 /* Each piece of the scene is placed by DeviceGuide.tsx, back to front. */
 .g-world { position: relative; top: -14px; width: 0; height: 0; perspective: 1000px; }
