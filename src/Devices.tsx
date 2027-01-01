@@ -64,6 +64,16 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
   const [near, setNear] = useState<NearbyDevice[]>([]);
   const [nfc, setNfc] = useState(phone && last.nfc);
   const [guide, setGuide] = useState(false);
+  /** The guide is made once this page stands still, before anyone asks for it. */
+  const [made, setMade] = useState(false);
+  useEffect(() => {
+    let idle = 0;
+    const t = window.setTimeout(() => (idle = requestIdleCallback(() => setMade(true), { timeout: 800 })), 500);
+    return () => {
+      clearTimeout(t);
+      if (idle) cancelIdleCallback(idle);
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void api.getPairing().then(setView, () => {});
@@ -162,7 +172,7 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
           onChange={(share_paired) => setNow({ share_paired })}
         />
       </section>
-      {guide && <DeviceGuide onClose={() => setGuide(false)} />}
+      {(made || guide) && <DeviceGuide open={guide} onClose={() => setGuide(false)} />}
       {nfc && (
         <section className="group">
           <button className="dev-leo" onClick={onLeo}>

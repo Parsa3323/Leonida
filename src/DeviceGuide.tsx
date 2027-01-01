@@ -131,22 +131,25 @@ const Mobile = () => (
 );
 
 /** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. */
-export default function DeviceGuide({ onClose }: { onClose: () => void }) {
+/** Made while it's still closed, so it opens complete. */
+export default function DeviceGuide({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [step, setStep] = useState(0);
   /** Nothing starts before all of it is drawn: no screen comes in late. */
   const [ready, setReady] = useState(false);
+  /** It stays as it is while it fades out. */
+  const [tail, setTail] = useState(false);
+  const live = open || tail;
   const world = useRef<HTMLDivElement>(null);
   const now = useRef({ step: 0, since: 0 });
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  /** The dialog opens first, and the scene is made once that's over, so neither holds up the other. */
-  const [made, setMade] = useState(false);
   useEffect(() => {
-    const t = window.setTimeout(() => setMade(true), 240);
-    return () => clearTimeout(t);
-  }, []);
-  useEffect(() => {
-    if (!made) return;
+    if (!open) {
+      // Once it faded out.
+      const t = window.setTimeout(() => (setTail(false), setReady(false), setStep(0)), 240);
+      return () => clearTimeout(t);
+    }
+    setTail(true);
     let frame = 0;
     void document.fonts.ready.then(() => {
       // The first two are for laying it out and painting it.
@@ -155,17 +158,17 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
       frame = requestAnimationFrame(wait);
     });
     return () => cancelAnimationFrame(frame);
-  }, [made]);
+  }, [open]);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !open) return;
     now.current = { step, since: performance.now() };
     if (still.current) return;
     const t = window.setTimeout(() => setStep((step + 1) % STEPS.length), STEPS[step][2]);
     return () => clearTimeout(t);
-  }, [step, ready]);
+  }, [step, ready, open]);
 
   useEffect(() => {
-    const at: Shot = { ...ALL, rx: -24, ry: -46, near: -130 };
+    const at: Shot = { ...ALL, rx: ALL.rx - 4, ry: ALL.ry - 16 };
     const speed: Shot = { x: 0, y: 0, z: 0, rx: 0, ry: 0, near: 0 };
     const draw = () => {
       if (world.current)
@@ -197,11 +200,12 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
       }
       draw();
     };
-    if (ready) frame = requestAnimationFrame(film);
+    if (ready && live) frame = requestAnimationFrame(film);
     return () => cancelAnimationFrame(frame);
-  }, [ready, made]);
+  }, [ready, live]);
 
   useEffect(() => {
+    if (!open) return;
     // Before Settings hears it, which would close as well.
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -210,16 +214,16 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [onClose]);
+  }, [open, onClose]);
 
   return createPortal(
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={open ? "backdrop g-open" : `g-open g-closed ${live ? "" : "g-off"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog guide" role="dialog" aria-modal="true" aria-labelledby="guide-title">
         <div
-          className={`g-stage g-${step} ${ready ? "ready" : ""}`}
+          className={`g-stage ${live ? `g-${step}` : ""} ${ready ? "ready" : ""}`}
           aria-hidden="true"
         >
-          {made && <div className="g-world" ref={world}>
+          <div className="g-world" ref={world}>
             <i className="g-floor" />
             <i className="g-ring" />
             <i className="g-ring two" />
@@ -231,7 +235,7 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
               <div className="g-lid"><Slab n={3} gap={1.3} /><div className="g-front"><Desktop /></div></div>
             </div>
             <div className="g-phone"><i className="g-shade" /><Slab n={7} /><div className="g-front"><Mobile /></div></div>
-          </div>}
+          </div>
         </div>
         <div className="g-words" key={step}>
           <h2 id="guide-title">{STEPS[step][0]}</h2>

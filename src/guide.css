@@ -8,9 +8,11 @@
 .g-stage { flex: none; position: relative; height: 320px; margin: 0 -24px -28px; display: grid; place-items: center; overflow: hidden; perspective: 1000px; user-select: none; }
 /* It runs out into the dialog's own color, under the words. */
 .g-stage::after { content: ""; position: absolute; inset: auto 0 0; height: 96px; pointer-events: none; background: linear-gradient(transparent, var(--side) 78%); }
-/* A cover fades away, not the scene: an opacity on it would press it flat. */
-.g-stage::before { content: ""; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: var(--side); }
-.g-stage.ready::before { opacity: 0; transition: opacity 420ms linear; }
+/* Made and laid out, and not shown yet. It isn't a .backdrop then, so nothing
+   takes it for an open dialog. */
+.g-closed { position: fixed; z-index: 12; inset: var(--titlebar) 0 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 200ms linear, visibility 0s 200ms; }
+.android .g-closed { inset: 0; padding: 16px 0; }
+.g-off *, .g-off *::before, .g-off *::after { animation: none !important; transition: none !important; }
 .g-world { position: relative; top: -14px; width: 0; height: 0; transform-style: preserve-3d; }
 .g-world div, .g-line { position: absolute; transform-style: preserve-3d; }
 .g-slice { position: absolute; inset: 0; border-radius: inherit; background: #4b4b52; }
