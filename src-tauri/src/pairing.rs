@@ -211,6 +211,8 @@ fn networks() -> Vec<(std::net::Ipv4Addr, Option<std::net::Ipv4Addr>)> {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|i| match i.addr {
+            // Mobile data has nobody else on it.
+            _ if ["rmnet", "ccmni"].iter().any(|n| i.name.starts_with(n)) => None,
             if_addrs::IfAddr::V4(v4) if !v4.ip.is_loopback() && !v4.ip.is_link_local() => {
                 Some((v4.ip, v4.broadcast))
             }
@@ -219,12 +221,51 @@ fn networks() -> Vec<(std::net::Ipv4Addr, Option<std::net::Ipv4Addr>)> {
         .collect()
 }
 
-/// Asks every network for Leonida on other devices, for `wait`.
-pub fn find(me: &str, wait: Duration) -> Vec<Nearby> {
-    find_on(me, wait, PORT)
+/// Where devices asked or answered from lately. They're asked there directly
+/// too, as many networks lose broadcasts or keep them from phones.
+static SEEN: Mutex<Vec<(String, IpAddr, Instant)>> = Mutex::new(Vec::new());
+const SEEN_FOR: Duration = Duration::from_secs(600);
+
+/// Keeps where a device is.
+pub fn seen(id: &str, at: IpAddr) {
+    let mut seen = SEEN.lock().unwrap();
+    seen.retain(|(i, _, t)| i != id && t.elapsed() < SEEN_FOR);
+    if seen.len() >= 32 {
+        seen.remove(0);
+    }
+    seen.push((id.into(), at, Instant::now()));
 }
 
-fn find_on(me: &str, wait: Duration, port: u16) -> Vec<Nearby> {
+fn seen_at(id: Option<&str>) -> Vec<IpAddr> {
+    let seen = SEEN.lock().unwrap();
+    seen.iter()
+        .filter(|(i, _, t)| t.elapsed() < SEEN_FOR && id.is_none_or(|id| id == i))
+        .map(|(_, at, _)| *at)
+        .collect()
+}
+
+/// Every address on a home network, and on the ones numbered next to it: a
+/// second router makes its own, which broadcasts don't leave.
+fn around(ip: std::net::Ipv4Addr) -> Vec<std::net::Ipv4Addr> {
+    if !ip.is_private() {
+        return Vec::new();
+    }
+    let [a, b, c, _] = ip.octets();
+    [Some(c), c.checked_sub(1), c.checked_add(1)]
+        .into_iter()
+        .flatten()
+        .flat_map(|c| (1..255).map(move |d| std::net::Ipv4Addr::new(a, b, c, d)))
+        .filter(|other| *other != ip)
+        .collect()
+}
+
+/// Asks every network for Leonida on other devices, for `wait`. With `all`,
+/// each address around is asked by itself as well.
+pub fn find(me: &str, wait: Duration, all: bool) -> Vec<Nearby> {
+    find_on(me, wait, PORT, all)
+}
+
+fn find_on(me: &str, wait: Duration, port: u16, all: bool) -> Vec<Nearby> {
     let mut ask = ASK.to_vec();
     ask.extend_from_slice(me.as_bytes());
     let mut socks = Vec::new();
@@ -234,24 +275,47 @@ fn find_on(me: &str, wait: Duration, port: u16) -> Vec<Nearby> {
         };
         let _ = sock.set_broadcast(true);
         let _ = sock.set_nonblocking(true);
-        if let Some(b) = broadcast {
-            let _ = sock.send_to(&ask, (b, port));
-        }
-        let _ = sock.send_to(&ask, ("255.255.255.255", port));
-        socks.push(sock);
+        let around = if all { around(ip) } else { Vec::new() };
+        socks.push((sock, broadcast, around.into_iter()));
     }
     let mut found: Vec<Nearby> = Vec::new();
-    let end = Instant::now() + wait;
+    let began = Instant::now();
+    // More than once, as Wi-Fi loses some.
+    let mut times = [0, 250, 550]
+        .map(Duration::from_millis)
+        .into_iter()
+        .peekable();
     let mut buf = [0u8; 1024];
-    while Instant::now() < end {
-        for sock in &socks {
-            while let Ok((n, from)) = sock.recv_from(&mut buf) {
+    while began.elapsed() < wait {
+        let again = times.next_if(|t| began.elapsed() >= *t).is_some();
+        for (sock, broadcast, around) in &mut socks {
+            if again {
+                if let Some(b) = broadcast {
+                    let _ = sock.send_to(&ask, (*b, port));
+                }
+                let _ = sock.send_to(&ask, ("255.255.255.255", port));
+                for at in seen_at(None) {
+                    let _ = sock.send_to(&ask, (at, port));
+                }
+            }
+            // A few at a time, or the network drops them.
+            for at in around.by_ref().take(40) {
+                let _ = sock.send_to(&ask, (at, port));
+            }
+            // An address with nobody on it can come back as an error.
+            for _ in 0..200 {
+                let (n, from) = match sock.recv_from(&mut buf) {
+                    Ok(got) => got,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => continue,
+                };
                 let Ok(mut d) = serde_json::from_slice::<Nearby>(&buf[..n]) else {
                     continue;
                 };
                 if d.id == me || found.iter().any(|f| f.id == d.id) {
                     continue;
                 }
+                seen(&d.id, from.ip());
                 d.address = from.ip().to_string();
                 found.push(d);
             }
@@ -284,9 +348,14 @@ pub fn tell_using(me: &str, through: &str) {
     let mut packet = USING.to_vec();
     packet.extend_from_slice(format!("{me} {through}").as_bytes());
     for (ip, broadcast) in networks() {
-        if let (Ok(sock), Some(b)) = (UdpSocket::bind((ip, 0)), broadcast) {
+        if let Ok(sock) = UdpSocket::bind((ip, 0)) {
             let _ = sock.set_broadcast(true);
-            let _ = sock.send_to(&packet, (b, PORT));
+            if let Some(b) = broadcast {
+                let _ = sock.send_to(&packet, (b, PORT));
+            }
+            for at in seen_at(Some(through)) {
+                let _ = sock.send_to(&packet, (at, PORT));
+            }
         }
     }
 }
@@ -771,7 +840,7 @@ mod tests {
         };
         b.ensure();
 
-        let found = find_on(&b.id, Duration::from_millis(900), port);
+        let found = find_on(&b.id, Duration::from_millis(900), port, false);
         println!("found {found:?}");
         let there = found
             .iter()
@@ -791,7 +860,7 @@ mod tests {
         close();
 
         // Paired now, it answers with pairing closed.
-        let found = find_on(&b.id, Duration::from_millis(900), port);
+        let found = find_on(&b.id, Duration::from_millis(900), port, false);
         let there = found
             .iter()
             .find(|d| d.name == "Laptop")
@@ -799,7 +868,7 @@ mod tests {
         assert_eq!(there.pairing, None);
         // A stranger gets nothing.
         assert!(
-            find_on("someone", Duration::from_millis(900), port)
+            find_on("someone", Duration::from_millis(900), port, false)
                 .iter()
                 .all(|d| d.name != "Laptop")
         );
@@ -822,6 +891,15 @@ mod tests {
             std::fs::write(format!("{dir}/client.json"), client.to_string()).unwrap();
             println!("address {}", there.address);
         }
+    }
+
+    #[test]
+    fn asks_the_networks_next_to_it_too() {
+        let all = around("192.168.101.7".parse().unwrap());
+        assert_eq!(all.len(), 3 * 254 - 1);
+        assert!(all.contains(&"192.168.100.151".parse().unwrap()));
+        assert!(around("30.193.30.170".parse().unwrap()).is_empty());
+        assert_eq!(around("10.0.0.2".parse().unwrap()).len(), 2 * 254 - 1);
     }
 
     #[test]

@@ -310,6 +310,8 @@ export const api = {
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Phones: LeoShare over NFC. Returns how NFC is. */
   leoShare: (what: "state" | "offer" | "stop" | "settings" | "fast" | "calm", name = "", text = "") => invoke<"none" | "off" | "on">("leo_share", { what, name, text }),
+  /** Whether other devices on the same network can be reached. Newer phones ask the person first. */
+  nearDevices: (what: "ask" | "state" | "settings") => invoke<"on" | "off">("near_devices", { what }),
   /** Phones: a picture of the page as it is now, as base64. It never leaves the page. */
   leoShot: () =>
     new Promise<string>((done, failed) => {

@@ -48,6 +48,11 @@ class StartArgs {
 }
 
 @InvokeArg
+class NearArgs {
+    var what: String = "state"
+}
+
+@InvokeArg
 class SaveArgs {
     lateinit var name: String
     lateinit var data: String
@@ -602,6 +607,33 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         } catch (e: Exception) {
             invoke.reject("Android couldn't start the update. Try again")
         }
+    }
+
+    /** From Android 17 on, other devices on the Wi-Fi can't be reached, and can't reach Leonida, until the person allows it. */
+    private fun mayNear() = Build.VERSION.SDK_INT < 37 || activity.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+    /** Phones drop broadcasts to save battery. While pairing, they're heard. */
+    private val hears by lazy {
+        (activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).createMulticastLock("leonida-pairing").apply { setReferenceCounted(false) }
+    }
+
+    @Command
+    fun near(invoke: Invoke) {
+        when (invoke.parseArgs(NearArgs::class.java).what) {
+            "ask" -> if (!mayNear()) {
+                val ask = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+                return startActivityForResult(invoke, ask.createIntent(activity, arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK)), "nearAnswered")
+            }
+            "hold" -> try { hears.acquire() } catch (_: RuntimeException) {}
+            "drop" -> if (hears.isHeld) hears.release()
+            "settings" -> activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", activity.packageName, null)))
+        }
+        nearAnswered(invoke, null)
+    }
+
+    @ActivityCallback
+    fun nearAnswered(invoke: Invoke, @Suppress("UNUSED_PARAMETER") result: ActivityResult?) {
+        invoke.resolve(JSObject().put("state", if (mayNear()) "on" else "off"))
     }
 
     private fun askToNotify() {

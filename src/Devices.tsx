@@ -89,6 +89,8 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
   useEffect(() => {
     if (!some) return;
     let gone = false;
+    // Paired before the phone wanted to be asked.
+    if (phone) void api.nearDevices("ask").catch(() => {});
     const look = () => {
       if (document.visibilityState !== "visible") return;
       void api.findDevices(true).then((found) => !gone && setNear(found.filter((d) => d.paired)), () => {});
@@ -198,7 +200,17 @@ function PairPanel({ phone, onDone }: { phone: boolean; onDone: (v: PairingView 
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The phone keeps Leonida off the Wi-Fi until the person allows it. */
+  const [kept, setKept] = useState(false);
 
+  useEffect(() => {
+    if (!phone) return;
+    void api.nearDevices("ask").then((s) => setKept(s === "off"), () => {});
+    // It may have been allowed in the phone's settings.
+    const back = () => document.visibilityState === "visible" && void api.nearDevices("state").then((s) => setKept(s === "off"), () => {});
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
   useEffect(() => {
     let gone = false;
     void api.openPairing().then((c) => !gone && setCode(c), (e) => setError(brief(e)));
@@ -284,7 +296,13 @@ function PairPanel({ phone, onDone }: { phone: boolean; onDone: (v: PairingView 
         </form>
       )}
       {error && <p className="error">{error}</p>}
+      {kept && <p className="error">Allow Nearby devices, or they can't find each other</p>}
       <div className="setting-actions">
+        {kept && (
+          <button className="primary" onClick={() => void api.nearDevices("settings")}>
+            Allow
+          </button>
+        )}
         <button className="ghost" onClick={() => onDone(null)}>
           <X size={14} strokeWidth={1.5} /> Stop pairing
         </button>

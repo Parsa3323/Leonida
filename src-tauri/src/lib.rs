@@ -2260,6 +2260,22 @@ async fn leo_share(what: String, name: String, text: String) -> Result<String, S
     }
 }
 
+/// Whether Leonida may reach devices on the same network: "on" or "off".
+/// Newer phones ask the person first, with "ask". "settings" opens where to
+/// allow it after saying no.
+#[tauri::command]
+async fn near_devices(what: String) -> Result<String, String> {
+    #[cfg(mobile)]
+    return tauri::async_runtime::spawn_blocking(move || mobile::near(&what))
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(mobile))]
+    {
+        let _ = what;
+        Ok("on".into())
+    }
+}
+
 /// Phones: the server picked in the app, for the widgets and the tile.
 #[tauri::command]
 async fn pick_server(id: String) {
@@ -2475,6 +2491,8 @@ fn get_pairing(state: State<AppState>) -> PairingView {
 #[tauri::command]
 fn open_pairing(app: AppHandle) -> Result<String, String> {
     answer_devices(&app);
+    #[cfg(mobile)]
+    let _ = mobile::near("hold");
     let me = app.clone();
     let done = app.clone();
     pairing::open(
@@ -2511,6 +2529,8 @@ fn pairing_status() -> PairingStatus {
 #[tauri::command]
 fn close_pairing() {
     pairing::close();
+    #[cfg(mobile)]
+    let _ = mobile::near("drop");
 }
 
 /// Pairs with a device showing a code.
@@ -2575,11 +2595,31 @@ async fn find_devices(app: AppHandle, paired_only: bool) -> Vec<pairing::Nearby>
     if paired_only && paired.is_empty() {
         return Vec::new();
     }
+    // Address by address only now and then: while pairing, and for paired
+    // devices that don't show up.
+    static ALL: Mutex<Option<Instant>> = Mutex::new(None);
+    static MISSING: AtomicBool = AtomicBool::new(true);
+    let all = {
+        let mut last = ALL.lock().unwrap();
+        let rest = Duration::from_secs(if paired_only { 300 } else { 8 });
+        let due = (!paired_only || MISSING.load(Ordering::SeqCst))
+            && last.is_none_or(|l| l.elapsed() > rest);
+        if due {
+            *last = Some(Instant::now());
+        }
+        due
+    };
     let found = tauri::async_runtime::spawn_blocking(move || {
-        pairing::find(&me, std::time::Duration::from_millis(900))
+        pairing::find(
+            &me,
+            Duration::from_millis(if all { 1500 } else { 900 }),
+            all,
+        )
     })
     .await
     .unwrap_or_default();
+    let missing = paired.iter().any(|id| found.iter().all(|d| d.id != *id));
+    MISSING.store(missing, Ordering::SeqCst);
     found
         .into_iter()
         .map(|mut d| {
@@ -3611,6 +3651,7 @@ pub fn run() {
             opened_file,
             pick_server,
             leo_share,
+            near_devices,
             picked_server,
             find_phone,
             download_update,

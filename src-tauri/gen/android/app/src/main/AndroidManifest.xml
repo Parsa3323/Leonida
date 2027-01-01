@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- To carry on at once when the phone changes between Wi-Fi and mobile data -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Paired devices and sharing on the same Wi-Fi, from Android 17 on -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Hearing other devices ask for it on the Wi-Fi, while it's open. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Asks for mobile data while on Wi-Fi, to use both -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

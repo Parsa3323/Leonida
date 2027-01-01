@@ -754,6 +754,24 @@ pub fn leo_share(what: &str, name: &str, text: &str) -> Result<String, String> {
         .map_err(said)
 }
 
+/// Other devices on the same network: "ask" the person to allow it, where
+/// the phone needs that, "hold" to hear broadcasts and "drop" to stop, or
+/// "settings". Returns "on" or "off": whether it's allowed.
+pub fn near(what: &str) -> Result<String, String> {
+    #[derive(Serialize)]
+    struct Ask<'a> {
+        what: &'a str,
+    }
+    #[derive(Deserialize)]
+    struct Answer {
+        state: String,
+    }
+    let vpn = VPN.get().ok_or("Leonida isn't ready yet")?;
+    vpn.run_mobile_plugin::<Answer>("near", Ask { what })
+        .map(|a| a.state)
+        .map_err(said)
+}
+
 /// Android has no password store that other code can reach, so sign-ins and
 /// OpenVPN logins are kept in a file in the app's own folder, which no other
 /// app can read.

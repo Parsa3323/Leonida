@@ -91,15 +91,18 @@ pub fn answer(
         return;
     }
     std::thread::spawn(move || {
-        let Ok(sock) = UdpSocket::bind(("0.0.0.0", PORT)) else {
-            STARTED.store(false, std::sync::atomic::Ordering::SeqCst);
-            return;
-        };
-        serve(&sock, phone, paired);
+        // Again if another Leonida had the port, or the network went away.
+        loop {
+            if let Ok(sock) = UdpSocket::bind(("0.0.0.0", PORT)) {
+                serve(&sock, &phone, &paired);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
     });
 }
 
-/// Answers questions on `sock` until it fails.
+/// Answers questions on `sock` until it fails for good. One error is
+/// no reason to stop: the network may have gone away for a moment.
 pub fn serve(
     sock: &UdpSocket,
     phone: impl Fn() -> Option<Phone>,
@@ -107,12 +110,20 @@ pub fn serve(
 ) {
     let _ = sock.set_broadcast(true);
     let mut buf = [0u8; 128];
-    while let Ok((n, from)) = sock.recv_from(&mut buf) {
+    let mut failed = 0;
+    while failed < 20 {
+        let Ok((n, from)) = sock.recv_from(&mut buf) else {
+            failed += 1;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            continue;
+        };
+        failed = 0;
         let body = if crate::critical::quarantined() || crate::pairing::heard_using(&buf[..n]) {
             None
         } else if &buf[..n] == ASK {
             phone().and_then(|p| serde_json::to_vec(&p).ok())
         } else if let Some(asker) = crate::pairing::asked(&buf[..n]) {
+            crate::pairing::seen(asker, from.ip());
             paired(asker).and_then(|d| serde_json::to_vec(&d).ok())
         } else {
             None
@@ -163,6 +174,37 @@ mod tests {
             (10810, true, "Pixel")
         );
         assert!(!found.address.is_empty());
+    }
+
+    /// Askers that are gone before their answer don't end it for the others.
+    #[test]
+    fn goes_on_after_an_asker_left() {
+        let sock = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+        let to = sock.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let phone = || {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                Some(Phone {
+                    address: String::new(),
+                    port: 1,
+                    device: "Pixel".into(),
+                    server: String::new(),
+                    auth: false,
+                })
+            };
+            serve(&sock, phone, |_| None);
+        });
+        for _ in 0..3 {
+            let gone = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+            gone.send_to(ASK, to).unwrap();
+        }
+        let asker = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+        asker
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        asker.send_to(ASK, to).unwrap();
+        let mut buf = [0u8; 256];
+        assert!(asker.recv_from(&mut buf).is_ok());
     }
 
     #[test]

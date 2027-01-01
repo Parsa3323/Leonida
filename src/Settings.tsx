@@ -366,7 +366,10 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
         name="Share over the hotspot"
         about="Devices on your hotspot can use Leonida's connection"
         value={values.share}
-        onChange={(share) => set({ share })}
+        onChange={(share) => {
+            if (share) void api.nearDevices("ask").catch(() => {});
+            set({ share });
+          }}
       />
       {values.share && (
         <>
@@ -607,7 +610,10 @@ function ProxyPage({ values, set }: Page) {
           name="Share the connection"
           about="Other devices can use this computer as their proxy"
           value={values.share}
-          onChange={(share) => set({ share })}
+          onChange={(share) => {
+            if (share) void api.nearDevices("ask").catch(() => {});
+            set({ share });
+          }}
         />
         {values.share && (
           <>
