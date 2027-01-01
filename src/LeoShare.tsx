@@ -225,6 +225,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       if (!open.current) bent.current.stop();
       else setWay("glass");
     } catch {
+      feel("leo-near");
       setWay("plain");
     }
   };
@@ -244,10 +245,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       else setWay("");
       return;
     }
-    if (phase === "near") feel("leo-near");
     if (still()) return;
-    // The light gathers for half a second, and its vibration with it.
-    if (phase === "near") ready.current = bend().then(() => (bent.current ? new Promise<void>((r) => setTimeout(r, 500)) : undefined));
+    if (phase === "near") ready.current = bend();
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
     const card = mine.current;
     const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
