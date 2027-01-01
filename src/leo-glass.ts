@@ -259,6 +259,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
+    if (!since && kind === "near") feel("leo-light");
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.

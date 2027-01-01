@@ -246,7 +246,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     }
     if (phase === "near") feel("leo-near");
     if (still()) return;
-    if (phase === "near") ready.current = bend();
+    // The light gathers for half a second, and its vibration with it.
+    if (phase === "near") ready.current = bend().then(() => (bent.current ? new Promise<void>((r) => setTimeout(r, 500)) : undefined));
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
     const card = mine.current;
     const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
