@@ -217,6 +217,29 @@ export default function App({ initial }: { initial: Initial | null }) {
     const stop = listen("ranked", () => setRankedAt((n) => n + 1));
     return () => void stop.then((f) => f());
   }, []);
+  /** Phones: the subscriptions whose servers the model is looking at. */
+  const [ranking, setRanking] = useState<string[]>([]);
+  useEffect(() => {
+    if (platform !== "android") return;
+    let since = 0;
+    let end = 0;
+    const stops = [
+      listen<string[]>("ranking", (e) => {
+        clearTimeout(end);
+        since = Date.now();
+        setRanking(e.payload);
+      }),
+      // Long enough to be read, however quick it was.
+      listen("ranked", () => {
+        clearTimeout(end);
+        end = window.setTimeout(() => setRanking([]), Math.max(0, 1200 - (Date.now() - since)));
+      }),
+    ];
+    return () => {
+      clearTimeout(end);
+      for (const s of stops) void s.then((f) => f());
+    };
+  }, [platform]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
@@ -1015,8 +1038,18 @@ export default function App({ initial }: { initial: Initial | null }) {
       else if (top - from > 12) setNavHidden(true);
       else if (from - top > 12) setNavHidden(false);
     };
+    // The page took room away above the list: nobody scrolled up.
+    const onRoom = (e: Event) => {
+      const was = turned.get(e.target!);
+      const gone = (e as CustomEvent<number>).detail;
+      if (was) turned.set(e.target!, { from: was.from - gone, at: was.at - gone });
+    };
     document.addEventListener("scroll", onScroll, true);
-    return () => document.removeEventListener("scroll", onScroll, true);
+    document.addEventListener("roomgone", onRoom, true);
+    return () => {
+      document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("roomgone", onRoom, true);
+    };
   }, [platform]);
   useEffect(() => setNavHidden(false), [page, settingsOpen]);
 
@@ -1505,6 +1538,13 @@ export default function App({ initial }: { initial: Initial | null }) {
           disabled: !profiles.some((x) => x.subscription_id === sid && shareable(x)),
           run: () => setVault({ ids: profiles.filter((x) => x.subscription_id === sid && shareable(x)).map((x) => x.id) }),
         },
+        // Phones: here instead of under the name.
+        ...(platform === "android"
+          ? (["support", "page"] as const).flatMap((what) => {
+              const url = subs.find((s) => s.id === sid)?.[what];
+              return url ? [{ label: what === "support" ? "Get help" : "Account page", run: () => void api.openPage(url).catch((e) => setError(String(e))) }] : [];
+            })
+          : []),
         {
           label: subs.find((s) => s.id === sid)?.panel ? "Sign out" : "Remove",
           danger: true,
@@ -1995,7 +2035,13 @@ export default function App({ initial }: { initial: Initial | null }) {
                       )}
                       {sub && !notRefreshed[sub.id] && (
                         <small>
-                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && refreshing[sub.id] ? "Refreshing" : `Updated ${timeAgo(sub.updated_at, now)}`}
+                          {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && refreshing[sub.id] ? (
+                            "Refreshing"
+                          ) : ranking.includes(sub.id) ? (
+                            <span className="ranking"><i className="orb" aria-hidden="true" /><span>Refreshing</span></span>
+                          ) : (
+                            `Updated ${timeAgo(sub.updated_at, now)}`
+                          )}
                         </small>
                       )}
                     </span>
@@ -2039,7 +2085,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 {sub && <Usage sub={sub} />}
                 {sub?.blocked && <p className="group-note">{sub.blocked}</p>}
                 {sub?.announce && <p className="group-note said" dir="auto">{sub.announce}</p>}
-                {(sub?.support || sub?.page) && (
+                {platform !== "android" && (sub?.support || sub?.page) && (
                   <div className="sub-links">
                     {sub.support && <button onClick={() => void api.openPage(sub.support!).catch((e) => setError(String(e)))}>Get help</button>}
                     {sub.page && <button onClick={() => void api.openPage(sub.page!).catch((e) => setError(String(e)))}>Account page</button>}

@@ -858,12 +858,13 @@ async fn use_later(app: AppHandle, seen: Vec<(String, rank::Seen)>, every: bool)
     if EVERY.load(Ordering::SeqCst) != mine {
         return;
     }
-    use_them(&app.state::<AppState>(), &seen).await;
+    use_them(&app, &seen).await;
     let _ = app.emit("ranked", ());
 }
 
 /// For advanced sorting: whether servers that answered let anything through.
-async fn use_them(state: &AppState, seen: &[(String, rank::Seen)]) {
+async fn use_them(app: &AppHandle, seen: &[(String, rank::Seen)]) {
+    let state: &AppState = &app.state::<AppState>();
     let Ok(dir) = data_dir(state) else { return };
     let (settings, mut servers): (_, Vec<_>) = {
         let d = state.data.lock().unwrap();
@@ -884,7 +885,16 @@ async fn use_them(state: &AppState, seen: &[(String, rank::Seen)]) {
     }
     // The top of the list first, if there's no time for all.
     servers.sort_by_key(|(ms, _)| *ms);
-    let servers = servers.into_iter().map(|(_, p)| p).collect();
+    let servers: Vec<_> = servers.into_iter().map(|(_, p)| p).collect();
+    if servers.is_empty() {
+        return;
+    }
+    // The subscriptions the model is looking at, until "ranked".
+    let of: std::collections::HashSet<_> = servers
+        .iter()
+        .filter_map(|p| p.subscription_id.as_deref())
+        .collect();
+    let _ = app.emit("ranking", of);
     // A tunnel that comes up would carry the tests too.
     let found = through::test(servers, &settings, &dir, || {
         state.connecting.load(Ordering::SeqCst) || tunneling(state)

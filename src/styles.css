@@ -594,6 +594,9 @@ button.update:active .update-dot { transform: scale(0.92); }
   display: grid; place-items: center; position: absolute; top: 0; left: 0; right: 12px; height: 36px;
   transform: translate3d(0, calc((var(--pull, 0px) - 36px) * 0.4), 0); opacity: var(--pull-ready, 0); pointer-events: none;
 }
+/* Refreshing: the room for the icon scrolls with the list */
+.pull-busy::before { content: ""; display: block; height: 80px; }
+.pull-busy > .pull { transform: translate3d(0, calc((var(--pull, 0px) + 44px) * 0.4), 0); }
 .pull-settling > * { transition: transform 380ms var(--ease), opacity 200ms var(--ease); }
 .pull-dot { width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-2); }
 /* The icon grows in as the list is pulled, and breathes while it refreshes */
@@ -708,8 +711,6 @@ button.update:active .update-dot { transform: scale(0.92); }
 .app.android.page-connection::after { display: none; }
 .typing .android .scroll, .typing .android .control { padding-bottom: 24px; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-/* While it refreshes the list sits 80px lower, so its end needs as much more. */
-.android .scroll.pull-busy { padding-bottom: calc(192px + env(safe-area-inset-bottom)); }
 .android .control { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 
 /* Connected through another device, or sharing with one: a device with a green dot */
@@ -1096,6 +1097,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .chain-rest { flex: 1 1 auto; min-height: 88px; max-height: 320px; overflow-y: auto; margin: 0 -12px; padding: 0; }
 .chain-rest .item:disabled { opacity: 0.4; }
 .dialog.chain > :not(.chain-rest) { flex: none; }
+.export-password { display: flex; flex-direction: column; gap: 12px; }
 .export-count { display: flex; align-items: center; justify-content: space-between; color: var(--text-2); }
 .dialog .chain-rest .check.item { gap: 12px; font-size: 14px; }
 .saved-as { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
@@ -1118,8 +1120,17 @@ button.update:active .update-dot { transform: scale(0.92); }
 .group-note.said { color: var(--text-2); }
 .sub-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 12px 8px; }
 .sub-links button { height: 24px; font-size: 13px; line-height: 18px; color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 4px; }
-.android .sub-links button { height: 36px; font-size: 14px; }
-.android .group-note.said, .android .sub-links { margin-inline: 8px; }
+.android .group-note.said { margin-inline: 8px; }
+
+/* Phones: the model is looking at a subscription's servers */
+.ranking { display: inline-flex; align-items: center; gap: 6px; vertical-align: top; }
+.ranking > span {
+  background: linear-gradient(90deg, var(--text-3) 35%, var(--text) 50%, var(--text-3) 65%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s linear infinite;
+}
+.orb { position: relative; flex: none; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: #3a3a3e; animation: orb-breathe 1.6s ease-in-out infinite alternate; }
+.orb::before { content: ""; position: absolute; inset: -4px; background: radial-gradient(circle at 34% 34%, #fff 0 12%, rgba(255, 255, 255, 0.5) 32%, transparent 58%); animation: spin 2.4s linear infinite; }
+@keyframes orb-breathe { from { transform: scale(0.86); } to { transform: scale(1); } }
 
 /* Phones: the apps that are chosen, on one line */
 .android .settings .apps-open { height: 68px; width: 100%; gap: 14px; padding: 0 12px; border-radius: 18px; text-align: left; }
