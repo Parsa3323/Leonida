@@ -13,7 +13,7 @@ Uninstalling the Android app deletes all of it.
 
 ## Help train AI
 
-A switch in Settings, under General. It's **on at first**, and you can turn it off at any time. It only does something while Advanced server sorting is on too, which happens by itself once Leo-v1.5 is downloaded. Then, once a day and while the VPN is connected, Leonida sends what helps Leo-v1.5 put better servers first:
+A switch in Settings, under Leo. It's **on at first**, and you can turn it off at any time. It only does something while Advanced server sorting is on too, which happens by itself once Leo-v1.5 is downloaded. Then, once a day and while the VPN is connected, Leonida sends what helps Leo-v1.5 put better servers first:
 
 - For up to 60 of your servers, without saying which they are: the protocol, such as VLESS or WireGuard, the place Leo-v1.5 gave it, and from the last two days when it was tested or used, its ping, whether pages came through, whether it dropped and how fast it was
 - For the servers you used: where they were in the list, for how many minutes, roughly how much data went through in total, and whether you turned it off, switched to another or it dropped

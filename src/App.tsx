@@ -24,7 +24,7 @@ import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import { ExportDialog, OpenDialog } from "./VaultDialogs";
 import Flag from "./Flag";
-import LeoOrbit from "./LeoOrbit";
+import { LeoOrbit } from "./Leo";
 import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
@@ -231,6 +231,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const rankingSince = useRef(0);
   const rankingEnd = useRef(0);
   const [rankingLeaves, setRankingLeaves] = useState(false);
+  /** What a subscription's line said last, which fades into the stars. */
+  const said = useRef<Record<string, string>>({});
   const rankingFrom = (ids: string[]) => {
     clearTimeout(rankingEnd.current);
     rankingSince.current = Date.now();
@@ -243,7 +245,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     rankingEnd.current = window.setTimeout(
       () => {
         setRankingLeaves(true);
-        rankingEnd.current = window.setTimeout(() => setRanking([]), 240);
+        rankingEnd.current = window.setTimeout(() => setRanking([]), 650);
       },
       Math.max(0, 3200 - (Date.now() - rankingSince.current)),
     );
@@ -1323,6 +1325,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     const done = wasBusy.current.filter((id) => !busy.includes(id) && !notRefreshed[id]);
     wasBusy.current = busy;
     if (platform !== "android" || !intelligent || !modelHere || !done.length || !cantPing()) return;
+    for (const id of done) said.current[id] = "Refreshing";
     rankingFrom(done);
     void api.rankServers().then(setRanks, () => {}).finally(rankingDone);
   }, [refreshing, refreshTests]);
@@ -2065,11 +2068,15 @@ export default function App({ initial }: { initial: Initial | null }) {
                       {sub && !notRefreshed[sub.id] && (
                         <small>
                           {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && (refreshing[sub.id] || refreshTests[sub.id]) ? (
-                            "Refreshing"
+                            (said.current[sub.id] = "Refreshing")
                           ) : ranking.includes(sub.id) ? (
-                            <LeoOrbit name={model?.name ?? "Leo"} leaving={rankingLeaves} />
+                            <span className="ranking">
+                              <span className="before" aria-hidden="true">{said.current[sub.id]}</span>
+                              <LeoOrbit name={model?.name ?? "Leo"} leaving={rankingLeaves} />
+                              {rankingLeaves && <span className="after" aria-hidden="true">{`Updated ${timeAgo(sub.updated_at, now)}`}</span>}
+                            </span>
                           ) : (
-                            `Updated ${timeAgo(sub.updated_at, now)}`
+                            (said.current[sub.id] = `Updated ${timeAgo(sub.updated_at, now)}`)
                           )}
                         </small>
                       )}

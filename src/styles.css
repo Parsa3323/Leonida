@@ -1124,9 +1124,38 @@ button.update:active .update-dot { transform: scale(0.92); }
 
 /* Phones: the model is looking at a subscription's servers */
 /* Its light reaches past the line it is on, which stays as tall as its text */
-.leo-orbit { width: 90px; height: 42.7px; margin: -12.35px 0 -12.35px -6px; vertical-align: top; pointer-events: none; transition: opacity 240ms linear; }
-.leo-orbit.leaving { opacity: 0; }
+.leo-orbit { width: 90px; height: 42.7px; margin: -12.35px 0 -12.35px -6px; vertical-align: top; pointer-events: none; animation: leo-in 600ms ease-in-out both; }
+.leo-orbit.leaving { opacity: 0; animation: leo-out 600ms ease-in-out both; }
+.ranking { position: relative; display: inline-block; vertical-align: top; }
+.ranking > .before, .ranking > .after { position: absolute; top: 0; left: 0; }
+.ranking > .before { opacity: 0; animation: leo-out 450ms ease-in-out both; }
+.ranking > .after { animation: leo-in 600ms ease-in-out both; }
+@keyframes leo-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes leo-out { from { opacity: 1; } to { opacity: 0; } }
 .group-name small:has(.leo-orbit) { overflow: visible; }
+
+/* Settings, Leo: what the model does, lit in its blue and pink while on. No stacking
+   contexts here, or the cards below would cover an open menu. */
+.leo-page { padding: 0 2px 12px; }
+.leo-stardust { display: block; width: 291px; height: 125.3px; margin: 0 auto 4px; }
+.leo-card {
+  position: relative; width: 100%; padding: 8px 0; border-radius: 14px;
+  background: linear-gradient(100deg, rgba(121, 165, 255, var(--tint, 0)), rgba(165, 132, 255, var(--tint, 0)) 50%, rgba(255, 127, 173, var(--tint, 0))) var(--side);
+}
+.leo-card + .leo-card { margin-top: 20px; }
+.leo-card > .setting { width: 100%; }
+.leo-card::before {
+  content: ""; position: absolute; inset: 0; padding: 1.5px; border-radius: inherit; pointer-events: none; opacity: 0.28;
+  background: conic-gradient(from var(--leo-turn) at 50% 50%, #79a5ff, #a584ff, #ff7fad, #ffd3e2, #ff7fad, #a584ff, #79a5ff);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: leo-turn 3.6s var(--ease) both;
+}
+.leo-card.lit { --tint: 0.09; box-shadow: -8px 0 28px -8px rgba(121, 165, 255, 0.5), 8px 0 28px -8px rgba(255, 127, 173, 0.5); }
+.leo-card.lit::before { opacity: 1; }
+.leo-card, .leo-card::before { transition: box-shadow 400ms ease-in-out, opacity 400ms ease-in-out; }
+.android .leo-card { border-radius: 24px; padding: 8px; }
+@property --leo-turn { syntax: "<angle>"; inherits: false; initial-value: 250deg; }
+@keyframes leo-turn { from { --leo-turn: -110deg; } to { --leo-turn: 250deg; } }
 
 /* Phones: the apps that are chosen, on one line */
 .android .settings .apps-open { height: 68px; width: 100%; gap: 14px; padding: 0 12px; border-radius: 18px; text-align: left; }

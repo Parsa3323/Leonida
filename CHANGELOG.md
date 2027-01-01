@@ -11,6 +11,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - LeoShare, on phones with NFC: hold a server, tap Share, then LeoShare, and hold the backs of two phones together. It goes over encrypted, straight from one phone to the other.
 - The Devices page shows your devices on one line, with which ones are nearby and what they're connected to. The ? on it shows in 3D how pairing works.
 - Devices on the same network find each other reliably. Android 17 blocks that until you allow it, and Leonida now asks when you pair a device or share the connection.
+- Settings has a Leo page with everything Leo-v1.5 does: Advanced server sorting, Smart network mixing, Advanced security and Help train AI.
 - You can scroll the list on phones while it refreshes, all the way to its end.
 - On phones, a subscription shows when Leo-v1.5 is checking or sorting its servers, and exporting asks for the password on its own step, so it fits above the keyboard.
 - On Windows, Leonida also updates itself when it started with the computer and nothing was opened since.

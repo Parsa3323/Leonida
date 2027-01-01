@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { brief } from "./brief";
 import { useModel } from "./model";
+import { LeoStardust } from "./Leo";
 import { step, press as pickUp } from "./haptics";
 import { AppWindow, ChevronRight, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
@@ -16,7 +17,7 @@ const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "except", name: "All but some apps", about: "The ones you choose connect without the tunnel" },
 ];
 
-const TABS = ["Tunnel", "General", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
+const TABS = ["Tunnel", "General", "Leo", "Devices", "Proxy", "Sites", "V2Ray", "OpenVPN", "WireGuard"] as const;
 type Tab = (typeof TABS)[number];
 
 const isIp = (s: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) && s.split(".").every((n) => Number(n) < 256);
@@ -95,8 +96,6 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function TunnelPage({ values: saved, platform, set, setNow }: Page) {
   const phone = platform === "android";
-  const leo = useLeo(phone);
-  const here = !!useModel()?.here;
   // A phone has no system proxy for browsers alone: everything goes
   // through Android's VPN unless some apps are picked.
   const values = phone && saved.mode === "proxy" ? { ...saved, mode: "all" as TunnelMode } : saved;
@@ -310,17 +309,6 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
           value={values.both}
           onChange={(both) => setNow({ both })}
         />
-        <Switch
-          name="Smart network mixing"
-          about={leo(
-            phone ? "Picks Wi-Fi or mobile data, whichever is faster" : "Picks whichever network is faster",
-            values.both ? null : phone ? "Wi-Fi and mobile data together" : "two networks together",
-            values.both_smart,
-          )}
-          value={values.both_smart}
-          disabled={!here || !values.both}
-          onChange={(both_smart) => setNow({ both_smart })}
-        />
         {values.both && <Together phone={phone} />}
       </Group>
       <Group title="While connected">
@@ -407,10 +395,8 @@ function HotspotGroup({ values, set }: Pick<Page, "values" | "set">) {
   );
 }
 
-function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }: Page & { onReset: () => void; onStopTraining: () => void }) {
+function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onReset: () => void }) {
   const phone = platform === "android";
-  const leo = useLeo(phone);
-  const here = !!useModel()?.here;
   const early = (
     <Switch
       name="Early releases"
@@ -440,29 +426,6 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
           about="After connecting, loads a tiny page from Cloudflare or Google through it, and tells you if nothing gets through"
           value={values.check_server}
           onChange={(check_server) => setNow({ check_server })}
-        />
-        <Pick
-          name="Advanced security"
-          about={leo(
-            {
-              off: "Tests how safe each server is after connecting",
-              low: "Only warns about really dangerous servers",
-              medium: "Warns at 6 out of 10 or less",
-              max: "Warns about any problem, or says Secure",
-            }[values.security],
-            null,
-            values.security !== "off",
-          )}
-          value={values.security}
-          disabled={!here}
-          options={[
-            ["off", "Off"],
-            ["low", "Low"],
-            ["medium", "Medium"],
-            ["max", "Max"],
-          ]}
-          // Turning it on takes the next connect, and the rest works right away.
-          onChange={(security) => (values.security === "off" ? set : setNow)({ security })}
         />
       </Group>
       {phone && (
@@ -543,25 +506,6 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
           value={values.sort_by_ping}
           onChange={(sort_by_ping) => setNow({ sort_by_ping })}
         />
-        <Switch
-          name="Advanced server sorting"
-          about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping", values.sort_smart)}
-          value={values.sort_smart}
-          disabled={!here || !values.sort_by_ping}
-          onChange={(sort_smart) => setNow({ sort_smart })}
-        />
-        <Switch
-          name="Help train AI"
-          about={
-            values.sort_by_ping && values.sort_smart
-              ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
-              : "Turn on Advanced server sorting first"
-          }
-          value={values.train_ai}
-          asks
-          disabled={!here || !values.sort_by_ping || !values.sort_smart}
-          onChange={(train_ai) => (train_ai ? setNow({ train_ai }) : onStopTraining())}
-        />
       </Group>
       <Group title="Problems">
         <Pick
@@ -601,6 +545,86 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
       </Group>
     </>
   );
+}
+
+/** What Leonida's own model does. */
+function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onStopTraining: () => void }) {
+  const phone = platform === "android";
+  const leo = useLeo(phone);
+  const model = useModel();
+  const here = !!model?.here;
+  const sorts = values.sort_by_ping && values.sort_smart;
+  return (
+    <div className="leo-page">
+      <LeoStardust name={model?.name ?? "Leo-v1.5"} />
+      <LeoCard lit={here && sorts}>
+        <Switch
+          name="Advanced server sorting"
+          about={leo("Puts the servers that work best for you first", values.sort_by_ping ? null : "Sort by ping in General", values.sort_smart)}
+          value={values.sort_smart}
+          disabled={!here || !values.sort_by_ping}
+          onChange={(sort_smart) => setNow({ sort_smart })}
+        />
+      </LeoCard>
+      <LeoCard lit={here && values.both && values.both_smart}>
+        <Switch
+          name="Smart network mixing"
+          about={leo(
+            phone ? "Picks Wi-Fi or mobile data, whichever is faster" : "Picks whichever network is faster",
+            values.both ? null : phone ? "Wi-Fi and mobile data together in Tunnel" : "two networks together in Tunnel",
+            values.both_smart,
+          )}
+          value={values.both_smart}
+          disabled={!here || !values.both}
+          onChange={(both_smart) => setNow({ both_smart })}
+        />
+      </LeoCard>
+      <LeoCard lit={here && values.security !== "off"}>
+        <Pick
+          name="Advanced security"
+          about={leo(
+            {
+              off: "Tests how safe each server is after connecting",
+              low: "Only warns about really dangerous servers",
+              medium: "Warns at 6 out of 10 or less",
+              max: "Warns about any problem, or says Secure",
+            }[values.security],
+            null,
+            values.security !== "off",
+          )}
+          value={values.security}
+          disabled={!here}
+          options={[
+            ["off", "Off"],
+            ["low", "Low"],
+            ["medium", "Medium"],
+            ["max", "Max"],
+          ]}
+          // Turning it on takes the next connect, and the rest works right away.
+          onChange={(security) => (values.security === "off" ? set : setNow)({ security })}
+        />
+      </LeoCard>
+      <LeoCard lit={here && sorts && values.train_ai}>
+        <Switch
+          name="Help train AI"
+          about={
+            values.sort_by_ping && values.sort_smart
+              ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
+              : "Turn on Advanced server sorting first"
+          }
+          value={values.train_ai}
+          asks
+          disabled={!here || !values.sort_by_ping || !values.sort_smart}
+          onChange={(train_ai) => (train_ai ? setNow({ train_ai }) : onStopTraining())}
+        />
+      </LeoCard>
+    </div>
+  );
+}
+
+/** One thing the model does, glowing while it's on. */
+function LeoCard({ lit, children }: { lit: boolean; children: React.ReactNode }) {
+  return <section className={`leo-card ${lit ? "lit" : ""}`}>{children}</section>;
 }
 
 function ProxyPage({ values, set }: Page) {
@@ -1222,7 +1246,8 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {stale && phone && staleBar}
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
-        {tab === "General" && <GeneralPage {...page} onReset={onReset} onStopTraining={onStopTraining} />}
+        {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
+        {tab === "Leo" && <LeoPage {...page} onStopTraining={onStopTraining} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} onLeo={onLeo} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
