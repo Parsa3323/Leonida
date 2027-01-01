@@ -1123,14 +1123,10 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .group-note.said { margin-inline: 8px; }
 
 /* Phones: the model is looking at a subscription's servers */
-.ranking { display: inline-flex; align-items: center; gap: 6px; vertical-align: top; }
-.ranking > span {
-  background: linear-gradient(90deg, var(--text-3) 35%, var(--text) 50%, var(--text-3) 65%) 100% 0 / 300% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 1.6s linear infinite;
-}
-.orb { position: relative; flex: none; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: #3a3a3e; animation: orb-breathe 1.6s ease-in-out infinite alternate; }
-.orb::before { content: ""; position: absolute; inset: -4px; background: radial-gradient(circle at 34% 34%, #fff 0 12%, rgba(255, 255, 255, 0.5) 32%, transparent 58%); animation: spin 2.4s linear infinite; }
-@keyframes orb-breathe { from { transform: scale(0.86); } to { transform: scale(1); } }
+/* Its light reaches past the line it is on, which stays as tall as its text */
+.leo-orbit { width: 90px; height: 42.7px; margin: -12.35px 0 -12.35px -6px; vertical-align: top; pointer-events: none; transition: opacity 240ms linear; }
+.leo-orbit.leaving { opacity: 0; }
+.group-name small:has(.leo-orbit) { overflow: visible; }
 
 /* Phones: the apps that are chosen, on one line */
 .android .settings .apps-open { height: 68px; width: 100%; gap: 14px; padding: 0 12px; border-radius: 18px; text-align: left; }

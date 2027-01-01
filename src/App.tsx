@@ -24,6 +24,7 @@ import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import { ExportDialog, OpenDialog } from "./VaultDialogs";
 import Flag from "./Flag";
+import LeoOrbit from "./LeoOrbit";
 import Tooltip from "./Tooltip";
 import Settings from "./Settings";
 import Slider from "./Slider";
@@ -229,15 +230,23 @@ export default function App({ initial }: { initial: Initial | null }) {
   }, [platform]);
   const rankingSince = useRef(0);
   const rankingEnd = useRef(0);
+  const [rankingLeaves, setRankingLeaves] = useState(false);
   const rankingFrom = (ids: string[]) => {
     clearTimeout(rankingEnd.current);
     rankingSince.current = Date.now();
+    setRankingLeaves(false);
     setRanking(ids);
   };
   /** Stays long enough to be read, however quick the model was. */
   const rankingDone = () => {
     clearTimeout(rankingEnd.current);
-    rankingEnd.current = window.setTimeout(() => setRanking([]), Math.max(0, 1600 - (Date.now() - rankingSince.current)));
+    rankingEnd.current = window.setTimeout(
+      () => {
+        setRankingLeaves(true);
+        rankingEnd.current = window.setTimeout(() => setRanking([]), 240);
+      },
+      Math.max(0, 3200 - (Date.now() - rankingSince.current)),
+    );
   };
   /** Phones: refreshed, and its servers are being tested, which is still part of refreshing. */
   const [refreshTests, setRefreshTests] = useState<Record<string, boolean>>({});
@@ -667,7 +676,8 @@ export default function App({ initial }: { initial: Initial | null }) {
   const [checking, setChecking] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   // Leo-v1.5 does part of it, so it waits for that.
-  const modelHere = !!useModel()?.here;
+  const model = useModel();
+  const modelHere = !!model?.here;
   const checksSafety = modelHere && !!settings && settings.security !== "off";
   useEffect(() => {
     if (!checksSafety) return setReports({});
@@ -2057,7 +2067,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                           {sub.panel && <>Signed in as <bdi>{sub.panel}</bdi> · </>}{platform === "android" && (refreshing[sub.id] || refreshTests[sub.id]) ? (
                             "Refreshing"
                           ) : ranking.includes(sub.id) ? (
-                            <span className="ranking"><i className="orb" aria-hidden="true" /><span>Refreshing</span></span>
+                            <LeoOrbit name={model?.name ?? "Leo"} leaving={rankingLeaves} />
                           ) : (
                             `Updated ${timeAgo(sub.updated_at, now)}`
                           )}
