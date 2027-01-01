@@ -129,8 +129,29 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
   /** Phones: a finger down beside the knob, which takes the knob once it slides sideways. */
   const near = useRef<{ x: number; y: number; finger: number } | null>(null);
 
+  /** Only tapped, it doesn't slide: its arrow shows the way, a little forward and back. */
+  const arrow = useRef<SVGSVGElement>(null);
+  const moved = useRef(false);
+  const nudging = useRef<Animation | null>(null);
+  const nudge = () => {
+    nudging.current?.cancel();
+    if (!isPhone || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const far = `translateX(${on ? -9 : 9}px)`;
+    nudging.current =
+      arrow.current?.animate(
+        [
+          { transform: "none", easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+          { transform: far, offset: 0.4, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+          { transform: "none" },
+        ],
+        { duration: 480 },
+      ) ?? null;
+  };
+
   const grab = (e: PointerEvent<HTMLElement>) => {
     if (!knob.current) return;
+    moved.current = false;
+    nudging.current?.cancel();
     e.currentTarget.setPointerCapture(e.pointerId);
     // Caught while it still glides, it goes on from where it is, not from
     // where it was going.
@@ -163,6 +184,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     }
     if (start.current?.finger !== e.pointerId) return;
     const next = start.current.from + e.clientX - start.current.x;
+    if (Math.abs(e.clientX - start.current.x) > 6) moved.current = true;
     trail.current.push({ x: e.clientX, t: e.timeStamp });
     if (trail.current.length > 6) trail.current.shift();
     const m = max();
@@ -211,6 +233,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
       onChange(false);
     } else {
       setOffset(on ? m : 0);
+      if (!moved.current) nudge();
     }
   };
 
@@ -235,7 +258,7 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
     <div
       ref={track}
       {...touch}
-      className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${pending ? "pending" : ""} ${refused ? "refused" : ""} ${disabled && !pending && !refused ? "disabled" : ""}`}
+      className={`slider ${on ? "on" : ""} ${dragging || instant ? "dragging" : ""} ${dragging ? "held-knob" : ""} ${pending ? "pending" : ""} ${refused ? "refused" : ""} ${disabled && !pending && !refused ? "disabled" : ""}`}
     >
       <div className="slider-clip">
         <div className="slider-fill" style={{ transform: `translateX(min(0px, calc(-100% + ${Math.max(0, offset) + (knob.current?.offsetWidth ?? 48) + PAD}px)))` }} />
@@ -263,12 +286,13 @@ export default function Slider({ on, disabled, pending, refused, label, onChange
         style={{ transform: `translateX(${offset}px)` }}
         onKeyDown={key}
       >
+        {isPhone && <span className="slider-grow" aria-hidden="true" />}
         {working ? (
           <LoaderCircle size={18} strokeWidth={1.5} className="spin" />
         ) : on ? (
-          <ArrowLeft size={18} strokeWidth={1.5} />
+          <ArrowLeft ref={arrow} size={18} strokeWidth={1.5} />
         ) : (
-          <ArrowRight size={18} strokeWidth={1.5} />
+          <ArrowRight ref={arrow} size={18} strokeWidth={1.5} />
         )}
       </button>
     </div>

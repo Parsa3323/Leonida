@@ -170,8 +170,6 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
       };
     };
     const touchMove = (e: TouchEvent) => {
-      // With the menu open, the page holds still under the finger.
-      if (menuUp && e.cancelable) e.preventDefault();
       if (hold && Math.hypot(e.touches[0].clientX - hold.x, e.touches[0].clientY - hold.y) > SLOP) cancelHold();
     };
     const click = (e: MouseEvent) => {
@@ -183,7 +181,9 @@ export default function ContextMenu({ itemsFor }: { itemsFor: (target: Element) 
     };
     if (isPhone) {
       document.addEventListener("touchstart", touchStart, { passive: true });
-      document.addEventListener("touchmove", touchMove, { passive: false });
+      // Passive, so a scroll never waits for a page that's busy, like while the
+      // servers refresh. With the menu open, styles.css holds the page still.
+      document.addEventListener("touchmove", touchMove, { passive: true });
       document.addEventListener("touchend", cancelHold);
       document.addEventListener("touchcancel", cancelHold);
       document.addEventListener("click", click, true);

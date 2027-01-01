@@ -736,6 +736,24 @@ pub fn feel(kind: &str) {
     }
 }
 
+/// LeoShare over NFC: "offer", "stop", "settings", or only how NFC is: "none", "off" or "on".
+pub fn leo_share(what: &str, name: &str, text: &str) -> Result<String, String> {
+    #[derive(Serialize)]
+    struct Ask<'a> {
+        what: &'a str,
+        name: &'a str,
+        text: &'a str,
+    }
+    #[derive(Deserialize)]
+    struct Answer {
+        state: String,
+    }
+    let vpn = VPN.get().ok_or("This phone has no NFC")?;
+    vpn.run_mobile_plugin::<Answer>("leo", Ask { what, name, text })
+        .map(|a| a.state)
+        .map_err(said)
+}
+
 /// Android has no password store that other code can reach, so sign-ins and
 /// OpenVPN logins are kept in a file in the app's own folder, which no other
 /// app can read.

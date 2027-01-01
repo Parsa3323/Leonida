@@ -908,10 +908,12 @@ interface Props {
   onReset: () => void;
   onStopTraining: () => void;
   onReconnect: () => void;
+  /** Phones: opens LeoShare to take something in. */
+  onLeo: () => void;
   onClose: () => void;
 }
 
-export default function Settings({ platform, values, stale, busy, onChange, onReset, onStopTraining, onReconnect, onClose }: Props) {
+export default function Settings({ platform, values, stale, busy, onChange, onReset, onStopTraining, onReconnect, onLeo, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
   const [tab, setTabNow] = useState<Tab>(tabs[0]);
@@ -1164,7 +1166,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} onStopTraining={onStopTraining} />}
-        {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} />}
+        {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} onLeo={onLeo} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}
         {tab === "V2Ray" && <V2RayPage {...page} />}

@@ -76,6 +76,26 @@ class MainActivity : TauriActivity() {
     Critical.settled(this)
   }
 
+  override fun onResume() {
+    super.onResume()
+    // Once it's drawn, so Leonida doesn't open any slower.
+    window.decorView.postDelayed({ if (front) LeoShare.resumed(this) }, 400)
+    front = true
+  }
+
+  override fun onPause() {
+    super.onPause()
+    front = false
+    LeoShare.paused(this)
+  }
+
+  private var front = false
+
+  /** LeoShare's news, for the page. */
+  fun say(news: org.json.JSONObject) {
+    web?.evaluateJavascript("window.leoShare && window.leoShare(JSON.parse(${org.json.JSONObject.quote(news.toString())}))", null)
+  }
+
   /** Once what's on the page now can be drawn. */
   fun whenPainted(go: Runnable) {
     saver()
@@ -101,6 +121,8 @@ class MainActivity : TauriActivity() {
   override fun onWindowFocusChanged(has: Boolean) {
     super.onWindowFocusChanged(has)
     inFront = has
+    // NFC may have been turned on from the quick panel.
+    if (has && front) LeoShare.resumed(this)
     if (!has) LeonidaVpn.running?.seen()
   }
 

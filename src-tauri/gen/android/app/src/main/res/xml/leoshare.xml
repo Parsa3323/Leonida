@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LeoShare: another phone with Leonida reads what this one offers. Only
+     while its panel is open, which LeoShare.kt checks. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/leoshare"
+    android:requireDeviceUnlock="true">
+    <!-- F0, for an app's own, then "LEOSHARE" -->
+    <aid-group android:description="@string/leoshare" android:category="other">
+        <aid-filter android:name="F04C454F5348415245" />
+    </aid-group>
+</host-apdu-service>

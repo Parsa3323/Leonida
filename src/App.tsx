@@ -2,8 +2,9 @@ import { DeviceCard, PhoneCard } from "./PhoneCard";
 import { brief } from "./brief";
 import { arrive, makeRoom } from "./arrive";
 import PhoneHome from "./PhoneHome";
+import { together } from "./together";
 import { usePullToRefresh, PullIndicator } from "./PullToRefresh";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, CircleUserRound, MonitorSmartphone, ClipboardPaste, EllipsisVertical, FileUp, Gauge, Image as Picture, Link2, List, LogIn, Terminal, Waypoints, LogOut, Plus, QrCode, RefreshCw, Settings2, Shield, ShieldAlert, Trash2 } from "lucide-react";
 import { checkPermissions, requestPermissions } from "@tauri-apps/plugin-barcode-scanner";
@@ -18,6 +19,7 @@ import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import ConfirmDialog from "./ConfirmDialog";
 import Safety, { verdict } from "./Safety";
 import { useModel } from "./model";
+import LeoShare, { onLeoShare, type LeoNews, type Shared } from "./LeoShare";
 import ShareDialog from "./ShareDialog";
 import ContextMenu, { MenuItem } from "./ContextMenu";
 import { ExportDialog, OpenDialog } from "./VaultDialogs";
@@ -248,13 +250,13 @@ export default function App({ initial }: { initial: Initial | null }) {
     const run = ++pingRun.current;
     setPinging(true);
     if (!keepOld) setPings({});
+    const results = together<number | null>((some) => run === pingRun.current && setPings((all) => ({ ...all, ...some })));
     try {
-      await api.pingAll((p) => {
-        if (run === pingRun.current) setPings((all) => ({ ...all, [p.id]: p.ms }));
-      });
+      await api.pingAll((p) => results.add(p.id, p.ms));
     } catch {
       // Each server shows its own result.
     } finally {
+      results.now();
       if (run === pingRun.current) setPinging(false);
     }
   };
@@ -274,11 +276,13 @@ export default function App({ initial }: { initial: Initial | null }) {
     if (cantPing()) return;
     setPingingSubs((s) => ({ ...s, [id]: true }));
     setPings((all) => ({ ...all, ...Object.fromEntries(ids.map((i) => [i, undefined])) }));
+    const results = together<number | null>((some) => setPings((all) => ({ ...all, ...some })));
     try {
-      await api.pingAll((p) => setPings((all) => ({ ...all, [p.id]: p.ms })), id);
+      await api.pingAll((p) => results.add(p.id, p.ms), id);
     } catch {
       // Each server shows its own result.
     } finally {
+      results.now();
       setPingingSubs((s) => ({ ...s, [id]: false }));
     }
   };
@@ -929,9 +933,9 @@ export default function App({ initial }: { initial: Initial | null }) {
       await connectTo(added.id);
     });
 
-  const addSub = () =>
+  const addSub = (link = input) =>
     run(async () => {
-      apply(await api.addSubscription(input));
+      apply(await api.addSubscription(link));
       setInput("");
       setSheet(null);
       await pingAll();
@@ -1169,7 +1173,32 @@ export default function App({ initial }: { initial: Initial | null }) {
   }, []);
   const [removingProfile, setRemovingProfile] = useState<Profile | null>(null);
   /** The server or subscription being shared with another device. */
-  const [sharing, setSharing] = useState<{ title: string; text: string; note: string } | null>(null);
+  const [sharing, setSharing] = useState<{ title: string; name: string; text: string; note: string } | null>(null);
+  /** Phones: LeoShare's panel, sharing something or waiting for it. */
+  const [leo, setLeo] = useState<{ give: Shared | null; news: LeoNews | null } | null>(null);
+  useEffect(() => {
+    if (platform !== "android") return;
+    return onLeoShare((n) =>
+      setLeo((was) => {
+        const now = was?.news?.what;
+        // One thing at a time: what's here waits for an answer first.
+        if (now === "got" || now === "sent") return was;
+        // Sharing something, only how that goes matters. Otherwise whatever
+        // comes in opens the panel by itself.
+        if (n.coming === !!was?.give) return was;
+        if (!was && (!n.coming || n.what === "lost")) return was;
+        return { give: was?.give ?? null, news: n };
+      }),
+    );
+  }, [platform]);
+  const closeLeo = useCallback(() => setLeo(null), []);
+  const addShared = async (text: string) => {
+    setLeo(null);
+    openPage(1);
+    if (readLink(text)) return useCode(text);
+    if (/^https?:\/\/\S+$/i.test(text.trim())) return addSub(text.trim());
+    await importText(text, undefined, true);
+  };
   /** The OpenVPN profile whose connection just dropped. */
   const [lost, setLost] = useState<string | null>(null);
   const lostProfile = lost && !connected ? profiles.find((p) => p.id === lost) : undefined;
@@ -1403,6 +1432,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               run: () =>
                 setSharing({
                   title: `Share ${cleanName(p.name).text}`,
+                  name: p.name,
                   text: p.raw,
                   note:
                     p.protocol === "ssh"
@@ -1440,6 +1470,7 @@ export default function App({ initial }: { initial: Initial | null }) {
             if (!s) return;
             setSharing({
               title: `Share ${s.name}`,
+              name: s.name,
               // A panel account is shared by its sign-in, and its password stays out of it.
               text: s.panel ? `leonida://login?${new URLSearchParams({ panel: s.url, user: s.panel })}` : s.url,
               note: s.panel ? "It opens the sign-in in Leonida. They still need the password" : "Anyone with it can use this subscription as you",
@@ -1592,7 +1623,17 @@ export default function App({ initial }: { initial: Initial | null }) {
           onClose={() => setSafetyOpen(false)}
         />
       )}
-      {sharing && <ShareDialog {...sharing} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareDialog
+          {...sharing}
+          onLeo={() => {
+            setLeo({ give: sharing, news: null });
+            setSharing(null);
+          }}
+          onClose={() => setSharing(null)}
+        />
+      )}
+      {leo && <LeoShare {...leo} onAdd={(t) => void addShared(t)} onClose={closeLeo} />}
       {removingProfile && (
         <ConfirmDialog
           title={`Remove ${cleanName(removingProfile.name).text}?`}
@@ -1799,7 +1840,8 @@ export default function App({ initial }: { initial: Initial | null }) {
             onReset={() => setResetting(true)}
             onStopTraining={() => setStopsTraining(true)}
             onReconnect={reconnect}
-            onClose={() => !login && !removing && !removingProfile && !sharing && !lostProfile && !signIn && !resetting && !stopsTraining && setSettingsOpen(false)}
+            onLeo={() => setLeo({ give: null, news: null })}
+            onClose={() => !leo && !login && !removing && !removingProfile && !sharing && !lostProfile && !signIn && !resetting && !stopsTraining && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
@@ -1893,7 +1935,7 @@ export default function App({ initial }: { initial: Initial | null }) {
                 </button>
                 <button
                   className="primary"
-                  onClick={sheet === "text" ? () => importText(input) : addSub}
+                  onClick={sheet === "text" ? () => importText(input) : () => addSub()}
                   disabled={busy || !input.trim()}
                 >
                   {sheet === "text" ? "Add profiles" : busy ? "Fetching" : "Add subscription"}

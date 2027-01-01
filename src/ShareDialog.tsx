@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Nfc } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import QRCode from "qrcode";
+import { api } from "./api";
+import { isPhone } from "./haptics";
 
 interface Props {
   title: string;
@@ -9,14 +11,21 @@ interface Props {
   text: string;
   /** What to know before passing it on. */
   note: string;
+  /** Phones: to the phone held against this one, instead. */
+  onLeo: () => void;
   onClose: () => void;
 }
 
 /** A server or subscription for another device: a QR code to scan, and its link to copy. */
-export default function ShareDialog({ title, text, note, onClose }: Props) {
+export default function ShareDialog({ title, text, note, onLeo, onClose }: Props) {
   const link = !text.trim().includes("\n");
   const [qr, setQr] = useState<string | null>("");
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  // Not on a phone without NFC.
+  const [leo, setLeo] = useState(false);
+  useEffect(() => {
+    if (isPhone) void api.leoShare("state").then((s) => setLeo(s !== "none"), () => {});
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", key);
@@ -47,6 +56,15 @@ export default function ShareDialog({ title, text, note, onClose }: Props) {
           <p className="dialog-text">{qr === null ? "This profile is too long for a QR code. Copy its text, and paste it into Leonida on the other device" : "Scan it, or copy its text"}</p>
         )}
         <p className="share-note">{note}</p>
+        {leo && (
+          <button className="share-leo" onClick={onLeo}>
+            <Nfc size={22} strokeWidth={1.5} />
+            <span>
+              LeoShare
+              <small>Hold two phones together</small>
+            </span>
+          </button>
+        )}
         <div className="import-actions">
           <button className="ghost" onClick={onClose}>
             Close

@@ -1,79 +1,162 @@
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, Monitor, MonitorSmartphone, Nfc, Pencil, Plus, Smartphone, X } from "lucide-react";
 import { api, type NearbyDevice, type PairingView, type Settings as Values } from "./api";
 import { brief } from "./brief";
-import { Switch, Text } from "./fields";
+import { Switch } from "./fields";
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+/** This device's name, changed right where it stands. */
+function Name({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => setDraft(value), [value]);
   return (
-    <section className="group">
-      <div className="group-head">
-        <h2>{title}</h2>
-      </div>
-      {children}
-    </section>
+    <label className="dev-name">
+      <input
+        ref={field}
+        aria-label="This device's name"
+        value={draft}
+        // As wide as the name, so the pencil follows it.
+        size={Math.max(4, draft.length)}
+        maxLength={40}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const name = draft.trim();
+          if (!name) setDraft(value);
+          else if (name !== value) onChange(name);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") field.current?.blur();
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setDraft(value);
+          }
+        }}
+      />
+      <Pencil size={14} strokeWidth={1.5} aria-hidden />
+    </label>
   );
 }
 
-/** Paired devices share one connection: this device's name, the devices
- * paired with it, and pairing a new one. */
-export function DevicesPage({ values, setNow, phone, onPaired }: { values: Values; setNow: (part: Partial<Values>) => void; phone: boolean; onPaired: () => void }) {
+/** Paired devices share one connection: this device, a line to each one
+ * paired with it, and pairing a new one at the line's end. */
+export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
+  values: Values;
+  setNow: (part: Partial<Values>) => void;
+  phone: boolean;
+  onPaired: () => void;
+  /** Phones: waits for something from a phone held against this one. */
+  onLeo: () => void;
+}) {
   const [view, setView] = useState<PairingView | null>(null);
   const [pairing, setPairing] = useState(false);
+  const [near, setNear] = useState<NearbyDevice[]>([]);
+  const [nfc, setNfc] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void api.getPairing().then(setView, () => {});
+    if (phone) void api.leoShare("state").then((s) => setNfc(s !== "none"), () => {});
   }, []);
-  const show = (p: Promise<PairingView>) => p.then(setView, (e) => setError(brief(e)));
+  const show = (p: Promise<PairingView>) => p.then((v) => (setError(null), setView(v)), (e) => setError(brief(e)));
 
+  // Which of them are here now, and what they share. Pairing looks by itself.
+  const some = !!view?.devices.length && !pairing;
+  useEffect(() => {
+    if (!some) return;
+    let gone = false;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      void api.findDevices().then((found) => !gone && setNear(found.filter((d) => d.paired)), () => {});
+    };
+    look();
+    const t = window.setInterval(look, 5000);
+    return () => {
+      gone = true;
+      clearInterval(t);
+    };
+  }, [some]);
+
+  const Here = phone ? Smartphone : Monitor;
   return (
     <>
-      <Group title="This device">
-        {view && <Text name="Name" about="What your other devices see" value={view.name} onChange={(name) => void show(api.renameDevice(name))} />}
+      <section className="group devices">
+        <ul className="dev-list">
+          <li className="dev here">
+            <span className="dev-icon">
+              <Here size={20} strokeWidth={1.5} aria-hidden />
+            </span>
+            <span className="dev-text">
+              {view ? <Name value={view.name} onChange={(name) => void show(api.renameDevice(name))} /> : <span className="dev-name">This device</span>}
+              <small>{phone ? "This phone" : "This computer"}</small>
+            </span>
+          </li>
+          {view?.devices.map((d) => {
+            const now = near.find((n) => n.id === d.id);
+            return (
+              <li className={`dev ${now ? "near" : ""}`} key={d.id}>
+                <span className="dev-icon">
+                  <MonitorSmartphone size={20} strokeWidth={1.5} aria-hidden />
+                </span>
+                <span className="dev-text">
+                  <bdi>{d.name}</bdi>
+                  <small>{now?.server ? <>Connected to <bdi>{now.server}</bdi></> : now ? "Nearby" : `Paired ${new Date(d.added * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`}</small>
+                </span>
+                <button className="ghost" aria-label={`Forget ${d.name}`} onClick={() => void show(api.forgetDevice(d.id))}>
+                  Forget
+                </button>
+              </li>
+            );
+          })}
+          <li className={`dev add ${pairing ? "open" : ""}`}>
+            {pairing ? (
+              <PairPanel
+                phone={phone}
+                onDone={(v) => {
+                  if (v) {
+                    setView(v);
+                    // While connected, the new device can use this one once
+                    // the connection starts again with it.
+                    onPaired();
+                  }
+                  setPairing(false);
+                }}
+              />
+            ) : (
+              <button className="dev-add" onClick={() => setPairing(true)}>
+                <span className="dev-icon">
+                  <Plus size={20} strokeWidth={1.5} aria-hidden />
+                </span>
+                <span className="dev-text">
+                  <span>Pair a device</span>
+                  <small>It can then use this one's connection on the same Wi-Fi</small>
+                </span>
+              </button>
+            )}
+          </li>
+        </ul>
+        {error && <p className="error">{error}</p>}
+      </section>
+      <section className="group">
         <Switch
           name="Share with paired devices"
-          about="While connected, your paired devices on the same network can connect through this one, without a server of their own"
+          about="While this one is connected, they can connect through it with one tap"
           value={values.share_paired}
           onChange={(share_paired) => setNow({ share_paired })}
         />
-      </Group>
-      <Group title="Paired devices">
-        {view && view.devices.length === 0 && !pairing && (
-          <p className="hint">Pair your phone and computers once. Then, on the same Wi-Fi, each one can connect through another's VPN with one tap, even while its own is on</p>
-        )}
-        {view?.devices.map((d) => (
-          <div className="setting device-row" key={d.id}>
-            <span className="setting-text">
-              <bdi>{d.name}</bdi>
-              <small>Paired {new Date(d.added * 1000).toLocaleDateString()}</small>
+      </section>
+      {nfc && (
+        <section className="group">
+          <button className="dev-leo" onClick={onLeo}>
+            <Nfc size={22} strokeWidth={1.5} aria-hidden />
+            <span className="dev-text">
+              <span>LeoShare</span>
+              <small>Get a server from a phone held against this one</small>
             </span>
-            <button className="ghost" onClick={() => void show(api.forgetDevice(d.id))}>
-              Forget
-            </button>
-          </div>
-        ))}
-        {pairing ? (
-          <PairPanel
-            phone={phone}
-            onDone={(v) => {
-              if (v) {
-                setView(v);
-                // While connected, the new device can use this one once
-                // the connection starts again with it.
-                onPaired();
-              }
-              setPairing(false);
-            }}
-          />
-        ) : (
-          <div className="setting-actions">
-            <button className="primary" onClick={() => setPairing(true)}>
-              Pair a device
-            </button>
-          </div>
-        )}
-        {error && <p className="error">{error}</p>}
-      </Group>
+            <ChevronRight size={18} strokeWidth={1.5} aria-hidden />
+          </button>
+        </section>
+      )}
     </>
   );
 }
@@ -124,17 +207,23 @@ function PairPanel({ phone, onDone }: { phone: boolean; onDone: (v: PairingView 
 
   return (
     <div className="pair-panel">
-      <div className="pair-code">
-        <small>On your other device, open Settings, Devices, Pair a device, pick this one and type</small>
-        <span className="pair-digits mono" aria-live="polite">
-          {code ? `${code.slice(0, 3)} ${code.slice(3)}` : "··· ···"}
-        </span>
-      </div>
+      {!typing && (
+        <div className="pair-code">
+          <span>Type this on the other device</span>
+          <span className="pair-digits mono" role="img" aria-label={code ? `Code ${code.split("").join(" ")}` : "Getting a code"}>
+            {(code ?? "      ").split("").map((n, i) => (
+              <i key={i}>{n}</i>
+            ))}
+          </span>
+          <small>There, open Settings, Devices, Pair a device, and pick this one</small>
+        </div>
+      )}
       {nearby.length > 0 && !typing && (
         <div className="pair-nearby">
-          <small>Showing a code now</small>
+          <small>Or type the code of one of these here</small>
           {nearby.map((d) => (
             <button key={d.id} className="item" onClick={() => (setTyping(d), setTyped(""), setError(null))}>
+              <MonitorSmartphone size={18} strokeWidth={1.5} aria-hidden />
               <bdi className="item-name">{d.name}</bdi>
             </button>
           ))}

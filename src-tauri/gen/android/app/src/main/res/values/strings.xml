@@ -12,4 +12,5 @@
     <string name="widget_ping">Test the servers</string>
     <string name="assistant_description">Connect or disconnect the VPN, and switch between your servers</string>
     <string name="tile_off">Off</string>
+    <string name="leoshare" translatable="false">LeoShare</string>
 </resources>

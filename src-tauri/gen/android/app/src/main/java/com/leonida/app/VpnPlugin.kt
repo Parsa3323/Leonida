@@ -123,6 +123,13 @@ class FeelArgs {
     var kind: String = "tick"
 }
 
+@InvokeArg
+class LeoArgs {
+    var what: String = ""
+    var name: String = ""
+    var text: String = ""
+}
+
 /** Opens and closes Android's VPN for the Rust side, which runs xray on it. */
 @TauriPlugin
 class VpnPlugin(private val first: Activity) : Plugin(first) {
@@ -660,6 +667,24 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         }.start()
     }
 
+    /** LeoShare: whether NFC is here and on, its settings, and what's being shared. */
+    @Command
+    fun leo(invoke: Invoke) {
+        val args = invoke.parseArgs(LeoArgs::class.java)
+        try {
+            when (args.what) {
+                "offer" -> LeoShare.offer(args.name, args.text)
+                "stop" -> LeoShare.stop()
+                "settings" -> activity.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
+            }
+            invoke.resolve(JSObject().put("state", LeoShare.state(activity)))
+        } catch (_: IllegalArgumentException) {
+            invoke.reject("This profile is too long for LeoShare")
+        } catch (_: Exception) {
+            invoke.reject("NFC didn't start")
+        }
+    }
+
     private val vibrator: Vibrator by lazy {
         if (Build.VERSION.SDK_INT >= 31) {
             (activity.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -693,6 +718,9 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
+                "leo-near" -> buzz(longArrayOf(25))
+                // The times are the ones of LeoShare's wave in styles.css.
+                "leo" -> buzz(longArrayOf(20, 400, 90, 150, 20))
                 else -> buzz(longArrayOf(15))
             }
             return
@@ -713,7 +741,27 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val thud = if (v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD))
             VibrationEffect.Composition.PRIMITIVE_THUD else click
         val comp = VibrationEffect.startComposition()
+        // LeoShare: it swells while the card lifts, lands with the burst of
+        // light, and fades with the wave that runs down the screen. The times
+        // are the ones of `.leo.go` in styles.css, in ms.
+        if (kind == "leo") {
+            val rise = VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
+            val swells = v.areAllPrimitivesSupported(rise)
+            var now = 0
+            fun at(ms: Int, what: Int, strength: Float) {
+                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) 500 else 12
+                val wait = (ms - now).coerceAtLeast(0)
+                comp.addPrimitive(what, strength, wait)
+                now += wait + length
+            }
+            if (swells) at(0, rise, 0.55f) else for (i in 0..5) at(i * 75, tick, 0.2f + i * 0.1f)
+            at(520, thud, 1f)
+            for ((ms, strength) in listOf(660 to 0.6f, 750 to 0.42f, 850 to 0.28f, 960 to 0.18f, 1080 to 0.1f)) at(ms, tick, strength)
+            v.vibrate(comp.compose())
+            return
+        }
         when (kind) {
+            "leo-near" -> comp.addPrimitive(click, 0.7f).addPrimitive(tick, 0.4f, 60)
             "tick", "tap" -> comp.addPrimitive(tick, 0.6f)
             "step" -> comp.addPrimitive(click, 0.6f)
             "press" -> comp.addPrimitive(click, 0.35f)

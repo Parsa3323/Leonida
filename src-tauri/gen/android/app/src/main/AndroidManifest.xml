@@ -19,6 +19,11 @@
     <!-- Installing a critical one by itself once the VPN is off -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- LeoShare: sharing a server by holding two phones together -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
+
     <!-- The notification plugin's, for timed notifications, which Leonida
          doesn't have -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
@@ -170,6 +175,16 @@
             <intent-filter><action android:name="android.app.appfunctions.AppFunctionService" /></intent-filter>
         </service>
         <property android:name="android.app.appfunctions.app_metadata" android:resource="@xml/assistant_metadata" />
+
+        <!-- LeoShare: what another phone held against this one asks. Only
+             Android's NFC can reach it. -->
+        <service
+            android:name=".LeoShareService"
+            android:permission="android.permission.BIND_NFC_SERVICE"
+            android:exported="true">
+            <intent-filter><action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" /></intent-filter>
+            <meta-data android:name="android.nfc.cardemulation.host_apdu_service" android:resource="@xml/leoshare" />
+        </service>
 
         <!-- How a critical update's install went, and once it's in place -->
         <receiver android:name=".Installed" android:exported="false">

@@ -93,6 +93,7 @@ With all apps tunneled, site names and IPv6 stay inside the tunnel too. [SECURIT
 - V2Ray, WireGuard and OpenVPN through Android's own VPN, with all apps, only some, or all but some
 - Widgets, a quick settings tile and the menu on Leonida's icon connect without opening the app
 - Add servers by scanning a QR code, from a picture, or by opening an `.ovpn` file
+- LeoShare: hold two phones with Leonida back to back, and a server goes from one to the other over NFC
 - Share the connection over your hotspot. A computer with Leonida finds the phone by itself
 - Use Wi-Fi and mobile data together, for the speed of both
 - Block connections without the VPN, and save battery when it's low

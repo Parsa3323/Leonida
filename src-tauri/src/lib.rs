@@ -2241,6 +2241,20 @@ async fn opened_file() -> Result<mobile::Opened, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Phones: shares a server with the phone held against this one. Returns how NFC is.
+#[tauri::command]
+async fn leo_share(what: String, name: String, text: String) -> Result<String, String> {
+    #[cfg(mobile)]
+    return tauri::async_runtime::spawn_blocking(move || mobile::leo_share(&what, &name, &text))
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(mobile))]
+    {
+        let _ = (what, name, text);
+        Ok("none".into())
+    }
+}
+
 /// Phones: the server picked in the app, for the widgets and the tile.
 #[tauri::command]
 async fn pick_server(id: String) {
@@ -3587,6 +3601,7 @@ pub fn run() {
             #[cfg(mobile)]
             opened_file,
             pick_server,
+            leo_share,
             picked_server,
             find_phone,
             download_update,

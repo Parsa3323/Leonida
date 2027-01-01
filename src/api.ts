@@ -308,6 +308,8 @@ export const api = {
   getModel: () => invoke<void>("get_model"),
   takeShortcut: () => invoke<string | null>("take_shortcut"),
   /** Computers: a phone on this network sharing Leonida's connection. */
+  /** Phones: LeoShare over NFC. Returns how NFC is. */
+  leoShare: (what: "state" | "offer" | "stop" | "settings", name = "", text = "") => invoke<"none" | "off" | "on">("leo_share", { what, name, text }),
   findPhone: () => invoke<NearbyPhone | null>("find_phone"),
   getPairing: () => invoke<PairingView>("get_pairing"),
   /** Shows a code for another device to type. */

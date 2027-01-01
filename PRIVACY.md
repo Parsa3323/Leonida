@@ -42,6 +42,7 @@ There are no ads, and nothing follows what you do or where you go.
 ## What the Android app may use
 
 - **VPN:** to send your phone's traffic through the server you pick. Leonida doesn't look at it, keep it or change it for any other purpose.
+- **NFC:** for LeoShare. What you share is only offered while its panel is open, goes encrypted to the phone held against yours, and never over the internet. While Leonida is on the screen, it also looks for a phone that shares something.
 - **Camera:** only while you scan a QR code. The picture is read on the phone and isn't saved or sent.
 - **Notifications:** to show the connection, and to tell you when it ends.
 - **Installing apps:** only for Leonida's own updates, after you tap Install.
