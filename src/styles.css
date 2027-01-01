@@ -708,6 +708,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .app.android.page-connection::after { display: none; }
 .typing .android .scroll, .typing .android .control { padding-bottom: 24px; }
 .android .scroll { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+/* While it refreshes the list sits 80px lower, so its end needs as much more. */
+.android .scroll.pull-busy { padding-bottom: calc(192px + env(safe-area-inset-bottom)); }
 .android .control { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 
 /* Connected through another device, or sharing with one: a device with a green dot */

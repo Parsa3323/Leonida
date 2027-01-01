@@ -52,7 +52,25 @@ export function usePullToRefresh(scroll: RefObject<HTMLElement | null>, run: () 
       if (e.target === el.firstElementChild && pull === 0) el.classList.remove("pull-settling", "pull-on");
     };
 
-    const rest = () => el.classList.remove("pulling", "pull-settling", "pull-on");
+    const rest = () => el.classList.remove("pulling", "pull-settling", "pull-on", "pull-busy");
+    /**
+     * Refreshed: the list goes back up. As far as it was scrolled meanwhile,
+     * the scrolling takes that over, so nothing that's being read moves.
+     */
+    const done = () => {
+      const over = Math.min(READY, Math.max(0, el.scrollTop));
+      if (!over) return el.classList.remove("pull-busy"), settle(0);
+      const top = el.scrollTop - over;
+      cancelAnimationFrame(frame);
+      el.classList.remove("pull-settling", "pull-busy");
+      el.style.setProperty("--pull", `${READY - over}px`);
+      el.style.setProperty("--pull-ready", String(1 - over / READY));
+      el.scrollTop = top;
+      pull = READY - over;
+      if (!pull) return rest();
+      void el.offsetHeight;
+      settle(0);
+    };
     const throwOn = (speed: number) => {
       let v = speed;
       let was = performance.now();
@@ -120,13 +138,14 @@ export function usePullToRefresh(scroll: RefObject<HTMLElement | null>, run: () 
         // showing what the refresh brings.
         el.removeEventListener("touchmove", move);
         setBusy(true);
+        el.classList.add("pull-busy");
         settle(READY);
         void latest.current().finally(() => {
           working = false;
           el.removeEventListener("touchmove", move);
           if (!gone) el.addEventListener("touchmove", move, { passive: false });
           setBusy(false);
-          settle(0);
+          if (!gone) done();
         });
       } else settle(0);
     };
