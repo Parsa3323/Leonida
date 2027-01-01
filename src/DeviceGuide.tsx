@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, CircleHelp, List, Minus, Monitor, MonitorSmartphone, Plus, Settings2, Shield, Smartphone, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, CircleHelp, List, LoaderCircle, Minus, Monitor, MonitorSmartphone, Plus, Settings2, Shield, Smartphone, Square, X } from "lucide-react";
 import Earth from "./Earth";
 import Flag from "./Flag";
 import "./guide.css";
@@ -8,7 +8,7 @@ import "./guide.css";
 const STEPS = [
   ["Use the same Wi-Fi", "Leonida on one device finds the others by itself", 6000],
   ["Pair them once", "Under Devices, press Pair a device on both, and type the code one of them shows", 8400],
-  ["Share one connection", "Connect on one of them. The others then go through it with one tap, under Profiles", 9400],
+  ["Share one connection", "Connect on one of them. The others then go through it with one tap, under Profiles", 10400],
 ] as const;
 const CODE = "482913".split("");
 
@@ -47,9 +47,9 @@ const WAY: { at: number; shot: Shot; drift?: number }[][] = [
   ],
   [
     { at: 0, shot: SLIDER, drift: 4 },
-    { at: 2700, shot: PROFILES, drift: -4 },
-    { at: 4500, shot: HOME, drift: -4 },
-    { at: 6700, shot: { ...ALL, rx: -11, ry: 22, x: 22 }, drift: -12 },
+    { at: 3300, shot: PROFILES, drift: -4 },
+    { at: 5000, shot: HOME, drift: -4 },
+    { at: 7900, shot: { ...ALL, rx: -11, ry: 22, x: 22 }, drift: -12 },
   ],
 ];
 const KEYS = ["x", "y", "z", "rx", "ry", "near"] as const;
@@ -78,15 +78,28 @@ const Devices = ({ here, name, about, there, children }: { here: ReactNode; name
 const Share = () => <div className="m-share"><span><b><T>Share with paired devices</T></b><small><T>They can connect through it with one tap</T></small></span><i /></div>;
 
 const FACTS = [["Protocol", "VLESS"], ["Server", "de.example.net"], ["Port", "443"], ["Latency", "32 ms"], ["Data left", "70.7 GB"], ["Expires", "22 days"]];
+/** The slider, as it's dragged, connects and is on. Its faces lie over each other and fade. */
+const Slide = () => (
+  <span className="m-slider">
+    <span className="m-fill" /><span className="m-fill-on" />
+    <em><T on="2">Slide to connect</T></em><em><T on="2">Slide to disconnect</T></em>
+    <b><i /><ArrowRight size={18} strokeWidth={1.5} /><LoaderCircle size={18} strokeWidth={1.5} /><ArrowLeft size={18} strokeWidth={1.5} /></b>
+    <svg className="m-mouse" width="20" height="20" viewBox="0 0 20 20"><path d="M3 2v14l3.8-3.6 2.4 5.4 2.5-1.1-2.4-5.3H15z" fill="#fff" stroke="#000" strokeWidth="1.2" strokeLinejoin="round" /></svg>
+  </span>
+);
+
+/** How fast it was in each second of the last minute, from 0 to 1. */
+const SPEEDS = [0.3, 0.55, 0.8, 0.62, 0.9, 1, 0.74, 0.5, 0.66, 0.85, 0.95, 0.7, 0.42, 0.6, 0.88, 0.76, 0.98, 0.8, 0.56, 0.7, 0.92, 0.84];
+
 /** Leonida on the computer, as it is there. */
 const Desktop = () => (
   <div className="m m-pc">
     <div className="m-side">
       <span className="m-brand"><Helmet /><T on="012">Leonida</T><ChevronUp size={14} strokeWidth={1.5} /></span>
-      <span className="m-state"><span><small><T>Your connection</T></small><b><T on="2">Not connected</T></b></span><span><small><T on="2">Connected for</T></small><b><Time /></b></span></span>
+      <span className="m-state"><span><small><T>Your connection</T></small><b><T on="2">Not connected</T></b></span><span><small><T on="2">Your connection</T></small><b>Connecting</b></span><span><small><T on="2">Connected for</T></small><b><Time /></b></span></span>
       <span className="m-route"><i /><span><T>This computer</T></span><i /><span><b><T on="2">Germany</T></b><small><T>Example</T></small></span></span>
       {FACTS.map(([k, v]) => <span key={k} className="m-fact"><T>{k}</T><b><T>{v}</T></b></span>)}
-      <span className="m-slider"><i /><em><T on="2">Slide to connect</T></em><em><T on="2">Slide to disconnect</T></em><b><ArrowRight size={18} strokeWidth={1.5} /><ArrowLeft size={18} strokeWidth={1.5} /></b></span>
+      <Slide />
     </div>
     <div className="m-main">
       <span className="m-window"><Minus size={14} strokeWidth={1.5} /><Square size={11} strokeWidth={1.5} /><X size={15} strokeWidth={1.5} /></span>
@@ -134,11 +147,11 @@ const Mobile = () => (
       </div>
     </div>
     <div className="m-page m-home">
-      <span className="m-dial"><Earth country="DE" /><svg viewBox="0 0 100 100">{Array.from({ length: 60 }, (_, i) => <path key={i} className={i < 5 ? "on" : ""} style={digit(i)} d="M50 2.4v4.2" transform={`rotate(${i * 6} 50 50)`} />)}</svg></span>
-      <Time />
+      <span className="m-dial"><Earth country="DE" /><svg viewBox="0 0 200 200">{Array.from({ length: 60 }, (_, i) => <path key={i} className={i < SPEEDS.length ? "on" : ""} style={i < SPEEDS.length ? ({ "--i": i, "--off": 18 * (1 - Math.sqrt(SPEEDS[i])) } as CSSProperties) : undefined} d="M100 26v-22" transform={`rotate(${i * 6} 100 100)`} />)}</svg></span>
+      <span className="m-big"><span>Connecting</span><Time /></span>
       <span className="m-speed"><span><ArrowDown size={16} strokeWidth={1.5} /><T>4.2 MB/s</T></span><span><ArrowUp size={16} strokeWidth={1.5} /><T>310 KB/s</T></span></span>
       <div className="m-card m-server"><div><Flag country="DE" /><span><b><T on="2">Germany via Your computer</T></b><small><T>Paired device</T></small></span><ChevronRight size={18} strokeWidth={1.5} /></div></div>
-      <span className="m-slider"><i /><em><T on="2">Slide to disconnect</T></em><b><ArrowLeft size={20} strokeWidth={1.5} /></b></span>
+      <Slide />
     </div>
     <span className="m-brand"><Helmet /><T on="012">Leonida</T></span>
     <div className="m-nav"><i /><span><Shield size={20} strokeWidth={1.5} /><T on="2">Connection</T></span><span><List size={20} strokeWidth={1.5} /><T on="2">Profiles</T></span><span><Settings2 size={20} strokeWidth={1.5} /><T on="01">Settings</T></span></div>
@@ -176,19 +189,39 @@ const slices = (n: number, gap: number, name: string, w: number, h: number, plac
  * pieces along each other's planes, and the cuts show as thin lines.
  */
 const SCENE: Plane[] = [
-  { name: "g-floor", w: 660, h: 660, at: at(0, 33, 0, 90, 0, 660, 660) },
-  { name: "g-rings", w: 440, h: 440, at: at(0, 32, 0, 90, 0, 440, 440), what: <><i /><i /><i /></> },
+  { name: "g-floor", w: 220, h: 220, at: at(0, 33, 0, 90, 0, 220, 220, 3) },
+  { name: "g-rings", w: 220, h: 220, at: at(0, 32, 0, 90, 0, 220, 220, 2), what: <><i /><i /><i /></> },
   { name: "g-shade", w: 260, h: 196, at: at(-52, 31, -14, 90, 0, 260, 196) },
   { name: "g-shade", w: 100, h: 54, at: at(107, 32, 46, 90, -10, 100, 54) },
-  ...slices(4, 1.5, "g-base", 176, 116, (up) => at(-52, 26 - up, -14, 90, 0, 176, 116)),
+  ...slices(3, 2.2, "g-base", 176, 116, (up) => at(-52, 26 - up, -14, 90, 0, 176, 116)),
   { name: "g-deck", w: 352, h: 232, at: at(-52, 23.7, -14, 90, 0, 352, 232, 0.5), what: <Deck /> },
   { name: "g-hinge", w: 120, h: 5, at: at(-52, 22.5, -69, 0, 0, 120, 5) },
-  ...slices(3, 1.2, "g-lid", 176, 116, (deep) => lid(deep, 176, 116)),
+  ...slices(2, 2.4, "g-lid", 176, 116, (deep) => lid(deep, 176, 116)),
   { name: "g-screen g-of-pc", w: 176 * 3, h: 116 * 3, at: lid(1.3, 176 * 3, 116 * 3, 1 / 3), what: <Desktop /> },
-  ...slices(7, 1.2, "g-phone", 62, 126, (deep) => phone(deep, 62, 126)),
+  ...slices(5, 1.8, "g-phone", 62, 126, (deep) => phone(deep, 62, 126)),
   { name: "g-screen g-of-phone", w: 62 * 5, h: 126 * 5, at: phone(3.7, 62 * 5, 126 * 5, 1 / 5), what: <Mobile /> },
-  { name: "g-arc", w: 400, h: 120, at: ARC, what: <svg viewBox="0 0 400 120" fill="none">{["M396 116Q200 -60 4 116"].map((d) => [<path key="a" d={d} pathLength="100" />, <path key="b" d={d} pathLength="100" />, <path key="c" d={d} pathLength="100" />])}<circle cx="396" cy="116" r="3.5" /><circle cx="4" cy="116" r="3.5" /></svg> },
+  { name: "g-arc", w: 400, h: 120, at: ARC, what: <><svg viewBox="0 0 400 120" fill="none"><path d="M396 116Q200 -60 4 116" pathLength="100" /><circle cx="396" cy="116" r="3.5" /><circle cx="4" cy="116" r="3.5" /></svg><i /><i /></> },
 ];
+
+/** Where the camera is and how fast it goes, `t` seconds after it left `from` for a shot that drifts on.
+ * It has weight: it speeds up, and settles without going past. */
+const glide = (from: { at: Shot; speed: Shot }, { shot, drift = 0 }: { shot: Shot; drift?: number }, t: number) => {
+  const at = { ...shot };
+  const speed = { ...shot };
+  for (const k of KEYS) {
+    const w = k === "near" ? 3.3 : 4;
+    const d = k === "ry" ? drift / 4 : 0;
+    const a = from.at[k] - shot[k] + (2 * d) / w;
+    const b = from.speed[k] - d + w * a;
+    const fade = Math.exp(-w * t);
+    at[k] = shot[k] + d * t - (2 * d) / w + (a + b * t) * fade;
+    speed[k] = d + (b - w * (a + b * t)) * fade;
+  }
+  return { at, speed };
+};
+const NOT_MOVING: Shot = { x: 0, y: 0, z: 0, rx: 0, ry: 0, near: 0 };
+const START = { at: { ...ALL, rx: ALL.rx - 4, ry: ALL.ry - 16 }, speed: NOT_MOVING };
+const PLACES = SCENE.map((p) => p.at.toString());
 
 /** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. */
 /** Made while it's still closed, so it opens complete. */
@@ -200,7 +233,6 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
   const [tail, setTail] = useState(false);
   const live = open || tail;
   const world = useRef<HTMLDivElement>(null);
-  const now = useRef({ step: 0, since: 0 });
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   useEffect(() => {
@@ -220,53 +252,107 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
     return () => cancelAnimationFrame(frame);
   }, [open]);
   useEffect(() => {
-    if (!ready || !open) return;
-    now.current = { step, since: performance.now() };
-    if (still.current) return;
-    const t = window.setTimeout(() => setStep((step + 1) % STEPS.length), STEPS[step][2]);
+    if (!ready || !open || still.current) return;
+    const t = window.setTimeout(() => turn((step + 1) % STEPS.length, 1), STEPS[step][2]);
     return () => clearTimeout(t);
   }, [step, ready, open]);
 
-  useEffect(() => {
-    const at: Shot = { ...ALL, rx: ALL.rx - 4, ry: ALL.ry - 16 };
-    const speed: Shot = { x: 0, y: 0, z: 0, rx: 0, ry: 0, near: 0 };
-    const pieces = Array.from(world.current?.children ?? []) as HTMLElement[];
+  /** Where the camera left from, when, for which shot, and what moves the pieces there. */
+  const film = useRef<{ from: typeof START; since: number; way: (typeof WAY)[number][number]; moves: Animation[] } | null>(null);
+  const view = ({ at }: typeof START) => {
     // On a narrow phone the near shots stay a little further back.
     const fit = Math.min(1, (world.current?.parentElement?.clientWidth || 460) / 430);
-    const draw = () => {
-      const near = 1000 - (1000 - at.near) / (1 + (fit - 1) * Math.max(0, Math.min(1, at.near / 600)));
-      const camera = new DOMMatrix().translate(0, 0, near).rotate(at.rx, 0, 0).rotate(0, at.ry, 0).translate(-at.x, -at.y, -at.z);
-      pieces.forEach((piece, i) => (piece.style.transform = camera.multiply(SCENE[i].at).toString()));
+    const near = 1000 - (1000 - at.near) / (1 + (fit - 1) * Math.max(0, Math.min(1, at.near / 600)));
+    const n = (v: number) => v.toFixed(3);
+    return `translateZ(${n(near)}px) rotateX(${n(at.rx)}deg) rotateY(${n(at.ry)}deg) translate3d(${n(-at.x)}px, ${n(-at.y)}px, ${n(-at.z)}px) `;
+  };
+  const pieces = () => Array.from(world.current?.children ?? []) as HTMLElement[];
+  // While it's closed, it's as it opens.
+  useLayoutEffect(() => {
+    if (live) return;
+    film.current?.moves.forEach((m) => m.cancel());
+    film.current = null;
+    const where = view(still.current ? { at: ALL, speed: NOT_MOVING } : START);
+    pieces().forEach((el, i) => (el.style.transform = where + PLACES[i]));
+  }, [live]);
+  /**
+   * The whole way to a shot is given to the browser at once, which then moves
+   * the pieces by itself, as often as the screen can show it. Nothing of
+   * Leonida's runs for each picture.
+   */
+  useEffect(() => {
+    if (!ready || !open || still.current) return;
+    const way = WAY[step];
+    const leave = (i: number) => {
+      const t0 = Number(document.timeline.currentTime ?? performance.now());
+      const was = film.current;
+      const from = was ? glide(was.from, was.way, (t0 - was.since) / 1000) : START;
+      const seconds = ((way[i + 1]?.at ?? STEPS[step][2]) - way[i].at) / 1000 + 1.5;
+      // Close together while it speeds up and settles, and far apart once it only drifts.
+      const times: number[] = [];
+      for (let t = 0; t < seconds; t += t < 1.8 ? 0.04 : 0.4) times.push(t);
+      times.push(seconds);
+      const views = times.map((t) => view(glide(from, way[i], t)));
+      // At once: with two on one piece, the browser moves it on the page's own time.
+      was?.moves.forEach((m) => m.cancel());
+      const moves = pieces().map((el, n) => {
+        const move = el.animate(views.map((v, j) => ({ transform: v + PLACES[n], offset: times[j] / seconds })), { duration: seconds * 1000, fill: "forwards" });
+        move.startTime = t0;
+        return move;
+      });
+      film.current = { from, since: t0, way: way[i], moves };
     };
-    draw();
-    if (still.current) {
-      Object.assign(at, ALL);
-      return draw();
-    }
-    let frame = 0;
-    let last = 0;
-    const film = (t: number) => {
-      frame = requestAnimationFrame(film);
-      const dt = Math.min(0.05, (t - (last || t)) / 1000);
-      last = t;
-      const { step, since } = now.current;
-      const gone = t - since;
-      const way = WAY[step];
-      let i = way.length - 1;
-      while (i && way[i].at > gone) i--;
-      const { shot, drift = 0 } = way[i];
-      // A camera with weight: it speeds up, and settles without going past.
-      for (const k of KEYS) {
-        const to = shot[k] + (k === "ry" ? (drift * (gone - way[i].at)) / 4000 : 0);
-        const w = k === "near" ? 3.3 : 4;
-        speed[k] += (w * w * (to - at[k]) - 2 * w * speed[k]) * dt;
-        at[k] += speed[k] * dt;
+    leave(0);
+    const timers = way.slice(1).map((w, i) => window.setTimeout(() => leave(i + 1), w.at));
+    return () => timers.forEach(clearTimeout);
+  }, [step, ready, open]);
+
+  /** From which side the next words come. */
+  const [side, setSide] = useState(1);
+  const turn = (to: number, from: number) => (setSide(from), setStep(to));
+  // A finger moves the words, and lets go to the next ones or back.
+  const words = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number; t: number; on: boolean; id: number } | null>(null);
+  const slide = (dx: number, ms: number) => {
+    const el = words.current;
+    if (!el) return;
+    el.style.transition = ms ? `transform ${ms}ms var(--ease), opacity ${ms}ms linear` : "none";
+    el.style.transform = dx ? `translateX(${dx}px)` : "";
+    el.style.opacity = dx ? String(1 - Math.min(0.85, Math.abs(dx) / 220)) : "";
+  };
+  const touch = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (!swipe.current) swipe.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false, id: e.pointerId };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = swipe.current;
+      if (s?.id !== e.pointerId) return;
+      const dx = e.clientX - s.x;
+      if (!s.on) {
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(e.clientY - s.y) > Math.abs(dx)) return void (swipe.current = null);
+        s.on = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
       }
-      draw();
-    };
-    if (ready && live) frame = requestAnimationFrame(film);
-    return () => cancelAnimationFrame(frame);
-  }, [ready, live]);
+      slide(dx, 0);
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = swipe.current;
+      if (s?.id !== e.pointerId) return;
+      swipe.current = null;
+      if (!s.on) return;
+      const dx = e.clientX - s.x;
+      const far = Math.abs(dx) > 60 || (Math.abs(dx) > 20 && Math.abs(dx) / (e.timeStamp - s.t) > 0.35);
+      if (!far) return slide(0, 260);
+      const way = dx < 0 ? 1 : -1;
+      slide(-way * 160, 130);
+      window.setTimeout(() => turn((step + way + STEPS.length) % STEPS.length, way), 120);
+    },
+    onPointerCancel: () => {
+      if (swipe.current?.on) slide(0, 200);
+      swipe.current = null;
+    },
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -282,7 +368,7 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
 
   return createPortal(
     <div className={open ? "backdrop g-open" : `g-open g-closed ${live ? "" : "g-off"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog guide" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div className="dialog guide" {...touch} role="dialog" aria-modal="true" aria-labelledby="guide-title">
         <div
           className={`g-stage ${live ? `g-${step}` : ""} ${ready ? "ready" : ""}`}
           aria-hidden="true"
@@ -291,13 +377,13 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
             {SCENE.map((p, i) => <div key={i} className={p.name} style={{ width: p.w, height: p.h }}>{p.what}</div>)}
           </div>
         </div>
-        <div className="g-words" key={step}>
+        <div className="g-words" key={step} ref={words} style={{ "--side": `${side * 36}px` } as CSSProperties}>
           <h2 id="guide-title">{STEPS[step][0]}</h2>
           <p>{STEPS[step][1]}</p>
         </div>
         <div className="g-steps">
           {STEPS.map(([title], i) => (
-            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)} />
+            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => i !== step && turn(i, i > step ? 1 : -1)} />
           ))}
         </div>
         <button className="primary" onClick={onClose}>Got it</button>

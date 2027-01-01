@@ -52,16 +52,16 @@
 .m h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
 /* What this step is about can be read, the rest are bars. */
 .t { position: relative; display: inline-block; max-width: 100%; white-space: nowrap; }
-.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; transition: opacity 320ms linear; }
+.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; }
 .m-ghost .t::after { background: #45454b; }
-.t > span { opacity: 0; transition: opacity 320ms linear; }
+.t > span { opacity: 0; }
 .g-0 .t0 > span, .g-1 .t1 > span, .g-2 .t2 > span { opacity: 1; }
 .g-0 .t0::after, .g-1 .t1::after, .g-2 .t2::after { opacity: 0; }
 
 .m-side { flex: none; width: 214px; display: flex; flex-direction: column; padding: 10px 14px 14px; background: #1c1c1e; }
 .m-state { display: grid; margin: 18px 0 14px; }
 .m-state > span { grid-area: 1 / 1; }
-.m-state > span:last-child { opacity: 0; }
+.m-state > span + span { opacity: 0; }
 .m-state small { font-size: 13px; line-height: 18px; color: var(--text-2); }
 .m-state b { display: block; font-size: 23px; line-height: 30px; }
 .m-time { display: inline-flex; font-variant-numeric: tabular-nums; }
@@ -72,13 +72,19 @@
 .m-route::before { content: ""; position: absolute; left: 4px; top: 17px; height: 18px; border-left: 1px dotted var(--text-3); }
 .m-route b { color: var(--text); }
 .m-fact { display: flex; justify-content: space-between; margin-bottom: 7px; font-size: 13px; line-height: 18px; color: var(--text-2); }
-.m-slider { position: relative; flex: none; display: block; height: 46px; margin-top: auto; overflow: hidden; border-radius: 23px; background: #2a2a2d; color: var(--text-2); font-size: 13px; }
-.m-slider > i { position: absolute; inset: 0; background: rgba(76, 195, 138, 0.22); opacity: 0; }
+.m-slider { position: relative; flex: none; display: block; height: 46px; margin-top: auto; border-radius: 23px; background: #29292c; color: var(--text-2); font-size: 13px; --way: 140px; --knob: 46px; }
+.m-slider, .m-fill, .m-fill-on { overflow: hidden; }
+.m-side .m-slider { overflow: visible; }
+.m-fill, .m-fill-on { position: absolute; inset: 0; border-radius: inherit; clip-path: inset(0 calc(100% - var(--knob)) 0 0 round 32px); background: #36363a; }
+.m-fill-on { clip-path: none; background: linear-gradient(rgba(76, 195, 138, 0.22), rgba(76, 195, 138, 0.22)) #29292c; opacity: 0; }
 .m-slider > em { position: absolute; left: 50px; right: 10px; top: 13px; text-align: center; }
 .m-slider > em + em { left: 10px; right: 50px; opacity: 0; }
 .m-slider > b { position: absolute; left: 3px; top: 3px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: #0e0e0f; }
-.m-slider > b > svg { grid-area: 1 / 1; }
-.m-slider > b > svg + svg { opacity: 0; }
+.m-slider > b > * { grid-area: 1 / 1; }
+.m-slider > b > i { place-self: stretch; margin: -0.5px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.m-slider > b > svg { position: relative; }
+.m-slider > b > svg ~ svg { opacity: 0; }
+.m-mouse { position: absolute; left: 20px; top: 22px; opacity: 0; }
 
 .m-main { position: relative; flex: 1; min-width: 0; padding: 48px 18px 0; }
 .m-main > h3 { margin-bottom: 12px; }
@@ -157,27 +163,31 @@
 .m-phone .flag { width: 26px; height: 19px; }
 .m-home { display: flex; flex-direction: column; align-items: center; }
 .m-dial { position: relative; flex: none; display: grid; place-items: center; width: 184px; height: 184px; margin: 46px 0 26px; }
-.m-dial > svg:last-child { position: absolute; inset: 0; stroke: #38383d; stroke-width: 1.5; stroke-linecap: round; }
-.m-dial .hero-earth { width: 76%; height: 76%; will-change: auto; }
+.m-dial > svg:last-child { position: absolute; inset: 0; fill: none; stroke: #38383c; stroke-width: 2.5; stroke-linecap: round; will-change: transform; }
+.m-dial > svg:last-child path { stroke-dasharray: 22 40; stroke-dashoffset: 18; }
+.m-dial .hero-earth { width: 64%; height: 64%; will-change: auto; }
 .m-dial .earth-land { fill: #4a4a52; }
 .m-dial .earth-flag { opacity: 1; }
-.m-dial .on { stroke: var(--accent); }
-.m-home > .m-time { font-size: 42px; line-height: 50px; font-weight: 500; }
+.m-big { display: grid; justify-items: center; }
+.m-big > * { grid-area: 1 / 1; }
+.m-big > span:first-child { align-self: center; font-size: 30px; font-weight: 500; }
+.m-big > span { opacity: 0; }
+.m-big .m-time { font-size: 42px; line-height: 50px; font-weight: 500; }
 .m-speed { display: flex; gap: 26px; margin-top: 6px; color: var(--text-2); }
 .m-speed span { display: flex; align-items: center; gap: 5px; }
 .m-server { align-self: stretch; margin: auto 10px 24px; padding: 6px; }
 .m-server svg { color: var(--text-2); }
-.m-home > .m-slider { align-self: stretch; height: 62px; margin: 0 10px 124px; border-radius: 31px; font-size: 15px; }
-.m-home > .m-slider > i { opacity: 1; }
-.m-home > .m-slider > em { left: 10px; right: 60px; top: 21px; }
-.m-home > .m-slider > b { left: auto; right: 4px; top: 4px; width: 54px; height: 54px; background: var(--accent); }
+.m-home > .m-slider { align-self: stretch; height: 62px; margin: 0 10px 124px; border-radius: 31px; font-size: 15px; --way: 274px; --knob: 62px; }
+.m-home > .m-slider > em { left: 60px; top: 21px; }
+.m-home > .m-slider > em + em { left: 10px; right: 60px; }
+.m-home > .m-slider > b { left: 4px; top: 4px; width: 54px; height: 54px; }
 .m-nav { position: absolute; inset: auto 14px 16px; height: 68px; display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 34px; background: #161618; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); color: var(--text-3); }
 .m-nav span { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 12px; line-height: 16px; }
 .m-nav > i { position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 3); border-radius: 30px; background: #2c2c30; transform: translateX(200%); }
 .m-nav > span:last-child { color: var(--text); }
 
 /* 1. One Wi-Fi: rings run out from the computer, and each finds the other. */
-.g-rings i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(237, 237, 237, 0.7); opacity: 0; }
+.g-rings i { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(237, 237, 237, 0.7); opacity: 0; }
 .ready.g-0 .g-rings i { animation: g-ring 2700ms 600ms cubic-bezier(0.2, 0.5, 0.4, 1) infinite; }
 .ready.g-0 .g-rings i:nth-child(2) { animation-delay: 1500ms; }
 .ready.g-0 .g-rings i:nth-child(3) { animation-delay: 2400ms; }
@@ -202,54 +212,73 @@
 .g-1 .m-there::before { animation: g-down 500ms 5600ms var(--ease) backwards; }
 @keyframes g-down { from { transform: scaleY(0); } }
 
-/* 3. The computer connects with its slider, and the phone goes through it. */
-.g-2 .m-side .m-slider > b { transform: translateX(140px); background: var(--accent); animation: g-knob 560ms 1100ms cubic-bezier(0.5, 0, 0.2, 1) backwards, g-knob-on 240ms 1660ms linear backwards; }
-@keyframes g-knob { from { transform: none; } }
-@keyframes g-knob-on { from { background: var(--text); } }
-.g-2 .m-side .m-slider > i, .g-2 .m-side .m-slider > em + em, .g-2 .m-side .m-slider > b > svg + svg { opacity: 1; animation: g-show 280ms 1660ms linear backwards; }
-.g-2 .m-side .m-slider > em:first-of-type { opacity: 0; animation: g-hide 240ms 1150ms linear backwards; }
-.g-2 .m-side .m-slider > b > svg:first-child { opacity: 0; animation: g-hide 200ms 1660ms linear backwards; }
-.g-2 .m-state > span:first-child { opacity: 0; animation: g-hide 180ms 1650ms linear backwards; }
-.g-2 .m-state > span:last-child { opacity: 1; animation: g-show 260ms 1780ms linear backwards; }
-.g-2 .m-route > i { border-color: var(--accent); background: var(--accent); transition: background-color 300ms 1700ms linear, border-color 300ms 1700ms linear; }
-.g-2 .m-route::before { border-left: 2px solid var(--accent); left: 3.5px; transition: border 0s 1700ms; }
-.g-2 .m-side .m-time i { animation: g-count 9s 1780ms steps(9) both; }
-.g-2 .m-home .m-time i { animation: g-count 9s 4560ms steps(9) both; }
+/* 3. The computer connects with its slider, and the phone goes through it.
+   A hand takes the knob, hesitates a little, and lets go near the end. */
+.g-2 .m-slider > b { transform: translateX(var(--way)); }
+.g-2 .m-fill { clip-path: inset(0 0 0 0 round 32px); }
+.g-2 .m-side .m-slider > b { animation: g-drag 1050ms 900ms linear backwards; }
+.g-2 .m-side .m-fill { animation: g-pull 1050ms 900ms linear backwards; }
+@keyframes g-drag { 0% { transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 22% { transform: translateX(calc(var(--way) * 0.13)); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 78% { transform: translateX(calc(var(--way) * 0.9)); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } 100% { transform: translateX(var(--way)); } }
+@keyframes g-pull { 0% { clip-path: inset(0 calc(100% - var(--knob)) 0 0 round 32px); animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 22% { clip-path: inset(0 calc((100% - var(--knob)) * 0.87) 0 0 round 32px); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 78% { clip-path: inset(0 calc((100% - var(--knob)) * 0.1) 0 0 round 32px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } 100% { clip-path: inset(0 0 0 0 round 32px); } }
+.g-2 .m-mouse { animation: g-mouse 2100ms 350ms linear; }
+@keyframes g-mouse { 0% { opacity: 0; transform: translate(46px, 46px); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } 20% { opacity: 1; transform: none; } 26.2% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 37.2% { transform: translateX(calc(var(--way) * 0.13)); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 65.2% { opacity: 1; transform: translateX(calc(var(--way) * 0.9)); } 80% { opacity: 1; transform: translateX(calc(var(--way) * 0.9)); } 100% { opacity: 0; transform: translate(calc(var(--way) * 0.95), 14px); } }
+/* Connecting, and then on: on the computer first, and on the phone with --on. */
+.m-side { --go: 1900ms; --on: 2600ms; }
+.m-home { --go: 5000ms; --on: 5900ms; }
+.g-2 .m-slider > em:first-of-type { opacity: 0; animation: g-hide 300ms calc(var(--go) - 750ms) linear backwards; }
+.g-2 .m-slider > b > svg:nth-of-type(1) { opacity: 0; animation: g-hide 120ms var(--go) linear backwards; }
+.g-2 .m-slider > b > svg:nth-of-type(2) { animation: g-turn calc(var(--on) - var(--go)) var(--go) linear; }
+@keyframes g-turn { 0% { opacity: 0; transform: none; } 15%, 90% { opacity: 1; } 100% { opacity: 0; transform: rotate(330deg); } }
+.g-2 .m-fill-on, .g-2 .m-slider > em + em, .g-2 .m-slider > b > i, .g-2 .m-slider > b > svg:nth-of-type(3) { opacity: 1; animation: g-show 300ms var(--on) linear backwards; }
+.g-2 .m-state > span:nth-child(1) { opacity: 0; animation: g-hide 160ms var(--go) linear backwards; }
+.g-2 .m-state > span:nth-child(2), .g-2 .m-big > span:first-child { animation: g-while calc(var(--on) - var(--go) + 160ms) var(--go) linear; }
+@keyframes g-while { 0%, 100% { opacity: 0; } 20%, 80% { opacity: 1; } }
+.g-2 .m-state > span:nth-child(3), .g-2 .m-big .m-time { opacity: 1; animation: g-show 260ms calc(var(--on) + 60ms) linear backwards; }
+.g-2 .m-speed { animation: g-show 260ms calc(var(--on) + 60ms) linear backwards; }
+.g-2 .m-route > i { border-color: var(--accent); background: var(--accent); transition: background-color 300ms 2600ms linear, border-color 300ms 2600ms linear; }
+.g-2 .m-route::before { border-left: 2px solid var(--accent); left: 3.5px; transition: border 0s 2600ms; }
+.g-2 .m-time i { animation: g-count 9s var(--on) steps(9) both; }
 @keyframes g-count { to { transform: translateY(-100%); } }
 @keyframes g-show { from { opacity: 0; } }
 @keyframes g-hide { from { opacity: 1; } }
+/* Each page fades into the next. */
+.m-profiles, .m-home { transition: opacity 400ms linear; }
 .g-2 .m-profiles { opacity: 1; }
-.g-2 .m-home { opacity: 1; animation: g-show 260ms 4450ms linear backwards; }
-.g-2 .m-through .m-primary { animation: g-press 360ms 4100ms ease-out; }
+.g-2 .m-home { opacity: 1; animation: g-show 400ms 4950ms linear backwards; }
+.g-2 .m-through .m-primary { animation: g-press 360ms 4600ms ease-out; }
 @keyframes g-press { 40% { transform: scale(0.94); background: #c9c9cc; } }
-.g-2 .m-through .m-finger { animation: g-tap 620ms 3900ms ease-out; }
+.g-2 .m-through .m-finger { animation: g-tap 620ms 4400ms ease-out; }
 @keyframes g-tap { from { opacity: 0; transform: scale(1.5); } 40% { opacity: 1; transform: scale(0.85); } to { opacity: 0; transform: scale(1.5); } }
-.g-2 .m-nav > i { transform: none; animation: g-nav 340ms 4450ms var(--ease) backwards; }
+.g-2 .m-nav > i { transform: none; animation: g-nav 340ms 4950ms var(--ease) backwards; }
 @keyframes g-nav { from { transform: translateX(100%); } }
 .g-2 .m-nav > span:last-child { color: inherit; }
-.g-2 .m-nav > span:nth-of-type(1) { color: var(--text); animation: g-gray 200ms 4450ms linear backwards; }
-.g-2 .m-nav > span:nth-of-type(2) { animation: g-lit 200ms 4450ms linear backwards; }
+.g-2 .m-nav > span:nth-of-type(1) { color: var(--text); animation: g-gray 200ms 4950ms linear backwards; }
+.g-2 .m-nav > span:nth-of-type(2) { animation: g-lit 200ms 4950ms linear backwards; }
 @keyframes g-gray { from { color: var(--text-3); } }
 @keyframes g-lit { from { color: var(--text); } }
-.g-2 .m-dial .on { animation: g-show 300ms calc(4700ms + var(--i) * 300ms) linear backwards; }
+/* The last minute's speed: each second's line grows out of its gray mark, as in the app. */
+.g-2 .m-dial .on { stroke: var(--accent); stroke-dashoffset: var(--off); animation: g-grow 400ms calc(6100ms + var(--i) * 180ms) steps(8) backwards; }
+@keyframes g-grow { from { stroke: #38383c; stroke-dashoffset: 18; } }
 
 /* What the phone does goes through the computer: an arc from one to the other. */
 .g-arc { opacity: 0; transition: opacity 300ms linear; }
 .g-1 .g-arc, .g-2 .g-arc { opacity: 1; }
 .g-arc svg { display: block; overflow: visible; }
 .g-arc path { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; opacity: 0.45; }
-.g-arc path + path { stroke: #a5f0cb; stroke-width: 3.5; stroke-dasharray: 9 200; stroke-dashoffset: 9; opacity: 0; }
+.g-arc i { position: absolute; left: -15px; top: -2px; width: 30px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a5f0cb 30%, rgba(165, 240, 203, 0)); opacity: 0; }
 .g-arc circle { fill: var(--accent); }
 .g-1 .g-arc path:first-child { animation: g-reach 900ms 6300ms cubic-bezier(0.4, 0, 0.1, 1) backwards; }
 @keyframes g-reach { from { stroke-dashoffset: 100; } }
 .g-1 .g-arc circle { animation: g-show 200ms 6250ms linear backwards; }
 .g-1 .g-arc circle:last-child { animation-delay: 7050ms; }
-.g-2 .g-arc path + path { animation: g-run 2000ms 5600ms cubic-bezier(0.4, 0.1, 0.6, 0.9) infinite; }
-.g-2 .g-arc path + path + path { animation-delay: 6600ms; }
-@keyframes g-run { from { opacity: 0; stroke-dashoffset: 9; } 15%, 85% { opacity: 1; } to { opacity: 0; stroke-dashoffset: -100; } }
+.g-2 .g-arc i { animation: g-run 2000ms 6400ms linear infinite; }
+.g-2 .g-arc i + i { animation-delay: 7400ms; }
+/* Along the arc, as the browser moves only this by itself. */
+@keyframes g-run { 0% { opacity: 0; transform: translate(384.2px, 105.8px) rotate(40.2deg); } 6.25% { opacity: 0.33; transform: translate(361.2px, 87.5px) rotate(36.4deg); } 12.5% { opacity: 0.67; transform: translate(338.2px, 71.7px) rotate(32.3deg); } 18.75% { opacity: 1; transform: translate(315.1px, 58.4px) rotate(27.8deg); } 25% { opacity: 1; transform: translate(292.1px, 47.4px) rotate(22.9deg); } 31.25% { opacity: 1; transform: translate(269.1px, 38.9px) rotate(17.6deg); } 37.5% { opacity: 1; transform: translate(246.1px, 32.9px) rotate(11.9deg); } 43.75% { opacity: 1; transform: translate(223.0px, 29.2px) rotate(6.0deg); } 50% { opacity: 1; transform: translate(200.0px, 28.0px) rotate(-0.0deg); } 56.25% { opacity: 1; transform: translate(177.0px, 29.2px) rotate(-6.0deg); } 62.5% { opacity: 1; transform: translate(153.9px, 32.9px) rotate(-11.9deg); } 68.75% { opacity: 1; transform: translate(130.9px, 38.9px) rotate(-17.6deg); } 75% { opacity: 1; transform: translate(107.9px, 47.4px) rotate(-22.9deg); } 81.25% { opacity: 1; transform: translate(84.9px, 58.4px) rotate(-27.8deg); } 87.5% { opacity: 0.67; transform: translate(61.8px, 71.7px) rotate(-32.3deg); } 93.75% { opacity: 0.33; transform: translate(38.8px, 87.5px) rotate(-36.4deg); } 100% { opacity: 0; transform: translate(15.8px, 105.8px) rotate(-40.2deg); } }
 
-.g-words { position: relative; min-height: 84px; animation: g-words 420ms var(--ease); }
-@keyframes g-words { from { opacity: 0; transform: translateY(8px); } }
+.guide { touch-action: pan-y; user-select: none; }
+.g-words { position: relative; min-height: 84px; animation: g-words 340ms var(--ease); }
+@keyframes g-words { from { opacity: 0; transform: translateX(var(--side)); } }
 .g-words p { max-width: 320px; margin: 6px auto 0; color: var(--text-2); text-wrap: balance; }
 .android .g-words h2 { font-size: 20px; line-height: 28px; }
 .android .g-words p { font-size: 15px; line-height: 22px; }
