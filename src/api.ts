@@ -333,7 +333,7 @@ export const api = {
   forgetDevice: (id: string) => invoke<PairingView>("forget_device", { id }),
   renameDevice: (name: string) => invoke<PairingView>("rename_device", { name }),
   /** Leonida on other devices on this network: paired ones, and ones showing a code. */
-  findDevices: () => invoke<NearbyDevice[]>("find_devices"),
+  findDevices: (pairedOnly: boolean) => invoke<NearbyDevice[]>("find_devices", { pairedOnly }),
   /** Paired devices using this one's connection now. */
   devicesUsing: () => invoke<{ id: string; name: string }[]>("devices_using"),
   /** Stops sharing with a paired device until Leonida restarts; takes effect on the next connect. */

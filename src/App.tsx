@@ -890,7 +890,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     let gone = false;
     const look = () => {
       if (document.visibilityState !== "visible") return;
-      void api.findDevices().then((found) => {
+      void api.findDevices(true).then((found) => {
         if (gone) return;
         const sharing = found.filter((d) => d.paired && d.port && d.server);
         setDevices((old) => (JSON.stringify(old) === JSON.stringify(sharing) ? old : sharing));

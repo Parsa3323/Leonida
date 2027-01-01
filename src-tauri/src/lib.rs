@@ -2559,13 +2559,17 @@ fn rename_device(name: String, state: State<AppState>) -> Result<PairingView, St
 /// Leonida on other devices on this network: paired ones, and ones showing
 /// a code.
 #[tauri::command]
-async fn find_devices(app: AppHandle) -> Vec<pairing::Nearby> {
+async fn find_devices(app: AppHandle, paired_only: bool) -> Vec<pairing::Nearby> {
     let state = app.state::<AppState>();
     let (me, paired) = {
         let data = state.data.lock().unwrap();
         let ids: Vec<String> = data.pairing.devices.iter().map(|d| d.id.clone()).collect();
         (data.pairing.id.clone(), ids)
     };
+    // Asking the network uses the battery, and nobody would be found.
+    if paired_only && paired.is_empty() {
+        return Vec::new();
+    }
     let found = tauri::async_runtime::spawn_blocking(move || {
         pairing::find(&me, std::time::Duration::from_millis(900))
     })

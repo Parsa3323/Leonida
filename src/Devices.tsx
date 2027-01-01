@@ -91,7 +91,7 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
     let gone = false;
     const look = () => {
       if (document.visibilityState !== "visible") return;
-      void api.findDevices().then((found) => !gone && setNear(found.filter((d) => d.paired)), () => {});
+      void api.findDevices(true).then((found) => !gone && setNear(found.filter((d) => d.paired)), () => {});
     };
     look();
     const t = window.setInterval(look, 5000);
@@ -210,7 +210,7 @@ function PairPanel({ phone, onDone }: { phone: boolean; onDone: (v: PairingView 
         return;
       }
       setCode(s.code);
-      const found = await api.findDevices().catch(() => []);
+      const found = await api.findDevices(false).catch(() => []);
       if (!gone) setNearby(found.filter((d) => d.pairing !== null));
     }, 1500);
     return () => {
