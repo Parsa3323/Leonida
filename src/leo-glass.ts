@@ -42,8 +42,9 @@ vec3 scene(vec2 p) {
   if (max(in4.x, in4.y) < 0.) c = bg;
   c = mix(c, bg, dim);
   if (wipe > 0.) c = mix(c, texture2D(after, at).rgb, wipe * (1. - smoothstep(r0, r1, length(p - vec2(size.x * .5, -30.)))));
-  if (calpha > 0.) {
-    vec2 u = (p - cpos) / cscale;
+  vec2 u = (p - cpos) / cscale, off = abs(u) - chalf;
+  // Its shadow ends 52 away from it.
+  if (calpha > 0. && max(off.x, off.y) < 54.) {
     float d = round4(u, chalf, crad);
     c *= 1. - .5 * lift * calpha * smoothstep(38., -14., round4(u - vec2(0., 14.), chalf, crad));
     if (d < 1.) {
@@ -68,16 +69,23 @@ void main() {
   if (abs(bend) < .15) col = scene(p);
   else {
     vec2 k = n * vec2(1. - .25 * pull * exp(-L / 200.), 1.) * bend;
-    col = vec3(scene(p + k * .93).r, scene(p + k).g, scene(p + k * 1.07).b);
+    // Under a tenth of a pixel apart, the three colors are one.
+    if (abs(bend) < 1.) col = scene(p + k);
+    else col = vec3(scene(p + k * .93).r, scene(p + k).g, scene(p + k * 1.07).b);
   }
-  float on = clamp(amp / 24., 0., 1.), toward = .6 + .4 * cos(a * 1.5);
+  float on = clamp(amp / 24., 0., 1.);
+  if (on > 0.) {
+  float toward = .6 + .4 * cos(a * 1.5);
   col *= 1. - .20 * exp(-(x + .9) * (x + .9) / .25) * on;
   vec3 e = vec3(x - 1.011, x - 1., x - .989), lo = min(e, 0.), hi = max(e, 0.);
   float l2 = x2 - 1., lo2 = min(l2, 0.), hi2 = max(l2, 0.);
   col += on * toward * (.115 * exp(-lo * lo / .5625) * exp(-hi * hi / .01) + .17 * exp(-e * e / .003) + .045 * exp(-lo2 * lo2 / .49) * exp(-hi2 * hi2 / .0256));
+  }
+  if (glow > .001) {
   float l = length((p - vec2(size.x * .5, 0.)) * vec2(.55, 1.));
   float g = glow * (.46 * exp(-l * l / 1500.) + .30 * exp(-l / 60.) + .12 * exp(-l / 230.));
   col = 1. - (1. - clamp(col, 0., 1.)) * (1. - clamp(g, 0., 1.) * vec3(1., .985, .965));
+  } else col = clamp(col, 0., 1.);
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -115,8 +123,8 @@ const sheet = (w: number, h: number) => {
 };
 
 /** What was open, far out of focus and dark. */
-function blurred(shot: HTMLImageElement) {
-  const tall = shot.naturalHeight / shot.naturalWidth;
+function blurred(shot: ImageBitmap) {
+  const tall = shot.height / shot.width;
   let from: CanvasImageSource = shot;
   let last!: readonly [HTMLCanvasElement, CanvasRenderingContext2D];
   for (const w of [360, 180, 90, 45, 24, 14, 28, 56, 112, 224]) {
@@ -183,8 +191,16 @@ export interface Glass {
   stop: () => void;
 }
 
-/** Throws where the phone can't draw it. `mine` is the card that will go. */
-export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, mine: HTMLElement | null, over: boolean, feel: (what: string) => void, lead: () => number): Promise<Glass> {
+type Made = { gl: WebGLRenderingContext; program: WebGLProgram; at: Record<string, WebGLUniformLocation | null>; sharp: number };
+const made = new WeakMap<HTMLCanvasElement, Made>();
+
+/**
+ * Everything that doesn't depend on the picture, made while nothing moves yet:
+ * building the program takes long enough to be seen. Throws where it can't be.
+ */
+export function prepare(canvas: HTMLCanvasElement): Made {
+  const was = made.get(canvas);
+  if (was) return was;
   const gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("No WebGL");
   const program = gl.createProgram()!;
@@ -203,6 +219,20 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   gl.enableVertexAttribArray(q);
   gl.vertexAttribPointer(q, 2, gl.FLOAT, false, 0, 0);
   const at = Object.fromEntries([...ONES, ...TWOS, "hole", "size", "before", "after", "ink"].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const sharp = Math.min(devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(window.innerWidth * sharp);
+  canvas.height = Math.round(window.innerHeight * sharp);
+  // The phone only finishes the program once something is drawn with it.
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.flush();
+  const all = { gl, program, at, sharp };
+  made.set(canvas, all);
+  return all;
+}
+
+/** Throws where the phone can't draw it. `mine` is the card that will go. */
+export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: HTMLElement | null, over: boolean, feel: (what: string) => void, lead: () => number): Promise<Glass> {
+  const { gl, program, at, ...first } = prepare(canvas);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const pictures: (WebGLTexture | null)[] = [];
   const picture = (unit: number, name: string, from: TexImageSource) => {
@@ -221,7 +251,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
     canvas.height = Math.round(H * k);
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
-  let sharp = Math.min(devicePixelRatio || 1, 2.5);
+  let sharp = first.sharp;
   fit(sharp);
   gl.uniform2f(at.size, W, H);
 
@@ -230,6 +260,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   px.fillRect(0, 0, 1, 1);
   picture(0, "before", shot);
   picture(1, "after", over ? blurred(shot) : plain);
+  shot.close();
 
   const look: Look = {
     pull: 0, glow: 0, r: -60, amp: 0, wide: 80, t: 0, dim: 0, wipe: 0, r0: 0, r1: 1, crad: 20, lift: 0, calpha: 0, inkA: 0,
@@ -257,6 +288,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let slow = 0;
   let frames = 0;
   let late = 0;
+  let over8 = 0;
   let worst = 0;
 
   let due: { at: number; what: string }[] = [];
@@ -273,6 +305,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
     if (ms && kind !== "near") {
       frames++;
       if (now - ms > 24) late++;
+      if (now - ms > 10) over8++;
       worst = Math.max(worst, now - ms);
     }
     ms = now;
@@ -357,7 +390,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       // Its last picture stays behind the words.
       if (s > 3.2) {
         cancelAnimationFrame(frame);
-        if (import.meta.env.VITE_LEO_TEST === "1") console.warn(`leo-glass ${kind}: ${frames} pictures, ${late} late, slowest ${Math.round(worst)} ms, sharpness ${sharp.toFixed(2)}`);
+        if (import.meta.env.VITE_LEO_TEST === "1") feel(`leo-note-${kind} ${frames} pictures, ${over8} over 10 ms, ${late} over 24 ms, slowest ${Math.round(worst)} ms, sharpness ${sharp.toFixed(2)}`);
       }
     }
     for (const n of ONES) gl.uniform1f(at[n], look[n]);

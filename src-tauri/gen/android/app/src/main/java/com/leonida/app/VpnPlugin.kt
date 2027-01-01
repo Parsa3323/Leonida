@@ -709,6 +709,11 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val v = vibrator
         if (!v.hasVibrator()) return
         if (kind == "leo-stop") return v.cancel()
+        // Only test versions ask for it: how smooth it was.
+        if (kind.startsWith("leo-note-")) {
+            android.util.Log.i("LeoShare", kind.substring(9))
+            return
+        }
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)

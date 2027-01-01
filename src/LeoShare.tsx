@@ -4,7 +4,7 @@ import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
 import { feel, felt, hapticLead } from "./haptics";
-import { glass, type Glass } from "./leo-glass";
+import { glass, prepare, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
 
@@ -202,6 +202,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const [way, setWay] = useState<"" | "glass" | "plain">("");
   const plain = way === "plain";
   const pane = useRef<HTMLCanvasElement>(null);
+  /** A canvas that was let go can't be drawn on again. */
+  const [round, setRound] = useState(0);
   const bent = useRef<Glass | null>(null);
   const lead = useRef(0.04);
   useEffect(() => void hapticLead().then((s) => (lead.current = s)), []);
@@ -217,23 +219,35 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   }, []);
   const bend = async () => {
     try {
-      const picture = new Image();
-      picture.src = `data:image/jpeg;base64,${await api.leoShot()}`;
-      await picture.decode();
+      const began = performance.now();
+      const data = Uint8Array.from(atob(await api.leoShot()), (c) => c.charCodeAt(0));
+      // Unpacked away from the page, so nothing waits for it.
+      const picture = await createImageBitmap(new Blob([data], { type: "image/jpeg" }));
       if (!open.current || !pane.current) return;
       bent.current = await glass(pane.current, picture, mine.current, over, feel, () => lead.current);
       if (!open.current) bent.current.stop();
       else setWay("glass");
+      if (TEST) feel(`leo-note-light after ${Math.round(performance.now() - began)} ms`);
     } catch {
       feel("leo-near");
       setWay("plain");
     }
   };
+  useEffect(() => {
+    if (still()) return;
+    // Once the panel stands still.
+    const t = window.setTimeout(() => {
+      try {
+        if (pane.current) prepare(pane.current);
+      } catch {
+        // bend() finds out again, and takes the plain way.
+      }
+    }, 340);
+    return () => clearTimeout(t);
+  }, [round]);
   const mine = useRef<HTMLDivElement>(null);
   const theirs = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLElement>(null);
-  /** A canvas that was let go can't be drawn on again. */
-  const [round, setRound] = useState(0);
   const lifted = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     if (phase === "wait") {

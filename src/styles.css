@@ -331,7 +331,7 @@ button.update:active .update-dot { transform: scale(0.92); }
 .dev.add.open::before { display: none; }
 .dev-leo { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 4px 12px; border-radius: 12px; }
 .dev-leo > svg { flex: none; color: var(--text-3); }
-.dev-leo > svg:first-child { width: 40px; color: var(--accent); }
+.dev-leo > svg:first-child { width: 40px; color: var(--text); }
 .devices .error { padding: 8px 12px 0; }
 .pair-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 8px 0 0; }
 .pair-code { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0 12px; padding: 20px 16px; border-radius: 16px; background: var(--raised); text-align: center; }

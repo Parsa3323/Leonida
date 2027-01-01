@@ -12,7 +12,7 @@
    takes it for an open dialog. */
 .g-closed { position: fixed; z-index: 12; inset: var(--titlebar) 0 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 200ms linear, visibility 0s 200ms; }
 .android .g-closed { inset: 0; padding: 16px 0; }
-.g-off *, .g-off *::before, .g-off *::after { animation: none !important; transition: none !important; }
+.g-off *, .g-off *::before, .g-off *::after { animation: none !important; transition: none !important; will-change: auto !important; }
 .g-world { position: relative; top: -14px; width: 0; height: 0; transform-style: preserve-3d; }
 .g-world div, .g-line { position: absolute; transform-style: preserve-3d; }
 .g-slice { position: absolute; inset: 0; border-radius: inherit; background: #4b4b52; }
