@@ -160,7 +160,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     const later = (ms: number, n: LeoNews | null) => timers.push(window.setTimeout(() => setMade(n), ms));
     const again = (ms: number) => {
       later(ms, { what: "near", coming });
-      later(ms + 700, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
+      later(ms + 480, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
     };
     again(coming ? 500 : 1800);
     return () => timers.forEach(clearTimeout);
@@ -260,7 +260,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       return;
     }
     if (still()) return;
-    if (phase === "near") ready.current = bend();
+    // The card goes as the light's vibration ends, so neither waits for the other.
+    if (phase === "near") ready.current = bend().then(() => (bent.current ? new Promise<void>((r) => setTimeout(r, 410)) : undefined));
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
     const card = mine.current;
     const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;

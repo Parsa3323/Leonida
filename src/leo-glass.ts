@@ -281,6 +281,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   let since = 0;
   let began = 0;
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
+  /** How long the light gathered when the card went, in seconds, and from where. */
+  let met = 0;
+  let rose = { pull: 0, glow: 0 };
   let ended: (() => void) | null = null;
   let swells = false;
   let frame = 0;
@@ -352,8 +355,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
       while (due.length && s + lead() >= due[0].at) feel(due.shift()!.what);
       if (wave < 0) {
         const k = soft(s / starts);
-        look.pull = mix(from.pull, 1, k);
-        look.glow = mix(from.glow, 0.95, k);
+        // The light is still gathering when the card goes. It goes on with that
+        // under this, so it never stands still between the two.
+        const g = soft((met + s) / 0.5);
+        look.pull = mix(met ? mix(rose.pull, 0.42, g) : from.pull, 1, k);
+        look.glow = mix(met ? mix(rose.glow, 0.55 + 0.05 * Math.sin((met + s) * 4), g) : from.glow, 0.95, k);
       } else {
         look.pull = 1 - (out ? spring(wave, 2.1, 0.5) : spring(wave, 2, 0.48));
         look.glow = 0.95 * Math.exp(-wave * (out ? 3.2 : 2.5));
@@ -401,6 +407,8 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   frame = requestAnimationFrame(step);
 
   const next = (what: typeof kind) => {
+    met = kind === "near" && since ? (ms - since) / 1000 : 0;
+    rose = from;
     kind = what;
     since = 0;
     from = { pull: look.pull, glow: look.glow, lift: look.lift, dim: look.dim };
