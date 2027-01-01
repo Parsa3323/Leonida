@@ -31,7 +31,7 @@ varying vec2 v;
 uniform sampler2D before, after, ink;
 uniform vec2 size, cpos, chalf, cscale, ihalf;
 uniform vec4 hole;
-uniform float pull, glow, r, amp, wide, t, dim, wipe, r0, r1, crad, lift, calpha, inkA;
+uniform float pull, glow, r, amp, wide, t, dim, split, wipe, r0, r1, crad, lift, calpha, inkA;
 const vec3 bg = vec3(.0549);
 float lens(float x) { return -x * exp(-x * x) * 2.33; }
 float round4(vec2 p, vec2 h, float k) { vec2 q = abs(p) - h + k; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - k; }
@@ -40,8 +40,8 @@ vec3 scene(vec2 p) {
   vec3 c = texture2D(before, at).rgb;
   vec2 in4 = abs(p - hole.xy) - hole.zw;
   if (max(in4.x, in4.y) < 0.) c = bg;
-  c = mix(c, bg, dim);
-  if (wipe > 0.) c = mix(c, texture2D(after, at).rgb, wipe * (1. - smoothstep(r0, r1, length(p - vec2(size.x * .5, -30.)))));
+  c = mix(c, bg, dim * (p.y < split ? .25 : .6));
+  if (wipe > 0.) c = mix(c, texture2D(after, at).rgb, wipe * (1. - clamp((length(p - vec2(size.x * .5, -30.)) - r0) / (r1 - r0), 0., 1.)));
   vec2 u = (p - cpos) / cscale, off = abs(u) - chalf;
   // Its shadow ends 52 away from it.
   if (calpha > 0. && max(off.x, off.y) < 54.) {
@@ -90,6 +90,21 @@ void main() {
   gl_FragColor = vec4(col, 1.);
 }`;
 
+/** When the card goes, in seconds after the light appears. */
+export const GOES = { out: 0.3, in: 0.32 };
+/** The light gathers in one go, from when it appears until the wave. */
+const gathers = (way: "out" | "in", t: number) =>
+  way === "out"
+    ? { pull: soft(part(t, 0.1, GOES.out + LEAVES)), glow: 0.9 * soft(part(t, 0.05, GOES.out + LEAVES)) }
+    : { pull: soft(part(t, 0, GOES.in + COMES)), glow: soft(part(t, 0, GOES.in + COMES)) };
+/** The other phone took longer: the light goes on, slower and slower. */
+const lingers = (way: "out" | "in", t: number) => {
+  const go = GOES[way];
+  const a = gathers(way, go);
+  const b = gathers(way, go + 0.01);
+  const on = (x: number, next: number, most: number) => x + (most - x) * (1 - Math.exp((-(next - x) * 100 * (t - go)) / (most - x)));
+  return { pull: on(a.pull, b.pull, 0.8), glow: on(a.glow, b.glow, 0.8) };
+};
 /** Where the page's pull, the card and the wave are, `s` seconds after it goes. */
 const WAVES = { out: 1.35, in: 1.4 };
 const waveAt = (kind: "out" | "in", s: number, high: number) => {
@@ -98,7 +113,7 @@ const waveAt = (kind: "out" | "in", s: number, high: number) => {
 };
 const leaving = (s: number, home: number) => {
   const go = part(s, 0, 0.76);
-  return { go, y: mix(home, -80, go ** 3 * (go * 0.55 + 0.45)) };
+  return { go, y: mix(home, -70, go ** 2 * (go * 0.55 + 0.45)) };
 };
 const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
 
@@ -109,7 +124,7 @@ const lands = () => {
   return s;
 };
 
-const ONES = ["pull", "glow", "r", "amp", "wide", "t", "dim", "wipe", "r0", "r1", "crad", "lift", "calpha", "inkA"] as const;
+const ONES = ["pull", "glow", "r", "amp", "wide", "t", "dim", "split", "wipe", "r0", "r1", "crad", "lift", "calpha", "inkA"] as const;
 const TWOS = ["cpos", "chalf", "cscale", "ihalf"] as const;
 type Look = Record<(typeof ONES)[number], number> & Record<(typeof TWOS)[number], [number, number]> & { hole: [number, number, number, number] };
 
@@ -263,7 +278,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   shot.close();
 
   const look: Look = {
-    pull: 0, glow: 0, r: -60, amp: 0, wide: 80, t: 0, dim: 0, wipe: 0, r0: 0, r1: 1, crad: 20, lift: 0, calpha: 0, inkA: 0,
+    pull: 0, glow: 0, r: -60, amp: 0, wide: 80, t: 0, dim: 0, split: 0, wipe: 0, r0: 0, r1: 1, crad: 20, lift: 0, calpha: 0, inkA: 0,
     cpos: [0, 0], chalf: [1, 1], cscale: [1, 1], ihalf: [1, 1], hole: [0, 0, -9, -9],
   };
   const middle = (r: DOMRect): [number, number] => [r.left + r.width / 2, r.top + r.height / 2];
@@ -281,14 +296,18 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   let since = 0;
   let began = 0;
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
-  /** How long the light gathered when the card went, in seconds, and from where. */
-  let met = 0;
-  let rose = { pull: 0, glow: 0 };
+  const way = mine ? "out" : "in";
+  /** Whether the card goes when it should, or the other phone took longer. */
+  let timely = true;
+  const words = canvas.parentElement?.querySelector(".leo-words")?.getBoundingClientRect().top;
+  look.split = words ?? 0;
   let ended: (() => void) | null = null;
   let swells = false;
   let frame = 0;
   let ms = 0;
   let slow = 0;
+  /** How long a picture lasts on this screen, in ms. */
+  let fastest = 50;
   let frames = 0;
   let late = 0;
   let over8 = 0;
@@ -304,8 +323,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
-    if (ms && now - ms > 24) slow++;
-    if (ms && kind !== "near") {
+    if (ms) {
+      fastest = Math.max(8, Math.min(fastest, now - ms));
+      if (now - ms > Math.max(12, fastest * 1.6)) slow++;
       frames++;
       if (now - ms > 24) late++;
       if (now - ms > 10) over8++;
@@ -326,11 +346,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     }
     look.t = (now - began) / 1000;
     if (kind === "near") {
-      const k = soft(part(s, 0, 0.5));
-      look.pull = mix(from.pull, 0.42, k);
-      look.glow = mix(from.glow, 0.55 + 0.05 * Math.sin(s * 4), k);
-      look.lift = soft(part(s, 0, 0.4));
-      look.dim = over ? 0 : 0.42 * k;
+      Object.assign(look, s <= GOES[way] ? gathers(way, s) : lingers(way, s));
+      look.lift = soft(part(s, 0.06, 0.42));
+      look.dim = over ? 0 : soft(part(s, 0.1, 0.7));
       look.cpos = [home[0], home[1] - 10 * look.lift];
       look.cscale = [1 + 0.07 * look.lift, 1 + 0.07 * look.lift];
     } else if (kind === "off") {
@@ -351,31 +369,38 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
       const starts = out ? LEAVES : COMES;
       const wave = s - starts;
       const { w, r } = waveAt(out ? "out" : "in", s, H);
-      // Asked for a moment before it shows, so both arrive together.
-      while (due.length && s + lead() >= due[0].at) feel(due.shift()!.what);
+      /** Since the light appeared. Long over, if the card had to wait. */
+      const all = timely ? GOES[way] + s : 9;
+      // Asked for a moment before it shows, so both arrive together. The piece
+      // is told how much of it is over by the time it's felt.
+      while (due.length && s + lead() >= due[0].at) {
+        const { what } = due.shift()!;
+        feel(what === "leo-land" ? what : `${what}-${Math.round((s + lead()) * 1000)}`);
+      }
       if (wave < 0) {
-        const k = soft(s / starts);
-        // The light is still gathering when the card goes. It goes on with that
-        // under this, so it never stands still between the two.
-        const g = soft((met + s) / 0.5);
-        look.pull = mix(met ? mix(rose.pull, 0.42, g) : from.pull, 1, k);
-        look.glow = mix(met ? mix(rose.glow, 0.55 + 0.05 * Math.sin((met + s) * 4), g) : from.glow, 0.95, k);
+        if (timely) Object.assign(look, gathers(way, all));
+        else {
+          const k = soft(s / starts);
+          look.pull = mix(from.pull, 1, k);
+          look.glow = mix(from.glow, out ? 0.9 : 1, k);
+        }
       } else {
         look.pull = 1 - (out ? spring(wave, 2.1, 0.5) : spring(wave, 2, 0.48));
-        look.glow = 0.95 * Math.exp(-wave * (out ? 3.2 : 2.5));
+        look.glow = out ? 0.9 * Math.exp(-wave * 3.4) + 0.25 * Math.sin(Math.PI * part(wave, -0.02, 0.3)) : Math.exp(-wave * 2.5);
       }
       look.r = r;
       look.amp = w > 0 && w < 1 ? (out ? mix(27, 20, w) : mix(31, 22, w)) * eased(part(w, 0, 0.08)) * (1 - part(w, 0.72, 1) ** 3) : 0;
       look.wide = out ? mix(76, 104, w) : mix(82, 110, w);
       look.wipe = over ? eased(part(s, COMES + 0.05, COMES + 0.85)) : w > 0 ? 1 : 0;
-      look.r1 = w >= 1 ? 1e5 : Math.max(1, look.r - 8);
-      look.r0 = w >= 1 ? 9e4 : Math.max(0, look.r - 170);
+      look.r1 = w >= 1 ? 1e5 : Math.max(1, look.r - (out ? 10 : 5));
+      look.r0 = w >= 1 ? 9e4 : Math.max(0, look.r - (out ? 150 : 170));
       if (out) {
-        const { go, y } = leaving(s, home[1] - 10 * from.lift);
+        look.lift = soft(part(all, 0.06, 0.42));
+        if (!over) look.dim = soft(part(all, 0.1, 0.7));
+        const { go, y } = leaving(s, home[1] - 10 * look.lift);
         // Drawn thin by the edge it leaves through.
-        const close = clamp(1 - (y + 30) / 230);
-        const big = 1 + 0.07 * mix(from.lift, 1, part(go, 0, 0.2));
-        look.lift = mix(from.lift, 1, part(go, 0, 0.2));
+        const close = go > 0 ? clamp(1 - (y + 30) / 230) : 0;
+        const big = 1 + 0.07 * look.lift;
         look.cpos = [home[0], y];
         look.cscale = [mix(big, 0.5, close ** 2.4), big * (1 + 0.28 * go * go * (0.4 + close))];
         look.crad = mix(20, 36, close);
@@ -387,11 +412,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
         const speed = (falling(s + 0.01) - falling(s - 0.01)) / 0.02;
         look.calpha = c > 0 ? 1 : 0;
         look.lift = 1;
-        look.cpos = [home[0], mix(-50, home[1], falling(s))];
+        look.cpos = [home[0], mix(-46, home[1], falling(s))];
         look.cscale = [1 - Math.min(0.11, Math.max(-0.04, speed * 0.03)), 1 + Math.min(0.2, Math.max(-0.05, speed * 0.055))];
         look.chalf = [mix(46, half[0], open), mix(30, half[1], open)];
-        look.crad = mix(30, 24, clamp(open));
-        look.inkA = eased(part(c, 0.4, 0.72));
+        look.crad = mix(30, 26, clamp(open));
+        look.inkA = eased(part(c, 0.26, 0.62));
       }
       // Its last picture stays behind the words.
       if (s > 3.2) {
@@ -407,10 +432,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   frame = requestAnimationFrame(step);
 
   const next = (what: typeof kind) => {
-    met = kind === "near" && since ? (ms - since) / 1000 : 0;
-    rose = from;
+    const met = kind === "near" && since ? (ms - since) / 1000 : 9;
+    timely = met < GOES[way] + 0.05;
     kind = what;
-    since = 0;
+    // On time, it all goes by the one clock the light started.
+    since = timely && what !== "off" ? since + GOES[way] * 1000 : 0;
     from = { pull: look.pull, glow: look.glow, lift: look.lift, dim: look.dim };
   };
   return {
@@ -423,10 +449,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
       }
       next(card ? "in" : "out");
       // The swell, the thud and the wave are one piece, so nothing gets between
-      // them, and it starts early by what the phone needs. What comes after it
-      // is asked for as it's drawn.
-      feel(`leo-${card ? "in" : "out"}-${Math.round(lead() * 1000)}`);
-      due = card ? [{ at: lands(), what: "leo-land" }] : [];
+      // them. It's asked for right before it starts, so the light's own swell
+      // isn't cut short. What comes after it is asked for as it's drawn.
+      due = card ? [{ at: 0.05, what: "leo-in" }, { at: lands(), what: "leo-land" }] : [{ at: 0.08, what: "leo-out" }];
     },
     off(then) {
       ended = then;

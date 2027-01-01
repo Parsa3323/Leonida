@@ -678,6 +678,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "settings" -> activity.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
                 // The picture comes to the page on its own.
                 "shot" -> activity.runOnUiThread { MainActivity.now?.get()?.shot() }
+                "fast", "calm" -> activity.runOnUiThread { MainActivity.now?.get()?.fast(args.what == "fast") }
             }
             invoke.resolve(JSObject().put("state", LeoShare.state(activity)))
         } catch (_: IllegalArgumentException) {

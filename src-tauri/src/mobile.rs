@@ -736,7 +736,7 @@ pub fn feel(kind: &str) {
     }
 }
 
-/// LeoShare over NFC: "offer", "stop", "settings", a "shot" of the page, or only how NFC is: "none", "off" or "on".
+/// LeoShare over NFC: "offer", "stop", "settings", a "shot" of the page, "fast" and "calm" for the screen, or only how NFC is: "none", "off" or "on".
 pub fn leo_share(what: &str, name: &str, text: &str) -> Result<String, String> {
     #[derive(Serialize)]
     struct Ask<'a> {

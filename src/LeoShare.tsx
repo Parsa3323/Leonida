@@ -4,7 +4,7 @@ import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
 import { feel, felt, hapticLead } from "./haptics";
-import { glass, prepare, type Glass } from "./leo-glass";
+import { glass, GOES, prepare, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
 
@@ -131,19 +131,16 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const [over] = useState(!give && (TEST || !!heard));
   /** "near" shows for a moment even when it's all there at once. */
   const [phase, setPhase] = useState<"wait" | "near" | "go">("wait");
-  const since = useRef(0);
   /** Settles once the glass is there, or can't be. */
   const ready = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!near && !done) return setPhase("wait");
     if (phase === "wait") {
-      since.current = performance.now();
       return setPhase("near");
     }
     if (!done || phase === "go") return;
     let gone = false;
-    const wait = new Promise((r) => setTimeout(r, Math.max(0, 480 - (performance.now() - since.current))));
-    void Promise.all([ready.current, wait]).then(async () => {
+    void ready.current.then(async () => {
       if (gone) return;
       // The glass asks for each vibration as it gets there. Without it they're all sent at once.
       if (!bent.current) await felt(still() ? "success" : give ? "leo-out" : "leo-in");
@@ -160,7 +157,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     const later = (ms: number, n: LeoNews | null) => timers.push(window.setTimeout(() => setMade(n), ms));
     const again = (ms: number) => {
       later(ms, { what: "near", coming });
-      later(ms + 480, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
+      later(ms + 300, coming ? { what: "got", coming, name: "🇩🇪 Frankfurt", text: "vless://test" } : { what: "sent", coming });
     };
     again(coming ? 500 : 1800);
     return () => timers.forEach(clearTimeout);
@@ -182,6 +179,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
+
+  // As many pictures a second as the screen can show, while this is open.
+  useEffect(() => {
+    void api.leoShare("fast").catch(() => {});
+    return () => void api.leoShare("calm").catch(() => {});
+  }, []);
 
   // Shared only while this is open.
   useEffect(() => {
@@ -228,6 +231,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       if (!open.current) bent.current.stop();
       else setWay("glass");
       if (TEST) feel(`leo-note-light after ${Math.round(performance.now() - began)} ms`);
+      return true;
     } catch {
       feel("leo-near");
       setWay("plain");
@@ -259,9 +263,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       else setWay("");
       return;
     }
-    if (still()) return;
-    // The card goes as the light's vibration ends, so neither waits for the other.
-    if (phase === "near") ready.current = bend().then(() => (bent.current ? new Promise<void>((r) => setTimeout(r, 410)) : undefined));
+    if (still()) {
+      if (phase === "near") ready.current = new Promise((r) => setTimeout(r, 480));
+      return;
+    }
+    // A little early: the glass has the exact time.
+    if (phase === "near") ready.current = bend().then((bends) => new Promise((r) => setTimeout(r, bends ? GOES[give ? "out" : "in"] * 1000 - 24 : 320)));
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
     const card = mine.current;
     const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
@@ -283,8 +290,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       const y0 = top + height / 2;
       play(card, 0.76, (t) => {
         const go = clamp(t / 0.76);
-        const path = go ** 3 * (go * 0.55 + 0.45);
-        const y = mix(y0, -80, path);
+        const path = go ** 2 * (go * 0.55 + 0.45);
+        const y = mix(y0, -70, path);
         // Drawn thin by the edge it leaves through.
         const close = clamp(1 - (y + 30) / 230);
         const thin = close ** 2.4;

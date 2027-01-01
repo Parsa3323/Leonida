@@ -96,6 +96,17 @@ class MainActivity : TauriActivity() {
     web?.evaluateJavascript("window.leoShare && window.leoShare(JSON.parse(${org.json.JSONObject.quote(news.toString())}))", null)
   }
 
+  /** Keeps the screen at its highest rate, such as 120 Hz, or lets the phone choose again. */
+  fun fast(on: Boolean) {
+    @Suppress("DEPRECATION")
+    val screen = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+    val now = screen?.mode ?: return
+    // Only ones of the same size: another would make the screen blink.
+    val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+    window.attributes = window.attributes.apply { preferredDisplayModeId = if (on) best.modeId else 0 }
+    if (android.os.Build.VERSION.SDK_INT >= 35) web?.requestedFrameRate = if (on) best.refreshRate else android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+  }
+
   /**
    * A picture of the page as it is, for LeoShare's wave to bend. It stays in
    * the page. An empty one where the phone can't take it.
