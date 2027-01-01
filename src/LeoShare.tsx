@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Link2 } from "lucide-react";
+import { Link2 } from "lucide-react";
 import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
 import { feel, felt, hapticLead } from "./haptics";
+import { phones, type Phones } from "./leo-phones";
 import { glass, GOES, prepare, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
@@ -52,35 +53,6 @@ function Card({ name, text, ref }: { name: string; text: string; ref?: React.Ref
         <bdi>{clean}</bdi>
         <small>{kind}</small>
       </span>
-    </div>
-  );
-}
-
-/** One phone, made of thin slices so it has sides. */
-function Phone({ which }: { which: "mine" | "theirs" }) {
-  return (
-    <div className={`leo-phone ${which}`}>
-      {Array.from({ length: 7 }, (_, i) => (
-        <i key={i} className="leo-slice" style={{ transform: `translateZ(${(i - 3) * 1.3}px)` }} />
-      ))}
-      <div className="leo-back"><i /><i /><i /></div>
-      <div className="leo-front">
-        <b className="leo-item" />
-      </div>
-    </div>
-  );
-}
-
-/** Two phones that meet back to back, pass a server over, and turn around to show it. It starts over without a seam. */
-function Scene() {
-  return (
-    <div className="leo-scene" aria-hidden="true">
-      <div className="leo-world">
-        <Phone which="mine" />
-        <Phone which="theirs" />
-        <span className="leo-pulse" />
-        <span className="leo-pulse two" />
-      </div>
     </div>
   );
 }
@@ -209,6 +181,15 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   /** A canvas that was let go can't be drawn on again. */
   const [round, setRound] = useState(0);
   const bent = useRef<Glass | null>(null);
+  const stage = useRef<HTMLCanvasElement>(null);
+  const pair = useRef<Phones | null>(null);
+  useLayoutEffect(() => {
+    if (over || !stage.current) return;
+    const root = document.documentElement.classList;
+    const all = phones(stage.current, () => still() || root.contains("saving") || root.contains("saver"));
+    pair.current = all;
+    return all.stop;
+  }, []);
   const lead = useRef(0.04);
   useEffect(() => void hapticLead().then((s) => (lead.current = s)), []);
   const open = useRef(true);
@@ -225,13 +206,11 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const bend = async () => {
     try {
       const began = performance.now();
-      // What moved has stopped now, and the picture must show it that way.
-      if (give) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const data = Uint8Array.from(atob(await api.leoShot()), (c) => c.charCodeAt(0));
       // Unpacked away from the page, so nothing waits for it.
       const picture = await createImageBitmap(new Blob([data], { type: "image/jpeg" }));
       if (!open.current || !pane.current) return;
-      bent.current = await glass(pane.current, picture, mine.current, over, feel, () => lead.current);
+      bent.current = await glass(pane.current, picture, mine.current, over, feel, () => lead.current, over ? null : pair.current);
       if (!open.current) bent.current.stop();
       else setWay("glass");
       if (TEST) feel(`leo-note-light after ${Math.round(performance.now() - began)} ms`);
@@ -271,10 +250,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       lifted.current = null;
       const was = bent.current;
       bent.current = null;
-      if (was) was.off(() => (setWay(""), setRound((n) => n + 1), setTimeout(was.stop, 800)));
+      pair.current?.part();
+      if (was) was.off(() => (pair.current?.hold(false), setWay(""), setRound((n) => n + 1), setTimeout(was.stop, 800)));
       else setWay("");
       return;
     }
+    pair.current?.touch();
     if (still()) {
       if (phase === "near") ready.current = new Promise((r) => setTimeout(r, 480));
       return;
@@ -354,7 +335,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       <div className="leo-old" aria-hidden={gone}>
         <div className="leo-body">
           <div className="leo-stage">
-            <Scene />
+            <canvas className="leo-scene" ref={stage} aria-hidden="true" />
           </div>
           <div className="leo-words">
             <h2 id="leo-title">{error ? "Can't share this" : off ? "NFC is off" : "LeoShare"}</h2>
@@ -380,7 +361,9 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           <div className="leo-result">
             {give ? (
               <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-sent")}>
-                <Check size={36} strokeWidth={2} />
+                <svg width="76" height="76" viewBox="-38 -38 76 76" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M-15 1L-5 11L16-11" />
+                </svg>
               </span>
             ) : (
               shown && <Card {...shown} ref={theirs} />

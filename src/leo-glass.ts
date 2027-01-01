@@ -4,8 +4,10 @@
  * edge and draws what's there to it, the card leaves or comes through it, and
  * a wave runs down that bends everything and wipes it.
  *
- * Nothing is uploaded while it moves, only numbers change, so it stays smooth.
+ * While it moves only numbers change, and the small picture of the two phones,
+ * so it stays smooth.
  */
+import type { Phones } from "./leo-phones";
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -28,9 +30,9 @@ const LIT = 0.4;
 
 const FRAG = `precision highp float;
 varying vec2 v;
-uniform sampler2D before, after, ink;
+uniform sampler2D before, after, ink, duo;
 uniform vec2 size, cpos, chalf, cscale, ihalf;
-uniform vec4 hole;
+uniform vec4 hole, stage;
 uniform float pull, glow, r, amp, wide, t, dim, split, wipe, r0, r1, crad, lift, calpha, inkA;
 const vec3 bg = vec3(.0549);
 float lens(float x) { return -x * exp(-x * x) * 2.33; }
@@ -40,6 +42,11 @@ vec3 scene(vec2 p) {
   vec3 c = texture2D(before, at).rgb;
   vec2 in4 = abs(p - hole.xy) - hole.zw;
   if (max(in4.x, in4.y) < 0.) c = bg;
+  vec2 q = (p - stage.xy) / stage.zw;
+  if (max(abs(q.x), abs(q.y)) < 1.) {
+    vec4 k = texture2D(duo, q * .5 + .5);
+    c = bg * (1. - k.a) + k.rgb;
+  }
   c = mix(c, bg, dim * (p.y < split ? .25 : .6));
   if (wipe > 0.) c = mix(c, texture2D(after, at).rgb, wipe * (1. - clamp((length(p - vec2(size.x * .5, -30.)) - r0) / (r1 - r0), 0., 1.)));
   vec2 u = (p - cpos) / cscale, off = abs(u) - chalf;
@@ -237,7 +244,7 @@ export function prepare(canvas: HTMLCanvasElement): Made {
   const q = gl.getAttribLocation(program, "q");
   gl.enableVertexAttribArray(q);
   gl.vertexAttribPointer(q, 2, gl.FLOAT, false, 0, 0);
-  const at = Object.fromEntries([...ONES, ...TWOS, "hole", "size", "before", "after", "ink"].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const at = Object.fromEntries([...ONES, ...TWOS, "hole", "stage", "size", "before", "after", "ink", "duo"].map((n) => [n, gl.getUniformLocation(program, n)]));
   const sharp = Math.min(devicePixelRatio || 1, 2.5);
   canvas.width = Math.round(window.innerWidth * sharp);
   canvas.height = Math.round(window.innerHeight * sharp);
@@ -250,7 +257,7 @@ export function prepare(canvas: HTMLCanvasElement): Made {
 }
 
 /** Throws where the phone can't draw it. `mine` is the card that will go. */
-export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: HTMLElement | null, over: boolean, feel: (what: string) => void, lead: () => number): Promise<Glass> {
+export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: HTMLElement | null, over: boolean, feel: (what: string) => void, lead: () => number, pair: Phones | null): Promise<Glass> {
   const { gl, program, at, ...first } = prepare(canvas);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const pictures: (WebGLTexture | null)[] = [];
@@ -296,6 +303,23 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     Object.assign(look, { hole: [...home, r.width / 2 + 2, r.height / 2 + 2], chalf: half, ihalf: half, calpha: 1, inkA: 1 });
   } else picture(2, "ink", sheet(1, 1)[0]);
 
+  // The phones go on moving under the light, so they're a picture that's new each time.
+  const live = (ms: number) => {
+    if (!pair) return;
+    pair.draw(ms);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pair.canvas);
+  };
+  if (pair) {
+    const r = pair.canvas.getBoundingClientRect();
+    picture(3, "duo", pair.canvas);
+    gl.uniform4f(at.stage, ...middle(r), r.width / 2, r.height / 2);
+    pair.hold(true);
+  } else {
+    gl.uniform1i(at.duo, 3);
+    gl.uniform4f(at.stage, 0, 0, -1, -1);
+  }
+
   let kind: "near" | "out" | "in" | "off" = "near";
   let since = 0;
   let began = 0;
@@ -338,6 +362,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     }
     if (lights && !since && kind === "near") {
       swells = true;
+      pair?.press(now);
       feel("leo-light");
     }
     if (lights) since ||= now;
@@ -444,6 +469,8 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
         if (import.meta.env.VITE_LEO_TEST === "1") feel(`leo-note-${kind} ${frames} pictures, ${over8} over 10 ms, ${late} over 24 ms, slowest ${Math.round(worst)} ms, sharpness ${sharp.toFixed(2)}`);
       }
     }
+    // Gone once the wave went over them.
+    if (look.r < H * 0.9) live(now);
     for (const n of ONES) gl.uniform1f(at[n], look[n]);
     for (const n of TWOS) gl.uniform2f(at[n], ...look[n]);
     gl.uniform4f(at.hole, ...look.hole);

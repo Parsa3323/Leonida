@@ -27,60 +27,8 @@
 .leo-actions { position: relative; display: flex; gap: 12px; width: 100%; max-width: 420px; margin: 16px auto 0; }
 .android .leo-actions button { flex: 1; justify-content: center; height: 52px; border-radius: 16px; font-size: 16px; }
 
-/* The picture: two phones, back to back. They meet, the server sinks through
-   one into the other, and the pair turns around to show it arrived. By then
-   the second phone is where the first one was, so it starts over unseen. */
-.leo-scene { zoom: 1.24; width: 260px; height: 290px; display: grid; place-items: center; perspective: 900px; transition: transform 500ms var(--ease), opacity 300ms linear; }
-.leo-world { position: relative; width: 112px; height: 232px; transform-style: preserve-3d; animation: leo-turn 6.4s infinite; }
-.leo-phone { position: absolute; inset: 0; transform-style: preserve-3d; animation: leo-mine 6.4s infinite; }
-.leo-phone.theirs { animation-name: leo-theirs; }
-.leo-slice { position: absolute; inset: 0; border-radius: 20px; background: #45454b; }
-.leo-slice:nth-child(1), .leo-slice:nth-child(7) { background: #5b5b62; }
-.leo-front, .leo-back { position: absolute; inset: 0; border-radius: 20px; backface-visibility: hidden; }
-.leo-front { transform: translateZ(4.6px); background: linear-gradient(160deg, #1d1d20, #101012 60%); box-shadow: inset 0 0 0 3px #09090a; }
-.leo-front::before { content: ""; position: absolute; top: 9px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #000; }
-.leo-front::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 16px; height: 22px; border-radius: 11px; background: #2a2a2e; }
-.leo-back { transform: rotateY(180deg) translateZ(4.6px); background: linear-gradient(200deg, #38383d, #2a2a2e); }
-.leo-back i { display: block; width: 18px; height: 18px; margin: 10px 0 0 12px; border-radius: 50%; background: #131315; box-shadow: inset 0 0 0 2px #4a4a50; }
-.leo-back i + i { margin-top: 5px; }
-.leo-item { position: absolute; top: 84px; left: 14px; right: 14px; height: 46px; border-radius: 12px; background: var(--accent); animation: leo-item-out 6.4s infinite; }
-.leo-item::before { content: ""; position: absolute; top: 15px; left: 10px; width: 20px; height: 16px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
-.leo-item::after { content: ""; position: absolute; top: 19px; left: 38px; right: 12px; height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.28); }
-.theirs .leo-item { animation-name: leo-item-in; }
-.leo-pulse { position: absolute; top: 50%; left: 50%; width: 150px; height: 150px; margin: -75px; border-radius: 50%; border: 2px solid rgba(237, 237, 237, 0.85); opacity: 0; animation: leo-pulse 6.4s infinite; }
-.leo-pulse.two { animation-name: leo-pulse-two; }
-@keyframes leo-turn {
-  0%, 48% { transform: rotateX(-8deg) rotateY(-42deg); animation-timing-function: cubic-bezier(0.65, 0, 0.25, 1); }
-  82%, 100% { transform: rotateX(-8deg) rotateY(-222deg); }
-}
-@keyframes leo-mine {
-  0%, 6% { transform: translateZ(64px); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
-  28%, 80% { transform: translateZ(5.5px); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
-  97%, 100% { transform: translateZ(64px); }
-}
-@keyframes leo-theirs {
-  0%, 6% { transform: translateZ(-64px) rotateY(180deg); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
-  28%, 80% { transform: translateZ(-5.5px) rotateY(180deg); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
-  97%, 100% { transform: translateZ(-64px) rotateY(180deg); }
-}
-@keyframes leo-item-out {
-  0%, 30% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4); }
-  42%, 100% { opacity: 0; transform: scale(0.35); }
-}
-@keyframes leo-item-in {
-  0%, 62% { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1); }
-  74%, 100% { opacity: 1; transform: none; }
-}
-@keyframes leo-pulse {
-  0%, 29% { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1); }
-  31% { opacity: 0.9; }
-  52%, 100% { opacity: 0; transform: scale(2.3); }
-}
-@keyframes leo-pulse-two {
-  0%, 35% { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1); }
-  37% { opacity: 0.5; }
-  58%, 100% { opacity: 0; transform: scale(2.3); }
-}
+/* The two phones. leo-phones.ts draws them. */
+.leo-scene { width: 300px; max-width: 100%; height: 100%; max-height: 380px; transition: opacity 300ms linear; }
 
 /* The phones met. The words step back, the card lifts, and from then on
    leo-glass.ts draws it all. */
@@ -88,15 +36,11 @@
 .leo-old > .leo-actions, .leo-words, .leo-note, .leo-scene { transition: opacity 420ms linear; }
 .leo.plain:not(.wait) :is(.leo-words, .leo-note, .leo-old > .leo-actions) { opacity: 0.4; }
 .leo.plain:not(.wait) .leo-scene { opacity: 0.8; }
-/* The glass draws a picture of this, so nothing in it may move on meanwhile. */
-.leo:not(.wait, .plain) .leo-scene * { animation-play-state: paused; }
 /* leo-glass.ts draws the page from here on, with the card. Only the words that come after it are the page's. */
 .leo-pane { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; visibility: hidden; pointer-events: none; }
 .leo.glass .leo-pane { visibility: visible; }
 .leo.glass :is(.leo-old, .leo-new .leo-card) { visibility: hidden; }
 .leo.glass :is(.leo-veil, .leo-dim) { display: none; }
-/* Out of sight, so it waits. */
-.leo.glass .leo-scene * { animation-play-state: paused; }
 .leo .leo-card { position: relative; }
 .leo-card > :not(.leo-face) { position: relative; }
 .leo-face { position: absolute; inset: 0; border-radius: inherit; background: #303033; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 40px rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 300ms linear; }
@@ -122,16 +66,16 @@
 .leo-result p { max-width: 320px; margin: 8px 0 0; font-size: 15px; line-height: 22px; color: var(--text-2); text-wrap: balance; }
 .leo-result .leo-card { margin: 0; min-width: min(272px, 100%); padding: 24px 28px 24px 22px; border-radius: 26px; background: none; }
 .leo-result .leo-face { opacity: 1; transition: none; }
-.leo-done { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: #000; animation: leo-pop 560ms 1300ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
-.leo-done path { stroke-dasharray: 30; animation: leo-draw 340ms 1400ms var(--ease) backwards; }
-@keyframes leo-pop { from { opacity: 0; transform: scale(0.6); } }
-@keyframes leo-draw { from { stroke-dashoffset: 30; } }
-.leo-result h2, .leo-result p, .leo-new .leo-actions { animation: leo-words 460ms 1440ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-.leo-result p { animation-delay: 1500ms; }
-.leo-new .leo-actions { animation-delay: 1560ms; }
-.takes .leo-result h2 { animation-delay: 1180ms; }
-.takes .leo-result p { animation-delay: 1230ms; }
-.takes .leo-new .leo-actions { animation-delay: 1300ms; }
+.leo-done { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: #111; animation: leo-pop 800ms 1324ms linear(0, 0.031, 0.108, 0.211, 0.324, 0.436, 0.543, 0.639, 0.722, 0.793, 0.851, 0.897, 0.933, 0.961, 0.981, 0.995, 1.005, 1.011, 1.014, 1.015, 1.015, 1.014, 1.013, 1.011, 1.009, 1.008, 1.006, 1.005, 1) backwards, leo-seen 350ms 1324ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
+.leo-done path { stroke-dasharray: 45; animation: leo-draw 380ms 1424ms linear(0, 0.002, 0.016, 0.049, 0.104, 0.18, 0.275, 0.384, 0.5, 0.616, 0.725, 0.82, 0.896, 0.951, 0.984, 0.998, 1) backwards; }
+@keyframes leo-pop { from { transform: scale(0.7); } }
+@keyframes leo-seen { from { opacity: 0; } }
+@keyframes leo-draw { from { stroke-dashoffset: 45; } }
+@keyframes leo-up { from { opacity: 0; transform: translateY(var(--up)); } }
+.leo-result :is(h2, p) { --up: 14px; animation: leo-up 440ms 1484ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
+.leo-new .leo-actions { --up: 26px; animation: leo-up 460ms 1484ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
+.takes .leo-result :is(h2, p) { --up: 16px; animation: leo-up 430ms 1204ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
+.takes .leo-new .leo-actions { animation-delay: 1324ms; }
 
 /* Phones that can't bend the page: the same light, and a thin ring for the wave. */
 .leo-plain { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; }
@@ -141,11 +85,8 @@
 .takes .leo-ring { animation-delay: 300ms; }
 @keyframes leo-ring { from { transform: scale(0); } to { transform: scale(6); opacity: 0.4; } }
 
-@media (max-height: 640px) { .leo-stage { flex-basis: 220px; } .leo-scene { zoom: 0.75; } }
-/* Saving power, or with animations off: the same picture, standing still */
-:root.saving .leo-scene *, .saver .leo-scene * { animation-play-state: paused; animation-delay: -1.1s; }
+@media (max-height: 640px) { .leo-stage { flex-basis: 220px; } }
 @media (prefers-reduced-motion: reduce) {
-  .leo-scene * { animation-play-state: paused; animation-delay: -1.1s; }
   .leo-plain { display: none; }
   .leo-veil { inset: 0; width: auto; height: auto; margin: 0; border-radius: 0; background: var(--bg); }
   .leo-dim, .leo-result :is(h2, p), .leo-new .leo-actions, .leo-done, .leo-done path { animation: none; }
