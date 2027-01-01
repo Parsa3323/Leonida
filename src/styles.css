@@ -1138,9 +1138,8 @@ button.update:active .update-dot { transform: scale(0.92); }
    No stacking contexts on the cards, or the ones below would cover an open menu. */
 .leo-page { padding: 0 2px 12px; }
 .leo-stardust { display: block; width: 291px; height: 125.3px; margin: 0 auto 4px; }
-.leo-card { position: relative; display: flex; align-items: center; width: 100%; padding: 8px 0 8px 20px; border-radius: 14px; background: var(--side); transition: box-shadow 500ms ease-in-out; }
-.leo-card + .leo-card { margin-top: 14px; }
-.leo-card.lit { box-shadow: inset 0 0 0 1px rgba(196, 186, 255, 0.13), 0 0 20px -3px rgba(150, 140, 255, 0.34); }
+.leo-card { position: relative; display: flex; align-items: center; width: 100%; padding: 8px 0 8px 20px; border-radius: 14px; background: var(--side); }
+.leo-card + .leo-card { margin-top: 8px; }
 /* The light is the icon's own, so it always comes from its middle, and ends before the card's edge. */
 .leo-icon { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
 .leo-icon::before {
