@@ -75,6 +75,8 @@ pub struct Settings {
     pub check_server: bool,
     pub on_close: OnClose,
     pub auto_update: bool,
+    /// The versions that come out for testing too.
+    pub early: bool,
     /// Hours between subscription refreshes, 0 for only on start. The page
     /// does this.
     pub refresh_hours: u32,
@@ -239,6 +241,7 @@ impl Default for Settings {
             check_server: true,
             on_close: OnClose::default(),
             auto_update: true,
+            early: false,
             refresh_hours: 0,
             info_entries: "notes".into(),
             user_agent: String::new(),

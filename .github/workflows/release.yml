@@ -3,6 +3,10 @@ name: Release
 # Push a tag like v0.2.0 to run the leak test and, if it passes, build signed
 # installers for every system and publish them, with the latest.json file Leonida's updater reads. The README
 # explains the signing key this needs.
+#
+# A tag like v0.2.0-dev.1 is an early release: a pre-release on GitHub that only
+# reaches people who turned on Early releases. Every version comes out that way
+# first, and v0.2.0 is refused until one of them is out with the same code.
 
 on:
   push:
@@ -38,13 +42,31 @@ jobs:
       id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Check the tag and signing key
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use a tag like v1.2.3"; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-dev\.[1-9][0-9]*)?$ ]] || { echo "::error::Use a tag like v1.2.3 or v1.2.3-dev.1"; exit 1; }
           [ -n "$KEY" ] || { echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing. See the README."; exit 1; }
           [ -n "$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json)" ] || { echo "::error::plugins.updater.pubkey is empty in tauri.conf.json. See the README."; exit 1; }
+      - name: Was it an early release first?
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          early=$(gh release list --exclude-drafts --limit 100 --json tagName,isPrerelease \
+            --jq "[.[] | select(.isPrerelease and (.tagName | startswith(\"$GITHUB_REF_NAME-dev.\"))).tagName][]" | sort -V | tail -1)
+          [ -n "$early" ] || { echo "::error::$GITHUB_REF_NAME has to be an early release first. Push $GITHUB_REF_NAME-dev.1"; exit 1; }
+          # What was tested is what comes out: since then only the version and
+          # the texts may have changed.
+          other=$(git diff --name-only "$early" HEAD -- . ':!*.md' ':!package.json' ':!package-lock.json' \
+            ':!src-tauri/tauri.conf.json' ':!src-tauri/Cargo.toml' ':!src-tauri/Cargo.lock')
+          other+=$(git diff -U0 "$early" HEAD -- package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock \
+            | grep '^[+-]' | grep -vE '^(\+\+\+|---) |^[+-]\s*"?version"?\s*[:=]' || true)
+          [ -z "$other" ] || { echo "::error::This changed since $early, so it needs another early release:"; echo "$other"; exit 1; }
+          echo "Tested as $early"
       - name: Create a draft
         id: draft
         env:
@@ -56,15 +78,22 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$old"
           done
           # The release text is this version's part of CHANGELOG.md.
-          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md \
+          # An early release has the part that's not released yet.
+          early=false part="## ${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_NAME" = *-* ]]; then early=true part="## Unreleased"; fi
+          awk -v v="$part" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md \
             | sed -e '/./,$!d' > notes.md
+          if $early; then
+            { echo "An early release, for testing. It can have bugs. Get it from Settings, General, Early releases, or from the files below."; echo; cat notes.md; } > early.md
+            mv early.md notes.md
+          fi
           if [ -s notes.md ]; then
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
-              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F body=@notes.md --jq .id)
+              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F prerelease=$early -F body=@notes.md --jq .id)
           else
             echo "::warning::CHANGELOG.md has no ${GITHUB_REF_NAME#v} section, so the release text is GitHub's list of changes"
             id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$GITHUB_REF_NAME" \
-              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F generate_release_notes=true --jq .id)
+              -f name="Leonida $GITHUB_REF_NAME" -F draft=true -F prerelease=$early -F generate_release_notes=true --jq .id)
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
@@ -211,8 +240,8 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "Leonida-$version-android.apk" --clobber
           rm -f "$LEONIDA_KEYSTORE"
 
-  publish:
-    name: Publish
+  finish:
+    name: Finish the update files
     # Only when every system built, so nobody gets half a release.
     needs: [prepare, build, android, model]
     runs-on: ubuntu-latest
@@ -242,27 +271,52 @@ jobs:
           npm ci --ignore-scripts
           cargo build --release --locked --features make --manifest-path delta/Cargo.toml
           olds=$(gh release list --exclude-drafts --exclude-pre-releases --limit 3 --json tagName --jq '.[].tagName')
+          # And the last early ones of this same version, for those who have them.
+          final="${GITHUB_REF_NAME%%-*}"
+          olds+=" $(gh release list --exclude-drafts --limit 50 --json tagName,isPrerelease \
+            --jq ".[] | select(.isPrerelease and (.tagName | startswith(\"$final-dev.\"))).tagName" | sort -V | tail -2)"
           for tag in $GITHUB_REF_NAME $olds; do
             gh release download "$tag" --dir "small/${tag#v}" -p '*-setup.exe' -p '*.app.tar.gz' -p '*.AppImage' -p '*.apk'
           done
           cp latest.json with-small.json
+          versions=$(for tag in $olds; do echo "${tag#v}"; done)
           node scripts/deltas.mjs "${GITHUB_REF_NAME#v}" small \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" with-small.json ${olds//v/}
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" with-small.json $versions
           gh release upload "$GITHUB_REF_NAME" small/out/*.delta --clobber
           mv with-small.json latest.json
-      - name: Publish
+      - name: Put latest.json in the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          ID: ${{ needs.prepare.outputs.id }}
           GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" latest.json --clobber
+
+  updater:
+    name: Updater test
+    # Still a draft: whatever this finds, nobody has it yet.
+    needs: finish
+    uses: ./.github/workflows/updater.yml
+    with:
+      tag: ${{ github.ref_name }}
+
+  publish:
+    name: Publish
+    needs: [prepare, updater]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.prepare.outputs.id }}
         run: |
-          gh release upload "$GITHUB_REF_NAME" latest.json --clobber
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest=true
+          # Only a normal release is the latest one, which is what everybody's
+          # Leonida, the website and the download links go by.
+          if [[ "$GITHUB_REF_NAME" = *-* ]]; then early=true latest=false; else early=false latest=true; fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -F prerelease=$early -f make_latest=$latest
 
   site:
     name: Update the website
     # The website's text for this version waits on a branch like site-v0.2.0.
     needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

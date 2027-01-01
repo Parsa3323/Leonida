@@ -14,6 +14,7 @@ mod child;
 mod credentials;
 mod critical;
 mod delta;
+mod early;
 mod engine;
 #[path = "../../panel/src/flow.rs"]
 #[allow(dead_code)]
@@ -74,7 +75,7 @@ use serde::{Deserialize, Serialize};
 use settings::{Mode, OnClose, Settings};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subscription::Subscription;
 use tauri::ipc::Channel;
@@ -788,6 +789,7 @@ async fn ping_all(
     on_ping: Channel<Ping>,
     subscription: Option<String>,
     state: State<'_, AppState>,
+    app: AppHandle,
 ) -> Result<(), String> {
     // The tunnel answers every connect by itself, so the times would be wrong.
     if tunneling(&state) {
@@ -811,8 +813,28 @@ async fn ping_all(
         }
     }
     tested(&state, &seen);
-    use_them(&state, &seen).await;
+    // Nobody waits for these: the list shows its times already, and sorts
+    // itself again when they're in.
+    tauri::async_runtime::spawn(use_later(app.clone(), seen, subscription.is_none()));
     Ok(())
+}
+
+/// [`use_them`], one after another. Every server being tested again makes the
+/// ones that still wait pointless.
+async fn use_later(app: AppHandle, seen: Vec<(String, rank::Seen)>, every: bool) {
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    static EVERY: AtomicUsize = AtomicUsize::new(0);
+    let mine = if every {
+        EVERY.fetch_add(1, Ordering::SeqCst) + 1
+    } else {
+        EVERY.load(Ordering::SeqCst)
+    };
+    let _one = ONE.lock().await;
+    if EVERY.load(Ordering::SeqCst) != mine {
+        return;
+    }
+    use_them(&app.state::<AppState>(), &seen).await;
+    let _ = app.emit("ranked", ());
 }
 
 /// For advanced sorting: whether servers that answered let anything through.
@@ -1175,7 +1197,7 @@ pub fn renew(app: &AppHandle) {
                     drop(core);
                     engine::TUN_FD.store(-1, Ordering::SeqCst);
                     mobile::stop(true);
-                    dropped(app, "The connection to the server stopped unexpectedly");
+                    dropped(app, "The connection stopped");
                 }
             }
         }
@@ -1243,7 +1265,7 @@ fn watch_core(app: AppHandle) {
                 && running.has_ended()
             {
                 drop(core);
-                dropped(&app, "The connection to the server stopped unexpectedly");
+                dropped(&app, "The connection stopped");
             }
         }
     });
@@ -1302,9 +1324,7 @@ fn start_core(
         };
         let apps: Vec<String> = settings.apps.iter().map(|a| a.id.clone()).collect();
         if mode == "only" && apps.is_empty() {
-            return Err(
-                "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
-            );
+            return Err("Pick at least one app in Settings".into());
         }
         let fd = mobile::start(
             &name,
@@ -1641,9 +1661,7 @@ async fn connect_openvpn_phone(
         };
         let apps: Vec<String> = settings.apps.iter().map(|a| a.id.clone()).collect();
         if mode == "only" && apps.is_empty() {
-            return Err(
-                "Pick at least one app in Settings, under Tunnel, or choose All apps".into(),
-            );
+            return Err("Pick at least one app in Settings".into());
         }
         let config = openvpn::for_phone(&in_order(&profile.raw, &settings), &settings)?;
         let dns: Vec<String> = settings.dns.iter().map(ToString::to_string).collect();
@@ -1931,9 +1949,15 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety, train_ai, share) = {
+    let (remembers, safety, train_ai, share, early) = {
         let s = &state.data.lock().unwrap().settings;
-        (s.remembers(), s.checks_safety(), s.train_ai, s.share)
+        (
+            s.remembers(),
+            s.checks_safety(),
+            s.train_ai,
+            s.share,
+            s.early,
+        )
     };
     if cfg!(mobile) && share {
         answer_devices(&app);
@@ -1962,8 +1986,9 @@ fn set_settings(
     }
     #[cfg(desktop)]
     guard::changed(&app);
-    #[cfg(mobile)]
-    let _ = app;
+    if early != before.early {
+        updates::early_changed(&app);
+    }
     if launch != before.launch
         && let Err(e) = autostart::set(launch)
     {
@@ -2618,8 +2643,7 @@ const NEWER: &str = "newer";
 const NEEDS_UPDATE: &str = "This server needs a newer version of Leonida. Update the app to use it";
 
 /// What a smart server says when it ran out of servers to try.
-const NONE_WORK: &str =
-    "None of this server's servers work from here right now. Try again in a few minutes";
+const NONE_WORK: &str = "None of its servers work right now. Try again in a few minutes";
 
 /// Bytes left on an account, or none without a limit.
 fn left_of(s: &Subscription) -> Option<u64> {
@@ -3046,7 +3070,7 @@ async fn connect_profile(
 }
 
 /// What the page says while nothing gets through.
-const SILENT: &str = "Nothing gets through this server. It may be down, or its config may be wrong";
+const SILENT: &str = "Nothing gets through this server";
 
 /// Small pages that answer 204, to see whether a server works.
 const PAGES: [&str; 2] = [

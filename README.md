@@ -219,14 +219,18 @@ design/                 icon sources
 <details>
 <summary>Release a new version</summary>
 
-Push a tag, and [the release workflow](.github/workflows/release.yml) builds every installer, then publishes them together:
+Push a tag, and [the release workflow](.github/workflows/release.yml) builds every installer, then publishes them together. Every version is an early release first:
 
 ```sh
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.1-dev.1
+git push origin v0.2.1-dev.1
 ```
 
-The version comes from the tag. Running copies of Leonida find the new release by themselves within 6 hours.
+GitHub shows that one as a pre-release, and only people who turned on **Early releases** in Settings get it. Once it works, the same code comes out for everyone as `v0.2.1`. The workflow refuses it when there was no early release, or when the code changed since. Put the version from the tag in `package.json`, `tauri.conf.json` and `Cargo.toml` too. An early release takes its text from the "Unreleased" part of `CHANGELOG.md`.
+
+Before anything comes out, [the updater test](.github/workflows/updater.yml) checks every file and signature, installs the version people have now on Windows and Linux, and waits until it has updated itself to the new one. If that fails, nothing is published.
+
+Running copies of Leonida find the new release by themselves within 6 hours.
 
 To make a release critical, start its part of `CHANGELOG.md` with a line that begins with `**Critical update.**`, followed by why. Every older Leonida, from 0.8.2 on, then downloads it within an hour, connected or not and also with **Update automatically** off, and installs it as soon as the VPN is off. Releases after it stay critical for copies that are older than it.
 

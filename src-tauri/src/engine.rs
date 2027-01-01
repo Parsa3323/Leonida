@@ -350,7 +350,7 @@ fn plain(last: &str) -> String {
         "This server's settings can't be used. Check the link, or ask your provider for a new one"
             .into()
     } else if l.contains("permission denied") || l.contains("operation not permitted") {
-        "The system didn't let Leonida start the connection".into()
+        "The system blocked the connection".into()
     } else {
         "The connection couldn't start. Try another server, or check that the link is right".into()
     }

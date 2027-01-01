@@ -7,7 +7,7 @@
 //! Leonida goes its own way: see [`pursue`].
 
 use crate::critical::{self, Critical, Level, Stage};
-use crate::{engine, openvpn};
+use crate::{early, engine, openvpn};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -18,6 +18,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+/// As in tauri.conf.json.
+const LATEST: &str = "https://github.com/Parsa3323/Leonida/releases/latest/download/latest.json";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_MINUTES: [u64; 4] = [2, 4, 12, 60];
 const IDLE_MINUTES: u32 = 5;
@@ -36,6 +38,8 @@ pub struct Updates {
     critical_progress: Mutex<Option<f32>>,
     /// The person asked to try again now.
     nudge: tokio::sync::Notify,
+    /// Look for a new version again now.
+    look: tokio::sync::Notify,
 }
 
 /// A downloaded Leonida.
@@ -299,7 +303,19 @@ async fn newest(app: &AppHandle) -> Result<Option<Update>, String> {
         return Ok(None);
     }
     let handle = app.clone();
-    app.updater_builder()
+    let mut builder = app.updater_builder();
+    if crate::settings_of(app).early
+        && let Some(v) = early::newest(client(true)?).await
+        && let Ok(url) = format!("{}/latest.json", early::files(&v)).parse()
+        && let Ok(usual) = LATEST.parse()
+    {
+        // The usual one is next in line, should this one not answer.
+        builder = app
+            .updater_builder()
+            .endpoints(vec![url, usual])
+            .map_err(|e| e.to_string())?;
+    }
+    builder
         .on_before_exit(move || {
             let _ = crate::shutdown(&handle.state::<crate::AppState>(), false);
             let _ = crate::guard::lower(&handle);
@@ -309,6 +325,21 @@ async fn newest(app: &AppHandle) -> Result<Option<Update>, String> {
         .check()
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Early releases were turned on or off: what's the newest is another one now.
+pub fn early_changed(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if !crate::settings_of(app).early {
+        let mut ready = updates.ready.lock().unwrap();
+        // Downloaded, but not wanted anymore.
+        if ready.as_ref().is_some_and(|(u, _)| u.version.contains('-')) {
+            *ready = None;
+        }
+    }
+    emit(app);
+    updates.look.notify_one();
+    updates.nudge.notify_waiters();
 }
 
 /// A critical one is left to [`pursue`].
@@ -807,7 +838,8 @@ pub fn spawn(app: &AppHandle) {
             }
             // Stopped by a connection: try again as soon as it ends.
             if !held {
-                tokio::time::sleep(EVERY).await;
+                let updates = a.state::<Updates>();
+                let _ = tokio::time::timeout(EVERY, updates.look.notified()).await;
             }
         }
     });

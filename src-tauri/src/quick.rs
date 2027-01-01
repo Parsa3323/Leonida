@@ -120,7 +120,7 @@ fn prepare(dir: &Path, id: &str) -> Result<(), String> {
     };
     let apps: Vec<String> = settings.apps.iter().map(|a| a.id.clone()).collect();
     if mode == "only" && apps.is_empty() {
-        return Err("Pick at least one app in Settings, under Tunnel".into());
+        return Err("Pick at least one app in Settings".into());
     }
     let config_path = dir.join("xray.json");
     std::fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap())

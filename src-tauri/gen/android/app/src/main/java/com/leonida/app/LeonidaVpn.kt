@@ -131,7 +131,7 @@ class LeonidaVpn : VpnService() {
             }
             if (!works) {
                 shut(hold = true)
-                onStopped?.invoke("The connection to the server stopped unexpectedly")
+                onStopped?.invoke("The connection stopped")
             }
         }.start()
     }

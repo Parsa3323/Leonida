@@ -10,6 +10,7 @@
 //! found, and Android's side, in Critical.kt, installs it once the VPN is off.
 
 use crate::critical::{self, Critical, Level, Stage};
+use crate::early;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -25,7 +26,7 @@ const EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Default)]
 pub struct Updates {
-    found: Mutex<Option<Version>>,
+    found: Mutex<Option<semver::Version>>,
     progress: Mutex<Option<f32>>,
     /// Paused, or stopped by a failure, until it's tapped again.
     paused: Mutex<bool>,
@@ -53,14 +54,14 @@ pub struct View {
 impl Updates {
     pub fn view(&self) -> View {
         let ready = self.ready.lock().unwrap().is_some();
-        let found = *self.found.lock().unwrap();
+        let found = self.found.lock().unwrap().clone();
         let stage = *self.critical.lock().unwrap();
         View {
             progress: *self.progress.lock().unwrap(),
             ready,
-            version: found.filter(|_| !ready).map(dotted),
+            version: found.as_ref().filter(|_| !ready).map(|v| v.to_string()),
             critical: found.zip(stage).map(|(v, stage)| Critical {
-                version: dotted(v),
+                version: v.to_string(),
                 stage,
                 level: critical::level(),
             }),
@@ -68,10 +69,6 @@ impl Updates {
             failed: *self.failed.lock().unwrap(),
         }
     }
-}
-
-fn dotted((a, b, c): Version) -> String {
-    format!("{a}.{b}.{c}")
 }
 
 fn emit(app: &AppHandle) {
@@ -104,8 +101,11 @@ fn client(redirects: bool) -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// The newest release, if it's newer than this one.
-async fn check() -> Result<Option<Version>, String> {
+/// The newest release for this phone, if it's newer than this one.
+async fn check(early: bool) -> Result<Option<semver::Version>, String> {
+    if early && let Some(v) = early::newest(client(true)?).await {
+        return Ok(Some(v));
+    }
     let res = client(false)?
         .head(format!("{RELEASES}/latest"))
         .send()
@@ -116,15 +116,15 @@ async fn check() -> Result<Option<Version>, String> {
         .get("location")
         .and_then(|v| v.to_str().ok())
         .ok_or("No release")?;
-    let latest = parse_version(to).ok_or("Unknown version")?;
-    let current = parse_version(env!("CARGO_PKG_VERSION"));
-    Ok((current < Some(latest)).then_some(latest))
+    let latest = to.rsplit('/').next().and_then(early::version);
+    let latest = latest.ok_or("Unknown version")?;
+    Ok((early::current() < latest).then_some(latest))
 }
 
-/// What the newest release says about itself.
-async fn latest() -> Result<serde_json::Value, String> {
+/// What a release says about itself.
+async fn latest(v: &semver::Version) -> Result<serde_json::Value, String> {
     let text = client(true)?
-        .get(format!("{RELEASES}/latest/download/latest.json"))
+        .get(format!("{}/latest.json", early::files(v)))
         .send()
         .await
         .and_then(|r| r.error_for_status())
@@ -150,22 +150,37 @@ fn small(app: &AppHandle, v: &str) -> Option<crate::delta::Delta> {
     crate::delta::find(&latest, "android").filter(|_| latest["version"] == v)
 }
 
+/// Early releases were turned on or off: what's the newest is another one now.
+pub fn early_changed(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { look(&app).await });
+}
+
 /// Look for a newer release once, and show it if there is one.
 pub async fn look(app: &AppHandle) {
     let updates = app.state::<Updates>();
-    let v = match check().await {
+    let wanted = crate::settings_of(app).early;
+    let v = match check(wanted).await {
         Ok(Some(v)) => v,
         Ok(None) => {
             keep(app, None, "");
-            if updates.critical.lock().unwrap().take().is_some() {
+            let critical = updates.critical.lock().unwrap().take().is_some();
+            let early = updates.found.lock().unwrap().clone();
+            let early = early.is_some_and(|v| !v.pre.is_empty());
+            if early {
+                let _ = crate::mobile::update_do("updateClear");
+            }
+            if critical || early {
                 *updates.found.lock().unwrap() = None;
+                *updates.ready.lock().unwrap() = None;
+                *updates.progress.lock().unwrap() = None;
                 emit(app);
             }
             return;
         }
         Err(e) => return eprintln!("Update check: {e}"),
     };
-    if updates.found.lock().unwrap().replace(v) != Some(v) {
+    if updates.found.lock().unwrap().replace(v.clone()) != Some(v.clone()) {
         *updates.ready.lock().unwrap() = None;
         *updates.progress.lock().unwrap() = None;
         *updates.paused.lock().unwrap() = false;
@@ -173,7 +188,7 @@ pub async fn look(app: &AppHandle) {
         *updates.critical.lock().unwrap() = None;
         emit(app);
     }
-    let level = match latest().await {
+    let level = match latest(&v).await {
         Ok(latest) => {
             let level = critical::needed(&latest);
             *updates.latest.lock().unwrap() = latest;
@@ -181,7 +196,7 @@ pub async fn look(app: &AppHandle) {
         }
         Err(e) => return eprintln!("Update check: {e}"),
     };
-    keep(app, level, &dotted(v));
+    keep(app, level, &v.to_string());
     if level.is_none() {
         // It was, and isn't any more: it waits for a tap like any other.
         if updates.critical.lock().unwrap().take().is_some() {
@@ -210,7 +225,13 @@ fn pursue(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let updates = app.state::<Updates>();
         loop {
-            let Some(v) = updates.found.lock().unwrap().map(dotted) else {
+            let Some(v) = updates
+                .found
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|v| v.to_string())
+            else {
                 break;
             };
             let st = crate::mobile::update_status();
@@ -251,7 +272,7 @@ pub fn spawn(app: &AppHandle) {
         && let Some(version) = critical::load(&dir)
     {
         let updates = app.state::<Updates>();
-        *updates.found.lock().unwrap() = parse_version(&version);
+        *updates.found.lock().unwrap() = early::version(&version);
         *updates.critical.lock().unwrap() = Some(Stage::Looking);
     }
     let app = app.clone();
@@ -277,15 +298,14 @@ fn sync(app: &AppHandle) -> Option<String> {
         return None;
     }
     let updates = app.state::<Updates>();
-    let v = parse_version(&st.version);
-    let current = parse_version(env!("CARGO_PKG_VERSION"));
+    let v = early::version(&st.version);
     // Downloaded before, and installed since: nothing left to do.
-    if v.is_none() || v <= current {
+    if v.is_none() || v <= Some(early::current()) {
         let _ = crate::mobile::update_do("updateClear");
         return None;
     }
     // A newer release was found since: that one is downloaded instead.
-    let found = *updates.found.lock().unwrap();
+    let found = updates.found.lock().unwrap().clone();
     if found.is_some_and(|f| Some(f) != v) {
         return None;
     }
@@ -348,7 +368,13 @@ fn watch(app: &AppHandle) {
 /// Only when asked.
 pub async fn download(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
-    let Some(v) = updates.found.lock().unwrap().map(dotted) else {
+    let Some(v) = updates
+        .found
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|v| v.to_string())
+    else {
         return Ok(());
     };
     let paused = *updates.paused.lock().unwrap();

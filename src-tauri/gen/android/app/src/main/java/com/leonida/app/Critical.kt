@@ -67,7 +67,9 @@ object Critical {
             val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }
             if (d != 0) return d < 0
         }
-        return false
+        // An early one, like 0.9.3-dev.1, comes before 0.9.3 itself.
+        val early = { v: String -> v.substringAfter("-dev.", "").toIntOrNull() ?: Int.MAX_VALUE }
+        return early(a) < early(b)
     }
 
     fun blocks(c: Context) = level(c) >= BLOCK

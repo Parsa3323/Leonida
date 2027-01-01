@@ -1229,7 +1229,7 @@ fn answers(host: &str, port: u16, tcp: bool) -> Option<()> {
 /// Why OpenVPN gave up on a try, from its `>STATE:` line.
 fn retry_reason(line: &str) -> &'static str {
     if line.contains("tls-error") {
-        "The server stopped answering while setting up a secure connection"
+        "The server stopped answering"
     } else if line.contains("connection-reset") {
         "The server closed the connection"
     } else {

@@ -162,9 +162,7 @@ impl Ssh {
             .as_deref()
             .map(|k| {
                 russh::keys::decode_secret_key(k, link.passphrase.as_deref()).map_err(|e| match e {
-                    russh::keys::Error::KeyIsEncrypted => {
-                        "The private key has a password, and the profile doesn't have it"
-                    }
+                    russh::keys::Error::KeyIsEncrypted => "The private key needs a password",
                     _ if link.passphrase.is_some() => {
                         "The private key can't be opened. Its password may be wrong"
                     }

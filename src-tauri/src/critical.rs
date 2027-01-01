@@ -6,7 +6,7 @@
 //! level of all the critical versions it's behind counts, so whoever skipped
 //! one still gets it.
 
-use crate::updates::parse_version;
+use crate::early::version as parse_version;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -182,6 +182,8 @@ mod tests {
             "0.9.2": "install", "0.9.0": "quarantine", "0.8.9": "block", "0.8.5": "something new"
         } });
         assert_eq!(level_for("0.8.4", &latest), Some(Level::Quarantine));
+        assert_eq!(level_for("0.9.2-dev.3", &latest), Some(Level::Install));
+        assert_eq!(level_for("0.9.3-dev.1", &latest), None);
         assert_eq!(level_for("0.9.0", &latest), Some(Level::Install));
         assert_eq!(level_for("0.9.2", &latest), None);
         assert_eq!(level_for("0.9.3", &latest), None);

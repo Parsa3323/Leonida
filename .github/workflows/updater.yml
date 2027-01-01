@@ -1,0 +1,93 @@
+name: Updater test
+
+# Installs versions of Leonida that are out on a computer of GitHub's, and has
+# them update themselves to a new one, like everyone's will. A release runs
+# this while it's still a draft, so one that can't be installed never comes out.
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  # Changes to the updater or this test: the newest release stands in for the
+  # new one.
+  push:
+    branches: [next]
+    paths:
+      - scripts/try-update.mjs
+      - scripts/check-update.mjs
+      - .github/workflows/updater.yml
+
+# Only to see a draft's files.
+permissions:
+  contents: write
+
+jobs:
+  files:
+    name: Files and signatures
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.pick.outputs.new }}
+      old: ${{ steps.pick.outputs.old }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          all=$(gh release list --exclude-drafts --exclude-pre-releases --limit 4 --json tagName --jq '.[].tagName')
+          new=${TAG:-$(head -1 <<< "$all")}
+          olds=$(grep -vxF "$new" <<< "$all" | head -3)
+          for tag in $new $olds; do
+            gh release download "$tag" --dir "files/${tag#v}"
+          done
+          # The last early one has to get on as well.
+          early=$(gh release list --exclude-drafts --limit 50 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease and (.tagName | contains("-dev."))).tagName' | grep -vxF "$new" | sort -V | tail -1 || true)
+          try="$(head -1 <<< "$olds") $early"
+          # Nothing before 0.9.3 knows early releases, so it can't take one.
+          if [[ "$new" = *-* ]]; then try=$(tr ' ' '\n' <<< "$try" | grep -vE '^v0\.9\.[0-2]$' || true); fi
+          echo "new=${new#v}" >> "$GITHUB_OUTPUT"
+          echo "old=$(for v in $try; do echo "${v#v}"; done | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          node scripts/check-update.mjs "${new#v}" files $(sed 's/^v//' <<< "$olds")
+
+  really:
+    name: ${{ matrix.old }} updates itself (${{ matrix.os }}, ${{ matrix.kind }})
+    needs: files
+    if: needs.files.outputs.old != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ${{ fromJSON(needs.files.outputs.old) }}
+        os: [windows-latest, ubuntu-22.04]
+        kind: [small, whole]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus-x11 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libfuse2
+      - name: Get both versions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OLD: ${{ matrix.old }}
+          NEW: ${{ needs.files.outputs.new }}
+        run: |
+          for v in "$OLD" "$NEW"; do
+            gh release download "v$v" --dir "files/$v" -p '*-setup.exe' -p '*.AppImage' -p '*.delta' -p latest.json
+          done
+      - name: Update
+        shell: bash
+        env:
+          OLD: ${{ matrix.old }}
+          NEW: ${{ needs.files.outputs.new }}
+        run: |
+          try="node scripts/try-update.mjs $OLD $NEW files ${{ matrix.kind }}"
+          if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a $try; else $try; fi

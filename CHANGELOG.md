@@ -8,6 +8,9 @@ Only the main changes of each version. Smaller fixes are left out.
 - V2Ray and WireGuard connect as soon as they're ready, over half a second sooner.
 - Your server stays selected when your provider changes its link.
 - The connection page on phones uses less battery.
+- Refreshing is done as soon as the pings are in. Advanced server sorting loads its pages through the servers after that, and sorts again when it knows more.
+- Early releases, a switch in Settings under General, gives you new versions before everyone else. It's off until you turn it on.
+- Warnings show under the connection's state instead of under the slider, and are shorter.
 
 ## 0.9.2
 

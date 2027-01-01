@@ -389,6 +389,14 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
   const phone = platform === "android";
   const leo = useLeo(phone);
   const here = !!useModel()?.here;
+  const early = (
+    <Switch
+      name="Early releases"
+      about="New versions before everyone else. They can have bugs"
+      value={values.early}
+      onChange={(early) => setNow({ early })}
+    />
+  );
   return (
     <>
       <Group title="Start">
@@ -462,8 +470,10 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
           value={values.auto_update}
           onChange={(auto_update) => setNow({ auto_update })}
         />
+        {early}
         </Group>
       )}
+      {phone && <Group title="Updates">{early}</Group>}
       <Group title="Subscriptions and tests">
         <Pick
           name="Refresh subscriptions"
@@ -1200,10 +1210,10 @@ function useLeo(phone: boolean) {
       : now.waits === "internet" ? "Downloads when you're online"
       : now.error ? "Not downloaded yet"
       : `Downloading, ${now.percent}%`;
-    if (needs) return `Turn on ${needs} first${far && `. ${far}`}`;
+    if (needs) return `Turn on ${needs} first${far ? `. ${far}` : now ? `, ${now.name}` : ""}`;
     if (far) return `${far}. It needs Leo-v1.5 to work`;
-    if (!now || !on) return does;
-    if (now.newest) return `${does}, ${now.name}`;
+    if (!now) return does;
+    if (now.newest || !on) return `${does}, ${now.name}`;
     // The old one works until the new one is here.
     return now.waits || now.error ? does : `${does}, updating to ${now.name}, ${now.percent}%`;
   };

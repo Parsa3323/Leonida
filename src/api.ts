@@ -89,6 +89,8 @@ export interface Settings {
   reconnect: boolean;
   on_close: "tray" | "quit";
   auto_update: boolean;
+  /** Get the versions that come out for testing too. */
+  early: boolean;
   refresh_hours: number;
   info_entries: "notes" | "servers" | "hidden";
   user_agent: string;

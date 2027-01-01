@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { api } from "./api";
@@ -227,6 +227,8 @@ interface Props {
   error: string | null;
   /** Connecting takes longer than usual. */
   slow: boolean;
+  /** A warning about the connection. */
+  notice: ReactNode;
   server: { name: string; country: string | null; icon?: string; from: string } | null;
   /** There are servers to choose from. */
   any: boolean;
@@ -238,7 +240,7 @@ interface Props {
 }
 
 /** Phones: what the connection page shows above the slider. */
-export default function PhoneHome({ connected, pending, time, since, slower, error, slow, server, any, main, rows, onServers }: Props) {
+export default function PhoneHome({ connected, pending, time, since, slower, error, slow, notice, server, any, main, rows, onServers }: Props) {
   const [details, setDetails] = useState(false);
   const { now, minute } = useSpeed(connected, since, slower);
   return (
@@ -261,10 +263,10 @@ export default function PhoneHome({ connected, pending, time, since, slower, err
             </>
           ) : (
             // Keeps the line's place, so nothing moves when the speed comes.
-            (!error && slow && "Taking more time than expected") || (error ? null : "\u00a0")
+            (!error && slow && "Taking more time than expected") || (error || notice ? null : "\u00a0")
           )}
         </p>
-        {error && <p className="error connect-error">{error}</p>}
+        {error ? <p className="error connect-error">{error}</p> : notice}
       </div>
 
       <div className="server-card">

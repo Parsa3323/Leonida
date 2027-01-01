@@ -209,6 +209,12 @@ export default function App({ initial }: { initial: Initial | null }) {
   /** From Leonida's own model, with Advanced server sorting on. */
   const [ranks, setRanks] = useState<Record<string, number>>({});
   const rankedBy = useRef(ranks);
+  /** Goes up when the servers' pages are in, a while after their pings. */
+  const [rankedAt, setRankedAt] = useState(0);
+  useEffect(() => {
+    const stop = listen("ranked", () => setRankedAt((n) => n + 1));
+    return () => void stop.then((f) => f());
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [input, setInput] = useState("");
@@ -259,8 +265,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     listScroll,
     async () => {
       void api.checkUpdate().catch(() => {});
-      await Promise.allSettled(subsNow.current.map((s) => refreshSub(s.id)));
-      await pingAll(true);
+      await refreshThenPing(subsNow.current.map((s) => s.id));
     },
     platform === "android",
   );
@@ -284,7 +289,7 @@ export default function App({ initial }: { initial: Initial | null }) {
    */
   const [notRefreshed, setNotRefreshed] = useState<Record<string, string>>({});
   /** `auto` is Leonida refreshing by itself: the user asked for nothing, so failing says nothing. */
-  const refreshSub = async (id: string, thenPing = false, auto = false) => {
+  const refreshSub = async (id: string, thenPing: boolean | (() => boolean) = false, auto = false) => {
     setRefreshing((r) => ({ ...r, [id]: true }));
     setNotRefreshed(({ [id]: _, ...rest }) => rest);
     // A quick panel answers before the icon could turn; let it turn once.
@@ -292,7 +297,7 @@ export default function App({ initial }: { initial: Initial | null }) {
     try {
       const snap = await api.refreshSubscription(id);
       apply(snap);
-      if (thenPing) {
+      if (typeof thenPing === "function" ? thenPing() : thenPing) {
         const ids = snap.profiles.filter((p) => p.subscription_id === id).map((p) => p.id);
         void pingSub(id, ids);
       }
@@ -310,6 +315,15 @@ export default function App({ initial }: { initial: Initial | null }) {
       await shown;
       setRefreshing((r) => ({ ...r, [id]: false }));
     }
+  };
+
+  /** Subscriptions first, then every ping. One that takes long doesn't hold up the others: its servers are pinged when it's here. */
+  const refreshThenPing = async (ids: string[], auto = false) => {
+    let late = false;
+    const all = Promise.allSettled(ids.map((id) => refreshSub(id, () => late, auto)));
+    await Promise.race([all, new Promise((r) => setTimeout(r, 3000))]);
+    late = true;
+    await pingAll(true);
   };
 
   /** Panel accounts follow the panel: refreshed on open, on connect, on Test
@@ -342,8 +356,7 @@ export default function App({ initial }: { initial: Initial | null }) {
         const last = lastUsed(snap.profiles);
         if (s.auto_connect && last && connection.current.state !== "connected") await connectTo(last, null, false, true);
         panelsAt.current = Date.now();
-        await Promise.allSettled(snap.subscriptions.map((s) => refreshSub(s.id, false, true)));
-        await pingAll(true);
+        await refreshThenPing(snap.subscriptions.map((s) => s.id), true);
       } catch (e) {
         setError(brief(e));
       }
@@ -1189,6 +1202,19 @@ export default function App({ initial }: { initial: Initial | null }) {
     rows.push(["Expires", days === null ? "Never" : days === 0 ? "Expired" : `${days} ${days === 1 ? "day" : "days"}`]);
   }
 
+  /** What to know about the connection, under the words that say how it is. */
+  const notice =
+    held && !connected && !underway ? (
+      <div className="held">
+        <p className="note-warn">Internet blocked until you connect</p>
+        <button className="ghost" disabled={busy} onClick={unblock}>
+          Unblock
+        </button>
+      </div>
+    ) : connected && switching !== "off" && status.warning ? (
+      <p className="note-warn">{status.warning}</p>
+    ) : null;
+
   const manual = profiles.filter((p) => !p.subscription_id);
   // Sorted by the last finished test: while one runs, rows stay where they are.
   const measuring = pinging || Object.values(pingingSubs).some(Boolean);
@@ -1198,7 +1224,7 @@ export default function App({ initial }: { initial: Initial | null }) {
   useEffect(() => {
     if (!intelligent) return setRanks({});
     if (!measuring) void api.rankServers().then(setRanks, () => {});
-  }, [intelligent, measuring, status.state, profiles.length, modelAt]);
+  }, [intelligent, measuring, status.state, profiles.length, modelAt, rankedAt]);
   const order = (items: Profile[]) => {
     if (!settings?.sort_by_ping) return items;
     const r = rankedBy.current;
@@ -1666,6 +1692,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               slower={!!saving}
               error={error}
               slow={slow && switching === "on"}
+              notice={notice}
               server={
                 current
                   ? { name: cleanName(current.name).text, country: placeOf(current), icon: current.panel_icon, from: currentSub ? subTitle(currentSub) : "" }
@@ -1683,6 +1710,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               {connected ? "Connected for" : "Your connection"}
             </p>
             <p className="status-value">{connected ? <Uptime since={status.since} /> : switching === "on" ? "Connecting" : "Not connected"}</p>
+            {notice}
           </div>
 
           <ol className={`route ${connected ? "on" : ""}`}>
@@ -1758,15 +1786,6 @@ export default function App({ initial }: { initial: Initial | null }) {
               }
               onChange={(on) => void toggle(on)}
             />
-            {held && !connected && !underway && (
-              <div className="held">
-                <p className="note-warn">Internet blocked until you connect</p>
-                <button className="ghost" disabled={busy} onClick={unblock}>
-                  Unblock
-                </button>
-              </div>
-            )}
-            {connected && switching !== "off" && status.warning && <p className="note-warn">{status.warning}</p>}
           </div>
         </aside>
 
