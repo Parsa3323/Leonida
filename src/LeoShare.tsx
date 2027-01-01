@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link2 } from "lucide-react";
+import { Check, Link2 } from "lucide-react";
 import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
@@ -361,9 +361,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           <div className="leo-result">
             {give ? (
               <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-sent")}>
-                <svg width="76" height="76" viewBox="-38 -38 76 76" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M-15 1L-5 11L16-11" />
-                </svg>
+                <Check size={36} strokeWidth={2} />
               </span>
             ) : (
               shown && <Card {...shown} ref={theirs} />

@@ -66,16 +66,16 @@
 .leo-result p { max-width: 320px; margin: 8px 0 0; font-size: 15px; line-height: 22px; color: var(--text-2); text-wrap: balance; }
 .leo-result .leo-card { margin: 0; min-width: min(272px, 100%); padding: 24px 28px 24px 22px; border-radius: 26px; background: none; }
 .leo-result .leo-face { opacity: 1; transition: none; }
-.leo-done { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: #111; animation: leo-pop 800ms 1324ms linear(0, 0.031, 0.108, 0.211, 0.324, 0.436, 0.543, 0.639, 0.722, 0.793, 0.851, 0.897, 0.933, 0.961, 0.981, 0.995, 1.005, 1.011, 1.014, 1.015, 1.015, 1.014, 1.013, 1.011, 1.009, 1.008, 1.006, 1.005, 1) backwards, leo-seen 350ms 1324ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
-.leo-done path { stroke-dasharray: 45; animation: leo-draw 380ms 1424ms linear(0, 0.002, 0.016, 0.049, 0.104, 0.18, 0.275, 0.384, 0.5, 0.616, 0.725, 0.82, 0.896, 0.951, 0.984, 0.998, 1) backwards; }
-@keyframes leo-pop { from { transform: scale(0.7); } }
-@keyframes leo-seen { from { opacity: 0; } }
-@keyframes leo-draw { from { stroke-dashoffset: 45; } }
-@keyframes leo-up { from { opacity: 0; transform: translateY(var(--up)); } }
-.leo-result :is(h2, p) { --up: 14px; animation: leo-up 440ms 1484ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
-.leo-new .leo-actions { --up: 26px; animation: leo-up 460ms 1484ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
-.takes .leo-result :is(h2, p) { --up: 16px; animation: leo-up 430ms 1204ms cubic-bezier(0.33, 1, 0.68, 1) backwards; }
-.takes .leo-new .leo-actions { animation-delay: 1324ms; }
+.leo-done { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: #000; animation: leo-pop 560ms 1300ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+.leo-done path { stroke-dasharray: 30; animation: leo-draw 340ms 1400ms var(--ease) backwards; }
+@keyframes leo-pop { from { opacity: 0; transform: scale(0.6); } }
+@keyframes leo-draw { from { stroke-dashoffset: 30; } }
+.leo-result h2, .leo-result p, .leo-new .leo-actions { animation: leo-words 460ms 1440ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.leo-result p { animation-delay: 1500ms; }
+.leo-new .leo-actions { animation-delay: 1560ms; }
+.takes .leo-result h2 { animation-delay: 1180ms; }
+.takes .leo-result p { animation-delay: 1230ms; }
+.takes .leo-new .leo-actions { animation-delay: 1300ms; }
 
 /* Phones that can't bend the page: the same light, and a thin ring for the wave. */
 .leo-plain { position: absolute; z-index: 3; inset: 0; overflow: hidden; pointer-events: none; }
