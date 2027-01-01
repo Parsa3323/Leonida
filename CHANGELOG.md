@@ -7,6 +7,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - LeoShare, on phones with NFC: hold a server, tap Share, then LeoShare, and hold the backs of two phones together. It goes over encrypted, straight from one phone to the other.
 - The Devices page shows your devices on one line, with which ones are nearby and what they're connected to.
 - You can scroll the list on phones while it refreshes.
+- On Windows, Leonida also updates itself when it started with the computer and nothing was opened since.
 - Other apps on a phone can no longer reach Leonida's own ports and find out your server's address through them.
 - V2Ray and WireGuard connect as soon as they're ready, over half a second sooner.
 - Your server stays selected when your provider changes its link.

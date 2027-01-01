@@ -123,6 +123,18 @@ const state = () => {
 };
 setTimeout(() => note("notice", `After 3 minutes. ${state()}`), 3 * 60_000).unref();
 
+// Up to 0.9.2, one that started hidden on Windows took itself for the window
+// in use until another one was. Someone at the computer does that; here this does.
+if (windows && /^0\.([0-8]\.|9\.[0-2]$)/.test(old)) {
+  const look = `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'
+function Front { $h = [W.U]::GetForegroundWindow(); $p = 0; [void][W.U]::GetWindowThreadProcessId($h, [ref]$p); "$((Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName), visible: $([W.U]::IsWindowVisible($h))" }
+"In front before: $(Front)"
+$n = Start-Process notepad -PassThru; Start-Sleep 5
+$s = New-Object -ComObject WScript.Shell; $s.SendKeys('%'); [void]$s.AppActivate($n.Id); Start-Sleep 2
+"In front after: $(Front)"`;
+  setTimeout(() => note("notice", run("powershell", "-NoProfile", "-Command", look)), 60_000).unref();
+}
+
 const end = Date.now() + MINUTES * 60_000;
 const timer = setInterval(() => {
   let now = first;

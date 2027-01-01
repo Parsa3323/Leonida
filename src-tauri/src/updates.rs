@@ -849,9 +849,10 @@ pub fn spawn(app: &AppHandle) {
         let mut idle = 0;
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
+            // On Windows one that started hidden can have the focus too.
             let focused = a
                 .get_webview_window("main")
-                .is_some_and(|w| w.is_focused().unwrap_or(true));
+                .is_some_and(|w| w.is_visible().unwrap_or(true) && w.is_focused().unwrap_or(true));
             let busy = focused || crate::is_busy(&a.state::<crate::AppState>());
             idle = if busy { 0 } else { idle + 1 };
             let view = a.state::<Updates>().view();
