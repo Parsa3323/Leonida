@@ -750,7 +750,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             VibrationEffect.Composition.PRIMITIVE_THUD else click
         val comp = VibrationEffect.startComposition()
         // LeoShare. Out: it swells while the card flies up, lands as the wave
-        // is let go, and thins out with it. In: a short swell, and the wave.
+        // is let go, and thins out with it. In: a short swell, and then one
+        // that grows all the way while the wave runs down.
         // The times are leo-glass.ts's, in ms. With a number after it, that's
         // how much later than asked for it's felt, and the page asks for what
         // follows by itself. Without one it all plays from here.
@@ -763,7 +764,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             val swell = if (thud == click) 0 else 60
             var now = 0
             fun at(ms: Int, what: Int, strength: Float, early: Int = lead + swell) {
-                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == rise) { if (out) 500 else 150 } else 12
+                val length = if (Build.VERSION.SDK_INT >= 31) v.getPrimitiveDurations(what)[0].coerceAtLeast(0) else if (what == VibrationEffect.Composition.PRIMITIVE_SLOW_RISE) 500 else if (what == rise) 150 else 12
                 val wait = (ms - early - now).coerceAtLeast(0)
                 comp.addPrimitive(what, strength, wait)
                 now += wait + length
@@ -771,8 +772,10 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             val top = if (out) 680 else 300
             if (v.areAllPrimitivesSupported(rise)) at(if (out) 150 else 120, rise, 0.6f)
             else for (i in 0..5) at(top - 60 * (6 - i), tick, 0.2f + i * 0.1f)
-            at(top, thud, 1f)
-            val wave = if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
+            val grow = VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
+            val grows = !out && v.areAllPrimitivesSupported(grow)
+            at(top, if (grows) grow else thud, 1f)
+            val wave = if (grows) emptyList() else if (out) listOf(130 to 0.6f, 230 to 0.48f, 340 to 0.36f, 460 to 0.26f, 590 to 0.17f, 730 to 0.1f) else listOf(120 to 0.6f, 210 to 0.45f, 320 to 0.32f, 450 to 0.2f)
             for ((ms, strength) in wave) at(top + ms, tick, strength, lead)
             if (late == null) {
                 if (out) at(1400, click, 0.55f, lead) else {
