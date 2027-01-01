@@ -25,9 +25,29 @@ const ITEM: [Point[], string][] = [
 ];
 const TILT = 0.13;
 
-const paint = (c: CanvasRenderingContext2D, gap: number, yaw: number, item: number) => {
+/** CSS's cubic-bezier. */
+const bezier = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
+  if (x <= 0 || x >= 1) return clamp(x);
+  const at = (a: number, b: number, t: number) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 16; i++) {
+    const t = (low + high) / 2;
+    if (at(x1, x2, t) < x) low = t;
+    else high = t;
+  }
+  return at(y1, y2, low);
+};
+const spreads = bezier(0.2, 0.6, 0.3, 1);
+const fades = bezier(0.25, 0.1, 0.25, 1);
+const AROUND = Array.from({ length: 73 }, (_, i): Point => [Math.cos((i * Math.PI) / 36), Math.sin((i * Math.PI) / 36)]);
+/** When each ripple starts once they touch, and how strong it is. */
+const RIPPLES = [[0.06, 0.9], [0.45, 0.5]];
+const RINGS_FOR = 1.95;
+
+/** `ring`: seconds since they touched, for the ripples that spread from between them. */
+const paint = (c: CanvasRenderingContext2D, gap: number, yaw: number, item: number, ring: number, accent: string) => {
   const ca = Math.cos(yaw), sa = Math.sin(yaw), ct = Math.cos(TILT), st = Math.sin(TILT);
-  const fill = (points: Point[], z: number, color: string) => {
+  const trace = (points: Point[], z: number) => {
     c.beginPath();
     for (const [x, y] of points) {
       const deep = -x * sa + z * ca;
@@ -35,13 +55,29 @@ const paint = (c: CanvasRenderingContext2D, gap: number, yaw: number, item: numb
       c.lineTo((x * ca + z * sa) * k, (y * ct - deep * st) * k);
     }
     c.closePath();
+  };
+  const fill = (points: Point[], z: number, color: string) => {
+    trace(points, z);
     c.fillStyle = color;
     c.fill();
   };
   for (const side of [-1, 1]) {
     const middle = side * (5 + gap);
     for (let i = 0; i <= 10; i++) fill(BODY, middle + (i / 10 - 0.5) * 9, i === 0 || i === 10 ? "#76767d" : i === 5 ? "#55555b" : "#3d3d42");
-    if (side < 0) continue;
+    if (side < 0) {
+      for (const [from, strength] of RIPPLES) {
+        const t = ring - from;
+        if (t <= 0 || t >= 1.47) continue;
+        const wide = mix(0.35, 2.3, spreads(t / 1.47));
+        trace(AROUND.map(([x, y]): Point => [x * 83 * wide, y * 83 * wide]), 0);
+        c.globalAlpha = strength * (t < 0.13 ? spreads(t / 0.13) : 1 - fades((t - 0.13) / 1.34));
+        c.strokeStyle = accent;
+        c.lineWidth = 2.2 * wide;
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+      continue;
+    }
     for (const [points, color] of SCREEN) fill(points, middle + 4.8, color);
     c.globalAlpha = item;
     for (const [points, color] of ITEM) fill(points, middle + 4.8, color);
@@ -78,7 +114,7 @@ export function phones(canvas: HTMLCanvasElement, standing: () => boolean): Phon
   const high = canvas.offsetHeight || box.height;
   canvas.width = Math.round(wide * sharp);
   canvas.height = Math.round(high * sharp);
-  const size = Math.min(1.08, high / 300);
+  const size = Math.min(1.08, (high - 44) / 300);
   let began = 0;
   let now = 0;
   /** Where they are in coming together and apart, in seconds. */
@@ -86,6 +122,9 @@ export function phones(canvas: HTMLCanvasElement, standing: () => boolean): Phon
   let touched = false;
   let pressed = 0;
   let held = false;
+  /** When the ripples began. */
+  let rung = -Infinity;
+  const accent = getComputedStyle(canvas).getPropertyValue("--accent").trim() || "#4cc38a";
   let frame = 0;
   const draw = (ms: number) => {
     began ||= ms;
@@ -97,6 +136,7 @@ export function phones(canvas: HTMLCanvasElement, standing: () => boolean): Phon
       // Still far apart, they hurry.
       clock = Math.min(MEETS, clock + step * (clock < 1.8 ? 4 : 1));
     } else if (!standing()) {
+      if (clock < MEETS && clock + step >= MEETS) rung = ms;
       clock += step;
       if (clock > APART + 0.4) clock = STARTS - 0.4;
     }
@@ -107,7 +147,7 @@ export function phones(canvas: HTMLCanvasElement, standing: () => boolean): Phon
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, canvas.width, canvas.height);
     c.setTransform(sharp * zoom, 0, 0, sharp * zoom, canvas.width / 2, canvas.height / 2);
-    paint(c, mix(38, 0, meet), -0.72 - 0.05 * Math.sin(((ms - began) / 1000) * 1.1), touched && pressed ? Math.min(item, 1 - soft(part(since, -0.15, 0.2))) : item);
+    paint(c, mix(38, 0, meet), -0.72 - 0.05 * Math.sin(((ms - began) / 1000) * 1.1), touched && pressed ? Math.min(item, 1 - soft(part(since, -0.15, 0.2))) : item, (ms - rung) / 1000, accent);
   };
   const run = (ms: number) => {
     frame = requestAnimationFrame(run);
@@ -118,7 +158,10 @@ export function phones(canvas: HTMLCanvasElement, standing: () => boolean): Phon
     canvas,
     draw,
     touch: () => void (touched = true),
-    press: (ms) => void (pressed = ms),
+    press(ms) {
+      pressed = ms;
+      if (ms - rung > RINGS_FOR * 1000) rung = ms;
+    },
     part() {
       if (!touched) return;
       touched = false;

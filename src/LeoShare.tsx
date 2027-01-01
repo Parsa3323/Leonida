@@ -219,6 +219,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     } catch {
       feel("leo-near");
       setWay("plain");
+      pair.current?.press(performance.now());
       if (mine.current) lifted.current = play(mine.current, 0.4, (t) => ({ transform: lift(soft(t / 0.4)) }));
     }
   };
