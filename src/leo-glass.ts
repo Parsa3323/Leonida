@@ -93,30 +93,34 @@ const leaving = (s: number, home: number) => {
 const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
 
 /**
- * Light taps in a row, like a switch's, as close and as strong as the light is
- * bright: they gather with it, run on until the wave is let go and with it to
- * the middle of the screen, and stop. Each is how long it waits and its strength.
+ * One soft vibration without a break, the same as under a switch's knob: it
+ * grows as the light gathers, on until the wave is let go, runs with it to
+ * a little past the middle of the screen, and stops. Strengths are out of 255,
+ * and a switch's is 8. Each part is how long it lasts and its strength. They
+ * are as long as a switch's: many short ones feel like taps.
  */
-const GATHERED = 0.34;
-/** How long the motor is on for one tap, in seconds. VpnPlugin.kt has the same. */
-const TAP = 0.008;
-function taps(kind: "near" | "out" | "in", high: number, from: number) {
+const GATHERED = 0.3;
+const PART = 0.06;
+const SOFTEST = 5;
+const FULLEST = 42;
+function hum(kind: "near" | "out" | "in", high: number, from: number) {
   const starts = kind === "out" ? LEAVES : COMES;
   const level = (s: number) => {
     if (kind === "near") return GATHERED * soft(part(s, 0, 0.5));
     if (s < starts) return mix(GATHERED, 1, soft(s / starts));
-    const way = part(waveAt(kind, s, high).r, 0, high / 2);
-    return way < 1 ? mix(1, 0.2, way) : 0;
+    const way = part(waveAt(kind, s, high).r, 0, high * 0.55);
+    return way < 1 ? mix(1, 0.25, way) : 0;
   };
-  const list: string[] = [];
-  for (let s = from; s < 4; ) {
-    const k = level(s);
+  const list: { ms: number; strength: number }[] = [];
+  for (let s = from; s < 4; s += PART) {
+    const k = level(s + PART / 2);
     if (!k && kind !== "near") break;
-    const wait = mix(0.058, 0.02, k);
-    list.push(`${Math.round(wait * 1000)}:${Math.round(12 + 78 * k)}`);
-    s += wait + TAP;
+    const strength = Math.round(mix(SOFTEST, FULLEST, k));
+    const last = list[list.length - 1];
+    if (last?.strength === strength) last.ms += PART * 1000;
+    else list.push({ ms: PART * 1000, strength });
   }
-  return `leo-taps-${list.join(",")}`;
+  return `leo-hum-${list.map((p) => `${Math.round(p.ms)}:${p.strength}`).join(",")}`;
 }
 /** When the card that falls is in its place, in seconds. */
 const lands = () => {
@@ -287,7 +291,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
-    if (!since && kind === "near") feel(taps("near", H, lead()));
+    if (!since && kind === "near") feel(hum("near", H, lead()));
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
@@ -398,7 +402,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         void inkOf(card).then((c) => picture(2, "ink", c));
       }
       next(card ? "in" : "out");
-      feel(taps(card ? "in" : "out", H, lead()));
+      feel(hum(card ? "in" : "out", H, lead()));
       due = card ? [{ at: lands(), what: "leo-tap" }] : [];
     },
     off(then) {

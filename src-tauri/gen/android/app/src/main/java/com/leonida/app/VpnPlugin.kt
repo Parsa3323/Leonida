@@ -709,17 +709,17 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         val v = vibrator
         if (!v.hasVibrator()) return
         if (kind == "leo-stop") return v.cancel()
-        // LeoShare's light: a switch's tap, over and over. Each is how long it waits, and its strength.
-        if (kind.startsWith("leo-taps-")) {
+        // LeoShare's light: one soft vibration without a break, like a
+        // switch's. Each part is how long it lasts, and its strength.
+        if (kind.startsWith("leo-hum-")) {
             if (Build.VERSION.SDK_INT < 26 || !v.hasAmplitudeControl()) return
-            val taps = kind.substring(9).split(",").mapNotNull { tap ->
-                val (wait, strength) = tap.split(":").map { it.toIntOrNull() ?: return@mapNotNull null }.takeIf { it.size == 2 } ?: return@mapNotNull null
-                wait.coerceIn(1, 1000).toLong() to strength.coerceIn(1, 255)
+            val parts = kind.substring(8).split(",").mapNotNull { p ->
+                val ms = p.substringBefore(":").toLongOrNull()
+                val strength = p.substringAfter(":").toIntOrNull()
+                if (ms == null || strength == null) null else ms.coerceIn(1, 5000) to strength.coerceIn(1, 255)
             }
-            if (taps.isEmpty()) return
-            val times = LongArray(taps.size * 2) { if (it % 2 == 0) taps[it / 2].first else 8 }
-            val amps = IntArray(taps.size * 2) { if (it % 2 == 0) 0 else taps[it / 2].second }
-            v.vibrate(VibrationEffect.createWaveform(times, amps, -1))
+            if (parts.isEmpty()) return
+            v.vibrate(VibrationEffect.createWaveform(parts.map { it.first }.toLongArray(), parts.map { it.second }.toIntArray(), -1))
             return
         }
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
