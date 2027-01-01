@@ -237,13 +237,23 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
   /** While a finger is on it, it waits. */
   const [touched, setTouched] = useState(false);
   const world = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLDivElement>(null);
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   useEffect(() => {
     if (!open) {
-      // Once it faded out.
-      const t = window.setTimeout(() => (setTail(false), setReady(false), setStep(0)), 240);
-      return () => clearTimeout(t);
+      // Only once it's really out of sight: a busy phone starts fading later,
+      // and would show it going back to its start.
+      const el = back.current;
+      let t = 0;
+      const rest = (ms: number) => {
+        clearTimeout(t);
+        t = window.setTimeout(() => (setTail(false), setReady(false), setStep(0)), ms);
+      };
+      const faded = (e: TransitionEvent) => e.target === el && e.propertyName === "visibility" && rest(120);
+      el?.addEventListener("transitionend", faded);
+      rest(1500);
+      return () => (clearTimeout(t), el?.removeEventListener("transitionend", faded));
     }
     setTail(true);
     let frame = 0;
@@ -383,7 +393,7 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
   };
 
   return createPortal(
-    <div className={open ? "backdrop g-open" : `g-open g-closed ${live ? "" : "g-off"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={back} className={open ? "backdrop g-open" : `g-open g-closed ${live ? "" : "g-off"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog guide" {...touch} role="dialog" aria-modal="true" aria-labelledby="guide-title">
         <div
           className={`g-stage ${live ? `g-${step}` : ""} ${ready ? "ready" : ""}`}

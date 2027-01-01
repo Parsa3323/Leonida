@@ -224,12 +224,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
     }
 
     private fun icon(pm: PackageManager, info: android.content.pm.ApplicationInfo): String? = try {
-        val d = pm.getApplicationIcon(info)
         // Sharp at the size the list shows it.
-        val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(bmp)
-        d.setBounds(0, 0, 96, 96)
-        d.draw(c)
+        val bmp = AppIcon.square(pm, info, 96)
         val out = java.io.ByteArrayOutputStream()
         // Much smaller than a PNG, so the list arrives sooner.
         if (Build.VERSION.SDK_INT >= 30) bmp.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 85, out)

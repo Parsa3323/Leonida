@@ -1081,8 +1081,8 @@ button.update:active .update-dot { transform: scale(0.92); }
 .android .app-add:active .app-icon { background: #38383c; }
 .android .settings .app-row .icon-btn { width: 44px; height: 44px; margin-right: -14px; }
 .android .picker-list { padding: 0; }
-.android .app-icon img { border-radius: 8px; }
-.android .app-icon:not(:has(img)) { border-radius: 10px; background: #2e2e32; }
+.android .app-icon { border-radius: 10px; overflow: hidden; }
+.android .app-icon:not(:has(img)) { background: #2e2e32; }
 
 /* With the keyboard up there's little height, so a dialog sits closer */
 .android .pages { transition: opacity 160ms var(--ease); }
