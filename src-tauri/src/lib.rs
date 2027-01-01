@@ -242,6 +242,10 @@ fn read_saved(path: &std::path::Path) -> Option<Saved> {
     ]
     .iter()
     .find_map(|p| serde_json::from_slice(&std::fs::read(p).ok()?).ok())
+    .map(|mut saved: Saved| {
+        saved.settings.raise_mtu();
+        saved
+    })
 }
 
 #[derive(Serialize)]
@@ -1946,6 +1950,7 @@ fn set_settings(
         let now = &mut state.data.lock().unwrap().settings;
         // The page may not know yet.
         settings.leo_came |= now.leo_came;
+        settings.mtu_raised = true;
         std::mem::replace(now, settings)
     };
     state.save();

@@ -40,6 +40,14 @@ pub struct App {
     pub icon: Option<String>,
 }
 
+/// The largest packet in the tunnel. Nothing on a phone sees a cable from here,
+/// so larger ones only mean fewer of them, and less battery.
+const MTU: u32 = if cfg!(target_os = "android") {
+    8000
+} else {
+    1500
+};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -107,6 +115,8 @@ pub struct Settings {
     pub ranges: Vec<String>,
     /// Leo-v1.5 was here once, and turned on what uses it.
     pub leo_came: bool,
+    /// Phones: `mtu` was raised once to the larger one, see [`Settings::raise_mtu`].
+    pub mtu_raised: bool,
 
     // Proxy
     pub system_proxy: bool,
@@ -205,6 +215,15 @@ impl Settings {
         self.intelligent() || self.checks_safety()
     }
 
+    /// Phones used 1500 before, which took about twice the processor's work.
+    /// Once, as it may be picked again.
+    pub fn raise_mtu(&mut self) {
+        if !self.mtu_raised && self.mtu == 1500 {
+            self.mtu = MTU;
+        }
+        self.mtu_raised = true;
+    }
+
     pub fn checks_safety(&self) -> bool {
         self.security != "off"
     }
@@ -229,7 +248,7 @@ impl Default for Settings {
             mode: Mode::default(),
             apps: Vec::new(),
             dns: vec![Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)],
-            mtu: 1500,
+            mtu: MTU,
             live_changes: false,
             battery_saver: true,
             both: false,
@@ -253,6 +272,7 @@ impl Default for Settings {
             ranges_mode: String::new(),
             ranges: Vec::new(),
             leo_came: false,
+            mtu_raised: false,
             system_proxy: true,
             bypass: ["localhost", "127.*", "10.*", "172.16.*", "192.168.*"]
                 .map(String::from)
@@ -314,6 +334,19 @@ impl Default for Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_largest_packet_is_raised_only_once() {
+        let mut old: Settings = serde_json::from_str(r#"{"mtu":1500}"#).unwrap();
+        old.raise_mtu();
+        assert_eq!(old.mtu, MTU);
+        old.mtu = 1500;
+        old.raise_mtu();
+        assert_eq!(old.mtu, 1500);
+        let mut own: Settings = serde_json::from_str(r#"{"mtu":1400}"#).unwrap();
+        own.raise_mtu();
+        assert_eq!(own.mtu, 1400);
+    }
 
     #[test]
     fn closing_keeps_it_in_the_tray() {

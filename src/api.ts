@@ -107,6 +107,7 @@ export interface Settings {
   ranges: string[];
   /** Leo-v1.5 was here once, and turned on what uses it. */
   leo_came: boolean;
+  mtu_raised: boolean;
 
   system_proxy: boolean;
   bypass: string[];
