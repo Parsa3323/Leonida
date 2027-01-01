@@ -52,9 +52,9 @@
 .m h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
 /* What this step is about can be read, the rest are bars. */
 .t { position: relative; display: inline-block; max-width: 100%; white-space: nowrap; }
-.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; }
+.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; transition: opacity 320ms linear; }
 .m-ghost .t::after { background: #45454b; }
-.t > span { opacity: 0; }
+.t > span { opacity: 0; transition: opacity 320ms linear; }
 .g-0 .t0 > span, .g-1 .t1 > span, .g-2 .t2 > span { opacity: 1; }
 .g-0 .t0::after, .g-1 .t1::after, .g-2 .t2::after { opacity: 0; }
 
@@ -277,8 +277,10 @@
 @keyframes g-run { 0% { opacity: 0; transform: translate(384.2px, 105.8px) rotate(40.2deg); } 6.25% { opacity: 0.33; transform: translate(361.2px, 87.5px) rotate(36.4deg); } 12.5% { opacity: 0.67; transform: translate(338.2px, 71.7px) rotate(32.3deg); } 18.75% { opacity: 1; transform: translate(315.1px, 58.4px) rotate(27.8deg); } 25% { opacity: 1; transform: translate(292.1px, 47.4px) rotate(22.9deg); } 31.25% { opacity: 1; transform: translate(269.1px, 38.9px) rotate(17.6deg); } 37.5% { opacity: 1; transform: translate(246.1px, 32.9px) rotate(11.9deg); } 43.75% { opacity: 1; transform: translate(223.0px, 29.2px) rotate(6.0deg); } 50% { opacity: 1; transform: translate(200.0px, 28.0px) rotate(-0.0deg); } 56.25% { opacity: 1; transform: translate(177.0px, 29.2px) rotate(-6.0deg); } 62.5% { opacity: 1; transform: translate(153.9px, 32.9px) rotate(-11.9deg); } 68.75% { opacity: 1; transform: translate(130.9px, 38.9px) rotate(-17.6deg); } 75% { opacity: 1; transform: translate(107.9px, 47.4px) rotate(-22.9deg); } 81.25% { opacity: 1; transform: translate(84.9px, 58.4px) rotate(-27.8deg); } 87.5% { opacity: 0.67; transform: translate(61.8px, 71.7px) rotate(-32.3deg); } 93.75% { opacity: 0.33; transform: translate(38.8px, 87.5px) rotate(-36.4deg); } 100% { opacity: 0; transform: translate(15.8px, 105.8px) rotate(-40.2deg); } }
 
 .guide { touch-action: pan-y; user-select: none; }
-.g-words { position: relative; min-height: 84px; animation: g-words 340ms var(--ease); }
-@keyframes g-words { from { opacity: 0; transform: translateX(var(--side)); } }
+.g-words { position: relative; display: grid; min-height: 84px; }
+.g-words > div { grid-area: 1 / 1; min-width: 0; }
+.g-words:not(.swiped) > .g-now { animation: g-words 420ms var(--ease); }
+@keyframes g-words { from { opacity: 0; transform: translateY(8px); } }
 .g-words p { max-width: 320px; margin: 6px auto 0; color: var(--text-2); text-wrap: balance; }
 .android .g-words h2 { font-size: 20px; line-height: 28px; }
 .android .g-words p { font-size: 15px; line-height: 22px; }
@@ -288,7 +290,7 @@
 .g-steps button[aria-current]::before { background: var(--text); }
 
 @media (max-height: 580px) { .g-stage { height: 210px; } }
-@media (prefers-reduced-motion: reduce) { .g-stage *, .g-stage *::before, .g-stage *::after, .g-words { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .g-stage *, .g-stage *::before, .g-stage *::after, .g-words > div { animation: none !important; transition: none !important; } }
 
 .dev.here { padding-right: 60px; }
 .dev-help { position: absolute; top: 50%; right: 12px; width: 40px; height: 40px; margin-top: -20px; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }

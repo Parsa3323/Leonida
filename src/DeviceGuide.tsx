@@ -232,6 +232,10 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
   /** It stays as it is while it fades out. */
   const [tail, setTail] = useState(false);
   const live = open || tail;
+  /** Swiped there, the words are already in place, so they don't come in again. */
+  const [swiped, setSwiped] = useState(false);
+  /** While a finger is on it, it waits. */
+  const [touched, setTouched] = useState(false);
   const world = useRef<HTMLDivElement>(null);
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -252,10 +256,10 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
     return () => cancelAnimationFrame(frame);
   }, [open]);
   useEffect(() => {
-    if (!ready || !open || still.current) return;
-    const t = window.setTimeout(() => turn((step + 1) % STEPS.length, 1), STEPS[step][2]);
+    if (!ready || !open || touched || still.current) return;
+    const t = window.setTimeout(() => turn((step + 1) % STEPS.length), STEPS[step][2]);
     return () => clearTimeout(t);
-  }, [step, ready, open]);
+  }, [step, ready, open, touched]);
 
   /** Where the camera left from, when, for which shot, and what moves the pieces there. */
   const film = useRef<{ from: typeof START; since: number; way: (typeof WAY)[number][number]; moves: Animation[] } | null>(null);
@@ -307,64 +311,76 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
     return () => timers.forEach(clearTimeout);
   }, [step, ready, open]);
 
-  /** From which side the next words come. */
-  const [side, setSide] = useState(1);
-  const turn = (to: number, from: number) => (setSide(from), setStep(to));
-  // A finger moves the words, and lets go to the next ones or back.
+  const turn = (to: number) => (setSwiped(false), setStep(to));
+  // The words of the steps before and after lie on both sides, and all of them go with the finger.
   const words = useRef<HTMLDivElement>(null);
-  const swipe = useRef<{ x: number; y: number; t: number; on: boolean; id: number } | null>(null);
-  const slide = (dx: number, ms: number) => {
+  const swipe = useRef<{ x: number; y: number; on: boolean; id: number; from: number; trail: { x: number; t: number }[] } | null>(null);
+  const APART = 48;
+  const slide = (x: number, ms: number) => {
     const el = words.current;
     if (!el) return;
-    el.style.transition = ms ? `transform ${ms}ms var(--ease), opacity ${ms}ms linear` : "none";
-    el.style.transform = dx ? `translateX(${dx}px)` : "";
-    el.style.opacity = dx ? String(1 - Math.min(0.85, Math.abs(dx) / 220)) : "";
+    el.style.transition = ms && !still.current ? `transform ${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : "none";
+    el.style.transform = `translateX(${x}px)`;
   };
+  const landing = useRef<number | null>(null);
+  // The next words are the middle ones now. They go on from where the finger left them.
+  useLayoutEffect(() => {
+    const from = landing.current;
+    landing.current = null;
+    slide(from ?? 0, 0);
+    if (from === null) return;
+    void words.current?.offsetWidth;
+    slide(0, 320);
+  }, [step]);
   const touch = {
     onPointerDown: (e: React.PointerEvent) => {
-      if (!swipe.current) swipe.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, on: false, id: e.pointerId };
+      if (swipe.current || !e.isPrimary || e.button) return;
+      swipe.current = { x: e.clientX, y: e.clientY, on: false, id: e.pointerId, from: 0, trail: [] };
+      setTouched(true);
     },
     onPointerMove: (e: React.PointerEvent) => {
       const s = swipe.current;
-      if (s?.id !== e.pointerId) return;
-      const dx = e.clientX - s.x;
+      if (s?.id !== e.pointerId || !words.current) return;
       if (!s.on) {
-        if (Math.abs(dx) < 8) return;
-        if (Math.abs(e.clientY - s.y) > Math.abs(dx)) return void (swipe.current = null);
+        const dx = e.clientX - s.x;
+        if (Math.hypot(dx, e.clientY - s.y) < 8) return;
+        if (Math.abs(e.clientY - s.y) > Math.abs(dx)) return letGo();
         s.on = true;
+        // From here on, so they don't jump, and from where they are if they were still moving.
+        s.x = e.clientX;
+        s.from = new DOMMatrix(getComputedStyle(words.current).transform).m41;
         e.currentTarget.setPointerCapture(e.pointerId);
       }
-      slide(dx, 0);
+      s.trail = [...s.trail.filter((p) => e.timeStamp - p.t < 90), { x: e.clientX, t: e.timeStamp }];
+      slide(s.from + e.clientX - s.x, 0);
     },
     onPointerUp: (e: React.PointerEvent) => {
       const s = swipe.current;
       if (s?.id !== e.pointerId) return;
-      swipe.current = null;
-      if (!s.on) return;
-      const dx = e.clientX - s.x;
-      const far = Math.abs(dx) > 60 || (Math.abs(dx) > 20 && Math.abs(dx) / (e.timeStamp - s.t) > 0.35);
-      if (!far) return slide(0, 260);
-      const way = dx < 0 ? 1 : -1;
-      slide(-way * 160, 130);
-      window.setTimeout(() => turn((step + way + STEPS.length) % STEPS.length, way), 120);
+      letGo();
+      if (!s.on || !words.current) return;
+      const x = s.from + e.clientX - s.x;
+      const first = s.trail[0];
+      const speed = first && e.timeStamp > first.t ? (e.clientX - first.x) / (e.timeStamp - first.t) : 0;
+      // A flick counts for where it was going.
+      const to = x + speed * 180;
+      const wide = words.current.offsetWidth + APART;
+      if (Math.abs(to) < wide * 0.3 || to * x < 0) return slide(0, 280);
+      const way = x < 0 ? 1 : -1;
+      landing.current = x + way * wide;
+      setSwiped(true);
+      setStep((step + way + STEPS.length) % STEPS.length);
     },
-    onPointerCancel: () => {
-      if (swipe.current?.on) slide(0, 200);
-      swipe.current = null;
+    onPointerCancel: (e: React.PointerEvent) => {
+      if (swipe.current?.id !== e.pointerId) return;
+      if (swipe.current.on) slide(0, 280);
+      letGo();
     },
   };
-
-  useEffect(() => {
-    if (!open) return;
-    // Before Settings hears it, which would close as well.
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [open, onClose]);
+  const letGo = () => {
+    swipe.current = null;
+    setTouched(false);
+  };
 
   return createPortal(
     <div className={open ? "backdrop g-open" : `g-open g-closed ${live ? "" : "g-off"}`} inert={!open} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -377,13 +393,20 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
             {SCENE.map((p, i) => <div key={i} className={p.name} style={{ width: p.w, height: p.h }}>{p.what}</div>)}
           </div>
         </div>
-        <div className="g-words" key={step} ref={words} style={{ "--side": `${side * 36}px` } as CSSProperties}>
-          <h2 id="guide-title">{STEPS[step][0]}</h2>
-          <p>{STEPS[step][1]}</p>
+        <div className={`g-words ${swiped ? "swiped" : ""}`} ref={words}>
+          {STEPS.map(([title, text], i) => {
+            const at = ((i - step + STEPS.length + 1) % STEPS.length) - 1;
+            return (
+              <div key={title} className={at ? "" : "g-now"} aria-hidden={at !== 0} style={at ? { transform: `translateX(calc(${at * 100}% + ${at * APART}px))` } : undefined}>
+                <h2 id={at ? undefined : "guide-title"}>{title}</h2>
+                <p>{text}</p>
+              </div>
+            );
+          })}
         </div>
         <div className="g-steps">
           {STEPS.map(([title], i) => (
-            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => i !== step && turn(i, i > step ? 1 : -1)} />
+            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => i !== step && turn(i)} />
           ))}
         </div>
         <button className="primary" onClick={onClose}>Got it</button>
