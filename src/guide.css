@@ -50,7 +50,13 @@
 .m-brand { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .m-brand svg:last-child:not(:first-child) { color: var(--text-2); }
 .m h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
-.m-green { color: var(--accent); }
+/* What this step is about can be read, the rest are bars. */
+.t { position: relative; display: inline-block; max-width: 100%; white-space: nowrap; }
+.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; transition: opacity 320ms linear; }
+.m-ghost .t::after { background: #45454b; }
+.t > span { opacity: 0; transition: opacity 320ms linear; }
+.g-0 .t0 > span, .g-1 .t1 > span, .g-2 .t2 > span { opacity: 1; }
+.g-0 .t0::after, .g-1 .t1::after, .g-2 .t2::after { opacity: 0; }
 
 .m-side { flex: none; width: 214px; display: flex; flex-direction: column; padding: 10px 14px 14px; background: #1c1c1e; }
 .m-state { display: grid; margin: 18px 0 14px; }
@@ -66,7 +72,6 @@
 .m-route::before { content: ""; position: absolute; left: 4px; top: 17px; height: 18px; border-left: 1px dotted var(--text-3); }
 .m-route b { color: var(--text); }
 .m-fact { display: flex; justify-content: space-between; margin-bottom: 7px; font-size: 13px; line-height: 18px; color: var(--text-2); }
-.m-fact b:not(.m-green) { color: var(--text); }
 .m-slider { position: relative; flex: none; display: block; height: 46px; margin-top: auto; overflow: hidden; border-radius: 23px; background: #2a2a2d; color: var(--text-2); font-size: 13px; }
 .m-slider > i { position: absolute; inset: 0; background: rgba(76, 195, 138, 0.22); opacity: 0; }
 .m-slider > em { position: absolute; left: 50px; right: 10px; top: 13px; text-align: center; }
@@ -142,7 +147,6 @@
 .m-sub { margin: 0 8px 14px; }
 .m-sub > b { display: flex; align-items: center; gap: 6px; font-size: 17px; line-height: 24px; }
 .m-sub > span { display: flex; justify-content: space-between; margin: 10px 0; font-size: 13px; color: var(--text-2); }
-.m-sub > span b { color: var(--text); }
 .m-sub > i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a1a1a6 70.7%, #2c2c30 0); }
 .m-servers { padding: 6px; }
 .m-servers > div, .m-server > div { display: flex; align-items: center; gap: 14px; height: 62px; padding: 0 14px; border-radius: 15px; }
@@ -229,18 +233,20 @@
 @keyframes g-lit { from { color: var(--text); } }
 .g-2 .m-dial .on { animation: g-show 300ms calc(4700ms + var(--i) * 300ms) linear backwards; }
 
-/* What the phone does runs through the computer. */
-.g-line { opacity: 0; transition: opacity 300ms linear; }
-.g-line b { position: absolute; inset: 2px 0; border-radius: 2px; background: rgba(76, 195, 138, 0.35); transform-origin: 100% 50%; }
-.g-1 .g-line, .g-2 .g-line { opacity: 1; }
-.g-1 .g-line b { animation: g-reach 700ms 6200ms cubic-bezier(0.3, 0, 0.1, 1) backwards; }
-@keyframes g-reach { from { transform: scaleX(0); } }
-.g-line i { position: absolute; top: 0; right: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0; }
-.g-2 .g-line i { animation: g-run 1400ms 6300ms linear infinite; }
-.g-2 .g-line i:nth-of-type(2) { animation-delay: 6650ms; }
-.g-2 .g-line i:nth-of-type(3) { animation-delay: 7000ms; }
-.g-2 .g-line i:nth-of-type(4) { animation-delay: 7350ms; }
-@keyframes g-run { 0% { opacity: 0; transform: none; } 12%, 88% { opacity: 1; } 100% { opacity: 0; transform: translateX(-111px); } }
+/* What the phone does goes through the computer: an arc from one to the other. */
+.g-arc { opacity: 0; transition: opacity 300ms linear; }
+.g-1 .g-arc, .g-2 .g-arc { opacity: 1; }
+.g-arc svg { display: block; overflow: visible; }
+.g-arc path { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; opacity: 0.45; }
+.g-arc path + path { stroke: #a5f0cb; stroke-width: 3.5; stroke-dasharray: 9 200; stroke-dashoffset: 9; opacity: 0; }
+.g-arc circle { fill: var(--accent); }
+.g-1 .g-arc path:first-child { animation: g-reach 900ms 6300ms cubic-bezier(0.4, 0, 0.1, 1) backwards; }
+@keyframes g-reach { from { stroke-dashoffset: 100; } }
+.g-1 .g-arc circle { animation: g-show 200ms 6250ms linear backwards; }
+.g-1 .g-arc circle:last-child { animation-delay: 7050ms; }
+.g-2 .g-arc path + path { animation: g-run 2000ms 5600ms cubic-bezier(0.4, 0.1, 0.6, 0.9) infinite; }
+.g-2 .g-arc path + path + path { animation-delay: 6600ms; }
+@keyframes g-run { from { opacity: 0; stroke-dashoffset: 9; } 15%, 85% { opacity: 1; } to { opacity: 0; stroke-dashoffset: -100; } }
 
 .g-words { position: relative; min-height: 84px; animation: g-words 420ms var(--ease); }
 @keyframes g-words { from { opacity: 0; transform: translateY(8px); } }

@@ -55,46 +55,50 @@ const WAY: { at: number; shot: Shot; drift?: number }[][] = [
 const KEYS = ["x", "y", "z", "rx", "ry", "near"] as const;
 
 const Helmet = () => <svg width="20" height="20" viewBox="24 20 208 208" fill="currentColor"><path d="M48 112a80 80 0 0 1 160 0v54a16 16 0 0 1-4.7 11.3l-39.64 39.66A8 8 0 0 1 150 211.3V164h22a12 12 0 0 0 12-12v-6a18 18 0 0 0-18-18H90a18 18 0 0 0-18 18v6a12 12 0 0 0 12 12h22v47.3a8 8 0 0 1-13.66 5.66L52.7 177.3A16 16 0 0 1 48 166z" /></svg>;
+/** A text of the app. Only in the steps of `on` it can be read, otherwise it's a bar as long. */
+const T = ({ on = "", children }: { on?: string; children: ReactNode }) => (
+  <span className={`t ${[...on].map((n) => `t${n}`).join(" ")}`}><span>{children}</span></span>
+);
 const digit = (i: number) => ({ "--i": i }) as CSSProperties;
 /** "00:00:01", and it goes on. */
 const Time = () => <span className="m-time">00:00:0<span><i>{"123456789".split("").map((n) => <s key={n}>{n}</s>)}</i></span></span>;
 
-const Device = ({ icon, name, about, className = "", children }: { icon: ReactNode; name: string; about: string; className?: string; children?: ReactNode }) => (
-  <div className={`m-dev ${className}`}><span className="m-dot">{icon}</span><span><b>{name}</b><small>{about}</small></span>{children}</div>
+const Device = ({ icon, name, about, on = "012", tells = "", className = "", children }: { icon: ReactNode; name: string; about: string; on?: string; tells?: string; className?: string; children?: ReactNode }) => (
+  <div className={`m-dev ${className}`}><span className="m-dot">{icon}</span><span><b><T on={on}>{name}</T></b><small><T on={tells}>{about}</T></small></span>{children}</div>
 );
 /** Settings, Devices: this device, the one paired with it, and pairing. */
 const Devices = ({ here, name, about, there, children }: { here: ReactNode; name: string; about: string; there: string; children: ReactNode }) => (
   <div className="m-list">
     <Device className="m-here" icon={here} name={name} about={about}><CircleHelp size={20} strokeWidth={1.5} /></Device>
-    <Device className="m-there" icon={<MonitorSmartphone size={20} strokeWidth={1.5} />} name={there} about="Nearby"><span className="m-ghost">Forget</span></Device>
-    <Device className="m-add" icon={<Plus size={20} strokeWidth={1.5} />} name="Pair a device" about="To use this one's connection" />
+    <Device className="m-there" icon={<MonitorSmartphone size={20} strokeWidth={1.5} />} name={there} about="Nearby" tells="1"><span className="m-ghost"><T>Forget</T></span></Device>
+    <Device className="m-add" icon={<Plus size={20} strokeWidth={1.5} />} name="Pair a device" on="01" about="To use this one's connection" />
     <div className="m-panel">{children}</div>
   </div>
 );
-const Share = () => <div className="m-share"><span><b>Share with paired devices</b><small>They can connect through it with one tap</small></span><i /></div>;
+const Share = () => <div className="m-share"><span><b><T>Share with paired devices</T></b><small><T>They can connect through it with one tap</T></small></span><i /></div>;
 
 const FACTS = [["Protocol", "VLESS"], ["Server", "de.example.net"], ["Port", "443"], ["Latency", "32 ms"], ["Data left", "70.7 GB"], ["Expires", "22 days"]];
 /** Leonida on the computer, as it is there. */
 const Desktop = () => (
   <div className="m m-pc">
     <div className="m-side">
-      <span className="m-brand"><Helmet />Leonida<ChevronUp size={14} strokeWidth={1.5} /></span>
-      <span className="m-state"><span><small>Your connection</small><b>Not connected</b></span><span><small>Connected for</small><b><Time /></b></span></span>
-      <span className="m-route"><i /><span>This computer</span><i /><span><b>Germany</b><small>Example</small></span></span>
-      {FACTS.map(([k, v]) => <span key={k} className="m-fact"><span>{k}</span><b className={k === "Latency" ? "m-green" : ""}>{v}</b></span>)}
-      <span className="m-slider"><i /><em>Slide to connect</em><em>Slide to disconnect</em><b><ArrowRight size={18} strokeWidth={1.5} /><ArrowLeft size={18} strokeWidth={1.5} /></b></span>
+      <span className="m-brand"><Helmet /><T on="012">Leonida</T><ChevronUp size={14} strokeWidth={1.5} /></span>
+      <span className="m-state"><span><small><T>Your connection</T></small><b><T on="2">Not connected</T></b></span><span><small><T on="2">Connected for</T></small><b><Time /></b></span></span>
+      <span className="m-route"><i /><span><T>This computer</T></span><i /><span><b><T on="2">Germany</T></b><small><T>Example</T></small></span></span>
+      {FACTS.map(([k, v]) => <span key={k} className="m-fact"><T>{k}</T><b><T>{v}</T></b></span>)}
+      <span className="m-slider"><i /><em><T on="2">Slide to connect</T></em><em><T on="2">Slide to disconnect</T></em><b><ArrowRight size={18} strokeWidth={1.5} /><ArrowLeft size={18} strokeWidth={1.5} /></b></span>
     </div>
     <div className="m-main">
       <span className="m-window"><Minus size={14} strokeWidth={1.5} /><Square size={11} strokeWidth={1.5} /><X size={15} strokeWidth={1.5} /></span>
-      <h3>Settings<X size={16} strokeWidth={1.5} /></h3>
-      <div className="m-tabs"><span>Tunnel</span><span>General</span><b>Devices</b><span>Proxy</span><span>Sites</span><span>V2Ray</span><span>OpenVPN</span></div>
+      <h3><T on="01">Settings</T><X size={16} strokeWidth={1.5} /></h3>
+      <div className="m-tabs"><span><T>Tunnel</T></span><span><T>General</T></span><b><T on="012">Devices</T></b><span><T>Proxy</T></span><span><T>Sites</T></span><span><T>V2Ray</T></span><span><T>OpenVPN</T></span></div>
       <Devices here={<Monitor size={20} strokeWidth={1.5} />} name="Your computer" about="This computer" there="Your phone">
         <div className="m-code">
-          <span>Type this on the other device</span>
+          <span><T on="1">Type this on the other device</T></span>
           <span>{CODE.map((n, i) => <b key={i} style={digit(i)}>{n}</b>)}</span>
-          <small>There, open Settings, Devices, Pair a device, and pick this one</small>
+          <small><T>There, open Settings, Devices, Pair a device, and pick this one</T></small>
         </div>
-        <span className="m-ghost"><X size={14} strokeWidth={1.5} />Stop pairing</span>
+        <span className="m-ghost"><X size={14} strokeWidth={1.5} /><T>Stop pairing</T></span>
       </Devices>
       <Share />
     </div>
@@ -106,38 +110,38 @@ const SERVERS = [["DE", "Frankfurt", "VLESS", 32], ["NL", "Amsterdam", "VLESS", 
 const Mobile = () => (
   <div className="m m-phone">
     <div className="m-page">
-      <h3>Settings</h3>
-      <div className="m-tabs"><span>Tunnel</span><span>General</span><b>Devices</b><span>Sites</span><span>V2Ray</span></div>
+      <h3><T on="01">Settings</T></h3>
+      <div className="m-tabs"><span><T>Tunnel</T></span><span><T>General</T></span><b><T on="012">Devices</T></b><span><T>Sites</T></span><span><T>V2Ray</T></span></div>
       <div className="m-card">
         <Devices here={<Smartphone size={20} strokeWidth={1.5} />} name="Your phone" about="This phone" there="Your computer">
-          <small>The code Your computer shows</small>
+          <small><T on="1">The code Your computer shows</T></small>
           <span className="m-field">{CODE.map((n, i) => <s key={i} style={digit(i)}>{n}</s>)}</span>
-          <span className="m-pair"><span className="m-ghost">Back</span><span className="m-primary">Pair<i className="m-finger" /></span></span>
+          <span className="m-pair"><span className="m-ghost"><T>Back</T></span><span className="m-primary">Pair<i className="m-finger" /></span></span>
         </Devices>
       </div>
       <div className="m-card"><Share /></div>
     </div>
     <div className="m-page m-profiles">
-      <h3>Profiles<span className="m-plus"><Plus size={18} strokeWidth={1.75} /><ChevronDown size={14} strokeWidth={1.75} /></span></h3>
+      <h3><T on="2">Profiles</T><span className="m-plus"><Plus size={18} strokeWidth={1.75} /><ChevronDown size={14} strokeWidth={1.75} /></span></h3>
       <div className="m-card m-through">
         <span className="m-box"><MonitorSmartphone size={20} strokeWidth={1.5} /></span>
-        <span><b>Your computer</b><small>Connected to Germany</small></span>
+        <span><b><T on="2">Your computer</T></b><small><T on="2">Connected to Germany</T></small></span>
         <span className="m-primary">Connect through it<i className="m-finger" /></span>
       </div>
-      <div className="m-sub"><b>Example<ChevronUp size={14} strokeWidth={1.5} /></b><small>Updated just now</small><span><span><b>70.7 GB</b> left of 100 GB</span><span><b>22</b> days left</span></span><i /></div>
+      <div className="m-sub"><b><T>Example</T><ChevronUp size={14} strokeWidth={1.5} /></b><small><T>Updated just now</T></small><span><T>70.7 GB left of 100 GB</T><T>22 days left</T></span><i /></div>
       <div className="m-card m-servers">
-        {SERVERS.map(([country, name, kind, ms]) => <div key={name}><Flag country={country} /><span><b>{name}</b><small>{kind}</small></span><em>{ms} ms</em></div>)}
+        {SERVERS.map(([country, name, kind, ms]) => <div key={name}><Flag country={country} /><span><b><T>{name}</T></b><small><T>{kind}</T></small></span><em><T>{`${ms} ms`}</T></em></div>)}
       </div>
     </div>
     <div className="m-page m-home">
       <span className="m-dial"><Earth country="DE" /><svg viewBox="0 0 100 100">{Array.from({ length: 60 }, (_, i) => <path key={i} className={i < 5 ? "on" : ""} style={digit(i)} d="M50 2.4v4.2" transform={`rotate(${i * 6} 50 50)`} />)}</svg></span>
       <Time />
-      <span className="m-speed"><span><ArrowDown size={16} strokeWidth={1.5} />4.2 MB/s</span><span><ArrowUp size={16} strokeWidth={1.5} />310 KB/s</span></span>
-      <div className="m-card m-server"><div><Flag country="DE" /><span><b>Germany via Your computer</b><small>Paired device</small></span><ChevronRight size={18} strokeWidth={1.5} /></div></div>
-      <span className="m-slider"><i /><em>Slide to disconnect</em><b><ArrowLeft size={20} strokeWidth={1.5} /></b></span>
+      <span className="m-speed"><span><ArrowDown size={16} strokeWidth={1.5} /><T>4.2 MB/s</T></span><span><ArrowUp size={16} strokeWidth={1.5} /><T>310 KB/s</T></span></span>
+      <div className="m-card m-server"><div><Flag country="DE" /><span><b><T on="2">Germany via Your computer</T></b><small><T>Paired device</T></small></span><ChevronRight size={18} strokeWidth={1.5} /></div></div>
+      <span className="m-slider"><i /><em><T on="2">Slide to disconnect</T></em><b><ArrowLeft size={20} strokeWidth={1.5} /></b></span>
     </div>
-    <span className="m-brand"><Helmet />Leonida</span>
-    <div className="m-nav"><i /><span><Shield size={20} strokeWidth={1.5} />Connection</span><span><List size={20} strokeWidth={1.5} />Profiles</span><span><Settings2 size={20} strokeWidth={1.5} />Settings</span></div>
+    <span className="m-brand"><Helmet /><T on="012">Leonida</T></span>
+    <div className="m-nav"><i /><span><Shield size={20} strokeWidth={1.5} /><T on="2">Connection</T></span><span><List size={20} strokeWidth={1.5} /><T on="2">Profiles</T></span><span><Settings2 size={20} strokeWidth={1.5} /><T on="01">Settings</T></span></div>
   </div>
 );
 
@@ -150,6 +154,18 @@ const Deck = () => (
     <rect x="58" y="71" width="60" height="37" rx="3" fill="#6b6b73" stroke="#4d4d54" strokeWidth="0.5" />
   </svg>
 );
+
+/** Upright between the top of the laptop and the top of the phone, 400 long. */
+const ARC = (() => {
+  const [a, b] = [lid(1, 176, 116).transformPoint(new DOMPoint(150, 0)), phone(0, 62, 126).transformPoint(new DOMPoint(31, 0))];
+  const long = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  const [x, y, z] = [(b.x - a.x) / long, (b.y - a.y) / long, (b.z - a.z) / long];
+  const up = Math.sqrt(1 - y * y);
+  // Down, at a right angle to the way from one to the other.
+  const down = [(-y * x) / up, up, (-y * z) / up];
+  const k = long / 392;
+  return new DOMMatrix([x * k, y * k, z * k, 0, down[0] * k, down[1] * k, down[2] * k, 0, 0, 0, 1, 0, a.x, a.y, a.z, 1]).translate(-4, -116);
+})();
 
 const slices = (n: number, gap: number, name: string, w: number, h: number, place: (deep: number) => DOMMatrix): Plane[] =>
   Array.from({ length: n }, (_, i) => ({ name: `g-slice ${name} ${i === 0 || i === n - 1 ? "edge" : ""}`, w, h, at: place((i - (n - 1) / 2) * gap) }));
@@ -169,9 +185,9 @@ const SCENE: Plane[] = [
   { name: "g-hinge", w: 120, h: 5, at: at(-52, 22.5, -69, 0, 0, 120, 5) },
   ...slices(3, 1.2, "g-lid", 176, 116, (deep) => lid(deep, 176, 116)),
   { name: "g-screen g-of-pc", w: 176 * 3, h: 116 * 3, at: lid(1.3, 176 * 3, 116 * 3, 1 / 3), what: <Desktop /> },
-  { name: "g-line", w: 118, h: 7, at: new DOMMatrix().translate(106, 0, 46).rotate(0, -18, 0).translate(-118, -3.5), what: <><b /><i /><i /><i /><i /></> },
   ...slices(7, 1.2, "g-phone", 62, 126, (deep) => phone(deep, 62, 126)),
   { name: "g-screen g-of-phone", w: 62 * 5, h: 126 * 5, at: phone(3.7, 62 * 5, 126 * 5, 1 / 5), what: <Mobile /> },
+  { name: "g-arc", w: 400, h: 120, at: ARC, what: <svg viewBox="0 0 400 120" fill="none">{["M396 116Q200 -60 4 116"].map((d) => [<path key="a" d={d} pathLength="100" />, <path key="b" d={d} pathLength="100" />, <path key="c" d={d} pathLength="100" />])}<circle cx="396" cy="116" r="3.5" /><circle cx="4" cy="116" r="3.5" /></svg> },
 ];
 
 /** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. */
