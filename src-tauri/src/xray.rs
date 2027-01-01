@@ -670,7 +670,10 @@ pub fn free_ports(settings: &Settings) -> (u16, u16) {
     let free = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).ok();
     // The last xray may need a moment to let go of them.
     for _ in 0..10 {
-        if socks != http && free(socks).is_some() && free(http).is_some() {
+        if socks == http {
+            break;
+        }
+        if free(socks).is_some() && free(http).is_some() {
             return (socks, http);
         }
         std::thread::sleep(std::time::Duration::from_millis(200));

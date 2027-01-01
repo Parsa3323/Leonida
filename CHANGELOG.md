@@ -5,6 +5,9 @@ Only the main changes of each version. Smaller fixes are left out.
 ## Unreleased
 
 - Other apps on a phone can no longer reach Leonida's own ports and find out your server's address through them.
+- V2Ray and WireGuard connect as soon as they're ready, over half a second sooner.
+- Your server stays selected when your provider changes its link.
+- The connection page on phones uses less battery.
 
 ## 0.9.2
 

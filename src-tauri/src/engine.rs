@@ -250,7 +250,22 @@ pub fn start(config: &Path, log: &Path, data: &Path) -> Result<Running, String> 
     start_with(&bundled, config, log)
 }
 
+/// Removes the sockets an xray that was stopped left behind: with one still
+/// there, the next xray with the same config ends right away.
+fn clear_sockets(config: &Path) {
+    let read = std::fs::read(config).unwrap_or_default();
+    let config: serde_json::Value = serde_json::from_slice(&read).unwrap_or_default();
+    for inbound in config["inbounds"].as_array().into_iter().flatten() {
+        if let Some(file) = inbound["listen"].as_str()
+            && file.ends_with(".sock")
+        {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
 fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> {
+    clear_sockets(config);
     let log_file = File::create(log).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(bin);
     cmd.arg("run")
@@ -293,7 +308,15 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
     child::tie(&child);
     #[cfg(all(unix, desktop))]
     let _ = std::fs::write(config.with_extension("pid"), child.id().to_string());
-    std::thread::sleep(Duration::from_millis(600));
+    // It says when it's ready, unless its log is set to say less. What's wrong
+    // with a config shows within this time too.
+    for _ in 0..30 {
+        std::thread::sleep(Duration::from_millis(20));
+        let ended = matches!(child.try_wait(), Ok(Some(_)));
+        if ended || std::fs::read_to_string(log).is_ok_and(|l| up(&l)) {
+            break;
+        }
+    }
     if let Ok(Some(status)) = child.try_wait() {
         let out = std::fs::read_to_string(log).unwrap_or_default();
         let last = out
@@ -306,6 +329,12 @@ fn start_with(bin: &Path, config: &Path, log: &Path) -> Result<Running, String> 
         return Err(plain(last));
     }
     Ok(Running { child })
+}
+
+/// Whether xray's log says that it's running.
+fn up(log: &str) -> bool {
+    log.lines()
+        .any(|l| l.contains("core: Xray ") && l.trim_end().ends_with(" started"))
 }
 
 /// What xray's last words mean for the person connecting.
@@ -360,14 +389,6 @@ pub fn start_quick(dir: &Path, fd: i32) -> Result<u32, String> {
     let raw = std::fs::read(dir.join("quick.json")).map_err(|e| e.to_string())?;
     let quick: Quick = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
     let _ = DATA.set(quick.data.clone());
-    // One left behind would keep xray from starting.
-    if let Some(file) = quick
-        .stats
-        .as_deref()
-        .and_then(|s| s.strip_prefix("unix://"))
-    {
-        let _ = std::fs::remove_file(file);
-    }
     TUN_FD.store(fd, std::sync::atomic::Ordering::SeqCst);
     let started = start(&quick.config, &quick.log, &quick.data);
     TUN_FD.store(-1, std::sync::atomic::Ordering::SeqCst);
@@ -392,4 +413,37 @@ pub extern "system" fn Java_com_leonida_app_LeonidaVpn_startXray(
         return -1;
     };
     start_quick(Path::new(&dir), fd).map_or(-1, |pid| pid as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_socket_left_behind_is_cleared() {
+        let dir = std::env::temp_dir().join(format!("leonida-sockets-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (left, other) = (dir.join("stats.sock"), dir.join("state.json"));
+        std::fs::write(&left, "").unwrap();
+        std::fs::write(&other, "").unwrap();
+        // As Leonida itself writes it on a phone.
+        let mut config = serde_json::json!({
+            "inbounds": [{ "listen": "127.0.0.1" }, { "listen": other }],
+            "outbounds": [{ "tag": "proxy" }],
+        });
+        crate::xray::count(&mut config, &format!("unix://{}", left.display()), false);
+        let file = dir.join("xray.json");
+        std::fs::write(&file, config.to_string()).unwrap();
+        clear_sockets(&file);
+        assert!(!left.exists() && other.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn xray_says_when_it_is_up() {
+        assert!(!up("Xray 26.1.1 (Xray, Penetrates Everything.)"));
+        assert!(up(
+            "2027/01/01 12:00:00 [Warning] core: Xray 26.1.1 started\n"
+        ));
+    }
 }

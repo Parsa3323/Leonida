@@ -523,6 +523,30 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
     })
 }
 
+/// Gives the servers of a new list the ids they had. Some providers change
+/// their links each time, so what has no exact match goes by its name and
+/// protocol. Not OpenVPN, as a login is saved for the id.
+fn keep_ids(mut old: Vec<&Profile>, new: &mut [Profile]) {
+    let mut left = Vec::new();
+    for p in new {
+        match old.iter().position(|o| o.raw == p.raw) {
+            Some(i) => p.id.clone_from(&old.remove(i).id),
+            None => left.push(p),
+        }
+    }
+    for p in left {
+        let same = |o: &&Profile| {
+            o.kind != profile::Kind::Openvpn
+                && o.kind == p.kind
+                && o.protocol == p.protocol
+                && o.name == p.name
+        };
+        if let Some(i) = old.iter().position(same) {
+            p.id.clone_from(&old.remove(i).id);
+        }
+    }
+}
+
 /// Fetch a subscription or panel account and replace its profiles. Adds it
 /// if `id` is new.
 async fn sync_subscription(
@@ -547,17 +571,11 @@ async fn sync_subscription(
         };
         let mut d = state.data.lock().unwrap();
         // The same server keeps its id, so it stays selected.
-        let mut old: Vec<(String, String)> = d
+        let old = d
             .profiles
             .iter()
-            .filter(|p| p.subscription_id.as_deref() == Some(&id))
-            .map(|p| (p.id.clone(), p.raw.clone()))
-            .collect();
-        for p in &mut profiles {
-            if let Some(i) = old.iter().position(|(_, raw)| *raw == p.raw) {
-                p.id = old.swap_remove(i).0;
-            }
-        }
+            .filter(|p| p.subscription_id.as_deref() == Some(&id));
+        keep_ids(old.collect(), &mut profiles);
         // Keep the profile you're connected through, so the UI doesn't lose it.
         d.profiles.retain(|p| {
             p.subscription_id.as_deref() != Some(&id)

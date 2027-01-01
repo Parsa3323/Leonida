@@ -319,6 +319,30 @@ fn percent_decode(s: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn servers_keep_their_ids_when_links_change() {
+        let make = |id: &str, sni: &str, name: &str| {
+            let link = format!(
+                "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?security=tls&sni={sni}#{name}"
+            );
+            parse(&link, id.into()).unwrap()
+        };
+        let old = [
+            make("a", "one", "DE"),
+            make("b", "two", "NL"),
+            make("c", "x", "NL"),
+        ];
+        // DE's link changed, the second NL's didn't, and FR is new.
+        let mut new = [
+            make("1", "new", "DE"),
+            make("2", "new", "NL"),
+            make("3", "x", "NL"),
+            make("4", "y", "FR"),
+        ];
+        crate::keep_ids(old.iter().collect(), &mut new);
+        assert_eq!(new.map(|p| p.id), ["a", "b", "c", "4"]);
+    }
+
     fn ids() -> impl FnMut() -> String {
         let mut n = 0;
         move || {
