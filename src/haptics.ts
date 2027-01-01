@@ -11,6 +11,22 @@ export const feel = (kind: string) => {
 export const felt = (kind: string) =>
   isPhone ? Promise.race([invoke("feel", { kind }).catch(() => {}), new Promise((r) => setTimeout(r, 150))]) : Promise.resolve();
 
+/**
+ * How long a vibration takes from being asked for until it's felt, less how
+ * long a picture takes to reach the screen. Measured on this phone, in seconds.
+ */
+export async function hapticLead() {
+  if (!isPhone) return 0;
+  let best = 60;
+  for (let i = 0; i < 3; i++) {
+    const t = performance.now();
+    await felt("none");
+    best = Math.min(best, performance.now() - t);
+  }
+  // The motor itself takes some 28 ms to start, a picture some 16 to show.
+  return (best + 12) / 1000;
+}
+
 /** A light tick, for taps and for passing a step. */
 export const tick = () => feel("tick");
 /** A firmer tick, for changing page or tab. */

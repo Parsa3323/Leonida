@@ -55,7 +55,7 @@ export default function ShareDialog({ title, text, note, onLeo, onClose }: Props
         ) : (
           <p className="dialog-text">{qr === null ? "This profile is too long for a QR code. Copy its text, and paste it into Leonida on the other device" : "Scan it, or copy its text"}</p>
         )}
-        <p className="share-note">{note}</p>
+        {note && <p className="share-note">{note}</p>}
         {leo && (
           <button className="share-leo" onClick={onLeo}>
             <Nfc size={22} strokeWidth={1.5} />

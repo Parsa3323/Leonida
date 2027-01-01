@@ -1,67 +1,142 @@
-/* How paired devices work: a computer and a phone on one floor. Everything
-   that moves is a transform or an opacity. */
-.dialog.guide { gap: 0; width: 420px; max-height: calc(100vh - 48px); overflow: hidden auto; padding: 0 24px 24px; text-align: center; }
+/* How paired devices work, filmed: a computer and a phone on one floor.
+   DeviceGuide.tsx moves the camera. Everything else that moves is a
+   transform or an opacity, timed from the start of its step. */
+.dialog.guide { gap: 0; width: 440px; max-height: calc(100vh - 48px); overflow: hidden auto; padding: 0 24px 24px; text-align: center; }
 .android .dialog.guide { border-radius: 24px; }
 .guide > .primary { justify-content: center; width: 100%; height: 40px; }
 .android .guide > .primary { height: 52px; border-radius: 16px; font-size: 16px; }
-.g-stage { height: 272px; margin: 0 -24px; display: grid; place-items: center; overflow: hidden; perspective: 1000px; }
-.g-world { position: relative; width: 0; height: 0; transform-style: preserve-3d; animation: g-sway 15.6s ease-in-out infinite; }
-@keyframes g-sway { 0%, 100% { transform: translateY(44px) rotateX(-20deg) rotateY(-24deg); } 50% { transform: translateY(44px) rotateX(-20deg) rotateY(16deg); } }
-.g-world div, .g-line { position: absolute; transform-style: preserve-3d; }
+.g-stage { position: relative; height: 296px; margin: 0 -24px; display: grid; place-items: center; overflow: hidden; perspective: 1000px; touch-action: pan-y; cursor: grab; user-select: none; }
+.g-stage:active { cursor: grabbing; }
+/* The edge of the picture, so nothing is cut off hard when the camera is near. */
+.g-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--surface), transparent 12%, transparent 84%, var(--surface)); }
+.g-world { position: relative; width: 0; height: 0; transform-style: preserve-3d; }
+.g-world div, .g-line, .g-up { position: absolute; transform-style: preserve-3d; }
 .g-slice { position: absolute; inset: 0; border-radius: inherit; background: #45454b; }
 .g-slice:first-child, .g-slice:nth-last-child(2) { background: #5b5b62; }
 
-.g-floor { position: absolute; left: -190px; top: -190px; width: 380px; height: 380px; border-radius: 50%; transform: translateY(33px) rotateX(90deg); background: radial-gradient(closest-side, rgba(0, 0, 0, 0.42), transparent); }
+.g-floor { position: absolute; left: -210px; top: -210px; width: 420px; height: 420px; border-radius: 50%; transform: translateY(33px) rotateX(90deg); background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.18) 60%, transparent); }
 .g-laptop { left: -140px; top: -32px; width: 176px; height: 64px; transform: translateZ(-14px); }
-.g-base { left: 0; top: 0; width: 176px; height: 116px; border-radius: 10px; transform: translateY(0) rotateX(90deg); }
-.g-keys { inset: 12px 14px 44px; border-radius: 5px; transform: translateZ(3.4px); background: repeating-linear-gradient(90deg, #26262a 0 10px, transparent 10px 12.4px), #3a3a3f; }
+.g-base { left: 0; bottom: -52px; width: 176px; height: 116px; border-radius: 10px; transform: rotateX(90deg); }
+.g-keys { inset: 12px 14px 44px; border-radius: 5px; transform: translateZ(3.4px); background: repeating-linear-gradient(0deg, #3a3a3f 0 1.6px, transparent 1.6px 12px), repeating-linear-gradient(90deg, #26262a 0 10px, transparent 10px 12.4px), #3a3a3f; }
 .g-keys::after { content: ""; position: absolute; left: 50%; bottom: -36px; width: 54px; height: 28px; margin-left: -27px; border-radius: 4px; background: #3a3a3f; }
 .g-lid { left: 0; bottom: 6px; width: 176px; height: 116px; border-radius: 10px; transform-origin: 50% 100%; transform: translateZ(-58px) rotateX(-14deg); }
-.g-base { top: auto; bottom: -52px; }
+.first .g-lid { animation: g-open 1300ms 150ms cubic-bezier(0.3, 0, 0.15, 1) backwards; }
+@keyframes g-open { from { transform: translateZ(-58px) rotateX(86deg); } }
 .g-phone { left: 76px; top: -94px; width: 62px; height: 126px; border-radius: 13px; transform: translateZ(46px) rotateY(-10deg); }
-.g-front { inset: 0; border-radius: inherit; background: linear-gradient(160deg, #1d1d20, #101012 60%); box-shadow: inset 0 0 0 3px #09090a; backface-visibility: hidden; }
-.g-lid .g-front { transform: translateZ(2.6px); }
-.g-phone .g-front { transform: translateZ(4.7px); }
-.g-phone .g-front::before { content: ""; position: absolute; top: 7px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #000; }
+.first .g-phone { animation: g-come 1100ms 1250ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes g-come { from { opacity: 0; transform: translate3d(150px, -70px, 130px) rotateY(-150deg) rotateZ(14deg); } 30% { opacity: 1; } }
+/* Twice the size and scaled down, and kept as its own layer: sharp when the camera is near. */
+.g-world .g-front { inset: auto; left: 0; top: 0; width: 200%; height: 200%; transform-origin: 0 0; will-change: transform; transform-style: flat; }
+.g-front { overflow: hidden; background: linear-gradient(160deg, #1d1d20, #101012 60%); box-shadow: inset 0 0 0 6px #09090a; backface-visibility: hidden; }
+.g-lid .g-front { border-radius: 20px; transform: translateZ(2.6px) scale(0.5); }
+.g-phone .g-front { border-radius: 26px; transform: translateZ(4.7px) scale(0.5); }
+/* A light that runs over the glass as each step begins. */
+.g-front::after { content: ""; position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.1) 50%, transparent 58%); transform: translateX(-70%); }
+.first .g-front::after { animation: g-glint 1500ms 1500ms cubic-bezier(0.3, 0, 0.3, 1); }
+.g-1 .g-lid .g-front::after { animation: g-glint 1600ms 300ms cubic-bezier(0.3, 0, 0.3, 1); }
+.g-2 .g-phone .g-front::after { animation: g-glint 1600ms 2700ms cubic-bezier(0.3, 0, 0.3, 1); }
+@keyframes g-glint { to { transform: translateX(70%); } }
+.g-phone .g-front::before { content: ""; position: absolute; z-index: 1; top: 14px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #000; }
 
-.g-world .g-screen { inset: 0; transform-style: flat; }
-.g-screen > span { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: scale(0.8); transition: opacity 300ms linear, transform 500ms cubic-bezier(0.2, 1.3, 0.4, 1); }
-.g-0 .g-find, .g-1 .g-code, .g-2 .g-on { opacity: 1; transform: none; transition-delay: 260ms; }
-.g-find { color: var(--text-2); }
-.g-screen .g-code { grid-template-columns: repeat(6, 18px); gap: 4px; align-content: center; justify-content: center; }
-.g-phone .g-code { grid-template-columns: repeat(3, 13px); gap: 3px; }
-.g-code b { width: 100%; height: 25px; border-radius: 4px; display: grid; place-items: center; background: #303034; color: var(--text); font: 500 14px/1 var(--mono, monospace); }
-.g-phone .g-code b { height: 18px; border-radius: 3px; font-size: 11px; }
+.g-world .g-screen { inset: 0; }
+.g-screen > span { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; opacity: 0; transition: opacity 260ms linear; }
+.g-0 .g-find, .g-1 .g-code, .g-2 .g-app { opacity: 1; transition-delay: 160ms; }
+.g-find svg { width: 56px; height: 56px; color: var(--text); }
+.g-0 .g-find path { animation: g-wave 1800ms calc(1700ms + var(--n, 0) * 180ms) ease-in-out infinite; }
+.g-find path:nth-of-type(2), .g-find path:nth-of-type(3) { --n: 1; }
+.g-find path:nth-of-type(4) { --n: 2; }
+@keyframes g-wave { 0%, 60%, 100% { opacity: 1; } 25% { opacity: 0.25; } }
+
+/* The code: dealt out on the computer, typed on the phone. */
+.g-screen .g-code { grid-template-columns: repeat(6, 40px); gap: 10px; justify-content: center; perspective: 300px; }
+.g-phone .g-code { grid-template-columns: repeat(3, 28px); gap: 7px; }
+.g-code b { width: 100%; height: 56px; border-radius: 9px; display: grid; place-items: center; background: #303034; color: var(--text); font: 500 30px/1 var(--mono, monospace); }
+.g-phone .g-code b { height: 40px; border-radius: 7px; font-size: 22px; }
 .g-code s { text-decoration: none; }
-/* The phone types what the computer shows, one by one. */
-.g-1 .typed s { animation: g-type 1ms calc(1100ms + var(--i) * 330ms) backwards; }
-@keyframes g-type { from { opacity: 0; } }
-.g-1 .g-code b { animation: g-right 1ms 3600ms forwards; }
+.g-1 .g-lid .g-code b { animation: g-deal 520ms calc(450ms + var(--i) * 110ms) cubic-bezier(0.2, 1.4, 0.4, 1) backwards, g-right 260ms 5500ms linear forwards; }
+@keyframes g-deal { from { opacity: 0; transform: translateY(26px) rotateX(-80deg); } }
+.g-1 .g-phone .g-code s { animation: g-type 260ms calc(3000ms + var(--i) * 250ms) cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+@keyframes g-type { from { opacity: 0; transform: scale(1.7); } }
+.g-1 .g-phone .g-code b { animation: g-press 260ms calc(3000ms + var(--i) * 250ms) ease-out, g-right 260ms 4750ms linear forwards; }
+@keyframes g-press { 30% { transform: scale(0.88); background: #4a4a50; } }
 @keyframes g-right { to { background: var(--accent); color: #000; } }
-.g-on svg { box-sizing: content-box; padding: 9px; border-radius: 50%; background: var(--accent); color: #000; }
-.g-phone .g-on svg { width: 16px; height: 16px; padding: 7px; }
-/* The phone joins a moment after the computer. */
-.g-2 .g-phone .g-on { transition-delay: 1500ms; }
+.g-1 .g-code { animation: g-away 300ms 6400ms linear forwards; }
+@keyframes g-away { to { opacity: 0; transform: scale(0.85); } }
+.g-paired svg { box-sizing: content-box; padding: 18px; border-radius: 50%; background: var(--accent); color: #000; }
+.g-phone .g-paired svg { width: 32px; height: 32px; padding: 14px; }
+.g-1 .g-paired { opacity: 1; transition: none; animation: g-in 460ms 6560ms cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+@keyframes g-in { from { opacity: 0; transform: scale(0.5); } }
 
-/* One floor, one Wi-Fi: rings run out from the middle. */
-.g-ring { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%; border: 2px solid rgba(237, 237, 237, 0.7); opacity: 0; transform: translateY(32px) rotateX(90deg) scale(0.15); }
-.g-0 .g-ring { animation: g-ring 2600ms 300ms cubic-bezier(0.2, 0.6, 0.4, 1) infinite; }
-.g-0 .g-ring.two { animation-delay: 1000ms; }
-@keyframes g-ring { from { opacity: 0.9; transform: translateY(32px) rotateX(90deg) scale(0.15); } to { opacity: 0; transform: translateY(32px) rotateX(90deg) scale(1.15); } }
+/* Leonida in small: it slides, the ring fills, and it's connected. --at is when. */
+.g-lid { --at: 1100ms; --far: 92px; }
+.g-phone { --at: 3350ms; --far: 64px; }
+.g-screen .g-app { gap: 10px; }
+.g-phone .g-app { gap: 16px; }
+.g-dial { width: 76px; height: 76px; fill: none; stroke: #3a3a40; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.g-phone .g-dial { width: 72px; height: 72px; }
+.g-dial .on { stroke: var(--accent); stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.g-dial path { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 20; stroke-dashoffset: 20; }
+.g-2 .g-dial .on { animation: g-fill 620ms calc(var(--at) + 420ms) cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.g-2 .g-dial path { animation: g-fill 300ms calc(var(--at) + 960ms) ease-out forwards; }
+@keyframes g-fill { to { stroke-dashoffset: 0; } }
+.g-state { display: grid; font-size: 19px; line-height: 24px; font-weight: 500; white-space: nowrap; }
+.g-phone .g-state { font-size: 15px; line-height: 20px; }
+.g-state em { grid-area: 1 / 1; font-style: normal; }
+.g-state em + em { opacity: 0; color: var(--accent); }
+.g-2 .g-state em:first-child { animation: g-gone 160ms calc(var(--at) + 900ms) linear forwards; }
+.g-2 .g-state em + em { animation: g-there 240ms calc(var(--at) + 980ms) linear forwards; }
+@keyframes g-gone { to { opacity: 0; } }
+@keyframes g-there { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.g-slide { position: relative; width: 128px; height: 36px; border-radius: 18px; background: #2c2c30; }
+.g-phone .g-slide { width: 98px; height: 34px; }
+.g-slide i { position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: #000; }
+.g-phone .g-slide i { width: 28px; height: 28px; }
+.g-slide svg { width: 16px; height: 16px; }
+.g-2 .g-slide { animation: g-green 260ms calc(var(--at) + 420ms) linear forwards; }
+@keyframes g-green { to { background: var(--accent); } }
+.g-2 .g-slide i { animation: g-knob 480ms var(--at) cubic-bezier(0.5, 0, 0.2, 1) forwards; }
+@keyframes g-knob { to { transform: translateX(var(--far)); } }
 
-/* What the phone does runs through the computer. */
-.g-line { left: 106px; top: 30px; width: 118px; height: 3px; margin-left: -118px; border-radius: 2px; transform-origin: 100% 50%; transform: translateZ(46px) rotateY(-18deg) scaleX(0); background: rgba(76, 195, 138, 0.28); opacity: 0; transition: transform 600ms var(--ease), opacity 300ms linear; }
-.g-1 .g-line, .g-2 .g-line { opacity: 1; transform: translateZ(46px) rotateY(-18deg) scaleX(1); transition-delay: 3600ms; }
-.g-2 .g-line { transition-delay: 0s; }
-.g-line i { position: absolute; top: -2px; right: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0; }
-.g-2 .g-line i { animation: g-run 1500ms 1500ms linear infinite; }
-.g-2 .g-line i:nth-child(2) { animation-delay: 1875ms; }
-.g-2 .g-line i:nth-child(3) { animation-delay: 2250ms; }
-.g-2 .g-line i:nth-child(4) { animation-delay: 2625ms; }
+/* One floor, one Wi-Fi: rings run out from the computer. */
+.g-ring { position: absolute; left: -170px; top: -170px; width: 340px; height: 340px; border-radius: 50%; border: 2px solid rgba(237, 237, 237, 0.75); opacity: 0; }
+.g-0 .g-ring { animation: g-ring 2700ms 1900ms cubic-bezier(0.2, 0.5, 0.4, 1) infinite; }
+.g-0 .g-ring.two { animation-delay: 2800ms; }
+.g-0 .g-ring.three { animation-delay: 3700ms; }
+@keyframes g-ring { from { opacity: 0.9; transform: translateY(32px) rotateX(90deg) scale(0.1); } to { opacity: 0; transform: translateY(32px) rotateX(90deg) scale(1.15); } }
+
+/* What the phone does runs through the computer, and from there out to the internet. */
+.g-line { left: -12px; top: 30px; width: 118px; height: 3px; border-radius: 2px; transform-origin: 100% 50%; transform: translateZ(46px) rotateY(-18deg) scaleX(0); background: rgba(76, 195, 138, 0.3); opacity: 0; transition: opacity 300ms linear; }
+.g-1 .g-line, .g-2 .g-line { opacity: 1; transform: translateZ(46px) rotateY(-18deg); }
+.g-1 .g-line { animation: g-reach 700ms 6000ms cubic-bezier(0.3, 0, 0.1, 1) backwards; }
+@keyframes g-reach { from { transform: translateZ(46px) rotateY(-18deg) scaleX(0); } }
+.g-line i, .g-up i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0; }
+.g-line i { top: -2px; right: 0; }
+.g-2 .g-line i { animation: g-run 1400ms 4700ms linear infinite; }
+.g-2 .g-line i:nth-child(2) { animation-delay: 5050ms; }
+.g-2 .g-line i:nth-child(3) { animation-delay: 5400ms; }
+.g-2 .g-line i:nth-child(4) { animation-delay: 5750ms; }
 @keyframes g-run { 0% { opacity: 0; transform: none; } 12%, 88% { opacity: 1; } 100% { opacity: 0; transform: translateX(-111px); } }
+.g-up { left: -53.5px; top: -126px; width: 3px; height: 38px; border-radius: 2px; transform-origin: 50% 100%; transform: translateZ(-98px); background: linear-gradient(rgba(76, 195, 138, 0.5), rgba(76, 195, 138, 0.15)); opacity: 0; }
+.g-up i { left: -2px; bottom: 0; }
+.g-2 .g-up { opacity: 1; animation: g-rise 500ms 4900ms cubic-bezier(0.3, 0, 0.1, 1) backwards; }
+@keyframes g-rise { from { opacity: 0; transform: translateZ(-98px) scaleY(0); } }
+.g-2 .g-up i { animation: g-climb 900ms 5900ms linear infinite; }
+.g-2 .g-up i:nth-child(2) { animation-delay: 6200ms; }
+.g-2 .g-up i:nth-child(3) { animation-delay: 6500ms; }
+@keyframes g-climb { 0% { opacity: 0; transform: none; } 20%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-34px); } }
+/* The world, drawn with a few rings, that turns. */
+.g-globe { left: -84px; top: -190px; width: 64px; height: 64px; opacity: 0; transform: translateZ(-98px) scale(0.3); }
+.g-globe i { position: absolute; inset: 0; border: 2px solid rgba(237, 237, 237, 0.8); border-radius: 50%; }
+.g-globe i:nth-child(2) { transform: rotateY(45deg); }
+.g-globe i:nth-child(3) { transform: rotateY(90deg); }
+.g-globe i:nth-child(4) { transform: rotateY(135deg); }
+.g-globe i:nth-child(5) { transform: rotateX(90deg); }
+.g-2 .g-globe { opacity: 1; transform: translateZ(-98px) rotateZ(16deg); animation: g-world 700ms 4600ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards, g-spin 9s 5300ms linear infinite; }
+@keyframes g-world { from { opacity: 0; transform: translateZ(-98px) rotateZ(16deg) scale(0.2); } }
+@keyframes g-spin { from { transform: translateZ(-98px) rotateZ(16deg) rotateY(0); } to { transform: translateZ(-98px) rotateZ(16deg) rotateY(360deg); } }
 
-.g-words { min-height: 84px; animation: g-words 360ms var(--ease); }
-@keyframes g-words { from { opacity: 0; transform: translateY(6px); } }
+.g-words { min-height: 84px; animation: g-words 420ms var(--ease); }
+@keyframes g-words { from { opacity: 0; transform: translateY(8px); } }
 .g-words p { max-width: 320px; margin: 6px auto 0; color: var(--text-2); text-wrap: balance; }
 .android .g-words h2 { font-size: 20px; line-height: 28px; }
 .android .g-words p { font-size: 15px; line-height: 22px; }
@@ -70,9 +145,8 @@
 .g-steps button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #55555c; transition: background-color 200ms linear; }
 .g-steps button[aria-current]::before { background: var(--text); }
 
-:root.saving .guide *, .saver .guide * { animation-iteration-count: 1; }
-@media (max-height: 560px) { .g-stage { height: 200px; } }
-@media (prefers-reduced-motion: reduce) { .g-stage *, .g-words { animation: none !important; transition: none !important; } .g-world { transform: translateY(44px) rotateX(-20deg) rotateY(-18deg); } }
+@media (max-height: 580px) { .g-stage { height: 210px; } }
+@media (prefers-reduced-motion: reduce) { .g-stage *, .g-stage *::after, .g-words { animation: none !important; transition: none !important; } .g-1 .g-code { opacity: 0; } .g-2 .g-dial :is(.on, path) { stroke-dashoffset: 0; } .g-2 .g-state em:first-child { opacity: 0; } .g-2 .g-state em + em { opacity: 1; } }
 
 .dev.here { padding-right: 60px; }
 .dev-help { position: absolute; top: 50%; right: 12px; width: 40px; height: 40px; margin-top: -20px; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }

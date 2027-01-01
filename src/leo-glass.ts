@@ -20,7 +20,7 @@ const spring = (t: number, hz: number, z: number) => {
   return 1 - Math.exp(-z * w * t) * (Math.cos(d * t) + ((z * w) / d) * Math.sin(d * t));
 };
 
-/** When the wave starts, in seconds from `go`. The haptics in VpnPlugin.kt land on it. */
+/** When the wave starts, in seconds from `go`. */
 const LEAVES = 0.68;
 const COMES = 0.3;
 
@@ -79,6 +79,61 @@ void main() {
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
   gl_FragColor = vec4(col, 1.);
 }`;
+
+/** Where the page's pull, the card and the wave are, `s` seconds after it goes. */
+const WAVES = { out: 1.35, in: 1.4 };
+const waveAt = (kind: "out" | "in", s: number, high: number) => {
+  const w = part(s - (kind === "out" ? LEAVES : COMES), 0, WAVES[kind]);
+  return { w, r: -60 + (high + 330) * (1 - (1 - w) ** 1.35) };
+};
+const leaving = (s: number, home: number) => {
+  const go = part(s, 0, 0.76);
+  return { go, y: mix(home, -80, go ** 3 * (go * 0.55 + 0.45)) };
+};
+const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
+
+/**
+ * What's to be felt, and when. Nothing here is a time someone guessed: it runs
+ * through the same movements that are drawn, and notes where something happens.
+ */
+function moments(kind: "out" | "in", high: number, home: number, half: number) {
+  const list: { at: number; what: string }[] = [];
+  const tick = (at: number, strength: number) => list.push({ at, what: `leo-tick-${Math.round(strength * 100)}` });
+  let last = { y: leaving(0, home).y, r: -60, fall: 0 };
+  let steps = 0;
+  let rings = 0;
+  let landed = false;
+  let top = 0;
+  for (let s = 0; s < 2.4; s += 1 / 240) {
+    const { w, r } = waveAt(kind, s, high);
+    if (kind === "out") {
+      // A tick for every stretch of the way up, closer together as it gets faster.
+      const { y } = leaving(s, home);
+      const gone = Math.floor((home - y) / ((home + 80) / 7));
+      if (gone > steps && y > half) tick(s, 0.16 + 0.09 * (steps = gone));
+      // Its front edge goes through the top.
+      if (last.y > half * 0.9 && y <= half * 0.9) list.push({ at: s, what: "leo-hit" });
+      last.y = y;
+    } else {
+      const fall = falling(s);
+      if (!landed && fall >= 0.97) {
+        landed = true;
+        list.push({ at: s, what: "leo-land" });
+      }
+      // It went past its place, and turns back.
+      if (landed && !top && fall < last.fall) tick((top = s), 0.3);
+      if (w > 0 && last.r <= -60) list.push({ at: s, what: "leo-hit" });
+      last.fall = fall;
+    }
+    // The wave runs over the page: a softer tick for every seventh of it.
+    const ring = Math.floor((r + 30) / (high / 7));
+    if (w > 0 && w < 1 && ring > rings && ring < 8) tick(s, 0.62 * (1 - (rings = ring) / 8.5));
+    last.r = w > 0 ? r : -60;
+  }
+  // Two at once would cut each other off. The strong ones win.
+  const strong = list.filter((m) => !m.what.startsWith("leo-tick"));
+  return list.filter((m) => strong.includes(m) || strong.every((o) => Math.abs(o.at - m.at) > 0.07)).sort((a, b) => a.at - b.at);
+}
 
 const ONES = ["pull", "glow", "r", "amp", "wide", "t", "dim", "wipe", "r0", "r1", "crad", "lift", "calpha", "inkA"] as const;
 const TWOS = ["cpos", "chalf", "cscale", "ihalf"] as const;
@@ -163,7 +218,7 @@ export interface Glass {
 }
 
 /** Throws where the phone can't draw it. `mine` is the card that will go. */
-export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, mine: HTMLElement | null, over: boolean): Promise<Glass> {
+export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, mine: HTMLElement | null, over: boolean, feel: (what: string) => void, lead: () => number): Promise<Glass> {
   const gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("No WebGL");
   const program = gl.createProgram()!;
@@ -237,6 +292,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let late = 0;
   let worst = 0;
 
+  let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
     since ||= now;
@@ -281,7 +337,9 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       const out = kind === "out";
       const starts = out ? LEAVES : COMES;
       const wave = s - starts;
-      const w = part(wave, 0, out ? 1.35 : 1.4);
+      const { w, r } = waveAt(out ? "out" : "in", s, H);
+      // Asked for a moment before it shows, so both arrive together.
+      while (due.length && s + lead() >= due[0].at) feel(due.shift()!.what);
       if (wave < 0) {
         const k = soft(s / starts);
         look.pull = mix(from.pull, 1, k);
@@ -290,16 +348,14 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         look.pull = 1 - (out ? spring(wave, 2.1, 0.5) : spring(wave, 2, 0.48));
         look.glow = 0.95 * Math.exp(-wave * (out ? 3.2 : 2.5));
       }
-      look.r = -60 + (H + 330) * (1 - (1 - w) ** 1.35);
+      look.r = r;
       look.amp = w > 0 && w < 1 ? (out ? mix(27, 20, w) : mix(31, 22, w)) * eased(part(w, 0, 0.08)) * (1 - part(w, 0.72, 1) ** 3) : 0;
       look.wide = out ? mix(76, 104, w) : mix(82, 110, w);
       look.wipe = over ? eased(part(s, COMES + 0.05, COMES + 0.85)) : w > 0 ? 1 : 0;
       look.r1 = w >= 1 ? 1e5 : Math.max(1, look.r - 8);
       look.r0 = w >= 1 ? 9e4 : Math.max(0, look.r - 170);
       if (out) {
-        const go = part(s, 0, 0.76);
-        const path = go ** 3 * (go * 0.55 + 0.45);
-        const y = mix(home[1] - 10 * from.lift, -80, path);
+        const { go, y } = leaving(s, home[1] - 10 * from.lift);
         // Drawn thin by the edge it leaves through.
         const close = clamp(1 - (y + 30) / 230);
         const big = 1 + 0.07 * mix(from.lift, 1, part(go, 0, 0.2));
@@ -311,12 +367,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       } else {
         // A drop at first, that opens on its way down.
         const c = wave - 0.16;
-        const fall = (x: number) => spring(x, 0.98, 0.74);
         const open = spring(c - 0.2, 1.35, 0.66);
-        const speed = (fall(c + 0.01) - fall(c - 0.01)) / 0.02;
+        const speed = (falling(s + 0.01) - falling(s - 0.01)) / 0.02;
         look.calpha = c > 0 ? 1 : 0;
         look.lift = 1;
-        look.cpos = [home[0], mix(-50, home[1], fall(c))];
+        look.cpos = [home[0], mix(-50, home[1], falling(s))];
         look.cscale = [1 - Math.min(0.11, Math.max(-0.04, speed * 0.03)), 1 + Math.min(0.2, Math.max(-0.05, speed * 0.055))];
         look.chalf = [mix(46, half[0], open), mix(30, half[1], open)];
         look.crad = mix(30, 24, clamp(open));
@@ -349,6 +404,8 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         void inkOf(card).then((c) => picture(2, "ink", c));
       }
       next(card ? "in" : "out");
+      due = moments(card ? "in" : "out", H, home[1] - 10 * from.lift, half[1]);
+      if (import.meta.env.VITE_LEO_TEST === "1") feel(`leo-note-${due.map((d) => `${Math.round(d.at * 1000)}:${d.what.slice(4)}`).join(",")} lead ${Math.round(lead() * 1000)}`);
     },
     off(then) {
       ended = then;

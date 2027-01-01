@@ -1438,8 +1438,8 @@ export default function App({ initial }: { initial: Initial | null }) {
                     p.protocol === "ssh"
                       ? "It has the login of your SSH server, so anyone with it can sign in there as you"
                       : p.protocol === "chain"
-                        ? "Anyone with it can use all of these servers as you"
-                        : "Anyone with it can use this server as you",
+                        ? ""
+                        : "",
                 }),
             },
             { label: "Export", run: () => setVault({ ids: [p.id] }) },
@@ -1473,7 +1473,7 @@ export default function App({ initial }: { initial: Initial | null }) {
               name: s.name,
               // A panel account is shared by its sign-in, and its password stays out of it.
               text: s.panel ? `leonida://login?${new URLSearchParams({ panel: s.url, user: s.panel })}` : s.url,
-              note: s.panel ? "It opens the sign-in in Leonida. They still need the password" : "Anyone with it can use this subscription as you",
+              note: s.panel ? "It opens the sign-in in Leonida. They still need the password" : "",
             });
           },
         },

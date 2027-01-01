@@ -3,7 +3,7 @@ import { Check, Link2 } from "lucide-react";
 import { api } from "./api";
 import { brief } from "./brief";
 import Flag from "./Flag";
-import { feel, felt } from "./haptics";
+import { feel, felt, hapticLead } from "./haptics";
 import { glass, type Glass } from "./leo-glass";
 import { cleanName } from "./names";
 import "./leo.css";
@@ -143,10 +143,10 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     if (!done || phase === "go") return;
     let gone = false;
     const wait = new Promise((r) => setTimeout(r, Math.max(0, 480 - (performance.now() - since.current))));
-    // The motor first: the way there takes a moment, and the picture must not be ahead of it.
     void Promise.all([ready.current, wait]).then(async () => {
       if (gone) return;
-      await felt(give ? "leo-out" : "leo-in");
+      // The glass asks for each vibration as it gets there. Without it they're all sent at once.
+      if (!bent.current) await felt(still() ? "success" : give ? "leo-out" : "leo-in");
       if (!gone) setPhase("go");
     });
     return () => void (gone = true);
@@ -202,6 +202,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const plain = way === "plain";
   const pane = useRef<HTMLCanvasElement>(null);
   const bent = useRef<Glass | null>(null);
+  const lead = useRef(0.04);
+  useEffect(() => void hapticLead().then((s) => (lead.current = s)), []);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -218,7 +220,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       picture.src = `data:image/jpeg;base64,${await api.leoShot()}`;
       await picture.decode();
       if (!open.current || !pane.current) return;
-      bent.current = await glass(pane.current, picture, mine.current, over);
+      bent.current = await glass(pane.current, picture, mine.current, over, feel, () => lead.current);
       if (!open.current) bent.current.stop();
       else setWay("glass");
     } catch {
@@ -346,7 +348,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
         <div className="leo-new">
           <div className="leo-result">
             {give ? (
-              <span className="leo-done" aria-hidden="true">
+              <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-land")}>
                 <Check size={36} strokeWidth={2} />
               </span>
             ) : (
