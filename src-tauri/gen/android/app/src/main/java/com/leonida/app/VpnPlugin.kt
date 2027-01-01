@@ -708,6 +708,16 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
         if (kind == "none") return
         val v = vibrator
         if (!v.hasVibrator()) return
+        if (kind == "leo-stop") return v.cancel()
+        // LeoShare's light: one unbroken vibration, with a strength for every few ms.
+        if (kind.startsWith("leo-hum-")) {
+            if (Build.VERSION.SDK_INT < 26 || !v.hasAmplitudeControl()) return
+            val (step, list) = kind.substring(8).split("-", limit = 2)
+            val amps = list.split(",").mapNotNull { it.toIntOrNull()?.coerceIn(0, 255) }.toIntArray()
+            val ms = step.toLongOrNull() ?: return
+            if (amps.any { it > 0 }) v.vibrate(VibrationEffect.createWaveform(LongArray(amps.size) { ms }, amps, -1))
+            return
+        }
         val click = VibrationEffect.Composition.PRIMITIVE_CLICK
         val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         val rich = Build.VERSION.SDK_INT >= 30 && v.areAllPrimitivesSupported(click, tick)
@@ -722,8 +732,7 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
                 "success" -> buzz(longArrayOf(60))
                 // Two short ones: a tick for every swing would blur together.
                 "shake" -> buzz(longArrayOf(35, 90, 35))
-                "leo-near", "leo-land" -> buzz(longArrayOf(25))
-                "leo-hit" -> buzz(longArrayOf(60))
+                "leo-near", "leo-tap" -> buzz(longArrayOf(25))
                 "leo-out" -> buzz(longArrayOf(0, 560, 80, 730, 25))
                 "leo-in" -> buzz(longArrayOf(0, 250, 70, 640, 35))
                 else -> if (!kind.startsWith("leo-")) buzz(longArrayOf(15))
@@ -777,19 +786,8 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             v.vibrate(comp.compose())
             return
         }
-        // LeoShare's picture asks for these one by one, as it gets there.
-        if (kind.startsWith("leo-note-")) {
-            android.util.Log.i("LeoShare", kind)
-            return
-        }
-        if (kind.startsWith("leo-tick-")) {
-            comp.addPrimitive(tick, ((kind.substring(9).toIntOrNull() ?: 50) / 100f).coerceIn(0.05f, 1f))
-            v.vibrate(comp.compose())
-            return
-        }
         when (kind) {
-            "leo-hit" -> comp.addPrimitive(click, 1f).addPrimitive(thud, 0.7f)
-            "leo-land" -> comp.addPrimitive(click, 0.8f)
+            "leo-tap" -> comp.addPrimitive(click, 1f)
             "leo-near" -> comp.addPrimitive(click, 0.7f).addPrimitive(tick, 0.4f, 60)
             "tick", "tap" -> comp.addPrimitive(tick, 0.6f)
             "step" -> comp.addPrimitive(click, 0.6f)

@@ -30,10 +30,10 @@
 .g-lid { left: 0; bottom: 6px; width: 176px; height: 116px; border-radius: 9px; transform-origin: 50% 100%; transform: translateZ(-58px) rotateX(-14deg); }
 .g-phone { left: 76px; top: -94px; width: 62px; height: 126px; border-radius: 12px; transform: translateZ(46px) rotateY(-10deg); }
 
-/* The screens: three times the size and scaled down, each its own layer, so they're sharp when the camera is near. */
-.g-world .g-front { overflow: hidden; left: 0; top: 0; width: 300%; height: 300%; transform-origin: 0 0; transform-style: flat; will-change: transform; backface-visibility: hidden; background: #060607; }
-.g-lid .g-front { border-radius: 27px; transform: translateZ(1.9px) scale(0.33333); }
-.g-phone .g-front { border-radius: 36px; transform: translateZ(4.6px) scale(0.33333); }
+/* The screens: twice the size and scaled down, each its own layer, so they're sharp when the camera is near. */
+.g-world .g-front { overflow: hidden; left: 0; top: 0; zoom: 0.7; transform-origin: 0 0; transform-style: flat; will-change: transform; backface-visibility: hidden; background: #060607; }
+.g-lid .g-front { width: 528px; height: 348px; border-radius: 27px; transform: translateZ(2.7px) scale(0.47619); }
+.g-phone .g-front { width: 186px; height: 378px; border-radius: 36px; transform: translateZ(6.6px) scale(0.47619); }
 .g-front div { transform-style: flat; }
 .g-world .g-front div { position: static; }
 

@@ -41,6 +41,14 @@ function Name({ value, onChange }: { value: string; onChange: (name: string) => 
   );
 }
 
+/** What the page showed last, so it opens complete and only then looks again. */
+let last: { view: PairingView | null; nfc: boolean } = { view: null, nfc: TEST };
+/** Settings asks ahead, before the page is opened. */
+export const askDevices = (phone: boolean) => {
+  void api.getPairing().then((view) => (last.view = view), () => {});
+  if (phone && !TEST) void api.leoShare("state").then((s) => (last.nfc = s !== "none"), () => {});
+};
+
 /** Paired devices share one connection: this device, a line to each one
  * paired with it, and pairing a new one at the line's end. */
 export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
@@ -51,16 +59,19 @@ export function DevicesPage({ values, setNow, phone, onPaired, onLeo }: {
   /** Phones: waits for something from a phone held against this one. */
   onLeo: () => void;
 }) {
-  const [view, setView] = useState<PairingView | null>(null);
+  const [view, setView] = useState<PairingView | null>(last.view);
   const [pairing, setPairing] = useState(false);
   const [near, setNear] = useState<NearbyDevice[]>([]);
-  const [nfc, setNfc] = useState(TEST && phone);
+  const [nfc, setNfc] = useState(phone && last.nfc);
   const [guide, setGuide] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void api.getPairing().then(setView, () => {});
     if (phone) void api.leoShare("state").then((s) => setNfc(s !== "none"), () => {});
   }, []);
+  useEffect(() => {
+    last = { view, nfc };
+  }, [view, nfc]);
   const show = (p: Promise<PairingView>) => p.then((v) => (setError(null), setView(v)), (e) => setError(brief(e)));
 
   // Which of them are here now, and what they share. Pairing looks by itself.

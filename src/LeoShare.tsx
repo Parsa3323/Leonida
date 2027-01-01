@@ -173,6 +173,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     if (left.current) return;
     left.current = true;
     setLeaving(true);
+    feel("leo-stop");
     window.setTimeout(then, 190);
   };
   const close = () => leave(onClose);
@@ -224,6 +225,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       if (!open.current) bent.current.stop();
       else setWay("glass");
     } catch {
+      feel("leo-near");
       setWay("plain");
     }
   };
@@ -243,7 +245,6 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       else setWay("");
       return;
     }
-    if (phase === "near") feel("leo-near");
     if (still()) return;
     if (phase === "near") ready.current = bend();
     else if (bent.current) return bent.current.go(give ? null : theirs.current);
@@ -315,6 +316,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           ? "Open Leonida on the other phone, then hold the backs of both together"
           : "On the other phone, hold a server, tap Share, then LeoShare. Then hold the backs of both together";
   const gone = phase === "go";
+  /** Each text that comes in is felt as it does. */
+  const tap = () => way === "glass" && feel("leo-tap");
 
   return (
     <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way} ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
@@ -348,14 +351,14 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
         <div className="leo-new">
           <div className="leo-result">
             {give ? (
-              <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-land")}>
+              <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-tap")}>
                 <Check size={36} strokeWidth={2} />
               </span>
             ) : (
               shown && <Card {...shown} ref={theirs} />
             )}
-            <h2 id="leo-done" aria-live="polite">{give ? "Sent" : "Add this?"}</h2>
-            <p>{give ? <><bdi>{cleanName(give.name).text}</bdi> is on the other phone</> : "From the phone you just held against this one"}</p>
+            <h2 id="leo-done" aria-live="polite" onAnimationStart={tap}>{give ? "Sent" : "Add this?"}</h2>
+            <p onAnimationStart={tap}>{give ? <><bdi>{cleanName(give.name).text}</bdi> is on the other phone</> : "From the phone you just held against this one"}</p>
           </div>
           <div className="leo-actions">
             {give ? (

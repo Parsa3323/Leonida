@@ -140,7 +140,14 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
   const hand = useRef({ id: -1, x: 0, turned: 0 });
   const still = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
+  /** The dialog opens first, and the scene is made once that's over, so neither holds up the other. */
+  const [made, setMade] = useState(false);
   useEffect(() => {
+    const t = window.setTimeout(() => setMade(true), 240);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!made) return;
     let frame = 0;
     void document.fonts.ready.then(() => {
       // The first two are for laying it out and painting it.
@@ -149,7 +156,7 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
       frame = requestAnimationFrame(wait);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [made]);
   useEffect(() => {
     if (!ready) return;
     now.current = { step, since: performance.now() };
@@ -197,7 +204,7 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
     };
     if (ready) frame = requestAnimationFrame(film);
     return () => cancelAnimationFrame(frame);
-  }, [ready]);
+  }, [ready, made]);
 
   useEffect(() => {
     // Before Settings hears it, which would close as well.
@@ -228,7 +235,7 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
           onPointerUp={drop}
           onPointerCancel={drop}
         >
-          <div className="g-world" ref={world}>
+          {made && <div className="g-world" ref={world}>
             <i className="g-floor" />
             <i className="g-ring" />
             <i className="g-ring two" />
@@ -240,7 +247,7 @@ export default function DeviceGuide({ onClose }: { onClose: () => void }) {
               <div className="g-lid"><Slab n={3} gap={1.3} /><div className="g-front"><Desktop /></div></div>
             </div>
             <div className="g-phone"><i className="g-shade" /><Slab n={7} /><div className="g-front"><Mobile /></div></div>
-          </div>
+          </div>}
         </div>
         <div className="g-words" key={step}>
           <h2 id="guide-title">{STEPS[step][0]}</h2>

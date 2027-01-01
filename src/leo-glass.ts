@@ -93,47 +93,34 @@ const leaving = (s: number, home: number) => {
 const falling = (s: number) => spring(s - COMES - 0.16, 0.98, 0.74);
 
 /**
- * What's to be felt, and when. Nothing here is a time someone guessed: it runs
- * through the same movements that are drawn, and notes where something happens.
+ * One unbroken vibration that is as strong as the light is bright: it grows
+ * while the light gathers, grows on until the wave is let go, runs with it to
+ * the middle of the screen, and stops. Every 20 ms, from `from` seconds on.
  */
-function moments(kind: "out" | "in", high: number, home: number, half: number) {
-  const list: { at: number; what: string }[] = [];
-  const tick = (at: number, strength: number) => list.push({ at, what: `leo-tick-${Math.round(strength * 100)}` });
-  let last = { y: leaving(0, home).y, r: -60, fall: 0 };
-  let steps = 0;
-  let rings = 0;
-  let landed = false;
-  let top = 0;
-  for (let s = 0; s < 2.4; s += 1 / 240) {
-    const { w, r } = waveAt(kind, s, high);
-    if (kind === "out") {
-      // A tick for every stretch of the way up, closer together as it gets faster.
-      const { y } = leaving(s, home);
-      const gone = Math.floor((home - y) / ((home + 80) / 7));
-      if (gone > steps && y > half) tick(s, 0.16 + 0.09 * (steps = gone));
-      // Its front edge goes through the top.
-      if (last.y > half * 0.9 && y <= half * 0.9) list.push({ at: s, what: "leo-hit" });
-      last.y = y;
-    } else {
-      const fall = falling(s);
-      if (!landed && fall >= 0.97) {
-        landed = true;
-        list.push({ at: s, what: "leo-land" });
-      }
-      // It went past its place, and turns back.
-      if (landed && !top && fall < last.fall) tick((top = s), 0.3);
-      if (w > 0 && last.r <= -60) list.push({ at: s, what: "leo-hit" });
-      last.fall = fall;
-    }
-    // The wave runs over the page: a softer tick for every seventh of it.
-    const ring = Math.floor((r + 30) / (high / 7));
-    if (w > 0 && w < 1 && ring > rings && ring < 8) tick(s, 0.62 * (1 - (rings = ring) / 8.5));
-    last.r = w > 0 ? r : -60;
+const GATHERED = 0.34;
+const STEP = 0.02;
+function hum(kind: "near" | "out" | "in", high: number, from: number) {
+  const starts = kind === "out" ? LEAVES : COMES;
+  const level = (s: number) => {
+    if (kind === "near") return GATHERED * soft(part(s, 0, 0.5)) * (1 - part(s, 4, 4.4));
+    if (s < starts) return mix(GATHERED, 1, soft(s / starts));
+    const way = part(waveAt(kind, s, high).r, 0, high / 2);
+    return way < 1 ? mix(1, 0.3, way) : 0;
+  };
+  const list: number[] = [];
+  for (let s = from; s < 4.4; s += STEP) {
+    const k = level(s);
+    if (!k && kind !== "near") break;
+    list.push(Math.round(4 + 126 * k ** 1.6));
   }
-  // Two at once would cut each other off. The strong ones win.
-  const strong = list.filter((m) => !m.what.startsWith("leo-tick"));
-  return list.filter((m) => strong.includes(m) || strong.every((o) => Math.abs(o.at - m.at) > 0.07)).sort((a, b) => a.at - b.at);
+  return `leo-hum-${STEP * 1000}-${list.join(",")}`;
 }
+/** When the card that falls is in its place, in seconds. */
+const lands = () => {
+  let s = COMES;
+  while (falling(s) < 0.97) s += 1 / 240;
+  return s;
+};
 
 const ONES = ["pull", "glow", "r", "amp", "wide", "t", "dim", "wipe", "r0", "r1", "crad", "lift", "calpha", "inkA"] as const;
 const TWOS = ["cpos", "chalf", "cscale", "ihalf"] as const;
@@ -286,6 +273,8 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
   let ended: (() => void) | null = null;
   let frame = 0;
+  /** All that hums is over, so there is nothing to stop. */
+  let silent = false;
   let ms = 0;
   let slow = 0;
   let frames = 0;
@@ -295,6 +284,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
+    if (!since && kind === "near") feel(hum("near", H, lead()));
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
@@ -377,6 +367,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         look.crad = mix(30, 24, clamp(open));
         look.inkA = eased(part(c, 0.4, 0.72));
       }
+      if (s > 1.5) silent = true;
       // Its last picture stays behind the words.
       if (s > 3.2) {
         cancelAnimationFrame(frame);
@@ -404,14 +395,16 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
         void inkOf(card).then((c) => picture(2, "ink", c));
       }
       next(card ? "in" : "out");
-      due = moments(card ? "in" : "out", H, home[1] - 10 * from.lift, half[1]);
-      if (import.meta.env.VITE_LEO_TEST === "1") feel(`leo-note-${due.map((d) => `${Math.round(d.at * 1000)}:${d.what.slice(4)}`).join(",")} lead ${Math.round(lead() * 1000)}`);
+      feel(hum(card ? "in" : "out", H, lead()));
+      due = card ? [{ at: lands(), what: "leo-tap" }] : [];
     },
     off(then) {
       ended = then;
+      feel("leo-stop");
       next("off");
     },
     stop() {
+      if (!silent) feel("leo-stop");
       cancelAnimationFrame(frame);
       // Not WEBGL_lose_context: in a WebView the page is drawn by the same
       // chip context family, and the whole app turned white with it.

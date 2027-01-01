@@ -5,7 +5,7 @@ import { step, press as pickUp } from "./haptics";
 import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
-import { DevicesPage } from "./Devices";
+import { askDevices, DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
 
 const MODES: { mode: TunnelMode; name: string; about: string }[] = [
@@ -926,6 +926,10 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
     setPicked(t);
     startTransition(() => setTabNow(t));
   };
+  useEffect(() => {
+    const t = window.setTimeout(() => askDevices(platform === "android"), 400);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     if (picked === tab) setPicked(null);
   }, [picked, tab]);
