@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, CircleHelp, List, LoaderCircle, Minus, Monitor, MonitorSmartphone, Plus, Settings2, Shield, Smartphone, Square, X } from "lucide-react";
 import Earth from "./Earth";
 import Flag from "./Flag";
+import GuideFilm, { type Film } from "./GuideFilm";
 import "./guide.css";
 
 const STEPS = [
@@ -84,7 +85,6 @@ const Slide = () => (
     <span className="m-fill" /><span className="m-fill-on" />
     <em><T on="2">Slide to connect</T></em><em><T on="2">Slide to disconnect</T></em>
     <b><i /><ArrowRight size={18} strokeWidth={1.5} /><LoaderCircle size={18} strokeWidth={1.5} /><ArrowLeft size={18} strokeWidth={1.5} /></b>
-    <svg className="m-mouse" width="20" height="20" viewBox="0 0 20 20"><path d="M3 2v14l3.8-3.6 2.4 5.4 2.5-1.1-2.4-5.3H15z" fill="#fff" stroke="#000" strokeWidth="1.2" strokeLinejoin="round" /></svg>
   </span>
 );
 
@@ -190,7 +190,7 @@ const slices = (n: number, gap: number, name: string, w: number, h: number, plac
  */
 const SCENE: Plane[] = [
   { name: "g-floor", w: 220, h: 220, at: at(0, 33, 0, 90, 0, 220, 220, 3) },
-  { name: "g-rings", w: 220, h: 220, at: at(0, 32, 0, 90, 0, 220, 220, 2), what: <><i /><i /><i /></> },
+  { name: "g-rings", w: 440, h: 440, at: at(0, 32, 0, 90, 0, 440, 440), what: <><i /><i /><i /></> },
   { name: "g-shade", w: 260, h: 196, at: at(-52, 31, -14, 90, 0, 260, 196) },
   { name: "g-shade", w: 100, h: 54, at: at(107, 32, 46, 90, -10, 100, 54) },
   ...slices(3, 2.2, "g-base", 176, 116, (up) => at(-52, 26 - up, -14, 90, 0, 176, 116)),
@@ -223,9 +223,35 @@ const NOT_MOVING: Shot = { x: 0, y: 0, z: 0, rx: 0, ry: 0, near: 0 };
 const START = { at: { ...ALL, rx: ALL.rx - 4, ry: ALL.ry - 16 }, speed: NOT_MOVING };
 const PLACES = SCENE.map((p) => p.at.toString());
 
+const view = ({ at }: typeof START, wide: number) => {
+  // On a narrow phone the near shots stay a little further back.
+  const fit = Math.min(1, wide / 430);
+  const near = 1000 - (1000 - at.near) / (1 + (fit - 1) * Math.max(0, Math.min(1, at.near / 600)));
+  const n = (v: number) => v.toFixed(3);
+  return `translateZ(${n(near)}px) rotateX(${n(at.rx)}deg) rotateY(${n(at.ry)}deg) translate3d(${n(-at.x)}px, ${n(-at.y)}px, ${n(-at.z)}px) `;
+};
+/** For scripts/film-guide.mjs: where each piece is `ms` into a step, with the steps that came before it. */
+export const filmed = (steps: number[], ms: number, wide: number) => {
+  let from = START;
+  for (const [n, step] of steps.entries()) {
+    const last = n === steps.length - 1;
+    const until = last ? ms : STEPS[step][2];
+    for (const [i, way] of WAY[step].entries()) {
+      const end = Math.min(until, WAY[step][i + 1]?.at ?? Infinity);
+      if (end < way.at) break;
+      from = glide(from, way, (end - way.at) / 1000);
+    }
+  }
+  return PLACES.map((p) => view(from, wide) + p);
+};
+
 /** How paired devices work, filmed: a computer and a phone, and a camera that goes to what matters. */
-/** Made while it's still closed, so it opens complete. */
-export default function DeviceGuide({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Made while it's still closed, so it opens complete. `scene`: drawn live on phones too, to film it. */
+export default function DeviceGuide({ open, scene, onClose }: { open: boolean; scene?: boolean; onClose: () => void }) {
+  const [filmed, setFilmed] = useState(() => !scene && !!document.querySelector(".android"));
+  const reel = useRef<Film>(null);
+  /** The film's first picture is there. */
+  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState(0);
   /** Nothing starts before all of it is drawn: no screen comes in late. */
   const [ready, setReady] = useState(false);
@@ -256,6 +282,11 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
       return () => (clearTimeout(t), el?.removeEventListener("transitionend", faded));
     }
     setTail(true);
+    if (filmed && !loaded) {
+      // Too long means it never comes, and then it's drawn live.
+      const t = window.setTimeout(() => setFilmed(false), 2500);
+      return () => clearTimeout(t);
+    }
     let frame = 0;
     void document.fonts.ready.then(() => {
       // The first two are for laying it out and painting it.
@@ -264,38 +295,53 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
       frame = requestAnimationFrame(wait);
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, filmed, loaded]);
   useEffect(() => {
-    if (!ready || !open || touched || still.current) return;
-    const t = window.setTimeout(() => turn((step + 1) % STEPS.length), STEPS[step][2]);
+    if (!ready || !open || still.current) return;
+    if (!filmed) {
+      if (touched) return;
+      const t = window.setTimeout(() => turn((step + 1) % STEPS.length), STEPS[step][2]);
+      return () => clearTimeout(t);
+    }
+    // The film tells how far it is, so the words change together with it.
+    let t = 0;
+    const look = () => {
+      const left = reel.current?.left() ?? 1000;
+      if (left > 8) return void (t = window.setTimeout(look, Math.max(8, left)));
+      if (touched) return reel.current?.hold();
+      const next = (step + 1) % STEPS.length;
+      reel.current?.go(next, true);
+      turn(next);
+    };
+    look();
     return () => clearTimeout(t);
-  }, [step, ready, open, touched]);
+  }, [step, ready, open, touched, filmed]);
+  useEffect(() => {
+    if (ready && open) reel.current?.play();
+  }, [ready, open]);
+  useEffect(() => {
+    if (!live) reel.current?.rest();
+  }, [live]);
 
   /** Where the camera left from, when, for which shot, and what moves the pieces there. */
   const film = useRef<{ from: typeof START; since: number; way: (typeof WAY)[number][number]; moves: Animation[] } | null>(null);
-  const view = ({ at }: typeof START) => {
-    // On a narrow phone the near shots stay a little further back.
-    const fit = Math.min(1, (world.current?.parentElement?.clientWidth || 460) / 430);
-    const near = 1000 - (1000 - at.near) / (1 + (fit - 1) * Math.max(0, Math.min(1, at.near / 600)));
-    const n = (v: number) => v.toFixed(3);
-    return `translateZ(${n(near)}px) rotateX(${n(at.rx)}deg) rotateY(${n(at.ry)}deg) translate3d(${n(-at.x)}px, ${n(-at.y)}px, ${n(-at.z)}px) `;
-  };
+  const wide = () => world.current?.parentElement?.clientWidth || 460;
   const pieces = () => Array.from(world.current?.children ?? []) as HTMLElement[];
   // While it's closed, it's as it opens.
   useLayoutEffect(() => {
     if (live) return;
     film.current?.moves.forEach((m) => m.cancel());
     film.current = null;
-    const where = view(still.current ? { at: ALL, speed: NOT_MOVING } : START);
+    const where = view(still.current ? { at: ALL, speed: NOT_MOVING } : START, wide());
     pieces().forEach((el, i) => (el.style.transform = where + PLACES[i]));
-  }, [live]);
+  }, [live, filmed]);
   /**
    * The whole way to a shot is given to the browser at once, which then moves
    * the pieces by itself, as often as the screen can show it. Nothing of
    * Leonida's runs for each picture.
    */
   useEffect(() => {
-    if (!ready || !open || still.current) return;
+    if (filmed || !ready || !open || still.current) return;
     const way = WAY[step];
     const leave = (i: number) => {
       const t0 = Number(document.timeline.currentTime ?? performance.now());
@@ -306,8 +352,10 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
       const times: number[] = [];
       for (let t = 0; t < seconds; t += t < 1.8 ? 0.04 : 0.4) times.push(t);
       times.push(seconds);
-      const views = times.map((t) => view(glide(from, way[i], t)));
+      const views = times.map((t) => view(glide(from, way[i], t), wide()));
       // At once: with two on one piece, the browser moves it on the page's own time.
+      // In between, each piece is where it was, not back at the start.
+      pieces().forEach((el, n) => (el.style.transform = views[0] + PLACES[n]));
       was?.moves.forEach((m) => m.cancel());
       const moves = pieces().map((el, n) => {
         const move = el.animate(views.map((v, j) => ({ transform: v + PLACES[n], offset: times[j] / seconds })), { duration: seconds * 1000, fill: "forwards" });
@@ -319,7 +367,7 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
     leave(0);
     const timers = way.slice(1).map((w, i) => window.setTimeout(() => leave(i + 1), w.at));
     return () => timers.forEach(clearTimeout);
-  }, [step, ready, open]);
+  }, [step, ready, open, filmed]);
 
   const turn = (to: number) => (setSwiped(false), setStep(to));
   // The words of the steps before and after lie on both sides, and all of them go with the finger.
@@ -379,7 +427,9 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
       const way = x < 0 ? 1 : -1;
       landing.current = x + way * wide;
       setSwiped(true);
-      setStep((step + way + STEPS.length) % STEPS.length);
+      const next = (step + way + STEPS.length) % STEPS.length;
+      reel.current?.go(next, false);
+      setStep(next);
     },
     onPointerCancel: (e: React.PointerEvent) => {
       if (swipe.current?.id !== e.pointerId) return;
@@ -399,9 +449,13 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
           className={`g-stage ${live ? `g-${step}` : ""} ${ready ? "ready" : ""}`}
           aria-hidden="true"
         >
-          <div className="g-world" ref={world}>
-            {SCENE.map((p, i) => <div key={i} className={p.name} style={{ width: p.w, height: p.h }}>{p.what}</div>)}
-          </div>
+          {filmed ? (
+            <GuideFilm ref={reel} still={still.current} onReady={() => setLoaded(true)} onFail={() => setFilmed(false)} />
+          ) : (
+            <div className="g-world" ref={world}>
+              {SCENE.map((p, i) => <div key={i} className={p.name} style={{ width: p.w, height: p.h }}>{p.what}</div>)}
+            </div>
+          )}
         </div>
         <div className={`g-words ${swiped ? "swiped" : ""}`} ref={words}>
           {STEPS.map(([title, text], i) => {
@@ -416,7 +470,7 @@ export default function DeviceGuide({ open, onClose }: { open: boolean; onClose:
         </div>
         <div className="g-steps">
           {STEPS.map(([title], i) => (
-            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => i !== step && turn(i)} />
+            <button key={title} aria-label={`${i + 1}: ${title}`} aria-current={i === step ? "step" : undefined} onClick={() => i !== step && (reel.current?.go(i, false), turn(i))} />
           ))}
         </div>
         <button className="primary" onClick={onClose}>Got it</button>

@@ -13,6 +13,8 @@
 .g-closed { position: fixed; z-index: 12; inset: var(--titlebar) 0 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 200ms linear, visibility 0s 200ms; }
 .android .g-closed { inset: 0; padding: 16px 0; }
 .g-off *, .g-off *::before, .g-off *::after { animation: none !important; transition: none !important; will-change: auto !important; }
+.g-film { position: absolute; inset: 0; }
+.g-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 /* Each piece of the scene is placed by DeviceGuide.tsx, back to front. */
 .g-world { position: relative; top: -14px; width: 0; height: 0; perspective: 1000px; }
 .g-world > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -52,11 +54,11 @@
 .m h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
 /* What this step is about can be read, the rest are bars. */
 .t { position: relative; display: inline-block; max-width: 100%; white-space: nowrap; }
-.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; transition: opacity 320ms linear; }
+.t::after { content: ""; position: absolute; inset: 22% 0; border-radius: 5px; background: #303035; transition: background-color 320ms linear; }
 .m-ghost .t::after { background: #45454b; }
-.t > span { opacity: 0; transition: opacity 320ms linear; }
-.g-0 .t0 > span, .g-1 .t1 > span, .g-2 .t2 > span { opacity: 1; }
-.g-0 .t0::after, .g-1 .t1::after, .g-2 .t2::after { opacity: 0; }
+.t > span { color: transparent; transition: color 320ms linear; }
+.g-0 .t0 > span, .g-1 .t1 > span, .g-2 .t2 > span { color: inherit; }
+.g-0 .t0::after, .g-1 .t1::after, .g-2 .t2::after { background: transparent; }
 
 .m-side { flex: none; width: 214px; display: flex; flex-direction: column; padding: 10px 14px 14px; background: #1c1c1e; }
 .m-state { display: grid; margin: 18px 0 14px; }
@@ -84,7 +86,6 @@
 .m-slider > b > i { place-self: stretch; margin: -0.5px; border-radius: 50%; background: var(--accent); opacity: 0; }
 .m-slider > b > svg { position: relative; }
 .m-slider > b > svg ~ svg { opacity: 0; }
-.m-mouse { position: absolute; left: 20px; top: 22px; opacity: 0; }
 
 .m-main { position: relative; flex: 1; min-width: 0; padding: 48px 18px 0; }
 .m-main > h3 { margin-bottom: 12px; }
@@ -187,16 +188,16 @@
 .m-nav > span:last-child { color: var(--text); }
 
 /* 1. One Wi-Fi: rings run out from the computer, and each finds the other. */
-.g-rings i { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(237, 237, 237, 0.7); opacity: 0; }
+.g-rings i { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(237, 237, 237, 0.7); opacity: 0; }
 .ready.g-0 .g-rings i { animation: g-ring 2700ms 600ms cubic-bezier(0.2, 0.5, 0.4, 1) infinite; }
 .ready.g-0 .g-rings i:nth-child(2) { animation-delay: 1500ms; }
 .ready.g-0 .g-rings i:nth-child(3) { animation-delay: 2400ms; }
-@keyframes g-ring { from { opacity: 0.9; transform: scale(0.08); } to { opacity: 0; transform: none; } }
+@keyframes g-ring { from { opacity: 0; transform: scale(0.3); } 15% { opacity: 0.85; } to { opacity: 0; transform: none; } }
 @keyframes g-pop { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
 
 /* 2. The code: shown on the computer, typed on the phone. */
-.g-1 .m-panel { animation: g-pop 480ms 350ms var(--ease) backwards, g-there 5500ms step-end; }
-@keyframes g-there { from, to { opacity: 1; } }
+.g-1 .m-panel { animation: g-pop 480ms 350ms var(--ease) backwards, g-there 5500ms linear; }
+@keyframes g-there { 0%, 6.3% { opacity: 0; } 12%, 94% { opacity: 1; } 100% { opacity: 0; } }
 .g-1 .m-add { animation: g-away 5500ms 200ms step-end backwards; }
 .g-1 .m-add, .g-2 .m-add { transform: translateY(52px); }
 .g-1 .m-phone .m-add, .g-2 .m-phone .m-add { transform: translateY(66px); }
@@ -220,8 +221,6 @@
 .g-2 .m-side .m-fill { animation: g-pull 1050ms 900ms linear backwards; }
 @keyframes g-drag { 0% { transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 22% { transform: translateX(calc(var(--way) * 0.13)); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 78% { transform: translateX(calc(var(--way) * 0.9)); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } 100% { transform: translateX(var(--way)); } }
 @keyframes g-pull { 0% { clip-path: inset(0 calc(100% - var(--knob)) 0 0 round 32px); animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 22% { clip-path: inset(0 calc((100% - var(--knob)) * 0.87) 0 0 round 32px); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 78% { clip-path: inset(0 calc((100% - var(--knob)) * 0.1) 0 0 round 32px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } 100% { clip-path: inset(0 0 0 0 round 32px); } }
-.g-2 .m-mouse { animation: g-mouse 2100ms 350ms linear; }
-@keyframes g-mouse { 0% { opacity: 0; transform: translate(46px, 46px); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } 20% { opacity: 1; transform: none; } 26.2% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.5, 0, 0.6, 0.6); } 37.2% { transform: translateX(calc(var(--way) * 0.13)); animation-timing-function: cubic-bezier(0.35, 0.3, 0.5, 0.9); } 65.2% { opacity: 1; transform: translateX(calc(var(--way) * 0.9)); } 80% { opacity: 1; transform: translateX(calc(var(--way) * 0.9)); } 100% { opacity: 0; transform: translate(calc(var(--way) * 0.95), 14px); } }
 /* Connecting, and then on: on the computer first, and on the phone with --on. */
 .m-side { --go: 1900ms; --on: 2600ms; }
 .m-home { --go: 5000ms; --on: 5900ms; }

@@ -6,7 +6,17 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // Only phones play the devices guide as a film. Computers draw it.
+      name: "film-for-phones",
+      generateBundle(_, files) {
+        if (process.env.TAURI_ENV_PLATFORM && process.env.TAURI_ENV_PLATFORM !== "android")
+          for (const name of Object.keys(files)) if (/guide-.*\.mp4$/.test(name)) delete files[name];
+      },
+    },
+  ],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
