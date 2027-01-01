@@ -1138,23 +1138,27 @@ button.update:active .update-dot { transform: scale(0.92); }
    No stacking contexts on the cards, or the ones below would cover an open menu. */
 .leo-page { padding: 0 2px 12px; }
 .leo-stardust { display: block; width: 291px; height: 125.3px; margin: 0 auto 4px; }
-.leo-card { --icon: 28px; position: relative; display: flex; align-items: center; width: 100%; padding: 8px 0 8px 16px; border-radius: 14px; background: var(--side); }
-.leo-card + .leo-card { margin-top: 8px; }
-.leo-card::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 500ms ease-in-out;
-  background: radial-gradient(40px at calc(var(--icon) - 5px) calc(50% - 4px), rgba(121, 165, 255, 0.26), transparent), radial-gradient(40px at calc(var(--icon) + 7px) calc(50% + 5px), rgba(255, 127, 173, 0.2), transparent);
+.leo-card { position: relative; display: flex; align-items: center; width: 100%; padding: 8px 0 8px 20px; border-radius: 14px; background: var(--side); transition: box-shadow 500ms ease-in-out; }
+.leo-card + .leo-card { margin-top: 14px; }
+.leo-card.lit { box-shadow: inset 0 0 0 1px rgba(196, 186, 255, 0.13), 0 0 20px -3px rgba(150, 140, 255, 0.34); }
+/* The light is the icon's own, so it always comes from its middle, and ends before the card's edge. */
+.leo-icon { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; }
+.leo-icon::before {
+  content: ""; position: absolute; inset: -20px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity 500ms ease-in-out;
+  background: radial-gradient(closest-side, rgba(140, 158, 255, 0.55), rgba(152, 148, 255, 0.33) 24%, rgba(176, 138, 250, 0.16) 48%, rgba(198, 134, 240, 0.05) 74%, rgba(210, 132, 235, 0));
 }
-.leo-card.lit::before { opacity: 1; }
-.leo-card > svg { position: relative; flex: none; color: var(--text-3); transition: color 500ms ease-in-out; }
-.leo-card.lit > svg { color: #fff; filter: drop-shadow(-1px -1px 5px rgba(121, 165, 255, 0.95)) drop-shadow(2px 2px 6px rgba(255, 127, 173, 0.8)); }
+.leo-card.lit .leo-icon::before { opacity: 1; }
+.leo-icon svg { position: relative; color: var(--text-3); transition: color 500ms ease-in-out; }
+.leo-card.lit .leo-icon svg { color: #fff; filter: drop-shadow(0 0 4px rgba(170, 170, 255, 0.9)); }
 .leo-card > .setting { position: relative; flex: 1; min-width: 0; }
 .leo-card .switch { overflow: hidden; }
 .leo-card .switch::after { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 300ms ease-in-out; background: linear-gradient(100deg, #79a5ff, #b79bff 50%, #ff8fb8); }
 .leo-card .switch::before { z-index: 1; }
 .leo-card.lit .switch::after { opacity: 1; }
 .leo-card.lit .switch::before { background: #fff; }
+.leo-card.lit .switch { box-shadow: 0 0 12px rgba(165, 145, 255, 0.35); }
 .leo-card .setting:not(.tall) .menu-wrap > button { min-width: 112px; }
-.android .leo-card { --icon: 32px; border-radius: 24px; padding: 8px 4px 8px 20px; }
+.android .leo-card { border-radius: 24px; padding: 8px 4px 8px 22px; }
 
 /* Phones: the apps that are chosen, on one line */
 .android .settings .apps-open { height: 68px; width: 100%; gap: 14px; padding: 0 12px; border-radius: 18px; text-align: left; }

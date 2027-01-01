@@ -624,7 +624,7 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
 
 /** One thing the model does, its icon shining while it's on. */
 function LeoCard({ icon: Icon, lit, children }: { icon: LucideIcon; lit: boolean; children: React.ReactNode }) {
-  return <section className={`leo-card ${lit ? "lit" : ""}`}><Icon size={24} strokeWidth={1.5} aria-hidden="true" />{children}</section>;
+  return <section className={`leo-card ${lit ? "lit" : ""}`}><span className="leo-icon" aria-hidden="true"><Icon size={24} strokeWidth={1.5} /></span>{children}</section>;
 }
 
 function ProxyPage({ values, set }: Page) {
