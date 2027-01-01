@@ -12,8 +12,15 @@ export default function Sheet({ label, className = "", head, onClose, children }
   const trail = useRef<{ y: number; t: number }[]>([]);
   const [closing, setClosing] = useState(false);
   const close = () => {
-    sheet.current?.style.removeProperty("transition");
-    sheet.current?.style.removeProperty("transform");
+    const el = sheet.current;
+    if (el && !el.closest(".closing")) {
+      // Down from where it is, also while it's still on its way up.
+      el.style.transform = getComputedStyle(el).transform;
+      el.style.transition = el.style.animation = "none";
+      void el.offsetWidth;
+      el.style.removeProperty("transition");
+      el.style.removeProperty("transform");
+    }
     setClosing(true);
   };
   useEffect(() => {

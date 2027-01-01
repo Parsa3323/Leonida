@@ -67,6 +67,14 @@ export function Pick<T extends Option>({ name, about, value, options, disabled, 
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
 
+  // Android's back gives the page an Escape, not the menu.
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [open]);
+
   const close = () => {
     setOpen(false);
     wrap.current?.querySelector("button")?.focus();

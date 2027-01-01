@@ -320,6 +320,13 @@ export default function DeviceGuide({ open, scene, onClose }: { open: boolean; s
     if (!live) reel.current?.rest();
   }, [live]);
 
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [open, onClose]);
+
   /** Where the camera left from, when, for which shot, and what moves the pieces there. */
   const film = useRef<{ from: typeof START; since: number; way: (typeof WAY)[number][number]; moves: Animation[] } | null>(null);
   const wide = () => world.current?.parentElement?.clientWidth || 460;

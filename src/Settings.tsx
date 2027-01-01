@@ -1108,7 +1108,8 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
   const scroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // What's open on top closes first, and this stays.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".backdrop:not(.leaving), .menu:not(.leaving)") && onClose();
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
