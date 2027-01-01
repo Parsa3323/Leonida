@@ -23,6 +23,8 @@ const spring = (t: number, hz: number, z: number) => {
 /** When the wave starts, in seconds from `go`. */
 const LEAVES = 0.68;
 const COMES = 0.3;
+/** How long the light is felt as it gathers, in seconds. */
+const LIT = 0.4;
 
 const FRAG = `precision highp float;
 varying vec2 v;
@@ -249,6 +251,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let began = 0;
   let from = { pull: 0, glow: 0, lift: 0, dim: 0 };
   let ended: (() => void) | null = null;
+  let swells = false;
   let frame = 0;
   let ms = 0;
   let slow = 0;
@@ -259,7 +262,10 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
-    if (!since && kind === "near") feel("leo-light");
+    if (!since && kind === "near") {
+      swells = true;
+      feel("leo-light");
+    }
     since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
@@ -276,6 +282,12 @@ export async function glass(canvas: HTMLCanvasElement, shot: HTMLImageElement, m
       fit(sharp);
     }
     const s = (now - since) / 1000;
+    // The phone's own swell lasts half a second, which is longer than the
+    // light takes before the card goes. If it goes sooner, its own cuts it off.
+    if (kind === "near" && swells && s + lead() >= LIT) {
+      swells = false;
+      feel("leo-stop");
+    }
     look.t = (now - began) / 1000;
     if (kind === "near") {
       const k = soft(part(s, 0, 0.5));

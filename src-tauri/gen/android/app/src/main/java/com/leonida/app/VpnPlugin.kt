@@ -784,9 +784,9 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
             return
         }
         when (kind) {
-            // The light appears, and gathers. Short, as the card may go a moment later.
+            // The light appears, and gathers.
             "leo-light" -> {
-                val grow = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                val grow = VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
                 if (!v.areAllPrimitivesSupported(grow)) return
                 comp.addPrimitive(grow, 1f)
             }
