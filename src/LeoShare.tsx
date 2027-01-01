@@ -141,6 +141,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     if (!done || phase === "go") return;
     let gone = false;
     void ready.current.then(async () => {
+      await inked.current;
       if (gone) return;
       // The glass asks for each vibration as it gets there. Without it they're all sent at once.
       if (!bent.current) await felt(still() ? "success" : give ? "leo-out" : "leo-in");
@@ -220,9 +221,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       if (was) window.setTimeout(was.stop, 800);
     };
   }, []);
+  const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
   const bend = async () => {
     try {
       const began = performance.now();
+      // What moved has stopped now, and the picture must show it that way.
+      if (give) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const data = Uint8Array.from(atob(await api.leoShot()), (c) => c.charCodeAt(0));
       // Unpacked away from the page, so nothing waits for it.
       const picture = await createImageBitmap(new Blob([data], { type: "image/jpeg" }));
@@ -231,10 +235,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
       if (!open.current) bent.current.stop();
       else setWay("glass");
       if (TEST) feel(`leo-note-light after ${Math.round(performance.now() - began)} ms`);
+      await bent.current.shines;
       return true;
     } catch {
       feel("leo-near");
       setWay("plain");
+      if (mine.current) lifted.current = play(mine.current, 0.4, (t) => ({ transform: lift(soft(t / 0.4)) }));
     }
   };
   useEffect(() => {
@@ -253,6 +259,12 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const theirs = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLElement>(null);
   const lifted = useRef<Animation | null>(null);
+  // Its words are drawn as soon as they're here, and not when it's needed.
+  const inked = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (give || !shown || way !== "glass" || !bent.current || !theirs.current) return;
+    inked.current = bent.current.card(theirs.current).catch(() => {});
+  }, [shown?.text, way]);
   useLayoutEffect(() => {
     if (phase === "wait") {
       lifted.current?.cancel();
@@ -269,13 +281,9 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
     }
     // A little early: the glass has the exact time.
     if (phase === "near") ready.current = bend().then((bends) => new Promise((r) => setTimeout(r, bends ? GOES[give ? "out" : "in"] * 1000 - 24 : 320)));
-    else if (bent.current) return bent.current.go(give ? null : theirs.current);
+    else if (bent.current) return bent.current.go();
     const card = mine.current;
-    const lift = (k: number) => `translateY(${-10 * k}px) scale(${1 + 0.07 * k})`;
-    if (phase === "near") {
-      if (card) lifted.current = play(card, 0.4, (t) => ({ transform: lift(soft(t / 0.4)) }));
-      return;
-    }
+    if (phase === "near") return;
     const high = window.innerHeight;
     const last = give ? 1.35 : 1.4;
     const from = give ? LEAVES : COMES;
@@ -340,7 +348,7 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
   const gone = phase === "go";
 
   return (
-    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way} ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
+    <div className={`backdrop leo ${phase} ${give ? "gives" : "takes"} ${over && (phase !== "wait" || TEST) ? "over" : ""} ${way || (still() ? "plain" : "")} ${leaving ? "leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby={gone ? "leo-done" : "leo-title"}>
       {over && gone && <div className="leo-dim" aria-hidden="true" />}
       <canvas className="leo-pane" key={round} ref={pane} aria-hidden="true" />
       <div className="leo-old" aria-hidden={gone}>
@@ -367,8 +375,8 @@ export default function LeoShare({ give, news: heard, onAdd, onClose }: {
           {gone && <i className="leo-ring" />}
         </div>
       )}
-      {gone && (
-        <div className="leo-new">
+      {phase !== "wait" && (give || shown) && (
+        <div className="leo-new" aria-hidden={!gone}>
           <div className="leo-result">
             {give ? (
               <span className="leo-done" aria-hidden="true" onAnimationStart={(e) => way === "glass" && e.target !== e.currentTarget && feel("leo-sent")}>

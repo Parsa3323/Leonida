@@ -199,8 +199,12 @@ async function inkOf(card: HTMLElement) {
 }
 
 export interface Glass {
-  /** The card goes out through the top, or `card` comes in through it and ends where it is now. */
-  go: (card: HTMLElement | null) => void;
+  /** Once the light appears. */
+  shines: Promise<void>;
+  /** The card that will come in. It ends where it is now. */
+  card: (el: HTMLElement) => Promise<void>;
+  /** The card goes out through the top, or comes in through it. */
+  go: () => void;
   /** They came apart: it all settles, and then `then`. */
   off: (then: () => void) => void;
   stop: () => void;
@@ -303,6 +307,11 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   look.split = words ?? 0;
   let ended: (() => void) | null = null;
   let swells = false;
+  let lights = false;
+  let first0 = 0;
+  let steady = 0;
+  let lit!: () => void;
+  const shines = new Promise<void>((r) => (lit = r));
   let frame = 0;
   let ms = 0;
   let slow = 0;
@@ -316,14 +325,25 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
   let due: { at: number; what: string }[] = [];
   const step = (now: number) => {
     frame = requestAnimationFrame(step);
-    if (!since && kind === "near") {
+    // The first pictures look just like the page. The light waits behind them
+    // until the page is done with its own work, so that can't make it stutter.
+    if (!lights) {
+      first0 ||= now;
+      steady = ms && now - ms < 20 ? steady + 1 : 0;
+      ms = now;
+      if (steady >= 3 || now - first0 > 300 || kind !== "near") {
+        lights = true;
+        lit();
+      }
+    }
+    if (lights && !since && kind === "near") {
       swells = true;
       feel("leo-light");
     }
-    since ||= now;
+    if (lights) since ||= now;
     began ||= now;
     // A phone that can't keep up draws fewer dots, not fewer pictures.
-    if (ms) {
+    if (ms && lights && now > ms) {
       fastest = Math.max(8, Math.min(fastest, now - ms));
       if (now - ms > Math.max(12, fastest * 1.6)) slow++;
       frames++;
@@ -337,7 +357,7 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
       slow = 0;
       fit(sharp);
     }
-    const s = (now - since) / 1000;
+    const s = lights ? (now - since) / 1000 : 0;
     // The phone's own swell lasts half a second, which is longer than the
     // light takes before the card goes. If it goes sooner, its own cuts it off.
     if (kind === "near" && swells && s + lead() >= LIT) {
@@ -440,13 +460,19 @@ export async function glass(canvas: HTMLCanvasElement, shot: ImageBitmap, mine: 
     from = { pull: look.pull, glow: look.glow, lift: look.lift, dim: look.dim };
   };
   return {
-    go(card) {
-      if (card) {
-        home = middle(card.getBoundingClientRect());
-        half = [card.offsetWidth / 2, card.offsetHeight / 2];
-        look.ihalf = half;
-        void inkOf(card).then((c) => picture(2, "ink", c));
-      }
+    shines,
+    async card(el) {
+      const box = el.getBoundingClientRect();
+      home = middle(box);
+      half = [el.offsetWidth / 2, el.offsetHeight / 2];
+      look.ihalf = half;
+      const c = await createImageBitmap(await inkOf(el));
+      // In a picture of its own, so neither holds the next one up.
+      await new Promise(requestAnimationFrame);
+      picture(2, "ink", c);
+    },
+    go() {
+      const card = way === "in";
       next(card ? "in" : "out");
       // The swell, the thud and the wave are one piece, so nothing gets between
       // them. It's asked for right before it starts, so the light's own swell
