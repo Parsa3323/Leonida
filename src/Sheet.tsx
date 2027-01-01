@@ -4,8 +4,8 @@ import { createPortal } from "react-dom";
 /** How far down a finger pulls a sheet to close it. */
 const ENOUGH = 72;
 
-/** Phones: comes up from the bottom, and a finger pulls it down again. */
-export default function Sheet({ label, className = "", onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
+/** Phones: comes up from the bottom, and a finger pulls it down again. With a `head`, only that is pulled, as the rest scrolls. */
+export default function Sheet({ label, className = "", head, onClose, children }: { label: string; className?: string; head?: (close: () => void) => ReactNode; onClose: () => void; children: ReactNode }) {
   const sheet = useRef<HTMLDivElement>(null);
   const from = useRef<number | null>(null);
   /** Where the finger was a moment ago, for a quick flick down. */
@@ -44,10 +44,18 @@ export default function Sheet({ label, className = "", onClose, children }: { la
     sheet.current?.style.removeProperty("transition");
     sheet.current?.style.removeProperty("transform");
   };
+  const pull = { onTouchMove: move, onTouchEnd: up, onTouchCancel: up };
   return createPortal(
     <div className={`backdrop sheet-back ${closing ? "closing" : ""}`} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className={`sheet ${className}`} ref={sheet} role="dialog" aria-modal="true" aria-label={label} onTouchMove={move} onTouchEnd={up} onTouchCancel={up}>
-        <span className="sheet-grip" aria-hidden="true" />
+      <div className={`sheet ${className}`} ref={sheet} role="dialog" aria-modal="true" aria-label={label} {...(head ? {} : pull)}>
+        {head ? (
+          <div className="sheet-head" {...pull}>
+            <span className="sheet-grip" aria-hidden="true" />
+            {head(close)}
+          </div>
+        ) : (
+          <span className="sheet-grip" aria-hidden="true" />
+        )}
         {children}
       </div>
     </div>,

@@ -62,7 +62,7 @@ function formatUptime(ms: number) {
 const protocolLabel = (p: Profile) =>
   p.kind === "openvpn"
     ? "OpenVPN"
-    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Leoray", ssh: "SSH", chain: "Chain", newer: "Needs update" }[p.protocol] ?? p.protocol);
+    : ({ vmess: "VMess", vless: "VLESS", trojan: "Trojan", ss: "Shadowsocks", wireguard: "WireGuard", smart: "Leoray", hysteria2: "Hysteria2", socks: "SOCKS", http: "HTTP", ssh: "SSH", chain: "Chain", newer: "Needs update" }[p.protocol] ?? p.protocol);
 
 /** A `.leonida` file's bytes as base64, or null for any other file. */
 async function protectedFile(f: File): Promise<string | null> {
@@ -393,6 +393,16 @@ export default function App({ initial }: { initial: Initial | null }) {
     const t = setInterval(() => subs.forEach((s) => void refreshSub(s.id, true, true)), refreshHours * 3_600_000);
     return () => clearInterval(t);
   }, [refreshHours, subs.map((s) => s.id).join()]);
+  // Without a choice of the person's own, as often as each panel asks.
+  const asked = !saving && settings?.refresh_hours === 0 && subs.some((s) => s.every);
+  useEffect(() => {
+    if (!asked) return;
+    const t = setInterval(() => {
+      const now = Date.now() / 1000;
+      for (const s of subsNow.current) if (s.every && now - s.updated_at >= s.every * 3600) void refreshSub(s.id, true, true);
+    }, 30 * 60_000);
+    return () => clearInterval(t);
+  }, [asked]);
 
   useEffect(() => {
     if (!pinging) localStorage.setItem("pings", JSON.stringify(pings));
@@ -2028,6 +2038,13 @@ export default function App({ initial }: { initial: Initial | null }) {
                 </div>
                 {sub && <Usage sub={sub} />}
                 {sub?.blocked && <p className="group-note">{sub.blocked}</p>}
+                {sub?.announce && <p className="group-note said" dir="auto">{sub.announce}</p>}
+                {(sub?.support || sub?.page) && (
+                  <div className="sub-links">
+                    {sub.support && <button onClick={() => void api.openPage(sub.support!).catch((e) => setError(String(e)))}>Get help</button>}
+                    {sub.page && <button onClick={() => void api.openPage(sub.page!).catch((e) => setError(String(e)))}>Account page</button>}
+                  </div>
+                )}
                 {notes.length > 0 && (
                   <ul className="notes">
                     {notes.map((n) => (

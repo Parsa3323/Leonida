@@ -48,6 +48,11 @@ class StartArgs {
 }
 
 @InvokeArg
+class PageArgs {
+    var url: String = ""
+}
+
+@InvokeArg
 class NearArgs {
     var what: String = "state"
 }
@@ -426,6 +431,19 @@ class VpnPlugin(private val first: Activity) : Plugin(first) {
     fun battery(invoke: Invoke) {
         LeonidaVpn.setBattery(activity.applicationContext, invoke.parseArgs(BatteryArgs::class.java).on)
         invoke.resolve()
+    }
+
+    /** Opens a page in the browser, or in the app that's for it. */
+    @Command
+    fun page(invoke: Invoke) {
+        try {
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(invoke.parseArgs(PageArgs::class.java).url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            invoke.resolve()
+        } catch (e: android.content.ActivityNotFoundException) {
+            invoke.reject("No app on this phone can open it")
+        }
     }
 
     /** Bytes Leonida has received and sent since the phone started, for the speed on the connection page. */

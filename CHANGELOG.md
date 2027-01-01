@@ -4,6 +4,10 @@ Only the main changes of each version. Smaller fixes are left out.
 
 ## Unreleased
 
+- Servers from Marzban, 3x-ui, PasarGuard, Remnawave and other panels work with everything their panel sets: mux, fragments, noise, XHTTP's extra settings, ECH, moving between ports, and going through a second server. Leonida also takes subscriptions that are whole Xray configs, and one that picks between servers becomes a smart server.
+- A subscription shows its panel's message, with links to get help and to the account's page, and is refreshed as often as the panel asks. Panels that limit how many devices use a subscription work too.
+- Send noise first, in Settings under V2Ray, for servers that go over UDP. Share one connection now lets you choose what happens to QUIC.
+- On phones, choosing apps for the tunnel has a new page with all of them, the chosen ones on top.
 - LeoShare, on phones with NFC: hold a server, tap Share, then LeoShare, and hold the backs of two phones together. It goes over encrypted, straight from one phone to the other.
 - The Devices page shows your devices on one line, with which ones are nearby and what they're connected to. The ? on it shows in 3D how pairing works.
 - Devices on the same network find each other reliably. Android 17 blocks that until you allow it, and Leonida now asks when you pair a device or share the connection.

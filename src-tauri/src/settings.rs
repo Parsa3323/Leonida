@@ -154,6 +154,9 @@ pub struct Settings {
     pub sniff: bool,
     pub mux: bool,
     pub mux_streams: u32,
+    /// What QUIC does with mux: `reject` so browsers go without it, `allow`,
+    /// or `skip` to go beside it.
+    pub mux_quic: String,
     pub fragment: bool,
     /// `tlshello`, or a range of packets like `1-3`.
     pub fragment_packets: String,
@@ -161,6 +164,12 @@ pub struct Settings {
     pub fragment_length: String,
     /// Milliseconds, like `10-20`.
     pub fragment_delay: String,
+    /// Something without meaning goes first, to servers over UDP.
+    pub noise: bool,
+    /// Bytes, like `10-20`.
+    pub noise_length: String,
+    /// Milliseconds, like `10-16`.
+    pub noise_delay: String,
     /// The browser to look like. Empty for the link's.
     pub fingerprint: String,
     pub domain_strategy: String,
@@ -297,10 +306,14 @@ impl Default for Settings {
             sniff: true,
             mux: false,
             mux_streams: 8,
+            mux_quic: "reject".into(),
             fragment: false,
             fragment_packets: "tlshello".into(),
             fragment_length: "100-200".into(),
             fragment_delay: "10-20".into(),
+            noise: false,
+            noise_length: "10-20".into(),
+            noise_delay: "10-16".into(),
             fingerprint: String::new(),
             domain_strategy: "AsIs".into(),
             log_level: "warning".into(),

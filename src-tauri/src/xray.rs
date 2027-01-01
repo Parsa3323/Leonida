@@ -4,6 +4,7 @@ use crate::openvpn;
 use crate::profile::decode_b64;
 use crate::settings::{Mode, Settings};
 use crate::ways::{chain, ssh};
+use crate::whole;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -31,6 +32,8 @@ fn parse_link(raw: &str) -> Result<Link, String> {
         let s = |k: &str| match &j[k] {
             Value::String(s) => s.clone(),
             Value::Number(n) => n.to_string(),
+            // Marzban puts XHTTP's extra settings in as they are.
+            o @ Value::Object(_) => o.to_string(),
             _ => String::new(),
         };
         let mut params = HashMap::new();
@@ -49,7 +52,21 @@ fn parse_link(raw: &str) -> Result<Link, String> {
             ("type", "headerType"),
             ("scy", "encryption"),
             ("pcs", "pcs"),
+            ("vcn", "vcn"),
+            ("cs", "cs"),
+            ("ech", "ech"),
+            ("echForceQuery", "echForceQuery"),
+            ("pbk", "pbk"),
+            ("sid", "sid"),
+            ("spx", "spx"),
+            ("pqv", "pqv"),
             ("fm", "fm"),
+            ("fragment", "fragment"),
+            ("extra", "extra"),
+            ("authority", "authority"),
+            ("heartbeatPeriod", "heartbeatPeriod"),
+            ("mtu", "mtu"),
+            ("tti", "tti"),
         ] {
             let v = s(from);
             if !v.is_empty() {
@@ -87,8 +104,13 @@ fn parse_link(raw: &str) -> Result<Link, String> {
         });
     }
 
+    let (raw, hops) = port_hops(raw);
+    let raw = raw.as_str();
     let mut u = url::Url::parse(raw).map_err(|e| format!("Invalid link: {e}"))?;
-    let params: HashMap<String, String> = u.query_pairs().into_owned().collect();
+    let mut params: HashMap<String, String> = u.query_pairs().into_owned().collect();
+    if let Some(hops) = hops {
+        params.entry("mports".into()).or_insert(hops);
+    }
     let mut user = percent_decode(u.username());
     if scheme == "ss"
         && u.host_str()
@@ -138,6 +160,34 @@ fn percent_decode(s: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A link's port can be a list or a range, like `443,20000-30000`, to move
+/// between. The link with only the first, and all of them.
+fn port_hops(raw: &str) -> (String, Option<String>) {
+    let none = || (raw.to_string(), None);
+    let Some(start) = raw.find("://").map(|i| i + 3) else {
+        return none();
+    };
+    let end = raw[start..]
+        .find(['/', '?', '#'])
+        .map_or(raw.len(), |i| start + i);
+    let Some(colon) = raw[start..end].rfind(':').map(|i| start + i + 1) else {
+        return none();
+    };
+    let ports = &raw[colon..end];
+    let many = ports.contains([',', '-'])
+        && ports
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ',' || c == '-');
+    let first = ports.split([',', '-']).next().unwrap_or("");
+    if !many || first.is_empty() {
+        return none();
+    }
+    (
+        format!("{}{first}{}", &raw[..colon], &raw[end..]),
+        Some(ports.to_string()),
+    )
+}
+
 fn stream_settings(l: &Link) -> Value {
     let p = |k: &str| {
         l.params
@@ -147,6 +197,8 @@ fn stream_settings(l: &Link) -> Value {
     };
     let network = match p("type").unwrap_or("tcp") {
         "h2" => "http",
+        "raw" => "tcp",
+        "gun" => "grpc",
         n => n,
     };
     let security = p("security").unwrap_or(if l.protocol == "trojan" {
@@ -171,6 +223,15 @@ fn stream_settings(l: &Link) -> Value {
             if let Some(name) = p("vcn") {
                 t["verifyPeerCertByName"] = json!(name);
             }
+            for (from, to) in [
+                ("ech", "echConfigList"),
+                ("echForceQuery", "echForceQuery"),
+                ("cs", "cipherSuites"),
+            ] {
+                if let Some(v) = p(from) {
+                    t[to] = json!(v);
+                }
+            }
             s["tlsSettings"] = t;
         }
         "reality" => {
@@ -181,17 +242,29 @@ fn stream_settings(l: &Link) -> Value {
                 "shortId": p("sid").unwrap_or(""),
                 "spiderX": p("spx").unwrap_or(""),
             });
+            if let Some(key) = p("pqv") {
+                s["realitySettings"]["mldsa65Verify"] = json!(key);
+            }
         }
         _ => {}
     }
     let path = p("path").unwrap_or("/");
+    let number = |k: &str| p(k).and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0);
     match network {
-        "ws" => s["wsSettings"] = json!({ "path": path, "host": p("host").unwrap_or(sni) }),
+        "ws" => {
+            s["wsSettings"] = json!({ "path": path, "host": p("host").unwrap_or(sni) });
+            if let Some(every) = number("heartbeatPeriod") {
+                s["wsSettings"]["heartbeatPeriod"] = json!(every);
+            }
+        }
         "grpc" => {
             s["grpcSettings"] = json!({
                 "serviceName": p("serviceName").unwrap_or(""),
                 "multiMode": p("mode") == Some("multi"),
-            })
+            });
+            if let Some(name) = p("authority") {
+                s["grpcSettings"]["authority"] = json!(name);
+            }
         }
         "httpupgrade" => {
             s["httpupgradeSettings"] = json!({ "path": path, "host": p("host").unwrap_or(sni) })
@@ -203,6 +276,11 @@ fn stream_settings(l: &Link) -> Value {
                 "host": p("host").unwrap_or(sni),
                 "mode": p("mode").unwrap_or("auto"),
             });
+            let extra = p("extra").and_then(|e| serde_json::from_str::<Value>(e).ok());
+            if let Some(mut extra) = extra.filter(Value::is_object) {
+                whole::clean_extra(&mut extra);
+                s["xhttpSettings"]["extra"] = extra;
+            }
         }
         "http" => {
             s["httpSettings"] = json!({
@@ -215,6 +293,11 @@ fn stream_settings(l: &Link) -> Value {
             let mut k = json!({ "header": { "type": p("headerType").unwrap_or("none") } });
             if let Some(seed) = p("seed") {
                 k["seed"] = json!(seed);
+            }
+            for key in ["mtu", "tti"] {
+                if let Some(n) = number(key) {
+                    k[key] = json!(n);
+                }
             }
             s["kcpSettings"] = k;
         }
@@ -233,18 +316,25 @@ fn stream_settings(l: &Link) -> Value {
 /// Only what changes how traffic looks is taken from a link, not what would
 /// send it elsewhere or add this device's address.
 fn disguise(l: &Link) -> Result<Option<Value>, String> {
+    let Some(text) = l.params.get("fm").filter(|t| !t.is_empty()) else {
+        return Ok(None);
+    };
+    looks(&serde_json::from_str(text).map_err(|_| UNKNOWN_LOOK)?).map(Some)
+}
+
+const UNKNOWN_LOOK: &str = "This server's disguise isn't one Leonida knows";
+
+/// The layers of a disguise, when Leonida knows all of them.
+pub fn looks(given: &Value) -> Result<Value, String> {
     const LOOKS: &[&str] = &[
+        "fragment",
         "sudoku",
         "salamander",
         "header-custom",
         "noise",
         "mkcp-legacy",
+        "udphop",
     ];
-    let Some(text) = l.params.get("fm").filter(|t| !t.is_empty()) else {
-        return Ok(None);
-    };
-    let bad = || "This server's disguise isn't one Leonida knows".to_string();
-    let given: Value = serde_json::from_str(text).map_err(|_| bad())?;
     let mut taken = json!({});
     for kind in ["tcp", "udp"] {
         let Some(layers) = given.get(kind) else {
@@ -255,11 +345,15 @@ fn disguise(l: &Link) -> Result<Option<Value>, String> {
                 .all(|m| m["type"].as_str().is_some_and(|t| LOOKS.contains(&t)))
         });
         if !known {
-            return Err(bad());
+            return Err(UNKNOWN_LOOK.into());
         }
         taken[kind] = layers.clone();
     }
-    Ok(Some(taken))
+    // How its QUIC behaves, like the ports it moves between.
+    if given["quicParams"].is_object() {
+        taken["quicParams"] = given["quicParams"].clone();
+    }
+    Ok(taken)
 }
 
 fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
@@ -286,7 +380,11 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             }
             json!({ "servers": [server] })
         }
-        "hysteria2" => return hysteria(l),
+        "hysteria2" => {
+            let mut out = hysteria(l)?;
+            wishes(&mut out, s);
+            return Ok(out);
+        }
         other => return Err(format!("{other} is not supported yet")),
     };
     let protocol = if l.protocol == "ss" {
@@ -298,6 +396,25 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
     if l.protocol != "ss" || l.params.contains_key("type") {
         out["streamSettings"] = stream_settings(l);
     }
+    if let Some(d) = disguise(l)? {
+        out["streamSettings"]["finalmask"] = d;
+    }
+    if let Some(f) = l.params.get("fragment").filter(|f| !f.is_empty()) {
+        // Marzban's: how long, the wait, and which packets.
+        let parts: Vec<&str> = f.split(',').map(str::trim).collect();
+        if let [length, delay, packets] = parts[..] {
+            let layer = json!({ "type": "fragment",
+                "settings": { "packets": packets, "length": length, "delay": delay } });
+            whole::add_layer(&mut out, "tcp", layer);
+        }
+    }
+    wishes(&mut out, s);
+    Ok(out)
+}
+
+/// What's turned on in Settings, where the server doesn't say it itself.
+fn wishes(out: &mut Value, s: &Settings) {
+    let protocol = out["protocol"].as_str().unwrap_or("").to_string();
     if !s.fingerprint.is_empty() {
         for kind in ["tlsSettings", "realitySettings"] {
             if let Some(t) = out["streamSettings"].get_mut(kind) {
@@ -305,29 +422,45 @@ fn outbound(l: &Link, s: &Settings) -> Result<Value, String> {
             }
         }
     }
-    if let Some(d) = disguise(l)? {
-        // Nothing in it looks like TLS, so there's nothing to cut up.
-        out["streamSettings"]["finalmask"] = d;
-    } else if s.fragment {
-        out["streamSettings"]["finalmask"] = json!({ "tcp": [{
+    let over = out["streamSettings"]["network"]
+        .as_str()
+        .unwrap_or("tcp")
+        .to_string();
+    let udp = matches!(over.as_str(), "hysteria" | "kcp" | "mkcp");
+    let bare = |out: &Value, kind: &str| {
+        let layers = out["streamSettings"]["finalmask"][kind].as_array();
+        layers.is_none_or(Vec::is_empty)
+    };
+    // With a disguise nothing in it looks like TLS, so there's nothing to cut up.
+    if s.fragment && !udp && protocol != "wireguard" && bare(out, "tcp") {
+        out["streamSettings"]["finalmask"]["tcp"] = json!([{
             "type": "fragment",
             "settings": { "packets": s.fragment_packets, "length": s.fragment_length, "delay": s.fragment_delay },
-        }] });
+        }]);
     }
-    // Neither of these can be shared this way.
-    if s.mux
-        && p("flow").is_empty()
-        && out["streamSettings"]["network"] != "xhttp"
-        && l.protocol != "socks"
-    {
-        out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128) });
+    if s.noise && udp {
+        let noise = json!({ "type": "noise", "settings": {
+            "noise": [{ "rand": s.noise_length, "delay": s.noise_delay }] } });
+        whole::add_layer(out, "udp", noise);
+    }
+    let user = &out["settings"]["vnext"][0]["users"][0];
+    let flow = user["flow"].as_str().or(out["settings"]["flow"].as_str());
+    // Neither XTLS nor XHTTP can be shared this way.
+    let can = flow.unwrap_or("").is_empty()
+        && !matches!(over.as_str(), "xhttp" | "splithttp")
+        && matches!(
+            protocol.as_str(),
+            "vless" | "vmess" | "trojan" | "shadowsocks"
+        );
+    if s.mux && can && out.get("mux").is_none() {
+        out["mux"] = json!({ "enabled": true, "concurrency": s.mux_streams.clamp(1, 128),
+            "xudpProxyUDP443": s.mux_quic });
     }
     // A connection the server stopped answering on ends after half a minute,
     // where the system would go on for a quarter of an hour. ms.
-    if cfg!(any(target_os = "linux", target_os = "android")) {
+    if cfg!(any(target_os = "linux", target_os = "android")) && !udp && protocol != "wireguard" {
         out["streamSettings"]["sockopt"]["tcpUserTimeout"] = json!(30_000);
     }
-    Ok(out)
 }
 
 /// A Hysteria 2 server, over QUIC.
@@ -356,6 +489,12 @@ fn hysteria(l: &Link) -> Result<Value, String> {
     {
         stream["finalmask"] =
             json!({ "udp": [{ "type": "salamander", "settings": { "password": password } }] });
+    }
+    // What a disguise says about the ports comes first.
+    if let Some(ports) = p("mports")
+        && stream["finalmask"]["quicParams"].get("udpHop").is_none()
+    {
+        stream["finalmask"]["quicParams"]["udpHop"] = json!({ "ports": ports });
     }
     Ok(json!({
         "tag": "proxy",
@@ -504,6 +643,9 @@ pub fn encrypted(raw: &str) -> Option<bool> {
     if ssh::is_link(raw) || crate::wireguard::is_link(raw) {
         return Some(true);
     }
+    if whole::is_link(raw) {
+        return whole::encrypted(raw);
+    }
     let l = parse_link(raw).ok()?;
     let p = |k: &str| l.params.get(k).map_or("", String::as_str);
     let tls = matches!(p("security"), "tls" | "reality");
@@ -554,6 +696,33 @@ fn around(proxy: Value, s: &Settings) -> Value {
     })
 }
 
+/// The ways out of a whole config, from the one that connects from here.
+fn given(link: &str, settings: &Settings) -> Result<Vec<Value>, String> {
+    let mut all = whole::outbounds(link)?;
+    all.reverse();
+    for o in &mut all {
+        o["tag"] = json!("proxy");
+        wishes(o, settings);
+    }
+    Ok(all)
+}
+
+/// Where XHTTP's downloads come from, when that's another server.
+pub fn second(raw: &str) -> Option<String> {
+    let c = config(raw, &Settings::default()).ok()?;
+    let all = c["outbounds"].as_array()?;
+    // The one that connects from here goes through no other.
+    let near = all.iter().find(|o| {
+        let s = &o["streamSettings"];
+        o["protocol"] != "freedom" && s["sockopt"].get("dialerProxy").is_none()
+    })?;
+    let x = &near["streamSettings"]["xhttpSettings"];
+    let down = [&x["extra"]["downloadSettings"], &x["downloadSettings"]];
+    down.iter()
+        .find_map(|d| d["address"].as_str())
+        .map(str::to_string)
+}
+
 /// The config for a share link.
 pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
     let one = |link: &str| -> Result<Value, String> {
@@ -566,11 +735,20 @@ pub fn config(raw_link: &str, settings: &Settings) -> Result<Value, String> {
             outbound(&parse_link(link)?, settings)
         }
     };
-    let mut c = if chain::is_link(raw_link) {
-        let mut hops = chain::parse(raw_link)?
-            .iter()
-            .map(|l| one(l))
-            .collect::<Result<Vec<_>, _>>()?;
+    let mut c = if chain::is_link(raw_link) || whole::is_link(raw_link) {
+        // First to last, so the one that connects from here is the first.
+        let mut hops = Vec::new();
+        if chain::is_link(raw_link) {
+            for link in chain::parse(raw_link)? {
+                hops.extend(if whole::is_link(&link) {
+                    given(&link, settings)?
+                } else {
+                    vec![one(&link)?]
+                });
+            }
+        } else {
+            hops = given(raw_link, settings)?;
+        }
         let last = hops.len() - 1;
         for (i, hop) in hops.iter_mut().enumerate() {
             if i < last {
@@ -772,6 +950,9 @@ pub fn server(raw_link: &str) -> Result<(String, u16), String> {
     if crate::wireguard::is_link(raw_link) {
         return crate::wireguard::parse_link(raw_link).map(|w| (w.host, w.port));
     }
+    if whole::is_link(raw_link) {
+        return whole::server(raw_link);
+    }
     parse_link(raw_link).map(|l| (l.host, l.port))
 }
 
@@ -790,6 +971,10 @@ fn reach_at(out: &mut Value, server: &str) {
         if let Some(s) = out.get_mut(list).and_then(|l| l.get_mut(0)) {
             s["address"] = json!(server);
         }
+    }
+    // Hysteria's is right there, and so can the others' be.
+    if out["address"].is_string() && out.get("port").is_some() {
+        out["address"] = json!(server);
     }
     // WireGuard's server is its peer's endpoint.
     if let Some(peer) = out.get_mut("peers").and_then(|l| l.get_mut(0))
@@ -1386,6 +1571,97 @@ mod tests {
         assert!(!c.to_string().contains("curl"));
     }
 
+    /// What panels put in their links, as Xray itself reads it.
+    #[test]
+    #[ignore = "needs the bundled xray"]
+    fn xray_accepts_what_panels_send() {
+        use base64::Engine;
+        const ID: &str = "11111111-2222-3333-4444-555555555555";
+        let b64 = |v: Value| base64::engine::general_purpose::STANDARD.encode(v.to_string());
+        let extra = "%7B%22scMaxEachPostBytes%22%3A1000000%2C%22xPaddingBytes%22%3A%22100-1000%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%7D%2C%22downloadSettings%22%3A%7B%22address%22%3A%22d.example%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22tls%22%2C%22tlsSettings%22%3A%7B%22allowInsecure%22%3Atrue%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2F%22%7D%7D%7D";
+        let whole = json!([{ "remarks": "w", "outbounds": [
+            { "tag": "proxy", "protocol": "trojan", "mux": { "enabled": true, "concurrency": 4, "xudpConcurrency": 8, "xudpProxyUDP443": "skip" },
+              "settings": { "servers": [{ "address": "a.example", "port": 443, "password": "p" }] },
+              "streamSettings": { "network": "ws", "security": "tls", "tlsSettings": { "allowInsecure": true }, "sockopt": { "dialerProxy": "f" } } },
+            { "tag": "f", "protocol": "freedom", "settings": {
+                "fragment": { "packets": "tlshello", "length": "10-20", "interval": "10-20" },
+                "noises": [{ "type": "rand", "packet": "10-20", "delay": "10-16" }, { "type": "base64", "packet": "AAAA", "delay": 5 }, { "type": "str", "packet": "hi" }] } },
+        ] }]);
+        let mut n = 0;
+        let whole = crate::profile::parse_many(&whole.to_string(), || {
+            n += 1;
+            n.to_string()
+        })
+        .unwrap();
+        let links = [
+            format!(
+                "vless://{ID}@h.example:443?type=xhttp&mode=auto&security=tls&path=%2F&extra={extra}#x"
+            ),
+            format!(
+                "vless://{ID}@h.example:443?type=ws&security=tls&heartbeatPeriod=10&fragment=100-200,10-20,tlshello&ech=AAAA&cs=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256#x"
+            ),
+            format!(
+                "vless://{ID}@h.example:443?type=grpc&mode=multi&authority=a.b&serviceName=s&security=tls#x"
+            ),
+            format!(
+                "vless://{ID}@h.example:443?type=kcp&headerType=wechat-video&seed=s&mtu=1300&tti=40#x"
+            ),
+            format!(
+                "vless://{ID}@h.example:443?type=tcp&security=tls&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22packets%22%3A%221-3%22%2C%22length%22%3A%2210-20%22%2C%22delay%22%3A%225%22%7D%7D%5D%7D#x"
+            ),
+            "hysteria2://pw@h.example:443,20000-30000?sni=a.b&obfs=salamander&obfs-password=x#x"
+                .into(),
+            "hysteria2://pw@h.example:443?sni=a.b&mports=20000-30000#x".into(),
+            format!(
+                "vmess://{}",
+                b64(
+                    json!({ "v": "2", "add": "h.example", "port": 443, "id": ID, "net": "xhttp", "type": "packet-up", "path": "/", "tls": "tls",
+                "extra": { "scMaxEachPostBytes": 1000000, "noGRPCHeader": true } })
+                )
+            ),
+            whole[0].raw.clone(),
+        ];
+        let on = Settings {
+            mux: true,
+            fragment: true,
+            noise: true,
+            fingerprint: "chrome".into(),
+            ..Settings::default()
+        };
+        for link in &links {
+            for s in [&Settings::default(), &on] {
+                accepted(&super::config(link, s).unwrap(), "leonida-test-panels.json");
+            }
+        }
+        assert_eq!(super::second(&links[0]).as_deref(), Some("d.example"));
+        assert_eq!(super::second(&links[1]), None);
+        let x = &super::config(&links[7], &on).unwrap()["outbounds"][0]["streamSettings"];
+        assert_eq!(x["xhttpSettings"]["mode"], "packet-up");
+        assert_eq!(x["xhttpSettings"]["extra"]["noGRPCHeader"], true);
+    }
+
+    fn accepted(config: &Value, name: &str) {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        let xray = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                let name = p.file_name().unwrap().to_string_lossy();
+                name.starts_with("xray-") && !name.ends_with(".version")
+            })
+            .unwrap();
+        let f = std::env::temp_dir().join(name);
+        std::fs::write(&f, config.to_string()).unwrap();
+        let out = std::process::Command::new(&xray)
+            .args(["run", "-test", "-c"])
+            .arg(&f)
+            .env("XRAY_LOCATION_ASSET", xray.parent().unwrap())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{said}\n{config}");
+    }
+
     /// xray accepts the config. Doesn't start it.
     #[test]
     #[ignore = "needs the bundled xray"]
@@ -1510,6 +1786,43 @@ mod tests {
         assert_eq!(s["hysteriaSettings"]["auth"], "secret");
         assert_eq!(s["tlsSettings"]["pinnedPeerCertSha256"], "ab12");
         assert_eq!(s["finalmask"]["udp"][0]["settings"]["password"], "pw");
+    }
+
+    #[test]
+    fn a_servers_own_settings_come_first() {
+        let on = Settings {
+            mux: true,
+            fragment: true,
+            noise: true,
+            ..Settings::default()
+        };
+        let c = super::config(
+            "vless://u@h:443?type=ws&security=tls&fragment=100-200,10-20,1-3",
+            &on,
+        )
+        .unwrap();
+        let o = &c["outbounds"][0];
+        let cut = o["streamSettings"]["finalmask"]["tcp"].as_array().unwrap();
+        assert_eq!(cut.len(), 1);
+        assert_eq!(cut[0]["settings"]["length"], "100-200");
+        assert_eq!(cut[0]["settings"]["packets"], "1-3");
+        assert_eq!(o["mux"]["enabled"], true);
+        // Noise is for what goes over UDP, and nothing there is cut up.
+        assert!(o["streamSettings"]["finalmask"].get("udp").is_none());
+        let c = super::config(
+            "hy2://p@h:443,2000-3000?obfs=salamander&obfs-password=x",
+            &on,
+        );
+        let s = &c.unwrap()["outbounds"][0]["streamSettings"]["finalmask"];
+        assert_eq!(s["udp"][0]["type"], "salamander");
+        assert_eq!(s["udp"][1]["type"], "noise");
+        assert_eq!(s["quicParams"]["udpHop"]["ports"], "443,2000-3000");
+        assert!(s.get("tcp").is_none());
+        let p = crate::profile::parse("hy2://p@h:443,2000-3000?sni=a.b#n", "1".into()).unwrap();
+        assert_eq!((p.host.as_deref(), p.port), (Some("h"), Some(443)));
+        // XTLS can't be shared.
+        let c = super::config("vless://u@h:443?security=tls&flow=xtls-rprx-vision", &on);
+        assert!(c.unwrap()["outbounds"][0].get("mux").is_none());
     }
 
     #[test]

@@ -84,6 +84,8 @@ Get the file for your system from the [latest release](https://github.com/Parsa3
 | **Admin prompt** | Only for more than browsers, once per run | Yes, when it connects | Only for more than browsers, once per run |
 | **Local ports** | On computers, HTTP `10809` and SOCKS `10808`, or free ones if those are taken | None | The same as V2Ray |
 
+Servers from Marzban, 3x-ui, PasarGuard, Remnawave and similar panels keep what their panel sets, like mux, fragments and noise, as links or as whole Xray configs.
+
 **SSH** servers and **Proxy Chain** are in the Add menu and work like the V2Ray ones. SSH carries no UDP[^3]. A chain goes through up to five of your servers in order, without OpenVPN, and an SSH server can only be its first.
 
 With all apps tunneled, site names and IPv6 stay inside the tunnel too. [SECURITY.md](SECURITY.md) says what's covered and what isn't.

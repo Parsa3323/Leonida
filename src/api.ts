@@ -34,6 +34,13 @@ export interface Subscription {
   updated_at: number;
   /** The username, when this is an account on a Leonida Panel. */
   panel?: string | null;
+  /** A message from who runs its panel. */
+  announce?: string;
+  /** Where to get help, and the subscription's own page. */
+  support?: string;
+  page?: string;
+  /** How often its panel asks to be refreshed, in hours. */
+  every?: number;
   /** Why the panel gives no servers right now, like a used-up data limit. */
   blocked?: string | null;
 }
@@ -133,10 +140,14 @@ export interface Settings {
   sniff: boolean;
   mux: boolean;
   mux_streams: number;
+  mux_quic: "reject" | "allow" | "skip";
   fragment: boolean;
   fragment_packets: string;
   fragment_length: string;
   fragment_delay: string;
+  noise: boolean;
+  noise_length: string;
+  noise_delay: string;
   fingerprint: string;
   domain_strategy: string;
   log_level: string;
@@ -235,6 +246,8 @@ export const api = {
   applyLive: () => invoke<boolean>("apply_live"),
   defaultSettings: () => invoke<Settings>("default_settings"),
   openLogs: () => invoke<void>("open_logs"),
+  /** A page or chat a subscription's panel gave. */
+  openPage: (url: string) => invoke<void>("open_page_of", { url }),
   listApps: () => invoke<AppRule[]>("list_apps"),
   getState: () => invoke<Snapshot>("get_state"),
   importText: (input: string, name?: string) => invoke<Profile[]>("import_text", { input, name: name ?? null }),

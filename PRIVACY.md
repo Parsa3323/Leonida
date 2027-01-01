@@ -28,7 +28,7 @@ It's used only to train and test Leo-v1.5, isn't sold or shared, and is deleted 
 ## Who Leonida talks to
 
 - **Your VPN servers.** Your traffic goes through the server you pick. Whoever runs it can see where it goes, as with any VPN, so use servers you trust. Their own privacy policies apply.
-- **Your subscriptions.** Leonida fetches them from the addresses you added, which see your IP address.
+- **Your subscriptions.** Leonida fetches them from the addresses you added, which see your IP address. A panel that limits how many devices use a subscription also gets a made-up ID for this device, and only when it asks for one. It says nothing about the device, and every panel gets a different one.
 - **A Leonida Panel, if you sign in to one.** It gets your username and password when you sign in, and how much data you used on each of its servers. Whoever runs that panel runs it on their own, and its owner can see this.
 - **The name servers in Settings.** They look up the sites you visit through the tunnel. At first they're Cloudflare's and Google's, and you can change them.
 - **Cloudflare or Google, right after connecting.** Leonida loads one empty page through the server, to see if it works. Check the server in Settings turns this off. Testing the servers with Advanced server sorting on loads the same page through each of them.

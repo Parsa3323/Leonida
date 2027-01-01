@@ -2,11 +2,12 @@ import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMem
 import { brief } from "./brief";
 import { useModel } from "./model";
 import { step, press as pickUp } from "./haptics";
-import { AppWindow, FolderOpen, Plus, X } from "lucide-react";
+import { AppWindow, ChevronRight, FolderOpen, Plus, X } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { askDevices, DevicesPage } from "./Devices";
 import type { Platform } from "./TitleBar";
+import AppSheet from "./AppSheet";
 
 const MODES: { mode: TunnelMode; name: string; about: string }[] = [
   { mode: "proxy", name: "Browsers", about: "And other apps that use the system proxy" },
@@ -38,7 +39,7 @@ const PickRow = memo(function PickRow({ app, pick }: { app: AppRule; pick: (app:
   );
 });
 
-function AppIcon({ app }: { app: AppRule }) {
+export function AppIcon({ app }: { app: AppRule }) {
   return (
     <span className="app-icon">
       {app.icon ? (
@@ -47,6 +48,28 @@ function AppIcon({ app }: { app: AppRule }) {
         <AppWindow size={16} strokeWidth={1.5} />
       )}
     </span>
+  );
+}
+
+/** Phones: the chosen apps on one line, which opens all of them. */
+function AppsRow({ apps, onOpen }: { apps: AppRule[]; onOpen: () => void }) {
+  const names = apps.map((a) => a.name);
+  return (
+    <button className="item apps-open" onClick={onOpen}>
+      {apps.length > 0 ? (
+        <span className="app-stack">
+          {apps.slice(0, apps.length > 4 ? 3 : 4).map((a) => <AppIcon key={a.id} app={a} />)}
+          {apps.length > 4 && <span className="app-icon more">+{apps.length - 3}</span>}
+        </span>
+      ) : (
+        <span className="app-icon"><Plus size={18} strokeWidth={1.5} /></span>
+      )}
+      <span className="apps-text">
+        {apps.length > 0 ? `${apps.length} ${apps.length === 1 ? "app" : "apps"}` : "Choose apps"}
+        <small><bdi>{names.length ? names.join(", ") : "None yet"}</bdi></small>
+      </span>
+      <ChevronRight size={18} strokeWidth={1.5} />
+    </button>
   );
 }
 
@@ -160,7 +183,9 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
               </button>
             )}
           </div>
-          {values.apps.length > 0 ? (
+          {phone ? (
+            <AppsRow apps={values.apps.map((a) => icons.get(a.id) ?? a)} onOpen={() => setAdding(true)} />
+          ) : values.apps.length > 0 ? (
             <ul className="list">
               {values.apps.map((a) => (
                 <li className="item app-row" key={a.id}>
@@ -177,18 +202,18 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
               ))}
             </ul>
           ) : (
-            !adding && !phone && <p className="hint">No apps yet</p>
+            !adding && <p className="hint">No apps yet</p>
           )}
-          {/* On phones adding is the list's last row */}
-          {phone && !adding && (
-            <button className="item app-row app-add" onClick={() => setAdding(true)}>
-              <span className="app-icon">
-                <Plus size={18} strokeWidth={1.5} />
-              </span>
-              <span className="item-name">Add apps</span>
-            </button>
+          {phone && adding && (
+            <AppSheet
+              title={values.mode === "only" ? "Tunneled apps" : "Apps outside the tunnel"}
+              chosen={values.apps}
+              installed={installed}
+              onChange={(apps) => set({ apps })}
+              onClose={() => setAdding(false)}
+            />
           )}
-          {adding && (
+          {!phone && adding && (
             <div className="picker">
               <div className="picker-head">
                 <input
@@ -198,15 +223,9 @@ function TunnelPage({ values: saved, platform, set, setNow }: Page) {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   spellCheck={false}
-                  // On phones the keyboard would cover the apps to pick from
-                  autoFocus={!phone}
+                  autoFocus
                 />
-                {phone && (
-                  <button className="ghost" onClick={() => setAdding(false)}>
-                    Done
-                  </button>
-                )}
-                {platform !== "macos" && !phone && (
+                {platform !== "macos" && (
                   <button className="ghost" onClick={() => file.current?.click()}>
                     <FolderOpen size={16} strokeWidth={1.5} /> Browse
                   </button>
@@ -480,6 +499,7 @@ function GeneralPage({ values, platform, set, setNow, onReset, onStopTraining }:
       <Group title="Subscriptions and tests">
         <Pick
           name="Refresh subscriptions"
+          about="Also when their panel asks for it"
           value={values.refresh_hours}
           options={[
             [0, "On start"],
@@ -694,6 +714,18 @@ function V2RayPage({ values, set }: Page) {
             <Text name="Wait between pieces" about="Milliseconds" value={values.fragment_delay} check={isRange} onChange={(fragment_delay) => set({ fragment_delay })} />
           </>
         )}
+        <Switch
+          name="Send noise first"
+          about="Meaningless data before the real, for Hysteria and mKCP"
+          value={values.noise}
+          onChange={(noise) => set({ noise })}
+        />
+        {values.noise && (
+          <>
+            <Text name="Size of the noise" about="Bytes" value={values.noise_length} check={isRange} onChange={(noise_length) => set({ noise_length })} />
+            <Text name="Wait after it" about="Milliseconds" value={values.noise_delay} check={isRange} onChange={(noise_delay) => set({ noise_delay })} />
+          </>
+        )}
         <Pick
           name="Look like"
           about="The browser that servers and filters see"
@@ -721,6 +753,20 @@ function V2RayPage({ values, set }: Page) {
         {values.mux && (
           <Num name="Shared by" value={values.mux_streams} min={1} max={128} unit="requests" onChange={(mux_streams) => set({ mux_streams })} />
         )}
+        {values.mux && (
+          <Pick
+            name="QUIC"
+            about="What browsers use for video and calls"
+            value={values.mux_quic}
+            options={[
+              ["reject", "Turn off"],
+              ["allow", "Share too"],
+              ["skip", "Keep apart"],
+            ]}
+            onChange={(mux_quic) => set({ mux_quic })}
+          />
+        )}
+        <p className="hint">What a server or its panel sets itself comes before all of this</p>
       </Group>
       <Group title="Site rules">
         <Switch name="Read site names from traffic" about="Rules for sites need this" value={values.sniff} onChange={(sniff) => set({ sniff })} />

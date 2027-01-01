@@ -4,7 +4,7 @@
 //! protocol, host, port). The full config is kept as `raw` and handed to
 //! the V2Ray / OpenVPN core when connecting.
 
-use crate::ways;
+use crate::{ways, whole};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -138,6 +138,10 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
         smart: None,
         panel_icon: None,
     };
+    if whole::is_link(input) {
+        let (name, protocol, host, port) = whole::about(input)?;
+        return Ok(plain(&protocol, name, host, port));
+    }
     if ways::ssh::is_link(input) {
         let ssh = ways::ssh::parse(input)?;
         return Ok(plain("ssh", ssh.name, ssh.host, ssh.port));
@@ -198,6 +202,13 @@ pub fn parse(input: &str, id: String) -> Result<Profile, String> {
                         .and_then(|s| s.rsplit_once('@').map(|(_, hp)| hp.to_string()))
                         .ok_or("Invalid ss link")?,
                     None => return Err(format!("Invalid {scheme} link")),
+                };
+                // Hysteria can move between ports: `443,20000-30000`.
+                let hp = match hp.rsplit_once(':') {
+                    Some((h, p)) if p.contains([',', '-']) => {
+                        format!("{h}:{}", p.split([',', '-']).next().unwrap_or(p))
+                    }
+                    _ => hp,
                 };
                 let (h, p) = split_host_port(&hp);
                 (h, p, fragment)
@@ -268,7 +279,23 @@ pub fn parse_many(
     input: &str,
     mut next_id: impl FnMut() -> String,
 ) -> Result<Vec<Profile>, String> {
-    let input = input.trim();
+    let input = input.trim().trim_start_matches('\u{feff}');
+    if let Some(configs) = whole::configs(input) {
+        let mut out = Vec::new();
+        let mut first_err = None;
+        for c in &configs {
+            match whole::profile(c, &mut next_id) {
+                Ok(p) => out.push(p),
+                Err(e) => {
+                    first_err.get_or_insert(e);
+                }
+            }
+        }
+        return match first_err {
+            Some(e) if out.is_empty() => Err(e),
+            _ => Ok(out),
+        };
+    }
     if !input.contains("://")
         && let Some(decoded) = decode_b64(input).and_then(|b| String::from_utf8(b).ok())
         && decoded.contains("://")
@@ -294,7 +321,7 @@ pub fn parse_many(
     Ok(out)
 }
 
-fn percent_decode(s: &str) -> String {
+pub fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

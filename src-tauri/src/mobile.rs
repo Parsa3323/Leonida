@@ -850,3 +850,14 @@ mod secrets {
         }
     }
 }
+
+/// Opens a page in the browser, or in the app that's for it.
+pub fn open_page(url: &str) -> Result<(), String> {
+    #[derive(Serialize)]
+    struct Page<'a> {
+        url: &'a str,
+    }
+    let vpn = VPN.get().ok_or("This phone can't open pages")?;
+    vpn.run_mobile_plugin::<()>("page", Page { url })
+        .map_err(|e| e.to_string())
+}

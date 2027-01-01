@@ -66,6 +66,7 @@ mod updates;
 mod usage;
 mod vault;
 mod ways;
+mod whole;
 mod wireguard;
 pub mod xray;
 
@@ -380,11 +381,18 @@ struct Latest {
     blocked: Option<String>,
     /// The panel may have a question for this account.
     watch: bool,
+    about: subscription::About,
+}
+
+/// What Leonida calls itself at subscriptions, and this device's key.
+fn asks_as(state: &AppState) -> (String, String) {
+    let d = state.data.lock().unwrap();
+    (d.settings.user_agent.clone(), d.pairing.key.clone())
 }
 
 async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, String> {
-    let user_agent = state.data.lock().unwrap().settings.user_agent.clone();
-    let fetched = subscription::fetch(url, user_agent.trim()).await?;
+    let (user_agent, key) = asks_as(state);
+    let fetched = subscription::fetch(url, user_agent.trim(), &key).await?;
     let profiles = profile::parse_many(&fetched.body, id_gen("s"))
         .map_err(|_| "The subscription returned no usable profiles".to_string())?;
     Ok(Latest {
@@ -394,6 +402,7 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
         title: fetched.title,
         blocked: None,
         watch: false,
+        about: fetched.about,
     })
 }
 
@@ -401,13 +410,13 @@ async fn fetch_subscription(state: &AppState, url: &str) -> Result<Latest, Strin
 /// subscription link, like one Marzban makes for each user.
 async fn panel_profiles(
     s: panel::Server,
-    user_agent: &str,
+    (user_agent, key): (&str, &str),
     mut next: impl FnMut() -> String,
     logins: &mut Vec<(String, Credentials)>,
 ) -> Result<Vec<Profile>, String> {
     // Every server in it shows, and counts toward this panel server.
     if subscription::is_link(&s.config) {
-        let fetched = subscription::fetch(s.config.trim(), user_agent.trim())
+        let fetched = subscription::fetch(s.config.trim(), user_agent.trim(), key)
             .await
             .map_err(|e| format!("{}: {e}", s.name))?;
         let mut found = profile::parse_many(&fetched.body, next).unwrap_or_default();
@@ -439,13 +448,13 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
         panel::Failed::SignIn(why) => format!("{why}. Sign in to this panel again"),
         panel::Failed::Other(why) => why,
     })?;
-    let user_agent = state.data.lock().unwrap().settings.user_agent.clone();
+    let (user_agent, key) = asks_as(state);
     let mut next = id_gen("s");
     let mut logins = Vec::new();
     let mut profiles: Vec<Profile> = Vec::new();
     let mut failed = None;
     for s in account.servers {
-        match panel_profiles(s, &user_agent, &mut next, &mut logins).await {
+        match panel_profiles(s, (&user_agent, &key), &mut next, &mut logins).await {
             Ok(found) => profiles.extend(found),
             Err(e) => failed = Some(e),
         }
@@ -475,7 +484,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
         };
         let mut members = Vec::new();
         for m in s.servers {
-            match panel_profiles(m, &user_agent, &mut next, &mut logins).await {
+            match panel_profiles(m, (&user_agent, &key), &mut next, &mut logins).await {
                 Ok(found) => members.extend(found),
                 Err(e) => failed = Some(e),
             }
@@ -525,6 +534,7 @@ async fn fetch_panel(state: &AppState, id: &str, address: &str) -> Result<Latest
         title: Some(account.name),
         blocked: account.blocked,
         watch: account.watch,
+        about: Default::default(),
     })
 }
 
@@ -581,6 +591,16 @@ async fn sync_subscription(
             .iter()
             .filter(|p| p.subscription_id.as_deref() == Some(&id));
         keep_ids(old.collect(), &mut profiles);
+        // The servers a config picks from are known by the one they're in.
+        if panel_user.is_none() {
+            for p in &mut profiles {
+                let Some(smart) = &mut p.smart else { continue };
+                for (n, m) in smart.members.iter_mut().enumerate() {
+                    m.id = format!("{}-{n}", p.id);
+                    m.subscription_id = Some(id.clone());
+                }
+            }
+        }
         // Keep the profile you're connected through, so the UI doesn't lose it.
         d.profiles.retain(|p| {
             p.subscription_id.as_deref() != Some(&id)
@@ -615,6 +635,7 @@ async fn sync_subscription(
             panel: panel_user,
             blocked: fetched.blocked,
             watch: fetched.watch,
+            about: fetched.about,
         };
         match existing {
             Some(i) => d.subscriptions[i] = sub,
@@ -2053,6 +2074,31 @@ fn open_logs(app: AppHandle) -> Result<(), String> {
     open_with_system(dir.as_os_str())
 }
 
+/// Opens the help or the page that a subscription's panel gave, in the browser
+/// or the app it's for. Nothing else can be opened this way.
+#[tauri::command]
+fn open_page_of(url: String, state: State<AppState>) -> Result<(), String> {
+    let given = |s: &Subscription| [&s.about.support, &s.about.page].contains(&&Some(url.clone()));
+    if !state.data.lock().unwrap().subscriptions.iter().any(given) {
+        return Err("This page isn't one of your subscriptions'".into());
+    }
+    let url = url::Url::parse(&url).map_err(|_| "This address isn't right")?;
+    if !matches!(url.scheme(), "https" | "http" | "tg") {
+        return Err("Leonida can't open this address".into());
+    }
+    #[cfg(mobile)]
+    return mobile::open_page(url.as_str());
+    #[cfg(windows)]
+    return std::process::Command::new("rundll32")
+        .arg("url.dll,FileProtocolHandler")
+        .arg(url.as_str())
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string());
+    #[cfg(not(any(mobile, windows)))]
+    open_with_system(url.as_str().as_ref())
+}
+
 fn open_with_system(what: &std::ffi::OsStr) -> Result<(), String> {
     let opener = if cfg!(windows) {
         "explorer"
@@ -2847,7 +2893,8 @@ fn servers_of(p: &Profile) -> Vec<String> {
     if p.kind == profile::Kind::Openvpn {
         return openvpn::servers(&p.raw);
     }
-    xray::server(&p.raw).map(|s| s.0).into_iter().collect()
+    let first = xray::server(&p.raw).map(|s| s.0);
+    first.into_iter().chain(xray::second(&p.raw)).collect()
 }
 
 /// Watches the server a smart server picked, and moves on once it stops
@@ -3679,6 +3726,7 @@ pub fn run() {
             apply_live,
             default_settings,
             open_logs,
+            open_page_of,
             list_apps,
             ready,
             update_state,

@@ -74,6 +74,9 @@ pub fn over_udp(p: &Profile) -> bool {
         let proto = remote.or_else(|| words("proto ").map(|l| l[6..].trim().to_string()));
         return !proto.is_some_and(|p| p.starts_with("tcp"));
     }
+    if crate::whole::is_link(&p.raw) {
+        return crate::whole::over_udp(&p.raw);
+    }
     p.protocol.starts_with("hysteria")
         || p.protocol == "hy2"
         || ["type=kcp", "type=mkcp", "type=quic"]
