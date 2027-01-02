@@ -52,7 +52,7 @@ Paste a link or drop in a file, pick a server, and slide to connect.
 - **Careful with profiles**: an OpenVPN profile that tries to run programs or load plugins is blocked
 - **Safe through a sudden shutdown**: the internet works again on the next start, and nothing saved is lost
 - **In the tray**: close the window and Leonida stays there, with a helmet that's green while you're connected
-- **Leo-v1.5 learns without knowing you**: once a day, Help train AI sends how your servers did, without names, addresses or anything about you. You can turn it off in Settings
+- **Leo-v1.5 learns without knowing you**: once a day, Help train AI sends how your servers did, without names, addresses or anything about you. It's part of Advanced server sorting, and stops when you turn that off
 
 </details>
 

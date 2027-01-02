@@ -3,7 +3,7 @@ import { brief } from "./brief";
 import { useModel } from "./model";
 import { LeoStardust } from "./Leo";
 import { step, press as pickUp } from "./haptics";
-import { AppWindow, ChevronRight, FolderOpen, GraduationCap, ListOrdered, Plus, ShieldCheck, Split, X, type LucideIcon } from "lucide-react";
+import { AppWindow, ChevronRight, FolderOpen, ListOrdered, Plus, ShieldCheck, Split, X, type LucideIcon } from "lucide-react";
 import { api, type AppRule, type Settings as Values, type TunnelMode } from "./api";
 import { Lines, Num, Pick, Switch, Text } from "./fields";
 import { askDevices, DevicesPage } from "./Devices";
@@ -548,7 +548,7 @@ function GeneralPage({ values, platform, set, setNow, onReset }: Page & { onRese
 }
 
 /** What Leonida's own model does. */
-function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onStopTraining: () => void }) {
+function LeoPage({ values, platform, set, setNow }: Page) {
   const phone = platform === "android";
   const leo = useLeo(phone);
   const model = useModel();
@@ -602,20 +602,6 @@ function LeoPage({ values, platform, set, setNow, onStopTraining }: Page & { onS
           ]}
           // Turning it on takes the next connect, and the rest works right away.
           onChange={(security) => (values.security === "off" ? set : setNow)({ security })}
-        />
-      </LeoCard>
-      <LeoCard icon={GraduationCap} lit={here && sorts && values.train_ai}>
-        <Switch
-          name="Help train AI"
-          about={
-            values.sort_by_ping && values.sort_smart
-              ? "Once a day, sends how servers did and which you picked. Never names, addresses or sites"
-              : "Turn on Advanced server sorting first"
-          }
-          value={values.train_ai}
-          asks
-          disabled={!here || !values.sort_by_ping || !values.sort_smart}
-          onChange={(train_ai) => (train_ai ? setNow({ train_ai }) : onStopTraining())}
         />
       </LeoCard>
     </div>
@@ -982,14 +968,13 @@ interface Props {
   busy: boolean;
   onChange: (part: Partial<Values>, nextConnect: boolean) => Promise<void>;
   onReset: () => void;
-  onStopTraining: () => void;
   onReconnect: () => void;
   /** Phones: opens LeoShare to take something in. */
   onLeo: () => void;
   onClose: () => void;
 }
 
-export default function Settings({ platform, values, stale, busy, onChange, onReset, onStopTraining, onReconnect, onLeo, onClose }: Props) {
+export default function Settings({ platform, values, stale, busy, onChange, onReset, onReconnect, onLeo, onClose }: Props) {
   // A phone sends everything through its VPN, and has no OpenVPN yet.
   const tabs: readonly Tab[] = platform === "android" ? TABS.filter((t) => t !== "Proxy") : TABS;
   const [tab, setTabNow] = useState<Tab>(tabs[0]);
@@ -1247,7 +1232,7 @@ export default function Settings({ platform, values, stale, busy, onChange, onRe
         {error && <p className="error settings-error">{error}</p>}
         {tab === "Tunnel" && <TunnelPage {...page} />}
         {tab === "General" && <GeneralPage {...page} onReset={onReset} />}
-        {tab === "Leo" && <LeoPage {...page} onStopTraining={onStopTraining} />}
+        {tab === "Leo" && <LeoPage {...page} />}
         {tab === "Devices" && <DevicesPage values={page.values} setNow={page.set} phone={phone} onPaired={() => void onReconnect()} onLeo={onLeo} />}
         {tab === "Proxy" && <ProxyPage {...page} />}
         {tab === "Sites" && <SitesPage {...page} />}

@@ -26,12 +26,11 @@ function Row({ name, about, id, error, tall, children }: Base & {
   );
 }
 
-/** `asks` when turning it off opens a question first, which then does the feel. */
-export function Switch({ name, about, value, disabled, asks, onChange }: Base & { value: boolean; disabled?: boolean; asks?: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ name, about, value, disabled, onChange }: Base & { value: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
   return (
     <Row name={name} about={about} id={id}>
-      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} disabled={disabled} onClick={() => (asks && value ? undefined : toggled(!value), onChange(!value))} />
+      <button className="switch" role="switch" aria-checked={value} aria-labelledby={id} disabled={disabled} onClick={() => (toggled(!value), onChange(!value))} />
     </Row>
   );
 }

@@ -33,7 +33,7 @@ import PanelAsks from "./PanelAsks";
 import { useUpdate } from "./UpdateButton";
 import { cleanName, hostOf, isInfoEntry, timeAgo } from "./names";
 import TitleBar, { detectPlatform, type Platform } from "./TitleBar";
-import { shake, step, success, toggled } from "./haptics";
+import { shake, step, success } from "./haptics";
 import { useSwipePages } from "./swipePages";
 
 
@@ -1166,7 +1166,6 @@ export default function App({ initial }: { initial: Initial | null }) {
 
   /** The subscription that's about to be removed, if the user agrees. */
   const [resetting, setResetting] = useState(false);
-  const [stopsTraining, setStopsTraining] = useState(false);
   const [removing, setRemoving] = useState<Subscription | null>(null);
   /** The panel sign-in that's open. */
   const [signIn, setSignIn] = useState<PanelSignIn | null>(null);
@@ -1779,21 +1778,6 @@ export default function App({ initial }: { initial: Initial | null }) {
           onSubmit={(a, u, p) => void submitSignIn(a, u, p)}
         />
       )}
-      {stopsTraining && (
-        <ConfirmDialog
-          title="Turn off Help train AI?"
-          text="It changes nothing for you or your VPN provider. It only makes it easier for us to make Leonida better for you"
-          action="Turn off"
-          cancel="Keep on"
-          danger={false}
-          onCancel={() => setStopsTraining(false)}
-          onConfirm={() => {
-            setStopsTraining(false);
-            toggled(false);
-            void run(() => changeSettings({ train_ai: false }, false));
-          }}
-        />
-      )}
       {resetting && (
         <ConfirmDialog
           title="Reset settings?"
@@ -1806,7 +1790,7 @@ export default function App({ initial }: { initial: Initial | null }) {
           }}
         />
       )}
-      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || stopsTraining || (accountOpen && accounts.length > 0)}>
+      <div className="shell" inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
         <aside className={`control ${current ? "" : "no-profile"}`}>
           {platform === "android" ? (
             <PhoneHome
@@ -1922,10 +1906,9 @@ export default function App({ initial }: { initial: Initial | null }) {
             busy={busy}
             onChange={changeSettings}
             onReset={() => setResetting(true)}
-            onStopTraining={() => setStopsTraining(true)}
             onReconnect={reconnect}
             onLeo={() => setLeo({ give: null, news: null })}
-            onClose={() => !leo && !login && !removing && !removingProfile && !sharing && !lostProfile && !signIn && !resetting && !stopsTraining && setSettingsOpen(false)}
+            onClose={() => !leo && !login && !removing && !removingProfile && !sharing && !lostProfile && !signIn && !resetting && setSettingsOpen(false)}
           />
         )}
         {/* Kept while hidden, so it's where you left it. */}
@@ -2158,7 +2141,7 @@ export default function App({ initial }: { initial: Initial | null }) {
       {/* Phones: a tap beside or just above the bar isn't for the server behind it. */}
       {platform === "android" && pageIndex !== 0 && <div className="pages-guard" aria-hidden="true" />}
       {platform === "android" && (
-        <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || stopsTraining || (accountOpen && accounts.length > 0)}>
+        <nav className="pages" role="tablist" onTouchMove={dragTabs} onTouchEnd={dropTabs} onTouchCancel={dropTabs} inert={login !== null || removing !== null || removingProfile !== null || sharing !== null || !!lostProfile || !!signIn || resetting || (accountOpen && accounts.length > 0)}>
           {/* One highlight that slides to the open page, so quick taps can't leave two lit. */}
           <span className="pages-thumb" aria-hidden="true" style={{ transform: `translateX(${(dragAt ?? tabAt ?? pageIndex) * 100}%)` }} />
           {(

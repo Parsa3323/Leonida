@@ -1,4 +1,4 @@
-//! "Help train AI", which is on until someone turns it off: once a day, while
+//! "Help train AI", a part of Advanced server sorting: once a day, while
 //! connected, sends what Advanced server sorting went by in the last two
 //! days, where it put each server, and which one was picked instead: how long
 //! that stayed on, how much it carried and how it ended.
@@ -50,7 +50,8 @@ static CARRIED: AtomicU64 = AtomicU64::new(0);
 /// working, or 3 when this device has no internet.
 pub static LOST: AtomicU8 = AtomicU8::new(0);
 
-fn allowed(s: &Settings) -> bool {
+/// Who turned it off while it had a switch of its own stays out.
+pub fn allowed(s: &Settings) -> bool {
     s.train_ai && s.intelligent() && !COLLECTOR.is_empty()
 }
 

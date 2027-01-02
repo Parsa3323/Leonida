@@ -1985,11 +1985,12 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety, train_ai, share, early) = {
+    let (remembers, safety, trains, train_ai, share, early) = {
         let s = &state.data.lock().unwrap().settings;
         (
             s.remembers(),
             s.checks_safety(),
+            lesson::allowed(s),
             s.train_ai,
             s.share,
             s.early,
@@ -2001,7 +2002,7 @@ fn set_settings(
     if before.remembers() && !remembers {
         rank::forget(&state);
     }
-    if before.train_ai && !train_ai {
+    if lesson::allowed(&before) && !trains {
         lesson::forget(&state);
     } else if !before.train_ai && train_ai {
         tauri::async_runtime::spawn(train_now(app.clone()));
