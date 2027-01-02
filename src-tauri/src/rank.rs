@@ -179,19 +179,19 @@ fn add(events: &mut Vec<Event>, e: Event) {
     events.drain(..extra);
 }
 
-/// Remembers what happened with servers, while the setting is on.
+/// Remembers what happened with servers.
 pub fn saw(state: &AppState, what: &[(String, Seen)]) {
-    let (on, keys, known) = {
+    let (keys, known) = {
         let d = state.data.lock().unwrap();
         let keys: Vec<_> = what
             .iter()
             .filter_map(|(id, s)| Some((key(d.profiles.iter().find(|p| &p.id == id)?), *s)))
             .collect();
         let known: std::collections::HashSet<_> = d.profiles.iter().map(key).collect();
-        (d.settings.remembers(), keys, known)
+        (keys, known)
     };
     let Ok(dir) = data_dir(state) else { return };
-    if !on || keys.is_empty() {
+    if keys.is_empty() {
         return;
     }
     let mut history = HISTORY.lock().unwrap();
@@ -204,15 +204,6 @@ pub fn saw(state: &AppState, what: &[(String, Seen)]) {
     all.retain(|k, _| known.contains(k));
     if let Ok(text) = serde_json::to_vec(all) {
         let _ = std::fs::write(dir.join("history.json"), text);
-    }
-}
-
-/// Turned off: what it knew goes.
-pub fn forget(state: &AppState) {
-    let Ok(dir) = data_dir(state) else { return };
-    *HISTORY.lock().unwrap() = None;
-    for f in ["history.json", "ranks.json"] {
-        let _ = std::fs::remove_file(dir.join(f));
     }
 }
 

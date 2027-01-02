@@ -1985,27 +1985,12 @@ fn set_settings(
         std::mem::replace(now, settings)
     };
     state.save();
-    let (remembers, safety, trains, train_ai, share, early) = {
+    let (safety, share, early) = {
         let s = &state.data.lock().unwrap().settings;
-        (
-            s.remembers(),
-            s.checks_safety(),
-            lesson::allowed(s),
-            s.train_ai,
-            s.share,
-            s.early,
-        )
+        (s.checks_safety(), s.share, s.early)
     };
     if cfg!(mobile) && share {
         answer_devices(&app);
-    }
-    if before.remembers() && !remembers {
-        rank::forget(&state);
-    }
-    if lesson::allowed(&before) && !trains {
-        lesson::forget(&state);
-    } else if !before.train_ai && train_ai {
-        tauri::async_runtime::spawn(train_now(app.clone()));
     }
     if before.checks_safety() && !safety {
         safety::forget(&state);
@@ -2036,25 +2021,6 @@ fn set_settings(
         ));
     }
     Ok(())
-}
-
-/// Just turned on: it doesn't wait for the next connection.
-async fn train_now(app: AppHandle) {
-    let (openvpn, settings) = {
-        let state = app.state::<AppState>();
-        let Status::Connected { profile_id, .. } = state.status.lock().unwrap().clone() else {
-            return;
-        };
-        let d = state.data.lock().unwrap();
-        let p = d.profiles.iter().find(|p| p.id == profile_id);
-        (
-            p.is_some_and(|p| p.kind == profile::Kind::Openvpn),
-            d.settings.clone(),
-        )
-    };
-    if let Some(client) = way_in(&app, openvpn, &settings).await {
-        lesson::send(app, client, false).await;
-    }
 }
 
 /// Put a changed app choice or system proxy into effect on the connection in
@@ -3294,6 +3260,7 @@ async fn watch_answers(app: AppHandle, start: Status) {
         // Turned off in Settings, maybe just now: what it said goes too.
         let wanted = state.data.lock().unwrap().settings.check_server;
         if !wanted && !told {
+            tauri::async_runtime::spawn(lesson::send(app.clone(), client));
             return;
         }
         // Both have to fail: a rule or the server can block one of them.
@@ -3355,7 +3322,7 @@ async fn watch_answers(app: AppHandle, start: Status) {
             rank::saw(&state, &[(profile_id.clone(), rank::Seen::Failed)]);
         }
         if works && !told {
-            tauri::async_runtime::spawn(lesson::send(app.clone(), client.clone(), true));
+            tauri::async_runtime::spawn(lesson::send(app.clone(), client.clone()));
         }
         if let Some(status) = changed {
             let _ = app.emit("status", status);

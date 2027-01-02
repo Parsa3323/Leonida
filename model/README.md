@@ -32,7 +32,7 @@ Leonida runs it with a few lines of Rust in `src-tauri/src/rank.rs`, without ano
 
 ## Data from people who help
 
-With Advanced server sorting on, Leonida sends what sorting went by and which servers were used, as [the privacy policy](../PRIVACY.md) lists. `src-tauri/src/lesson.rs` puts it together, and [collector/](../collector) keeps it for 90 days. So far the model is trained on simulated networks alone.
+Leonida sends what sorting went by and which servers were used, as [the privacy policy](../PRIVACY.md) lists. `src-tauri/src/lesson.rs` puts it together, and [collector/](../collector) keeps it for 90 days. So far the model is trained on simulated networks alone.
 
 ## What it takes
 

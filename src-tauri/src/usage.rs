@@ -27,7 +27,7 @@ pub fn collect(state: &AppState, last: bool) -> bool {
             .and_then(|p| Some((p.subscription_id.clone()?, p.panel_server?)))
     };
     // Only panels want to know, and asking xray runs a program each time.
-    if key.is_none() && !(last && crate::lesson::counts(state)) {
+    if key.is_none() && !(last && crate::lesson::counts()) {
         return false;
     }
     let ovpn = state.ovpn.lock().unwrap().as_ref().map(|s| s.take_bytes());

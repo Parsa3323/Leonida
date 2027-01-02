@@ -106,7 +106,6 @@ export interface Settings {
   /** Leonida's own model sorts them instead. */
   sort_smart: boolean;
   /** Send what sorting saw to train the model, without saying who. */
-  train_ai: boolean;
   /** Test each server that's connected to, and score how safe it looks. Shown for attacks, from 6 out of 10 down, or always. */
   security: "off" | "low" | "medium" | "max";
   /** Which addresses go through the server: all, "only" those in `ranges`, or all "except" those. */

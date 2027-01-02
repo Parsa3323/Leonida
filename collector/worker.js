@@ -1,4 +1,4 @@
-// Takes what people with "Help train AI" on send, once a day each,
+// Takes what Leonida sends to train Leo-v1.5, once a day each,
 // and keeps it for training. Only what is checked here is kept: nothing says
 // who sent it, which servers it's about, or the time of day it came.
 //

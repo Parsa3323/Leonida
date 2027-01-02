@@ -102,9 +102,6 @@ pub struct Settings {
     /// Put the servers likely to work best first instead, as Leonida's own
     /// model sees it (see `rank`).
     pub sort_smart: bool,
-    /// Send what sorting saw, without saying who or which servers, to train the
-    /// model with (see `lesson`).
-    pub train_ai: bool,
     /// Test each server that's connected to, score how safe it looks (see
     /// `safety`) and say so: "low" for attacks, "medium" from 6 out of 10
     /// down, "max" always, or "off".
@@ -219,11 +216,6 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// What happens with servers is kept, for the options that go by it.
-    pub fn remembers(&self) -> bool {
-        self.intelligent() || self.checks_safety()
-    }
-
     /// Phones used 1500 before, which took about twice the processor's work.
     /// Once, as it may be picked again.
     pub fn raise_mtu(&mut self) {
@@ -276,7 +268,6 @@ impl Default for Settings {
             ping_secs: 3,
             sort_by_ping: true,
             sort_smart: false,
-            train_ai: true,
             security: "low".into(),
             ranges_mode: String::new(),
             ranges: Vec::new(),

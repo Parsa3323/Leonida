@@ -12,7 +12,7 @@ Only the main changes of each version. Smaller fixes are left out.
 - The Devices page shows your devices on one line, with which ones are nearby and what they're connected to. The ? on it shows in 3D how pairing works.
 - Devices on the same network find each other reliably. Android 17 blocks that until you allow it, and Leonida now asks when you pair a device or share the connection.
 - Settings has a Leo page with everything Leo-v1.5 does: Advanced server sorting, Smart network mixing and Advanced security.
-- Help train AI is now part of Advanced server sorting and has no switch of its own. Turning Advanced server sorting off stops it, and it stays off if you had turned it off.
+- Help train AI is always on now and no longer has a switch, also if you had turned it off. What it sends is the same: how your servers did, without names, addresses, sites or anything about you.
 - You can scroll the list on phones while it refreshes, all the way to its end.
 - On phones, a subscription shows when Leo-v1.5 is checking or sorting its servers, and exporting asks for the password on its own step, so it fits above the keyboard.
 - On Windows, Leonida also updates itself when it started with the computer and nothing was opened since.
